@@ -5,7 +5,7 @@ from typing import Callable, Literal
 
 import numpy as np
 
-from pulsar.research.rsi.indicators import rsi, rsi_slope, stoch_rsi
+from pulsar.research.rsi.indicators import rolling_mean, rsi, rsi_slope, stoch_rsi
 
 SignalFn = Callable[[dict[str, np.ndarray]], np.ndarray]
 
@@ -66,7 +66,7 @@ def signal_from_spec(spec: FactorSpec) -> SignalFn:
     def _rsi_volume(arrays: dict[str, np.ndarray]) -> np.ndarray:
         values = rsi(arrays["close"], int(p.get("period", 14)))
         vol = arrays["volume"]
-        vol_ma = np.convolve(vol, np.ones(20) / 20, mode="same")
+        vol_ma = rolling_mean(vol, 20)
         boost = vol > vol_ma
         sig = np.zeros_like(values)
         sig[(values < float(p.get("oversold", 30))) & boost] = 1.0
@@ -163,3 +163,24 @@ BASELINE_ID = "rsi14_mr"
 
 def is_rsi_family(spec: FactorSpec) -> bool:
     return spec.family == "rsi" and spec.kind != "noise"
+
+
+def warmup_bars(spec: FactorSpec) -> int:
+    try:
+        period = max(2, int(spec.params.get("period", 14) or 14))
+    except (TypeError, ValueError):
+        period = 14
+    try:
+        look = max(0, int(spec.params.get("lookback", 0) or 0))
+    except (TypeError, ValueError):
+        look = 0
+    kind = spec.kind
+    if kind == "noise":
+        return 0
+    if kind == "stoch_rsi":
+        return period + period
+    if kind in {"rsi_slope", "rsi_divergence"}:
+        return period + look
+    if kind == "rsi_volume":
+        return max(period, 20)
+    return period

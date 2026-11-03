@@ -4,7 +4,7 @@ Paper-first personal wealth agent. Large models propose **RSI-family** factors. 
 
 **Not financial advice. Default is simulated/paper trading. Live Binance spot is a double-flag opt-in. IBKR live is not enabled in v1.**
 
-中文：这是开源财富 Agent 的可演示雏形。对话 + 仪表盘。挖因子只在 RSI 族内。BTC 现货是第一条实盘闭环；美股/美股期货走 IBKR 纸交易适配。Grok Bot 只能跑研究与纸交易。
+中文：这是开源财富 Agent 的可演示雏形。默认 **脉冲 Pulse**（整页只跟 agent 说话）；**自转 Spinning** 再展开模块。挖因子只在 RSI 族内。BTC 现货是第一条实盘闭环；美股/美股期货走 IBKR 纸交易适配。Grok Bot 只能跑研究与纸交易。
 
 ## 60-second demo
 
@@ -17,7 +17,7 @@ pulsar seed
 pulsar serve
 ```
 
-Dual surface (chat + dashboard): `http://127.0.0.1:8000`  
+Pulse / Spinning UI: `http://127.0.0.1:8000`  
 Health: `http://127.0.0.1:8000/health`
 
 Optional Next.js workspace lives in `apps/web` if you want a separate frontend process.
@@ -30,11 +30,46 @@ docker compose up --build
 
 Without exchange keys, Pulsar uses deterministic synthetic OHLCV for `BTCUSDT`, `SPY`, `QQQ`, `MES`.
 
+## Connect paper tape (optional)
+
+Do this **before** inventing more factors. The RSI family already mines; it is starving for a real book, not more modules.
+
+**Binance research tape** (public klines, no key):
+
+```bash
+cp .env.example .env
+# in .env
+PULSAR_REMOTE_TAPE=true
+BINANCE_TESTNET=true
+pulsar research
+```
+
+Public klines prefer `data-api.binance.vision` (real BTC); `api.binance.com` is often geo-blocked. Testnet HMAC keys at [testnet.binance.vision](https://testnet.binance.vision) are used for a signed **account probe** (`pulsar venues`). Research still fills the **local** paper book at last close so cycles cannot spam the testnet account. Put API key/secret in `.env` only on your laptop.
+
+**IBKR paper** (real SPY / MES history via TWS):
+
+1. Install IBKR Client Portal / TWS, log into a **paper** account.
+2. Configure → API → Enable ActiveX and Socket Clients. Port **7497** (paper). Check Read-Only API if you only want tape.
+3. `pip install -e ".[brokers]"`
+4. `.env`: `IBKR_ENABLED=true`, `IBKR_HOST=127.0.0.1`, `IBKR_PORT=7497`, `IBKR_PAPER=true`
+5. `pulsar research`
+
+If TWS is down, that sleeve falls back to synthetic bars. IBKR **live** stays off in v1. Grok Bot never gets these keys.
+
+Replay a research cycle (gates + downsampled equity curves, not fill rollback):
+
+```bash
+pulsar research
+pulsar replay
+```
+
 ## What is gated
 
 ```
-hypothesis → DecisionPort (RSI family?) → walk-forward / holdout vs RSI(14)
-         → paper on BTC and fragility check on SPY → live only if you opt in
+hypothesis → DecisionPort (RSI family?) → per-sleeve walk-forward / holdout vs RSI(14)
+         → paper only on the sleeve that passed (crypto_spot / us_equity / us_future)
+         → live only if you opt in
+         → cross-sleeve fragility is a diagnostic, not a hard gate
 ```
 
 The LLM never receives a live order tool. Grok Bot MCP never exposes `place_live_order`.
@@ -77,6 +112,8 @@ Both required. IBKR live stays false in v1 regardless.
 
 ## Docs
 
+- [AGENTS.md](AGENTS.md) — new-session entry
+- [docs/pm-log/008-quant-agent-handoff.md](docs/pm-log/008-quant-agent-handoff.md) — progress, frozen constraints, remaining quant-agent iterations
 - [DISCLAIMER.md](DISCLAIMER.md)
 - [docs/NAMING.md](docs/NAMING.md) — RSI = Relative Strength Index only; Recursive Self-Improvement is always spelled out
 - [docs/prd.md](docs/prd.md)

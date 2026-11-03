@@ -28,9 +28,14 @@ class Settings(BaseSettings):
     typesafe_api_key: str = ""
     typesafe_base_url: str = "https://api.typesafe.ai/v1"
 
+    pulsar_chat_backend: str = "auto"
+    pulsar_llm_provider: str = "auto"
     pulsar_llm_api_key: str = ""
     pulsar_llm_base_url: str = "https://api.x.ai/v1"
     pulsar_llm_model: str = "grok-4"
+    pulsar_deepseek_api_key: str = ""
+    pulsar_deepseek_base_url: str = "https://api.deepseek.com/v1"
+    pulsar_deepseek_model: str = "deepseek-chat"
 
     pulsar_compute: str = "local"
     pulsar_mcp_token: str = ""
@@ -39,6 +44,9 @@ class Settings(BaseSettings):
     binance_api_key: str = ""
     binance_api_secret: str = ""
     binance_testnet: bool = True
+
+    pulsar_remote_tape: bool = False
+    pulsar_sentiment: bool = True
 
     ibkr_enabled: bool = False
     ibkr_host: str = "127.0.0.1"
@@ -54,6 +62,12 @@ class Settings(BaseSettings):
     pulsar_futures_max_drawdown_pct: float = 0.05
 
     starting_cash: float = Field(default=100_000.0)
+
+    pulsar_fx_usd_cny: float = 0.0
+
+    pulsar_improve_max_seconds: float = 120.0
+    pulsar_improve_max_rounds: int = 3
+    pulsar_improve_max_tokens: int = 8000
 
     def live_enabled(self) -> bool:
         return (

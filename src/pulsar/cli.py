@@ -19,10 +19,10 @@ def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
 
 
 @app.command()
-def research() -> None:
-    """Run one RSI-family research + gauntlet + paper fills."""
+def research(asteroid: str | None = None) -> None:
+    """Run one RSI-family research + gauntlet + paper fills. Optional --asteroid pins a 小行星."""
     rt = build_runtime()
-    result = rt.research()
+    result = rt.research(asteroid_id=asteroid)
     typer.echo(json.dumps(result, indent=2, default=str))
 
 
@@ -48,6 +48,102 @@ def mcp_manifest() -> None:
     from pulsar.mcp_server import mcp_manifest as manifest
 
     typer.echo(json.dumps(manifest(), indent=2))
+
+
+@app.command()
+def improve(mode: str = "thrifty", sleeve: str = "crypto_spot") -> None:
+    """One Recursive Self-Improvement step. Writes harness snapshots, never fills."""
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.improve(mode=mode, sleeve_id=sleeve), indent=2, default=str))
+
+
+harness_app = typer.Typer(help="Research-harness snapshots (not order rollback)")
+app.add_typer(harness_app, name="harness")
+
+
+@harness_app.command("list")
+def harness_list(sleeve: str = "crypto_spot") -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.harness_status(sleeve), indent=2, default=str))
+
+
+@harness_app.command("rollback")
+def harness_rollback(sleeve: str, version: int) -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.rollback_harness(sleeve, version), indent=2, default=str))
+
+
+asteroid_app = typer.Typer(help="Named strategy packs (小行星)")
+app.add_typer(asteroid_app, name="asteroid")
+
+
+@asteroid_app.command("list")
+def asteroid_list() -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.list_asteroids(), indent=2, default=str))
+
+
+@asteroid_app.command("show")
+def asteroid_show(asteroid_id: str) -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.get_asteroid(asteroid_id), indent=2, default=str))
+
+
+@asteroid_app.command("rename")
+def asteroid_rename(asteroid_id: str, name: str) -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.patch_asteroid(asteroid_id, {"name": name}), indent=2, default=str))
+
+
+@asteroid_app.command("hypothesis")
+def asteroid_hypothesis(asteroid_id: str, text: str) -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.patch_asteroid(asteroid_id, {"hypothesis": text}), indent=2, default=str))
+
+
+@app.command()
+def replay(run_id: str | None = None) -> None:
+    """Show a research-run replay (gates + curves). Does not re-place fills."""
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.replay(run_id), indent=2, default=str))
+
+
+grokbot_app = typer.Typer(help="Queue paper jobs for a Grok Bot worker")
+app.add_typer(grokbot_app, name="grokbot")
+
+
+@grokbot_app.command("jobs")
+def grokbot_jobs() -> None:
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.grokbot_jobs(), indent=2, default=str))
+
+
+@grokbot_app.command("queue")
+def grokbot_queue(kind: str = "research", asteroid: str | None = None) -> None:
+    """Enqueue research, improve, or validate. Does not run it and stores no secrets."""
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.queue_grokbot(kind, asteroid), indent=2, default=str))
+
+
+@grokbot_app.command("work")
+def grokbot_work() -> None:
+    """Claim and run the oldest queued job on this computer."""
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.work_grokbot(), indent=2, default=str))
+
+
+@grokbot_app.command("overnight")
+def grokbot_overnight(mode: str = "thrifty") -> None:
+    """Drain queued paper jobs until the wall-clock, round, or token budget stops."""
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.overnight_grokbot(mode), indent=2, default=str))
+
+
+@app.command()
+def venues() -> None:
+    """Probe Binance testnet account + IBKR TWS. Research fills stay local."""
+    rt = build_runtime()
+    typer.echo(json.dumps(rt.venue_status(force=True), indent=2, default=str))
 
 
 @app.command()

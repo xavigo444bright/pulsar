@@ -12,5 +12,5 @@ class Validator:
     def __init__(self, machine: PromotionMachine) -> None:
         self.machine = machine
 
-    def run_gauntlet(self, **kwargs) -> list[PromotionRecord]:
-        return self.machine.run_cycle(**kwargs)
+    def run_gauntlet(self, markets, live_enabled: bool = False, **kwargs) -> list[PromotionRecord]:
+        return self.machine.run_cycle(markets, live_enabled=live_enabled, **kwargs)

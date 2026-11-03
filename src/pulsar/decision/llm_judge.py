@@ -7,6 +7,7 @@ import json
 import httpx
 
 from pulsar.config import Settings
+from pulsar.llm import resolve_llm
 from pulsar.ports.decision import (
     ChoiceAnswer,
     DecisionRequest,
@@ -26,7 +27,8 @@ class LLMJudgeDecisionPort:
 
     def decide(self, request: DecisionRequest) -> DecisionResponse:
         validate_questions(request.questions)
-        if not self.settings.pulsar_llm_api_key:
+        endpoint = resolve_llm(self.settings)
+        if endpoint is None:
             return self.fallback.decide(request)
         schema = {
             name: q.model_dump()
@@ -42,10 +44,10 @@ class LLMJudgeDecisionPort:
         try:
             with httpx.Client(timeout=20.0) as client:
                 resp = client.post(
-                    f"{self.settings.pulsar_llm_base_url.rstrip('/')}/chat/completions",
-                    headers={"Authorization": f"Bearer {self.settings.pulsar_llm_api_key}"},
+                    f"{endpoint.base_url}/chat/completions",
+                    headers={"Authorization": f"Bearer {endpoint.api_key}"},
                     json={
-                        "model": self.settings.pulsar_llm_model,
+                        "model": endpoint.model,
                         "temperature": 0,
                         "messages": [
                             {"role": "system", "content": "You are a typed decision model."},

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from pulsar.markets.candles import cached_bars, commit_tape
 from pulsar.markets.paper import PaperBook, last_close
+from pulsar.markets.remote import fetch_ibkr_bars, ping_ibkr
 from pulsar.markets.synthetic import generate_bars
 from pulsar.ports.market import Account, Bar, Fill, Order, Position
 
@@ -11,29 +13,92 @@ class IBKRFuturesAdapter:
     asset_class = "us_future"  # type: ignore[assignment]
     mode = "paper"
 
-    def __init__(self, book: PaperBook, connected: bool = False) -> None:
+    def __init__(
+        self,
+        book: PaperBook,
+        connected: bool = False,
+        host: str = "127.0.0.1",
+        port: int = 7497,
+        client_id: int = 2,
+    ) -> None:
         self.book = book
         self.connected = connected
+        self.host = host
+        self.port = port
+        self.client_id = client_id
         self._cache: dict[str, list[Bar]] = {}
+        self.tape_source = "synthetic"
+        self._tape_error: str | None = None
+        self._broker_ok = False
+        self._ibkr_accounts: list[str] = []
 
     def candles(self, symbol: str, timeframe: str = "1h", limit: int = 500) -> list[Bar]:
-        key = f"{symbol}:{timeframe}:{limit}"
-        if key not in self._cache:
-            self._cache[key] = generate_bars(symbol, n=max(limit, 200), timeframe=timeframe)
-        bars = self._cache[key][-limit:]
+        bars, tape, err = cached_bars(
+            self._cache,
+            symbol=symbol,
+            timeframe=timeframe,
+            limit=limit,
+            remote=self.connected,
+            remote_name="ibkr",
+            current_tape=self.tape_source,
+            probe_remote=self.connected,
+            load_remote=lambda sym, tf, n: fetch_ibkr_bars(
+                sym,
+                "us_future",
+                self.host,
+                self.port,
+                self.client_id,
+                timeframe=tf,
+                limit=n,
+                timeout=5.0 if n < 200 else 10.0,
+            ),
+            load_synth=lambda sym, tf, n: generate_bars(sym, n=max(n, 200), timeframe=tf),
+        )
+        commit_tape(self, tape, err)
         if bars:
             self.book.mark(symbol, bars[-1].close)
         return bars
 
     def account(self) -> Account:
-        return self.book.account()
+        acct = self.book.account()
+        acct.tape = self.tape_source
+        acct.broker_ok = self._broker_ok
+        return acct
 
     def positions(self) -> list[Position]:
         return self.book.positions()
 
     def place_order(self, order: Order) -> Fill:
         bars = self.candles(order.symbol)
-        return self.book.fill(order, last_close(bars), self.asset_class)
+        fill = self.book.fill(order, last_close(bars), self.asset_class)
+        fill.tape = self.tape_source
+        return fill
 
     def supports_live(self) -> bool:
         return False
+
+    def venue_status(self) -> dict:
+        if self.connected and self.tape_source != "ibkr":
+            try:
+                ping = ping_ibkr(self.host, self.port, self.client_id, timeout=3.0)
+                self._broker_ok = bool(ping.get("ok"))
+                self._ibkr_accounts = list(ping.get("accounts") or [])
+                used = ping.get("host")
+                if used:
+                    self.host = str(used)
+            except Exception as exc:
+                self._broker_ok = False
+                if not self._tape_error:
+                    self._tape_error = str(exc)[:180]
+        elif self.tape_source == "ibkr":
+            self._broker_ok = True
+        return {
+            "market_id": self.market_id,
+            "venue": self.venue,
+            "mode": self.mode,
+            "tape": self.tape_source,
+            "has_keys": False,
+            "broker_ok": self._broker_ok,
+            "ibkr_accounts": self._ibkr_accounts,
+            "error": self._tape_error,
+        }

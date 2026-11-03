@@ -2,6 +2,8 @@
 
 真源：[DIARY.md](./DIARY.md)
 
+新会话从 [008-quant-agent-handoff.md](./008-quant-agent-handoff.md) 接着做量化智能体缺口（I1–I7），不要重推冻结决策。
+
 每条固定四段，方便以后对着讲：
 
 1. **面临的问题**

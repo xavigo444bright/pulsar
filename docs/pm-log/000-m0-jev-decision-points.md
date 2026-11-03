@@ -20,7 +20,7 @@
 | 3 | 送去 gauntlet / 进记忆 / 丢掉 | jev (`choice`) | DecisionPort |
 | 4 | 回测是否过拟合到该拒绝 | jev (`noul`) 顾问 + code | gates.py 为硬门 |
 | 5 | 是否晋升纸交易 | jev 顾问 + code | PromotionMachine |
-| 6 | 跨市场是否脆弱 | code-only | `fragility()` |
+| 6 | 跨 sleeve 是否脆弱 | code-only 诊断 | `fragility_diagnostic()`（不挡该 sleeve 晋升；见 D007） |
 | 7 | 是否该触发 kill switch | jev 顾问 + code | RiskOfficer |
 | 8 | 聊天下一步调哪个工具 | jev (`choice`) | ChatRouter |
 | 9 | 写哪一个 RSI 变体 | llm | Researcher 文本；v1 实际从种子库选 |

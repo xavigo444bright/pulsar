@@ -30,8 +30,8 @@ A 股、国内期货、承诺收益、prompt 当风控、LLM 直接实盘、IBKR
 
 ## Surfaces
 
-- Chat：研究、解释、风控、停机。不能在对话里打开主网。
-- Dashboard：多市场权益、持仓、RSI 因子榜、审计、kill switch。
+- **脉冲 Pulse（默认）：** 整页只有 agent 交互。研究、解释、风控、停机、递归自我改进都走对话。不能打开主网。
+- **自转 Spinning：** 分模块画布（因子挖掘、模拟盘复盘、三 sleeve、资产纵览、小 Pulse 窗）。模块未锁死，边做边改。三 sleeve 分列权益，不拿一份合成 P&L 当下单数字。
 
 ## Risks
 

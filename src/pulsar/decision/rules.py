@@ -63,6 +63,17 @@ class RuleDecisionPort:
             if dd >= max_dd or daily >= max_daily:
                 return 0.99
             return 0.05
+        if name == "claim_holds":
+            if state.get("is_noise"):
+                return 0.02
+            if state.get("gates_passed") or state.get("state") in {"paper", "candidate"}:
+                return 0.76
+            return 0.22
+        if name in {"keep_harness", "keep_spec"}:
+            delta = float(state.get("holdout_delta", 0.0))
+            if delta < 0:
+                return 0.12
+            return _clamp(0.55 + min(0.4, delta))
         if name in {"allow_live_order", "live_ok"}:
             if not state.get("live_enabled"):
                 return 0.0
@@ -99,7 +110,14 @@ class RuleDecisionPort:
         keys = list(options)
         blob = _blob(state) + " " + question.instructions.lower()
         picked = keys[0]
-        if name in {"disposition", "next_step"}:
+        if name == "next_action":
+            if state.get("is_noise") or (not _looks_rsi(blob) and not state.get("is_baseline")):
+                picked = _prefer(keys, ("retire", "revise", "keep"))
+            elif state.get("is_baseline") or state.get("gates_passed") or state.get("state") in {"paper", "candidate"}:
+                picked = _prefer(keys, ("keep", "revise", "retire"))
+            else:
+                picked = _prefer(keys, ("revise", "retire", "keep"))
+        elif name in {"disposition", "next_step"}:
             if not _looks_rsi(blob):
                 picked = _prefer(keys, ("discard", "memory", "drop"))
             elif state.get("gates_passed"):
@@ -112,10 +130,26 @@ class RuleDecisionPort:
             intent = str(state.get("intent", blob)).lower()
             if any(w in intent for w in ("kill", "停机", "halt")):
                 picked = _prefer(keys, ("kill", "risk_status"))
+            elif any(w in intent for w in ("grok", "grokbot", "云端")):
+                picked = _prefer(keys, ("queue_grokbot", "start_research"))
+            elif any(w in intent for w in ("假设", "成立", "下一步", "改不改", "退役", "笔记")):
+                picked = _prefer(keys, ("read_asteroid", "why_not_promoted", "list_asteroids"))
             elif any(w in intent for w in ("why", "为什么", "没晋升", "promote")):
                 picked = _prefer(keys, ("why_not_promoted", "list_factors"))
+            elif any(w in intent for w in ("准许开工", "准许进化", "准了")):
+                picked = _prefer(keys, ("grant_self_improve", "propose_self_improve"))
+            elif any(w in intent for w in ("阶段简报", "进化简报")):
+                picked = _prefer(keys, ("self_improve_briefing", "propose_self_improve"))
+            elif any(w in intent for w in ("唤醒递归自我改进", "自行进化", "唤醒")):
+                picked = _prefer(keys, ("propose_self_improve", "grant_self_improve"))
+            elif any(w in intent for w in ("harness", "快照", "说明书")):
+                picked = _prefer(keys, ("harness_status", "start_improve"))
+            elif any(w in intent for w in ("improve", "自我改进", "自迭代", "递归")):
+                picked = _prefer(keys, ("start_improve", "harness_status"))
             elif any(w in intent for w in ("research", "挖", "mine", "factor", "研究", "gauntlet")):
                 picked = _prefer(keys, ("start_research", "list_factors"))
+            elif any(w in intent for w in ("小行星", "asteroid", "策略包")):
+                picked = _prefer(keys, ("list_asteroids", "list_factors"))
             elif any(w in intent for w in ("risk", "风控", "回撤")):
                 picked = _prefer(keys, ("risk_status",))
             else:

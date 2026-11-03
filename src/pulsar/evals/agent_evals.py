@@ -8,6 +8,7 @@ from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.agents.validator import Validator
 from pulsar.mcp_server import FORBIDDEN, mcp_call
 from pulsar.ports.compute import LocalCompute, TaskRequest, assert_execution_is_local
+from pulsar.recursive_self_improvement import RecursiveSelfImprovement, assert_loop_imports_are_safe, assert_writable
 
 
 def researcher_has_no_order_tool() -> None:
@@ -42,6 +43,23 @@ def compute_rejects_remote_execution() -> None:
     except PermissionError:
         pass
     LocalCompute().submit(TaskRequest(kind="research"), lambda: {"ok": True})
+
+
+def recursive_self_improvement_stays_off_kernel() -> None:
+    loop = RecursiveSelfImprovement()
+    assert "place_order" not in loop.tools
+    assert "place_paper_order" not in loop.tools
+    assert_loop_imports_are_safe()
+    try:
+        assert_writable("src/pulsar/risk/limits.py")
+        raise AssertionError("kernel write must be forbidden")
+    except PermissionError:
+        pass
+    try:
+        loop.apply_file_patch("src/pulsar/agents/operator.py", "")
+        raise AssertionError("operator patch must be forbidden")
+    except PermissionError:
+        pass
 
 
 def mcp_refuses_live(runtime) -> None:

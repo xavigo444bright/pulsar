@@ -56,6 +56,68 @@ def test_chat_routes_chinese_research():
     assert resp.answers["chat_tool"].selected == "start_research"  # type: ignore[union-attr]
 
 
+def test_keep_harness_noul_follows_sleeve_holdout():
+    port = RuleDecisionPort()
+    drop = port.decide(
+        DecisionRequest(
+            state={"holdout_delta": -0.4, "sleeve_id": "crypto_spot"},
+            questions={"keep_harness": Question(type="noul", instructions="Keep this harness?")},
+        )
+    )
+    keep = port.decide(
+        DecisionRequest(
+            state={"holdout_delta": 0.2, "sleeve_id": "crypto_spot"},
+            questions={"keep_harness": Question(type="noul", instructions="Keep this harness?")},
+        )
+    )
+    assert drop.answers["keep_harness"].noul < 0.35  # type: ignore[union-attr]
+    assert keep.answers["keep_harness"].noul >= 0.35  # type: ignore[union-attr]
+
+
+def test_chat_routes_asteroid_question():
+    port = RuleDecisionPort()
+    resp = port.decide(
+        DecisionRequest(
+            state={"intent": "假设还成立吗", "text": "假设还成立吗"},
+            questions={
+                "chat_tool": Question(
+                    type="choice",
+                    instructions="Pick the operator tool",
+                    options={
+                        "overview": "o",
+                        "read_asteroid": "a",
+                        "why_not_promoted": "w",
+                        "start_research": "s",
+                    },
+                )
+            },
+        )
+    )
+    assert resp.answers["chat_tool"].selected == "read_asteroid"  # type: ignore[union-attr]
+
+
+def test_chat_routes_chinese_improve():
+    port = RuleDecisionPort()
+    resp = port.decide(
+        DecisionRequest(
+            state={"intent": "开始自我改进", "text": "开始自我改进"},
+            questions={
+                "chat_tool": Question(
+                    type="choice",
+                    instructions="Pick the operator tool",
+                    options={
+                        "overview": "o",
+                        "start_research": "s",
+                        "start_improve": "i",
+                        "harness_status": "h",
+                    },
+                )
+            },
+        )
+    )
+    assert resp.answers["chat_tool"].selected == "start_improve"  # type: ignore[union-attr]
+
+
 def test_noise_is_not_rsi_family():
     port = RuleDecisionPort()
     resp = port.decide(

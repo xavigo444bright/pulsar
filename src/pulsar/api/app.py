@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Body, FastAPI, Header, HTTPException
+from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -14,6 +16,7 @@ from pulsar import __version__
 from pulsar.config import LIVE_CONFIRM_PHRASE
 from pulsar.mcp_server import mcp_call, mcp_manifest
 from pulsar.ports.market import Order
+from pulsar.research.rsi.formula import factor_catalog
 from pulsar.runtime import Runtime, build_runtime
 
 _runtime: Runtime | None = None
@@ -21,6 +24,24 @@ _runtime: Runtime | None = None
 
 class ChatIn(BaseModel):
     message: str
+    asteroid_id: str | None = None
+    session_id: str | None = None
+    model: str | None = None
+
+
+class SessionIn(BaseModel):
+    title: str | None = None
+    model: str | None = None
+
+
+class MemoryIn(BaseModel):
+    title: str | None = None
+    body: str
+
+
+class WatchIn(BaseModel):
+    sleeve_id: str
+    symbol: str
 
 
 class KillIn(BaseModel):
@@ -38,6 +59,71 @@ class OrderIn(BaseModel):
 class McpIn(BaseModel):
     tool: str
     arguments: dict[str, Any] = {}
+
+
+class ImproveIn(BaseModel):
+    mode: str = "thrifty"
+    sleeve_id: str | None = None
+
+
+class ResearchIn(BaseModel):
+    asteroid_id: str | None = None
+    sleeve_id: str | None = None
+
+
+class GrokbotIn(BaseModel):
+    asteroid_id: str
+    kind: str = "research"
+
+
+class AsteroidPatch(BaseModel):
+    name: str | None = None
+    hypothesis: str | None = None
+    pinned: bool | None = None
+    style: str | None = None
+    stop_loss_pct: float | None = None
+    take_profit_pct: float | None = None
+    factor_ids: list[str] | None = None
+
+
+class BacktestIn(BaseModel):
+    window: str | None = None
+    start: str | None = None
+    end: str | None = None
+    style: str | None = None
+    stop_loss_pct: float | None = None
+    take_profit_pct: float | None = None
+
+
+class AsteroidCompose(BaseModel):
+    sleeve_id: str
+    factor_ids: list[str]
+    name: str | None = None
+    style: str = "conservative"
+    stop_loss_pct: float | None = None
+    take_profit_pct: float | None = None
+    hypothesis: str | None = None
+
+
+class LlmIn(BaseModel):
+    provider: str
+    api_key: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+
+
+class RollbackIn(BaseModel):
+    sleeve_id: str
+    version: int
+
+
+class SelfImproveIn(BaseModel):
+    mode: str = "thrifty"
+    sleeve_id: str | None = None
+
+
+class SelfImproveGrantIn(BaseModel):
+    scopes: list[str] | None = None
 
 
 def get_runtime() -> Runtime:
@@ -67,32 +153,317 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.get("/health")
     def health() -> dict[str, Any]:
         rt = get_runtime()
+        settings = rt.settings
         return {
             "ok": True,
             "version": __version__,
-            "live_enabled": rt.settings.live_enabled(),
+            "live_enabled": settings.live_enabled(),
             "decision_backend": rt.decision.backend,
+            "remote_tape": settings.pulsar_remote_tape,
+            "ibkr_enabled": settings.ibkr_enabled,
+            "binance_testnet": settings.binance_testnet,
+            "has_binance_keys": bool(settings.binance_api_key and settings.binance_api_secret),
         }
+
+    @app.get("/v1/venues")
+    def venues() -> dict[str, Any]:
+        return {"venues": get_runtime().venue_status(force=True)}
 
     @app.get("/v1/overview")
     def overview() -> dict[str, Any]:
         return get_runtime().overview()
 
+    @app.get("/v1/llm")
+    def llm_settings() -> dict[str, Any]:
+        return get_runtime().llm_form()
+
+    @app.post("/v1/llm/models")
+    def llm_models(payload: Annotated[LlmIn, Body()]) -> dict[str, Any]:
+        return get_runtime().list_models(payload.model_dump())
+
+    @app.put("/v1/llm")
+    def save_llm_settings(payload: Annotated[LlmIn, Body()]) -> dict[str, Any]:
+        saved = get_runtime().save_llm(payload.model_dump())
+        if not saved.get("ok"):
+            raise HTTPException(status_code=400, detail=saved.get("reason") or "invalid_llm")
+        return saved
+
+    @app.get("/v1/ui")
+    def ui() -> dict[str, Any]:
+        return {
+            "modes": ["pulse", "spinning"],
+            "default": "pulse",
+            "currencies": ["USD", "CNY"],
+            "default_currency": "USD",
+        }
+
+    @app.get("/v1/replay")
+    def replay_index() -> dict[str, Any]:
+        return get_runtime().replay_index()
+
+    @app.get("/v1/replay/{run_id}")
+    def replay_run(run_id: str) -> dict[str, Any]:
+        payload = get_runtime().replay(run_id)
+        if not payload.get("ok"):
+            raise HTTPException(status_code=404, detail=payload.get("reason") or "unknown_run")
+        return payload
+
+    @app.get("/v1/harness")
+    def harness(sleeve_id: str | None = None) -> dict[str, Any]:
+        return {"items": get_runtime().harness_status(sleeve_id)}
+
+    @app.post("/v1/harness/rollback")
+    def harness_rollback(payload: Annotated[RollbackIn, Body()]) -> dict[str, Any]:
+        return get_runtime().rollback_harness(payload.sleeve_id, payload.version)
+
+    @app.post("/v1/improve")
+    def improve(payload: Annotated[ImproveIn, Body()]) -> dict[str, Any]:
+        return get_runtime().improve(mode=payload.mode, sleeve_id=payload.sleeve_id)
+
+    @app.get("/v1/self-improve")
+    def self_improve(stage_id: str | None = None) -> dict[str, Any]:
+        return get_runtime().self_improve_public(stage_id)
+
+    @app.post("/v1/self-improve")
+    def propose_self_improve(payload: Annotated[SelfImproveIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or SelfImproveIn()
+        return get_runtime().propose_self_improve(body.mode, body.sleeve_id)
+
+    @app.get("/v1/self-improve/{stage_id}")
+    def self_improve_stage(stage_id: str) -> dict[str, Any]:
+        payload = get_runtime().self_improve_public(stage_id)
+        if not payload.get("stage"):
+            raise HTTPException(status_code=404, detail="unknown_stage")
+        return payload
+
+    @app.post("/v1/self-improve/{stage_id}/grant")
+    def grant_self_improve(
+        stage_id: str, payload: Annotated[SelfImproveGrantIn | None, Body()] = None
+    ) -> dict[str, Any]:
+        body = payload or SelfImproveGrantIn()
+        result = get_runtime().grant_self_improve(stage_id, body.scopes)
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_stage" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "grant_failed")
+        return result
+
+    @app.post("/v1/self-improve/{stage_id}/run")
+    def run_self_improve(stage_id: str) -> dict[str, Any]:
+        result = get_runtime().run_self_improve(stage_id)
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_stage" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "run_failed")
+        return result
+
+    @app.post("/v1/self-improve/{stage_id}/start")
+    def start_self_improve(
+        stage_id: str, payload: Annotated[SelfImproveGrantIn | None, Body()] = None
+    ) -> dict[str, Any]:
+        body = payload or SelfImproveGrantIn()
+        result = get_runtime().grant_and_run_self_improve(stage_id, body.scopes)
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_stage" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "start_failed")
+        return result
+
+    @app.get("/v1/asteroids")
+    def asteroids() -> dict[str, Any]:
+        return {"asteroids": get_runtime().list_asteroids(), "factor_catalog": factor_catalog()}
+
+    @app.get("/v1/asteroids/{asteroid_id}")
+    def asteroid(asteroid_id: str) -> dict[str, Any]:
+        payload = get_runtime().get_asteroid(asteroid_id)
+        if not payload.get("ok"):
+            raise HTTPException(status_code=404, detail=payload.get("reason") or "unknown_asteroid")
+        return payload
+
+    @app.post("/v1/asteroids")
+    def compose_asteroid(payload: Annotated[AsteroidCompose, Body()]) -> dict[str, Any]:
+        result = get_runtime().compose_asteroid(
+            payload.sleeve_id,
+            payload.factor_ids,
+            name=payload.name,
+            style=payload.style,
+            stop_loss_pct=payload.stop_loss_pct,
+            take_profit_pct=payload.take_profit_pct,
+            hypothesis=payload.hypothesis,
+        )
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "compose_failed")
+        return result
+
+    @app.patch("/v1/asteroids/{asteroid_id}")
+    def patch_asteroid(asteroid_id: str, payload: Annotated[AsteroidPatch, Body()]) -> dict[str, Any]:
+        fields: dict[str, Any] = {
+            "name": payload.name,
+            "hypothesis": payload.hypothesis,
+            "style": payload.style,
+            "stop_loss_pct": payload.stop_loss_pct,
+            "take_profit_pct": payload.take_profit_pct,
+        }
+        if payload.pinned is not None:
+            fields["pinned"] = payload.pinned
+        if payload.factor_ids is not None:
+            fields["factor_ids"] = payload.factor_ids
+        result = get_runtime().patch_asteroid(asteroid_id, fields)
+        if not result.get("ok"):
+            status = 400 if result.get("reason") in {"seed_legs_locked", "need_two_factors", "empty_patch"} else 404
+            raise HTTPException(status_code=status, detail=result.get("reason") or "unknown_asteroid")
+        return result
+
+    @app.get("/v1/grokbot/jobs")
+    def grokbot_jobs(asteroid_id: str | None = None) -> dict[str, Any]:
+        return {"jobs": get_runtime().grokbot_public_jobs(asteroid_id)}
+
+    @app.post("/v1/grokbot")
+    def grokbot(payload: Annotated[GrokbotIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().dispatch_grokbot_planet(payload.asteroid_id, payload.kind)
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_asteroid" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "grokbot_failed")
+        return result
+
     @app.post("/v1/research")
-    def research() -> dict[str, Any]:
-        return {"results": get_runtime().research()}
+    def research(payload: Annotated[ResearchIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or ResearchIn()
+        sleeve_ids = (body.sleeve_id,) if body.sleeve_id else None
+        return {
+            "results": get_runtime().research(asteroid_id=body.asteroid_id, sleeve_ids=sleeve_ids)
+        }
+
+    @app.get("/v1/sessions")
+    def sessions() -> dict[str, Any]:
+        return get_runtime().list_sessions()
+
+    @app.post("/v1/sessions")
+    def create_session(payload: Annotated[SessionIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or SessionIn()
+        return get_runtime().create_session(title=body.title, model=body.model)
+
+    @app.get("/v1/sessions/{session_id}")
+    def get_session(session_id: str) -> dict[str, Any]:
+        payload = get_runtime().get_session(session_id)
+        if not payload.get("ok"):
+            raise HTTPException(status_code=404, detail=payload.get("reason") or "unknown_session")
+        return payload
+
+    @app.patch("/v1/sessions/{session_id}")
+    def patch_session(session_id: str, payload: Annotated[SessionIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().patch_session(session_id, payload.model_dump())
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_session")
+        return result
+
+    @app.delete("/v1/sessions/{session_id}")
+    def delete_session(session_id: str) -> dict[str, Any]:
+        result = get_runtime().delete_session(session_id)
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_session")
+        return result
+
+    @app.get("/v1/memories")
+    def memories() -> dict[str, Any]:
+        return get_runtime().recall()
+
+    @app.post("/v1/memories")
+    def add_memory(payload: Annotated[MemoryIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().remember(payload.title or "", payload.body)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "empty_memory")
+        return result
+
+    @app.delete("/v1/memories/{memory_id}")
+    def delete_memory(memory_id: int) -> dict[str, Any]:
+        result = get_runtime().forget(memory_id)
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_memory")
+        return result
+
+    @app.get("/v1/tape")
+    def tape() -> dict[str, Any]:
+        return get_runtime().tape_board(force=True)
+
+    @app.get("/v1/sentiment")
+    def sentiment() -> dict[str, Any]:
+        return get_runtime().sentiment_board()
+
+    @app.post("/v1/tape/watch")
+    def add_watch(payload: Annotated[WatchIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().add_watch(payload.sleeve_id, payload.symbol)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "watch_failed")
+        return result
+
+    @app.delete("/v1/tape/watch/{sleeve_id}/{symbol}")
+    def remove_watch(sleeve_id: str, symbol: str) -> dict[str, Any]:
+        result = get_runtime().remove_watch(sleeve_id, symbol)
+        if not result.get("ok"):
+            status = 400 if result.get("reason") == "seed_watch_locked" else 404
+            raise HTTPException(status_code=status, detail=result.get("reason") or "unknown_watch")
+        return result
+
+    @app.post("/v1/asteroids/{asteroid_id}/backtest")
+    def backtest_asteroid(
+        asteroid_id: str,
+        payload: Annotated[BacktestIn | None, Body()] = None,
+    ) -> dict[str, Any]:
+        body = payload or BacktestIn()
+        result = get_runtime().backtest_asteroid(
+            asteroid_id,
+            window=body.window,
+            start=body.start,
+            end=body.end,
+            style=body.style,
+            stop_loss_pct=body.stop_loss_pct,
+            take_profit_pct=body.take_profit_pct,
+        )
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_asteroid" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "backtest_failed")
+        return result
 
     @app.post("/v1/chat")
-    def chat(payload: Annotated[ChatIn, Body()]) -> dict[str, Any]:
-        return get_runtime().handle_chat(payload.message)
+    def chat(payload: Annotated[ChatIn, Body()], request: Request) -> Any:
+        rt = get_runtime()
+        accept = (request.headers.get("accept") or "").lower()
+        if "text/event-stream" not in accept:
+            return rt.handle_chat(
+                payload.message,
+                asteroid_id=payload.asteroid_id,
+                session_id=payload.session_id,
+                model=payload.model,
+            )
+
+        def events():
+            yield ":\n\n"
+            try:
+                for event in rt.handle_chat_events(
+                    payload.message,
+                    asteroid_id=payload.asteroid_id,
+                    session_id=payload.session_id,
+                    model=payload.model,
+                ):
+                    yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
+            except Exception as exc:  # noqa: BLE001
+                yield f"data: {json.dumps({'type': 'error', 'text': str(exc)}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     @app.get("/v1/factors")
     def factors() -> dict[str, Any]:
         return {"board": get_runtime().overview()["board"]}
 
     @app.get("/v1/factors/{factor_id}/why")
-    def why(factor_id: str) -> dict[str, Any]:
-        return {"items": get_runtime().why(factor_id)}
+    def why(factor_id: str, sleeve_id: str | None = None) -> dict[str, Any]:
+        return {"items": get_runtime().why(factor_id, sleeve_id)}
 
     @app.post("/v1/kill")
     def kill(payload: Annotated[KillIn, Body()]) -> dict[str, Any]:
@@ -139,6 +510,9 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    planets = STATIC_DIR / "planets"
+    planets.mkdir(exist_ok=True)
+    app.mount("/planets", StaticFiles(directory=planets), name="planets")
     return app
 
 

@@ -27,6 +27,7 @@ class Order(BaseModel):
     limit_price: float | None = None
     client_id: str | None = None
     factor_id: str | None = None
+    asteroid_id: str | None = None
     reduce_only: bool = False
 
 
@@ -40,6 +41,7 @@ class Fill(BaseModel):
     ts: datetime
     mode: ExecMode
     market_id: str
+    tape: str = "synthetic"
 
 
 class Position(BaseModel):
@@ -57,6 +59,8 @@ class Account(BaseModel):
     equity: float
     mode: ExecMode
     currency: str = "USD"
+    tape: str = "synthetic"
+    broker_ok: bool = False
 
 
 @runtime_checkable

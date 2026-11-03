@@ -16,9 +16,10 @@
 2. `RiskOfficer.allow_order`
 3. 分账本限额（spot / equity / futures 不共用一个数字）
 4. Kill switch
-5. 晋升状态机
+5. 晋升状态机（主键 `(factor_id, sleeve_id)`；纸成交不得跨 sleeve）
+6. 冻结核：递归自我改进只能写 `harness_snapshots`，CI 禁止它 import/patch `risk/` 与 Operator
 
-DecisionPort 的 noul 只是顾问。突破 `max_drawdown` 时即使模型说「没事」也会停机。
+DecisionPort 的 noul 只是顾问。突破 `max_drawdown` 时即使模型说「没事」也会停机。外环 `keep_harness` 同样：该 sleeve holdout 变差时必须回滚说明书。
 
 ## Grok Bot
 
@@ -37,8 +38,8 @@ PULSAR_LIVE=true
 PULSAR_LIVE_CONFIRM=I_UNDERSTAND_THE_RISK
 ```
 
-因子仍须处于 `paper`/`live` 晋升态。v1 Operator 在 API 的 `/v1/paper/order` 永远 `live_enabled=False`。
+因子仍须在 **对应 sleeve** 处于 `paper`/`live` 晋升态。v1 Operator 在 API 的 `/v1/paper/order` 永远 `live_enabled=False`。
 
 ## Audit
 
-`audit_log`、`decisions`、`orders`、`risk_events` 可回放。
+`audit_log`、`decisions`、`orders`、`risk_events`、`harness_snapshots` 可回放。Harness 回滚不撤销成交。
