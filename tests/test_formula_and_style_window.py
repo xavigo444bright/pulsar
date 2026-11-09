@@ -58,10 +58,10 @@ def _fn_names(python: str) -> set[str]:
     return {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
 
 
-def _exec_signal(python: str, close, volume):
+def _exec_signal(python: str, close, volume, high=None, low=None):
     ns = dict(_SAFE_EXEC)
     exec(python, ns)  # noqa: S102 — reconstructability test
-    return np.asarray(ns["compute_signal"](close, volume), dtype=float)
+    return np.asarray(ns["compute_signal"](close, volume, high, low), dtype=float)
 
 
 def test_every_factor_python_matches_signal():
@@ -72,7 +72,10 @@ def test_every_factor_python_matches_signal():
         assert spec.id in pub["formula"] or "RSI" in pub["formula"] or "随机" in pub["formula"]
         assert pub["rule"]
         assert "signal[" in pub["formula"] or spec.kind == "noise"
-        assert "Wilder" in pub["formula"] or spec.kind == "noise"
+        if spec.family == "rsi" or spec.kind == "noise":
+            assert "Wilder" in pub["formula"] or spec.kind == "noise"
+        else:
+            assert spec.id in pub["formula"]
         jq = _fn_names(pub["python"])
         assert {"initialize", "handle_data", "compute_signal"} <= jq
         assert {"initialize", "handle_data", "compute_signal"} <= _fn_names(pub["python_ptrade"])
@@ -80,7 +83,13 @@ def test_every_factor_python_matches_signal():
         assert "import" not in pub["python"]
         assert "numpy" not in pub["python"]
         assert "pulsar" not in pub["python"]
-        got = _exec_signal(pub["python"], arrays["close"], arrays["volume"])
+        got = _exec_signal(
+            pub["python"],
+            arrays["close"],
+            arrays["volume"],
+            arrays["high"],
+            arrays["low"],
+        )
         if spec.kind == "noise":
             assert len(got) == len(arrays["close"])
             continue

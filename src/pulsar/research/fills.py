@@ -1,4 +1,4 @@
-"""Paper fills that follow the latest RSI-family signal. Local book only."""
+"""Paper fills that follow the latest catalog signal. Local book only."""
 
 from __future__ import annotations
 
@@ -58,3 +58,15 @@ def net_qty(rows: list[dict]) -> float:
         qty = float(row.get("quantity") or 0)
         total += qty if row.get("side") == "buy" else -qty
     return total
+
+
+def net_qty_by_symbol(rows: list[dict]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for row in rows:
+        symbol = str(row.get("symbol") or "")
+        if not symbol:
+            continue
+        qty = float(row.get("quantity") or 0)
+        delta = qty if row.get("side") == "buy" else -qty
+        out[symbol] = out.get(symbol, 0.0) + delta
+    return out

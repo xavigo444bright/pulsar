@@ -5,14 +5,23 @@ from typing import Any
 from pulsar.db import Database
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
 from pulsar.promotion.machine import PromotionRecord
+from pulsar.research.archive import reason_label
 from pulsar.research.brain import coerce_next_action, journal_for
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.rsi.family import BASELINE_ID
 from pulsar.research.rsi.miner import candidate_universe, describe_for_llm
 
 
+def _memory_reason(row: dict[str, Any]) -> str:
+    reason = str(row.get("reason") or "")
+    label = reason_label(reason)
+    if label and label != reason:
+        return f"{reason}（{label}）"
+    return reason
+
+
 class Researcher:
-    """Proposes RSI-family hypotheses and writes the mining journal. Has no order tool."""
+    """Proposes published-catalog hypotheses and writes the mining journal. Has no order tool."""
 
     name = "researcher"
     tools = ("list_family", "propose", "interpret")
@@ -41,6 +50,7 @@ class Researcher:
         memories: list[dict[str, Any]] | None = None,
         lessons: list[dict[str, Any]] | None = None,
         sentiment: str | None = None,
+        knowledge: str | None = None,
     ) -> str:
         specs = harness.universe() if harness else candidate_universe()
         lines = [describe_for_llm(specs)]
@@ -53,6 +63,7 @@ class Researcher:
                 lines.append(f"Notes: {harness.notes}")
         if sentiment:
             lines.append(sentiment)
+            lines.append("舆情只是笔记，不能当成过门或晋升证据。")
         if lessons:
             lines.append("Recursive self-improve lessons (must change the next cycle, never repeat noop knobs):")
             for row in lessons[:8]:
@@ -60,9 +71,20 @@ class Researcher:
                 if text:
                     lines.append(f"- {text}")
         if memories:
-            lines.append("Recent failures (do not repeat these hypotheses):")
-            for row in memories:
-                lines.append(f"- {row.get('title')}: {row.get('reason')}")
+            retrieved = [row for row in memories if row.get("retrieved")]
+            rest = [row for row in memories if not row.get("retrieved")]
+            if retrieved:
+                lines.append(
+                    "Retrieved failures for these factors (rank is the factor, not recency; do not repeat them):"
+                )
+                for row in retrieved:
+                    lines.append(f"- {row.get('title')}: {_memory_reason(row)}")
+            if rest:
+                lines.append("Recent failures (do not repeat these hypotheses):")
+                for row in rest:
+                    lines.append(f"- {row.get('title')}: {_memory_reason(row)}")
+        if knowledge and knowledge.strip():
+            lines.append(knowledge.strip())
         return "\n".join(lines)
 
     def interpret_record(
@@ -101,13 +123,13 @@ class Researcher:
                             instructions="What should the mining brain do next for this named strategy pack?",
                             options={
                                 "keep": "Keep watching this asteroid",
-                                "revise": "Revise the hypothesis and re-test inside the RSI family",
+                                "revise": "Revise the hypothesis and re-test inside the published catalog",
                                 "retire": "Retire this asteroid",
                             },
                         ),
                         "claim_holds": Question(
                             type="noul",
-                            instructions="The original thesis still holds after this sleeve tape and RSI(14) comparison.",
+                            instructions="The original thesis still holds after this sleeve tape and incumbent-champion comparison.",
                         ),
                     },
                 )

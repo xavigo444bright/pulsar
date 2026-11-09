@@ -1,10 +1,11 @@
-"""Strategy planets: RSI-family legs, conservative/aggressive style, and local stops."""
+"""Strategy planets: catalog legs, conservative/aggressive style, and local stops."""
 
 from __future__ import annotations
 
 import json
 from typing import Any
 
+from pulsar.research.rsi.family import FactorSpec
 from pulsar.research.rsi.miner import candidate_universe
 
 STYLES = ("conservative", "aggressive")
@@ -13,9 +14,44 @@ DEFAULT_STOPS = {
     "conservative": (0.03, 0.06),
     "aggressive": (0.08, 0.16),
 }
-ALLOWED_FACTORS = {
-    spec.id: spec for spec in candidate_universe() if spec.kind != "noise"
-}
+
+
+def allowed_factors() -> dict[str, FactorSpec]:
+    return {spec.id: spec for spec in candidate_universe() if spec.kind != "noise"}
+
+
+class _LiveAllowed:
+    """Catalog lookup that sees user-granted horses after bind_user_horses."""
+
+    def _fresh(self) -> dict[str, FactorSpec]:
+        return allowed_factors()
+
+    def __contains__(self, key: object) -> bool:
+        return str(key) in self._fresh()
+
+    def __getitem__(self, key: str) -> FactorSpec:
+        return self._fresh()[str(key)]
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._fresh().get(str(key), default)
+
+    def keys(self):
+        return self._fresh().keys()
+
+    def values(self):
+        return self._fresh().values()
+
+    def items(self):
+        return self._fresh().items()
+
+    def __iter__(self):
+        return iter(self._fresh())
+
+    def __len__(self) -> int:
+        return len(self._fresh())
+
+
+ALLOWED_FACTORS = _LiveAllowed()
 
 
 def parse_legs(row: dict[str, Any] | None) -> list[str]:
@@ -38,9 +74,10 @@ def parse_legs(row: dict[str, Any] | None) -> list[str]:
 
 
 def sanitize_legs(factor_ids: list[str]) -> list[str]:
+    allowed = allowed_factors()
     out: list[str] = []
     for factor_id in factor_ids:
-        if factor_id in ALLOWED_FACTORS and factor_id not in out:
+        if factor_id in allowed and factor_id not in out:
             out.append(factor_id)
     return out
 
@@ -107,7 +144,9 @@ def hit_stop(avg: float, mark: float, qty: float, stop_loss_pct: float, take_pro
 def book_is_synthetic(fills: list[dict[str, Any]]) -> bool:
     if not fills:
         return False
-    return any(str(row.get("tape") or "synthetic") in {"synthetic", ""} for row in fills)
+    from pulsar.markets.tapes import is_research_tape
+
+    return any(not is_research_tape(str(row.get("tape") or "synthetic")) for row in fills)
 
 
 def mix_board_state(legs: list[str], sleeve_id: str, board: dict[tuple[str, str], str]) -> str:

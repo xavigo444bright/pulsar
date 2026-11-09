@@ -10,8 +10,10 @@ from __future__ import annotations
 from typing import Any
 
 from pulsar.asteroids import asteroid_id
+from pulsar.markets.tapes import RESEARCH_TAPES, tape_label_zh
 from pulsar.recursive_self_improvement.budget import MODES, Budget
 from pulsar.research.rsi.family import BASELINE_ID
+from pulsar.research.season import season_horses
 from pulsar.sleeves import SLEEVE_BY_ID, SLEEVES, watchlist_for
 
 GOAL = "不断优化量化策略，在模拟实盘里得到收益。"
@@ -25,6 +27,12 @@ GRANTABLE = (
     "paper_trade",
     "harness_edit",
     "briefing",
+    "catalog_propose",
+    "workspace_write",
+    "shell",
+    "network",
+    "repo_patch",
+    "mcp_plugin",
 )
 
 DEFAULT_SCOPES = (
@@ -36,6 +44,7 @@ DEFAULT_SCOPES = (
     "paper_trade",
     "harness_edit",
     "briefing",
+    "catalog_propose",
 )
 
 ABSOLUTE_DENY = (
@@ -56,6 +65,12 @@ SCOPE_ZH = {
     "paper_trade": "模拟实盘成交",
     "harness_edit": "改研究说明书",
     "briefing": "阶段简报",
+    "catalog_propose": "报备新公式（仍须人核来源并准许）",
+    "workspace_write": "写研究工作区",
+    "shell": "工作区终端",
+    "network": "联网检索",
+    "repo_patch": "改仓库（停机和限额核仍禁）",
+    "mcp_plugin": "工作区 MCP 插件",
     "live_trade": "主网成交（外环不能自己打开主网开关）",
 }
 
@@ -63,7 +78,7 @@ ABSOLUTE_ZH = {
     "disable_kill": "改停机门",
     "raise_limits": "改限额",
     "divert_funds": "挪用真实资金",
-    "patch_risk": "改风控核",
+    "patch_risk": "改停机和限额核",
     "silent_live": "外环私自打开主网",
     "enable_live": "外环私自打开主网",
 }
@@ -110,20 +125,34 @@ def sleeves_for_mode(mode: str, sleeve_id: str | None) -> tuple[str, ...]:
     return (SLEEVES[0].id,)
 
 
+SECONDS_PER_MATCH = 10
+QUOTE_OVERHEAD_SECONDS = 45
+
+
 def resource_quote(settings: Any, mode: str, sleeves: tuple[str, ...]) -> dict[str, Any]:
     budget = Budget.from_settings(settings, mode if mode in MODES else "thrifty")
     n = max(1, len(sleeves))
+    horses = max(1, len(season_horses()))
+    laps = 2 if budget.max_rounds >= 2 else 1
+    matches = n * horses * laps
+    needed = QUOTE_OVERHEAD_SECONDS + SECONDS_PER_MATCH * matches
+    seconds = max(float(budget.max_seconds), float(needed))
     return {
         "mode": budget.mode,
-        "max_seconds": budget.max_seconds,
+        "max_seconds": seconds,
         "max_rounds": budget.max_rounds,
         "max_tokens": budget.max_tokens,
         "sleeves": list(sleeves),
-        "est_research_cycles": n,
-        "est_backtests": n if mode == "thrifty" else n * 3,
+        "est_horses": horses,
+        "est_matches": matches,
+        "est_research_cycles": matches,
+        "est_backtests": n * laps,
+        "continuation": "轮次预算至少 2 且准许了研究时，同一准许内读教训再跑一轮赛季，然后停",
         "est_remote_bars": 800 * n,
-        "est_paper_fills": "若准许模拟实盘成交，过门后按信号记账",
+        "est_paper_fills": "若准许模拟实盘成交，赢过现在最好的之后按信号记账",
         "live_opened_by_loop": False,
+        "agent_wide": n > 1,
+        "quote_note": "整台代理一轮：三条资产线各自对照现在最好的那一匹。赛马是本机考核，不消耗对话 token。",
     }
 
 
@@ -142,29 +171,32 @@ def build_inventory(
             {
                 "id": row.get("market_id") or row.get("id"),
                 "tape": tape,
-                "ok": bool(row.get("broker_ok") or tape in {"binance_public", "ibkr"}),
-                "label": "真K线" if tape == "binance_public" else ("TWS" if tape == "ibkr" else "合成"),
+                "ok": bool(row.get("broker_ok") or tape in RESEARCH_TAPES),
+                "label": tape_label_zh(tape),
             }
         )
     sentiment_ready = bool((diagnosis or {}).get("sentiment_ready"))
     if sentiment_ready:
         data.append({"id": "public_sentiment", "tape": "public", "ok": True, "label": "公共舆情"})
     gaps: list[str] = []
-    if not sentiment_ready:
-        gaps.append("舆情源未接，本阶段去拉公共源，不编造舆情因子")
-    if not any(item.get("tape") in {"binance_public", "ibkr"} for item in data):
-        gaps.append("还没有真K线，回测与研究可能走合成盘口")
     if kill.get("tripped"):
         gaps.append("停机已触发，本阶段不会下成交")
-    for item in (diagnosis or {}).get("gaps") or []:
-        text = str(item or "").strip()
-        if text and text not in gaps:
-            gaps.append(text)
+    diagnosed = [str(item or "").strip() for item in ((diagnosis or {}).get("gaps") or [])]
+    diagnosed = [item for item in diagnosed if item]
+    if diagnosed:
+        for text in diagnosed:
+            if text not in gaps:
+                gaps.append(text)
+    else:
+        if not sentiment_ready:
+            gaps.append("舆情源未接。没有编造舆情。")
+        if not any(item.get("tape") in RESEARCH_TAPES for item in data):
+            gaps.append("还没有真K线。没有补造K线来冒充实盘。")
     inventory = {
         "goal": GOAL,
         "capabilities": [
             {"id": "paper_book", "label": "模拟实盘账本", "ready": True},
-            {"id": "research", "label": "RSI 族研究循环", "ready": True},
+            {"id": "research", "label": "目录研究循环", "ready": True},
             {"id": "backtest", "label": "小行星 walk-forward 回测", "ready": True},
             {"id": "harness", "label": "研究说明书外环", "ready": True},
             {"id": "watchlist", "label": "分资产线选股", "ready": True},
@@ -180,6 +212,8 @@ def build_inventory(
             "tape_board",
             "compose_asteroid",
             "remember",
+            "search_archive",
+            "read_knowledge",
         ],
         "accounts": [
             {

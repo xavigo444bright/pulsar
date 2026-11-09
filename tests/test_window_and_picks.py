@@ -30,8 +30,12 @@ def test_screen_is_larger_than_seed_watch():
     us = screen_for("us_equity")
     assert "LINKUSDT" in crypto
     assert "AMZN" in us
-    assert len(crypto) >= 10
-    assert len(us) >= 10
+    assert "IWM" in us
+    assert "V" in us
+    assert "NFLX" in us
+    assert "COST" in us
+    assert len(crypto) >= 14
+    assert len(us) >= 24
 
 
 def test_rsi2_and_rsi21_rank_names_differently():

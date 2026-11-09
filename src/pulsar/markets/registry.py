@@ -13,6 +13,7 @@ class MarketRegistry:
         cash = settings.starting_cash
         live = settings.live_enabled()
         tape = settings.pulsar_remote_tape
+        data_dir = settings.pulsar_data_dir
         spot_mode = "live" if live and not settings.binance_testnet else ("testnet" if settings.binance_testnet else "sim")
         self.spot_book = PaperBook("binance_spot", cash, fee_bps=5.0, mode=spot_mode)
         self.equity_book = PaperBook("ibkr_equity", cash, fee_bps=1.0, mode="paper")
@@ -25,6 +26,7 @@ class MarketRegistry:
                 remote_tape=tape,
                 api_key=settings.binance_api_key,
                 api_secret=settings.binance_api_secret,
+                data_dir=data_dir,
             ),
             "ibkr_equity": IBKREquityAdapter(
                 self.equity_book,
@@ -32,6 +34,7 @@ class MarketRegistry:
                 host=settings.ibkr_host,
                 port=settings.ibkr_port,
                 client_id=settings.ibkr_client_id,
+                data_dir=data_dir,
             ),
             "ibkr_futures": IBKRFuturesAdapter(
                 self.futures_book,
@@ -39,6 +42,7 @@ class MarketRegistry:
                 host=settings.ibkr_host,
                 port=settings.ibkr_port,
                 client_id=settings.ibkr_client_id + 1,
+                data_dir=data_dir,
             ),
         }
 

@@ -1,6 +1,6 @@
 # Pulsar 交互规范
 
-源：`design-system/pulsar/MASTER.md`。实现：`src/pulsar/api/static/index.html`。不改交易 / 风控 / 晋升逻辑。
+源：`design-system/pulsar/MASTER.md`。实现：`src/pulsar/api/static/index.html`。不改交易 / 停机限额 / 晋升逻辑。
 
 用户文案一律简体中文。协议键（`crypto_spot`、`factor_id`）保持英文。模式名在控件上同时出现一次：**脉冲 Pulse** / **自转 Spinning**。
 
@@ -16,12 +16,13 @@
 │  其下一枚玻璃簇：状态图标 + $ | ¥（两模式都在。无「非投资建议」）
 │  （无副文案、无芯片、输入无占位。状态图标不可点）
 ├ 左上覆盖层 #pulse-sessions（不是第二仪表盘）：#pulse-session-new 新对话
-│     有历史才出现「历史」；展开才列出。空脉冲仍居中 composer，轨道不挤布局
+│     有历史才出现「历史」；展开才列出，并出现 #pulse-session-search 搜标题/摘要。空脉冲仍居中 composer，轨道不挤布局
 ├ kill/error banner（条件，role=alert）
 └ 代理表面（唯一信息面）
    ├ 空：中心淡溪水光斑（问候球，不是小行星）+ 问候 + 居中玻璃输入
-   │     composer 上一行安静 chrome：#pulse-model（Grok/DeepSeek/兼容/本地规则）+ 折叠 #pulse-memory「记忆」+ #pulse-self-improve「唤醒递归自我改进」
-   │     换模型或准许开工都不会打开主网。记忆不是设置页：脉冲会读也会写
+│     composer 上一行安静 chrome：溪水玻璃胶囊 #pulse-model（Grok/DeepSeek/兼容/本地规则）+ #pulse-context 溪水描边圆环（role=meter，只读）+ #pulse-self-improve「唤醒递归自我改进」
+│     唤醒是整台代理一轮（默认 mode=global），不是一颗小行星。换模型、读容量或唤醒都不会打开主网。圆环不是按钮、不是设置页、不是 RSI 轨道。不要第二仪表盘。
+   │     调教不是 composer 模块：从对话里的正向经验和调试过程摘取，自动进系统提示。没有钉住 / 退役 / 种类筛。
    │     仅当 overview.asteroids 有项：光斑下静默一排等大小行星卡（点选对准）
    │     数组空 / 缺字段：什么都不加
    └ 有对话：线程（回复 + 线程内事实卡）
@@ -37,17 +38,17 @@
 ├ kill/error banner
 └ 板块（可整页滚动）
    ├ 小行星（等大卡；点开展开为大卡：假设 / 策略 / 回测 / 挖掘 / 复盘）
-   ├ 因子挖掘与自迭代（行默认折叠；#self-improve-status 一行阶段，不是新模块）
+   ├ 因子挖掘与自迭代（行默认折叠；#self-improve-status 一行阶段：尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看。不是新模块，点开对话框）
    ├ 个人资产纵览（可含「分账合计 · 仅展示」）
    ├ 行情 #mod-tape（Apple Stocks：市场条 BTC/SPY/QQQ/MES · 关注行 · 热点；三条资产线分列，永不合成交易数字）
    ├ 模拟实盘与复盘自进化（点开展开）
-   └ 小 Pulse 窗 → 展开即回到脉冲（共享元素变形）
+   └ 小 Pulse 窗 → 展开即回到脉冲（共享元素变形；#pulse-context 缩小圆环，不拆成模块卡）
 ```
 
 | 表面 | 负责 | 禁止 |
 | --- | --- | --- |
-| 脉冲 | 研究、解释未晋升、风控、停机、说明书、对准一颗小行星说话；所有事实进线程 | 仪表盘、表、资产线列、模块网格、打开主网、把问候光斑当策略对象 |
-| 自转 | 小行星审视（含回测）、分资产线行情、RSI 读数、模拟实盘、资产、草案模块 | 下单票、把分账合计当交易数字、把递归自我改进缩写成 RSI、把 “sleeve” 写进中文、把三线合成一份组合 |
+| 脉冲 | 研究、解释未晋升、停机和限额、说明书、对准一颗小行星说话；所有事实进线程 | 仪表盘、表、资产线列、模块网格、打开主网、把问候光斑当策略对象、把递归自我改进画成一颗小行星 |
+| 自转 | 小行星审视（含回测）、分资产线行情、RSI 读数、模拟实盘、资产、草案模块 | 下单票、把分账合计当交易数字、把递归自我改进缩写成 RSI、把 “sleeve” 写进中文、把三线合成一份组合、在审视层放 Grok Bot |
 
 主网双开关只存在于环境变量与重启。界面只**显示** `live_enabled`。
 
@@ -72,7 +73,7 @@
 | 风控 / 限额 | `risk_status` | 回复 kill + 账本摘要 | pills 保持诚实 |
 | 停机 | `kill` | **先确认对话框**，再 POST `/v1/chat` | 同左 |
 | 模拟成交 | `paper_trade` | 说明：过门后自动记模拟成交 | 模拟实盘模块仍无下单席 |
-| 递归自我改进 / 说明书 | `start_improve` / `harness_status` | 全称出现在回复里；一键唤醒走 `#self-improve-dialog`，准许后才开工 | 因子模块 `#self-improve-status`；无数据则「尚无阶段」 |
+| 递归自我改进 / 说明书 | `start_improve` / `harness_status` | 全称出现在回复里；一键唤醒走 `#self-improve-dialog`，报备整台代理一轮，准许后才开工 | 因子模块 `#self-improve-status`；无数据则「尚无阶段」 |
 | 总览 / 其他 | `overview` | 文本总览，不在脉冲画三列 | 板块用 overview 字段 |
 | 小行星 / 策略包 | `list_asteroids` / `get_asteroid` | 空态点等大卡对准；下一句带「关于小行星「name」」 | 点卡展开为大卡审视层 |
 
@@ -168,7 +169,7 @@
        策略（#sec-strategy；草案整节隐藏）：
          风格：两键分段「保守 / 激进」（#asteroid-style，data-style=conservative|aggressive）
          止损 % / 止盈 %：表格数字输入（#asteroid-stop / #asteroid-take）
-         同资产线 RSI 族：.leg-chip 多选；种子的本因子勾选且禁用
+         同资产线目录因子：.leg-chip 多选；种子的本因子勾选且禁用
          「组成新行星」（#asteroid-compose）：种子可见；组合行星与草案隐藏
          `#asteroid-formulas`：每条勾选的腿先标「公式」再标「Python」。公式是可还原的数学（Wilder RSI + 信号），表格/脉冲用一行 `rule`。Python 分三份可复制策略：聚宽 `initialize`/`handle_data`、Ptrade `initialize`/`handle_data`+`set_universe`、迅投 QMT `#coding:gbk` + `init`/`handlebar`。信号核是 `compute_signal`，无 import、不依赖本仓库。复制后改 `SECURITY`。走步仍走内核，不 exec 这段文字。
          说明（#asteroid-strategy-note）：风格与止盈止损只改这一本仓，不打开主网，不跨资产线
@@ -178,18 +179,18 @@
          元信息 #backtest-meta：保留现有行（标的 · 资产线 · **风格** · **止损/止盈** · 区间 · 窗口起止 · K · 盘源真K线/TWS/合成 · 费率 · 起始净值 · 年化 · 范围）。合成必须写「合成」，不得扮成真盘。把「样本外」改成「时段留出」（末段约 1/5，同一套冻结核）。再加两行成交时钟（有报告即显示，文案冻结）：
            回测成交 → 信号后下一根收盘
            纸面成交 → 当根最新收盘
-         图例 .backtest-legend：这颗（实线溪水）· RSI(14)（虚线河石）· 买入持有（细溪水/河石）· 现金（发丝线，权益=1.0）。这颗 = **净**权益。禁止第五条毛收益曲线
-         图 [data-chart] 约 200px：四条净序列 + 可选单位线；其下 .backtest-axis 起止时间。`aria-label`「回测净权益，对照 RSI(14)、买入持有和现金」
-         统计 #backtest-stats：紧凑定义格，不是模块网格。先写 毛收益 / 净收益 / 费用拖累（带 +/−），再写现有 盈亏比 / 胜率 / 均赢 / 均亏 / 换手 / 持仓暴露 / 切片胜出 / 时段留出 vs RSI(14)
+         图例 .backtest-legend：这颗（实线溪水）· 现任冠军（虚线河石；种子仍是 RSI(14) 时写 RSI(14)）· 买入持有（细溪水/河石）· 现金（发丝线，权益=1.0）。这颗 = **净**权益。禁止第五条毛收益曲线
+         图 [data-chart] 约 200px：四条净序列 + 可选单位线；其下 .backtest-axis 起止时间。`aria-label`「回测净权益，对照 {现任冠军}、买入持有和现金」
+         统计 #backtest-stats：紧凑定义格，不是模块网格。先写 毛收益 / 净收益 / 费用拖累（带 +/−），再写现有 盈亏比 / 胜率 / 均赢 / 均亏 / 换手 / 持仓暴露 / 切片胜出 / 时段留出 vs 现任冠军
          `#backtest-months`：新块（DOM 在 stats 之后、folds 之前）。`.backtest-month-grid` 里一排 `.backtest-month` 胶囊。Caption/kicker「净收益·按月」。正 `.is-up` 溪水、负 `.is-down` 灯笼椒、零 `.is-zero` muted；格内必须有带符号的数字。不是彭博日历。无 `monthly_net` 则整块 hidden
-         `#backtest-folds`：kicker「全样本切片诊断」（禁止「走步折叠」/「走步折叠 Sharpe」，那会读成每折重拟合的样本外）。Caption「同一套规则切三段连续窗口；折初预热已剔除；折间隔离 1 根；不是每折重拟合。」折格仍可写 折 / 窗口 / 这颗 / RSI(14) / 根数
+         `#backtest-folds`：kicker「全样本切片诊断」（禁止「走步折叠」/「走步折叠 Sharpe」，那会读成每折重拟合的样本外）。Caption「同一套规则切三段连续窗口；折初预热已剔除；折间隔离 1 根；不是每折重拟合。」折格仍可写 折 / 窗口 / 这颗 / 现任冠军 / 根数
          `#backtest-factors`：每个因子同一风格、同一窗口独立走步（公式一行 + 收益/Sharpe）。Python 只在策略节 `#asteroid-formulas`。Caption 写明风格和日子。不是组合盈亏
          同列 #backtest-universe：同资产线其它标的独立行（标的 收益 Sharpe 回撤 盘源）。Caption「同资产线独立走步，不是组合盈亏。」D007：不跨资产线合成
          成交 #backtest-trades：方向 · 开/平 · 价 · 持有根数 · 盈亏%。未平仓标「未平」。空：「这段没有成交。」
          `#backtest-style` 保守/激进与策略节同步。`#backtest-presets` 含 1个月 / 3个月 / 全部 / 自选（自选按下时日期生效）。`#backtest-span-hint` 写 ISO 起止。按钮 #asteroid-backtest「回测」紧挨日期，≥44px。POST 带当前纸上的 style / 止盈止损 / window，不必先保存。不 POST /v1/research，不打开主网，不打到模拟实盘总账
        空节保留标题 +「草案」，不编造成交、不合成盈亏、不发明价格
        复盘可写「合成盘口」vs「真K线」，缺字段走空态
-       真实 id：可改名称与假设（PATCH /v1/asteroids/{id}）；保存（#asteroid-save）一并写入风格 / 止盈止损；组合行星还可改 factor_ids。Grok Bot POST /v1/grokbot {asteroid_id} 隔夜研究并复盘；「针对挖掘」POST /v1/research {asteroid_id} 本机一轮，失败则切回脉冲说「开始研究」。两者都会写复盘。Grok Bot 运行中文案「Grok Bot 研究中…」，玻璃胶囊呈按下/忙碌，不另加 chrome。不打开主网。界面不把「针对挖掘」打到正在跑的模拟实盘总账
+       真实 id：可改名称与假设（PATCH /v1/asteroids/{id}）；保存（#asteroid-save）一并写入风格 / 止盈止损；组合行星还可改 factor_ids。对这颗的研究只留「针对挖掘」：POST /v1/research {asteroid_id} 本机立刻跑一轮，失败则切回脉冲说「开始研究」。会写复盘。玻璃胶囊呈按下/忙碌，不另加 chrome。不打开主网。界面不把「针对挖掘」打到正在跑的模拟实盘总账。审视层不放 Grok Bot，也不再画 `#asteroid-grokbot`。递归自我改进是整台代理一轮，不挂在这一颗上
   → Esc / 关闭 / 点遮罩：回到等大网格
   → prefers-reduced-motion：无放大动画、无透视旋转；策略簇不加额外动效；凸面静帧仍在
 ```
@@ -202,28 +203,60 @@
 - 在脉冲显示模块网格。
 - 把递归自我改进缩写成 RSI。
 - 从唤醒对话框 POST `/v1/research`。
+- 在 composer 里做调教管理面板（钉住 / 退役 / 种类筛）。`#pulse-memory` / `#pulse-memory-filters` / `#pulse-memory-list` / `#pulse-memory-note` 不是必须钩子，不要加回。
+- 把 `#pulse-context` 画成 RSI 轨道、灯笼椒饼图、OLED 底，或拆成自转模块卡。容量圆是必须钩子，只读。
 
-### 6. 唤醒递归自我改进（脉冲）
+### 6. 唤醒递归自我改进（整台代理一轮）
 
-一键唤醒是 composer chrome，不是第二仪表盘。自转只显示一行阶段。
+一键唤醒是 composer chrome，不是第二仪表盘。自转只显示一行阶段。递归自我改进对着**整台代理**，不是一颗小行星。默认报备 `mode: "global"`。点唤醒仍是先 POST 报备，再等人准许开工。
 
 ```
-用户点 #pulse-self-improve「唤醒递归自我改进」
+用户点 #pulse-self-improve「唤醒递归自我改进」，或点自转 #self-improve-status
   → 打开 #self-improve-dialog（浓玻璃 + 泡沫遮罩，同停机对话框材料）
-  → 内核填：能力清单 #self-improve-inventory（能力/数据源/工具/缺口）
-             资源报价 #self-improve-quote（时间、轮次、token、预估研究、预估回测）
-             请求权限 #self-improve-scope-list
-  → 冻结核文案固定：永不赋予：改停机门、改限额、挪用真实资金、外环私自打开主网。
+  → 派发 pulsar:self-improve-open（detail.mode === "global"，detail.live === false）
+  → 若已有已报备 / 进行中 / 刚完成的阶段：GET 现有；否则 POST /v1/self-improve { mode: "global" }
+  → 人在对话框里：
+       滚动区先报价再权限：#self-improve-quote（时间、轮次、token、预估赛马、预估回测）· #self-improve-scope-list。清单 / 进度 / 简报排在后面。
+       控制页脚（始终看得见，不是设置页）：
+         开定时：#self-improve-schedule 开关「按间隔报备」+ #self-improve-interval 下拉 1 小时 / 6 小时 / 24 小时 / 7 天（值 3600 / 21600 / 86400 / 604800）
+         没勾 #self-improve-standing：到点只报备，等人点准许开工
+         勾了「已授权范围内定时开工」：到点可在人已收权限内自己跑一轮；仍不打开主网，不改停机和限额
+         待人准许的新公式 / 新马列在 #self-improve-horses。模型不能自己准许。
+         点 #self-improve-grant「准许开工」
+       中途介入：#self-improve-pause 暂停定时；#self-improve-stop 停这一轮
+       知情：#self-improve-informed「看简报」一直能打开 #self-improve-briefing
+  → 冻结核文案固定：永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。
   → #self-improve-live 保持未勾选且 disabled。文案：主网成交 · 不会被外环自己打开
   → 取消 / Esc / 点遮罩：关闭，不开工
-  → 准许开工 #self-improve-grant：派发 pulsar:self-improve-grant（detail.live === false）
-       不 POST /v1/research，不改 live_enabled
+  → 准许开工 #self-improve-grant：派发 pulsar:self-improve-grant（detail.live === false，mode === "global"）
+       再 POST /v1/self-improve/{id}/start。不 POST /v1/research，不改 live_enabled
   → 阶段结束后内核揭开 #self-improve-briefing，或 clone #self-improve-briefing-card 进线程
-       阶段简报 · 是否达成（模拟收益 / 对照 RSI(14) / 说明书去留）· 缺口
-       RSI(14) 只指相对强弱指标。缺口写明缺什么，不编造舆情或真金。
+       阶段简报 · 是否达成（模拟收益 / 对照现在最好的 / 说明书去留）· 缺口
+       界面里的 RSI 只指相对强弱指标。缺口写明缺什么，不编造舆情或真金。
+       若这一轮是定时跑完的：状态行写「有简报未看」，直到人点 #self-improve-informed
 自转
-  → #self-improve-status data-stage=proposed|running|done
+  → #self-improve-status 一行，可点开对话框
+  → data-stage="" | proposed | running | done | scheduled | paused | unread
+  → 中文：尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看
+  → 一行只说最要紧的：进行中 → 已报备 → 有简报未看 → 定时已暂停 → 定时已开 → 本阶段完成 → 尚无阶段
   → 默认「递归自我改进 · 尚无阶段」。不是新模块。
+```
+
+### 7. 上下文容量圆（脉冲 composer）
+
+`#pulse-context` 是必须钩子。坐在 `#pulse-model` 与 `#pulse-self-improve` 之间。不是第二仪表盘，不是 RSI 轨道，不是按钮。
+
+```
+overview.context 或聊天 result.context {used, budget, pressure, pressure_zh}
+  → paintPulseContext
+  → --pulse-context-pct = used/budget（0–100）
+  → data-pressure = ok | tight | full
+  → aria-label / aria-valuetext = 「上下文容量 12% · 宽裕」
+  → title 固定「偏紧会让出较早工具结果，不会打开主网。」
+缺字段：保持 0% · 宽裕，不编造预算
+Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
+自转小窗：圆环缩到 16px，命中仍 44px，不拆成模块卡
+减少动态：不转圈。减少透明：描边变实色，不填灯笼椒 / OLED
 ```
 
 ---
@@ -254,17 +287,17 @@
 | --- | --- | --- |
 | 脉冲线程 | 问候在淡溪水光斑下，不是假气泡。无副文案、无芯片、输入无占位。左上只有 44px「新对话」 | 直接打字 |
 | 脉冲小行星排 | `asteroids` 空或缺失则不出现 | 有项才可点选对准（等大卡） |
-| 脉冲记忆 | 折叠「记忆」。总览 `memories` 空则只留这一轮笔记 | 写下「这一轮要记住的」 |
-| 脉冲历史 | 无过去会话则不出现「历史」 | 新对话后才会列出 |
+| 脉冲历史 | 无过去会话则不出现「历史」。展开后可搜标题 / 摘要 | 新对话后才会列出 |
+| 脉冲容量圆 | 缺 context：0% · 宽裕，安静细环 | 内核写入 used/budget；偏紧只加深描边 |
 | 行情热点 | 缺涨跌幅：热点未到。缺涨跌幅时不编造 | — |
 | 自转小行星 | 接口未到：三颗等大草案卡，点开五节皆草案（策略整节隐藏） | 点开展开大卡；有数据后替换草案 |
-| 因子模块 | 还没有 RSI 族研究循环。回到脉冲，问「开始研究」。 | 「去脉冲」切模式 |
+| 因子模块 | 还没有目录研究循环。回到脉冲，问「开始研究」。 | 「去脉冲」切模式 |
 | 模拟实盘持仓 | 空仓。过门后自动记模拟成交。 | 无下单 CTA |
 | 模拟实盘成交 | 尚无模拟成交。回滚研究说明书不会回滚已经记下的成交。 | — |
 | 递归自我改进快照 | 快照未挂到总览。在脉冲问「说明书」或「递归自我改进」。 | 芯片/切模式 |
 | 唤醒对话框清单 | 能力/数据源/工具「尚未报备」；权限「尚未列出本阶段权限。」 | 内核填钩子，不编造舆情或真金 |
 | 阶段简报 | `#self-improve-briefing` 默认 hidden | 有阶段结果再揭开 |
-| 自转外环行 | `#self-improve-status`「递归自我改进 · 尚无阶段」 | 内核写 proposed/running/done |
+| 自转外环行 | `#self-improve-status`「递归自我改进 · 尚无阶段」 | 内核写阶段与定时；见 §6 |
 | 回测走步包 / 按月 / 切片 | 无填好的报告则 `#backtest-packet` `#backtest-months` `#backtest-folds` 保持 hidden | 点「回测」出报告后再揭开；不要空下载、不要编造月份 |
 | RSI 读数 | RSI(14) — · 待接入 | 超卖 30 / 超买 70 占位仍在 |
 | 资产 | 权益 — · 现金 — | 三列仍在 |
@@ -319,15 +352,15 @@
 
 ## 无障碍
 
-- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 模式 → 币种 → 模型 → 记忆 → 唤醒递归自我改进 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。自转：模式 → 币种 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。状态图标不进 Tab。唤醒钮在自转 `display: none`，不进 Tab。
+- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → 币种 → 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → 币种 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。状态图标不进 Tab。容量圆只读，不进 Tab。唤醒钮在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。
 - 小行星按钮是原生 `button`。脉冲选中用 `aria-pressed`；自转展开用 `aria-expanded`。审视层 `role="dialog"`，Esc / 关闭 / 遮罩退出。角标装饰 `aria-hidden`；市场名只在 `aria-label`。策略风格是两键 `aria-pressed` 分段；止损 / 止盈有可见 label；`.leg-chip` 用原生 checkbox（视觉隐藏、命中整颗胶囊）。组合芯片装饰 `aria-hidden`，卡 `aria-label` 含「组合」。`#backtest-packet` 有报告才进 Tab（文案「下载走步包」，命中 ≥44px）。`#backtest-months` 格内写带符号的净收益，颜色不是唯一通道；月格不进 Tab。
 - 固定顶栏不得挡住焦点（WCAG 2.2 Focus Not Obscured）：`scroll-padding-top` 与 spacer 同步 `--chrome-offset`。
-- 分段按钮：`aria-pressed` 匹配可见选中态。
+- 分段按钮：`aria-pressed` 匹配可见选中态。Composer chrome 是 `#pulse-model` + `#pulse-context` + `#pulse-self-improve`。容量圆 `role="meter"`，不是按钮，不要 `aria-pressed`。不要为调教再加一层种类钮。
 - 装饰光斑 / 色点：`aria-hidden="true"`。
 - 停机对话框：`role="alertdialog"`，Esc / 取消关闭，破坏性靠右。
-- 递归自我改进对话框：`role="dialog"`，Esc / 取消 / 遮罩关闭。准许开工靠右，溪水填充，不是灯笼椒。`#self-improve-live` disabled，不进 Tab。
+- 递归自我改进对话框：`role="dialog"`，Esc / 取消 / 遮罩关闭。准许开工靠右，溪水填充，不是灯笼椒。`#self-improve-live` disabled，不进 Tab。定时开关 / 间隔 / 已授权范围内开工 / 暂停 / 停这一轮 / 看简报命中 ≥44px。焦点顺序：标题 → 看简报 → 清单与报价 → 权限 → 定时条 → 待准许名单 → 暂停 / 停这一轮 → 取消 → 准许开工。
 - RSI：轨道旁必须有「RSI(周期) 值 · 超卖/中性/超买」文本。
-- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开。减少透明：`#thinking-row` 与 composer 玻璃变实色。
+- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-model` / `#pulse-self-improve` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
 - `.send-pulsar` / `.pulse-spin` 装饰 `aria-hidden`。忙碌态用 `aria-busy`。可见标签是「思考」（原生 `details/summary` 宣布展开/折叠）。
 - 命中区 ≥ 44px。焦点环 2px 偏移，对比 ≥ 3:1。
 
@@ -344,7 +377,7 @@
 | 审视五节 | 假设 / 策略 / 回测 / 挖掘 / 复盘（空则「草案」；草案隐藏策略节） |
 | 策略风格 | 保守 / 激进 |
 | 止盈止损 | 止损 % / 止盈 % |
-| 因子腿 | 同资产线 RSI 族 |
+| 因子腿 | 同资产线目录因子 |
 | 组成新行星 | 组成新行星（种子可见；组合行星与草案隐藏） |
 | 组合卡 | 组合（安静芯片，与状态芯片同一行） |
 | 对准 | 对准 {name}（可取消） |
@@ -356,10 +389,10 @@
 | 展开 | 展开到脉冲 Pulse |
 | 币种 | 脉冲与自转：顶栏下玻璃簇 $ / ¥ |
 | 资产线 | BTC 现货 / 美股 / 美股期货（下挂 `crypto_spot` 等 id，muted） |
-| 因子模块 | 因子挖掘与自迭代 · RSI 族 · 外环是递归自我改进 |
+| 因子模块 | 因子挖掘与自迭代 · 目录因子 · 外环是递归自我改进 |
 | 模拟实盘模块 | 模拟实盘与复盘自进化 · 回滚说明书 ≠ 回滚成交 |
 | 市场模块 | 行情（关注 · 市场条 · 热点；三条资产线分列） |
-| 回测 | 回测 · 对照 RSI(14)、买入持有和现金 |
+| 回测 | 回测 · 对照现任冠军、买入持有和现金 |
 | 回测空态 | 还没有回测。先选风格和区间，点回测。每个因子同一窗口独立走步。公式 / Python 在上面策略节。不会打开主网，也不打到模拟实盘总账。 |
 | 回测盘源 | 真K线 / TWS / 合成（合成不得写成真盘或「合成盘口」扮活） |
 | 回测徽章 | 合成（`#backtest-tape-badge`，仅 `tape=synthetic`） |
@@ -369,26 +402,36 @@
 | 回测切片 | 全样本切片诊断 |
 | 回测切片说明 | 同一套规则切三段连续窗口；折初预热已剔除；折间隔离 1 根；不是每折重拟合。 |
 | 回测留出 | 时段留出（禁止「样本外」） |
-| 回测留出对照 | 时段留出 vs RSI(14) |
+| 回测留出对照 | 时段留出 vs 现任冠军（种子仍是 RSI(14) 时写 RSI(14)） |
 | 回测切片胜出 | 切片胜出（禁止「折叠胜出」） |
 | 回测按月 | 净收益·按月 |
 | 回测走步包 | 下载走步包 |
 | 回测同列 | 同资产线独立走步，不是组合盈亏。 |
 | 回测成交空 | 这段没有成交。 |
-| 回测拒绝·留出 | 时段留出未击败 RSI(14)（键 `holdout_did_not_beat_baseline`） |
+| 回测拒绝·留出 | 时段留出未击败现任冠军（键 `holdout_did_not_beat_incumbent`；种子仍在位时 `holdout_did_not_beat_baseline`） |
 | 回测拒绝·切片 | 切片诊断多数未过（键 `walk_forward_majority_failed`） |
 | 新对话 | 新对话 |
 | 历史 | 历史 |
-| 记忆 | 记忆 · 脉冲会读也会写。这不是设置页，也不会打开主网。 |
+| 搜对话 | 搜标题或摘要 |
+| 调教 | 无控件。从对话正向经验和调试过程摘取，自动进系统提示。 |
 | 模型 | Grok / DeepSeek / 兼容 / 本地规则（换模型不会打开主网） |
+| 上下文容量 | `#pulse-context` aria-label「上下文容量 12% · 宽裕」（pressure_zh：宽裕 / 偏紧 / 已满） |
+| 容量说明 | 偏紧会让出较早工具结果，不会打开主网。 |
 | 唤醒 | 唤醒递归自我改进 |
-| 唤醒说明 | 这一阶段要自行进化量化策略，目标是模拟或已准许的成交收益。先看资源和权限，准许后才开工。 |
+| 唤醒说明 | 这一轮对着整台代理。先看资源和权限，准许后才开工。不是针对一颗小行星。 |
 | 准许 / 取消 | 准许开工 / 取消 |
-| 冻结核 | 永不赋予：改停机门、改限额、挪用真实资金、外环私自打开主网。 |
+| 冻结核 | 永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。 |
 | 主网成交勾选 | 主网成交 · 不会被外环自己打开（保持未勾选） |
+| 按间隔报备 | 按间隔报备（`#self-improve-schedule`） |
+| 间隔 | 1 小时 / 6 小时 / 24 小时 / 7 天 |
+| 已授权范围内定时开工 | 勾选后，到点可在已收权限内自己跑一轮。仍不打开主网，不改停机和限额。没勾时，定时只报备，等人点准许开工。 |
+| 暂停定时 | 暂停定时 |
+| 停这一轮 | 停这一轮 |
+| 看简报 | 看简报 |
+| 待人准许 | 没有待准许的新公式或新马。模型不能自己准许。 |
 | 缺口 | 缺口会写明缺什么，不编造舆情或真金。 |
-| 阶段简报 | 阶段简报 · 是否达成（模拟收益 / 对照 RSI(14) / 说明书去留）· 缺口 |
-| 自转外环行 | 递归自我改进 · 尚无阶段 / 已提出 / 进行中 / 本阶段完成 |
+| 阶段简报 | 阶段简报 · 是否达成（模拟收益 / 对照现在最好的 / 说明书去留）· 缺口 |
+| 自转外环行 | 递归自我改进 · 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 |
 | 资产模块 | 个人资产纵览 |
 | 分账合计 | 分账合计 · 仅展示，不是交易数字 |
 | 状态芯片 | 模拟实盘 / 拒绝 / 候选 |
@@ -398,8 +441,7 @@
 | 待分资产线 | 晋升行缺少资产线，不能并入任一列。 |
 | 默认关注 | 默认关注（占位，不是券商数据） |
 | 草案 | 草案 |
-| 审视动作 | 钉到脉冲 · 保存 · Grok Bot · 针对挖掘 |
-| Grok Bot | Grok Bot / Grok Bot 研究中…（隔夜云端研究 + 复盘这一颗；不是本机「针对挖掘」） |
+| 审视动作 | 钉到脉冲 · 保存 · 针对挖掘 |
 
 ---
 
@@ -425,7 +467,7 @@
 | `audit[]` / `memories[]` / `risk_events[]` | 复盘 / 失败记忆 |
 | `ui.modes` / `GET /v1/ui` | `["pulse","spinning"]` + default |
 | `harness[]` / `harness_snapshots[]` | 递归自我改进说明书版本；与成交分列 |
-| `self_improve` / `ui.self_improve`（待内核） | 见下表。缺字段走空态，不编造舆情或真金 |
+| `self_improve` / `ui.self_improve`（待内核） | 阶段 + `schedule` + `pending_horses`。缺字段走空态，不编造舆情或真金 |
 | `orders[]` / `fills[]`（按 `sleeve_id`） | 模拟实盘复盘 |
 | `watchlists` | 按资产线关注。现已接 `{sleeve_id, symbols:[{symbol,last,primary?}]}`；也接受 map / 扁平数组。缺则 **默认关注** 占位 |
 | `fx.usd_cny`（或 `overview.fx`） | USD↔CNY 汇率；缺则「汇率待接」 |
@@ -439,22 +481,27 @@
 | `overview.asteroids[]` | `{id,name,default_name,hypothesis_locked,sleeve_id,factor_id,factor_ids,style,stop_loss_pct,take_profit_pct,mix,state,hypothesis,mining_next}`。脉冲空态画等大卡排；自转画等大卡网格。`default_name` 用于判断是否剥掉资产线后缀。`mix: true` 的 `ast_mix_*` 是另开的组合卡，不是跨资产线合仓 |
 | `GET /v1/asteroids/{id}` | `{ok, asteroid, promotion, evaluations, mining, last_backtest}`。`asteroid.default_name` 与 `asteroid.mining` 同步下发。审视层：假设 ← hypothesis；策略 ← `style` / `stop_loss_pct` / `take_profit_pct` / `factor_ids` / `mix`；回测 ← `last_backtest.metrics`（见下表）；挖掘 ← `mining.narrative`（若有）否则 evidence/promotion；复盘 ← evaluations。缺则草案（策略整节隐藏）。总览仍可剥掉曲线 |
 | `PATCH /v1/asteroids/{id}` | `{name, hypothesis, style, stop_loss_pct, take_profit_pct}` 保存；组合行星可带 `factor_ids`。草案行星不调用 |
-| `POST /v1/asteroids` | 种子上「组成新行星」：同资产线至少两个 RSI 族。成功打开新的 `ast_mix_*` 卡 |
+| `POST /v1/asteroids` | 种子上「组成新行星」：同资产线至少两个目录因子。成功打开新的 `ast_mix_*` 卡 |
 | `POST /v1/research {asteroid_id}` | 自转「针对挖掘」。旧进程若不收 body，界面回落到脉冲「开始研究」 |
-| `POST /v1/grokbot {asteroid_id}` | 自转行星「Grok Bot」：排队研究+校验，预算内跑完并刷新复盘。不带主网钥匙 |
-| `GET /v1/grokbot/jobs?asteroid_id=` | 该行星队列状态：queued / running / done / failed |
-| `POST /v1/chat {message, asteroid_id?}` | 脉冲对准后附带 id，**不改写原文**（避免「小行星」抢走风控路由）。`start_research` 已用该 id 钉对；其它工具仍忽略 |
+| `POST /v1/chat {message, asteroid_id?}` | 脉冲对准后附带 id，**不改写原文**（避免「小行星」抢走停机路由）。`start_research` 已用该 id 钉对；其它工具仍忽略 |
 
-**展示字段：** `overview.asteroids[].default_name` 判断种子名并剥掉资产线后缀。`GET /v1/asteroids/{id}` 的 `mining.narrative` 填挖掘节；尚未本机针对挖掘、也尚未 Grok Bot 复盘时回退 evidence/promotion。复盘可由「针对挖掘」或「Grok Bot」写入，不是只有前者。`hypothesis_locked` 总览和详情都有。聊天 `asteroid_id` 已附带。缺失不编造券商盘口。
+**展示字段：** `overview.asteroids[].default_name` 判断种子名并剥掉资产线后缀。`GET /v1/asteroids/{id}` 的 `mining.narrative` 填挖掘节；尚未本机针对挖掘时回退 evidence/promotion。复盘由「针对挖掘」写入。`hypothesis_locked` 总览和详情都有。聊天 `asteroid_id` 已附带。缺失不编造券商盘口。界面不再画 Grok Bot。
 
-聊天 POST `/v1/chat` `{message, asteroid_id?, memory?}` 返回 `{tool, reply, data, trace?}`，也可 SSE：`thought` 文本追加进 `.thinking-body`，`tool` 写成句子（如「调用 …」）而不是列表。脉冲用 `tool`+`data` 画线程内事实卡。`memory` 是展示字段：`{note, items, session_id}`，父级可让代理读写；缺则忽略。不要把原始 JSON 铺进气泡。不要提供从聊天打开 LIVE 的字段或按钮。
+聊天 POST `/v1/chat` `{message, asteroid_id?}` 返回 `{tool, reply, data, trace?}`，也可 SSE：`thought` 文本追加进 `.thinking-body`，`tool` 写成句子（如「调用 …」）而不是列表。脉冲用 `tool`+`data` 画线程内事实卡。调教从对话正向经验和调试过程摘取，自动进系统提示；界面不渲染列表，也不提供钉住 / 退役。若仍下发 `memory` 展示字段则忽略，不要铺进 composer。不要把原始 JSON 铺进气泡。不要提供从聊天打开 LIVE 的字段或按钮。
 
 父级待加的展示字段（不改晋升数学）：
 
 | 字段 | 用途 |
 | --- | --- |
+| `overview.self_improve.schedule` | `{enabled,paused,interval_seconds,interval_zh,standing,standing_scopes,unseen_briefing,pending_horses_n,note}`。形状见 `schedule_public` |
+| `overview.self_improve.pending_horses[]` | `{id,label,kind,source,status:"proposed"}`。只列待人准许的新公式 / 新马 |
+| `POST /v1/self-improve` | 界面已改发 `{mode:"global"}`。Python 已收 global，默认值仍可 thrifty，界面不再发 thrifty |
+| `POST /v1/self-improve/schedule` | `{enabled,paused,interval_seconds,standing}`。界面会 POST；404 时只留本地态 + 事件 |
+| `POST /v1/self-improve/{id}/stop` | 停这一轮。库里已有 `cancel_requested` |
+| `POST /v1/self-improve/informed` | 人已看简报，清掉 `unseen_briefing` |
 | `overview.llm.provider` | `#pulse-model` 当前底座 grok/deepseek/compatible/rules |
-| `POST /v1/chat.memory` | 会话笔记 + `overview.memories`，代理可读可写 |
+| `overview.context` / 聊天 `result.context` | `{used,budget,pressure,pressure_zh}` → `#pulse-context`。`pressure` = `ok`/`tight`/`full`；`pressure_zh` = 宽裕/偏紧/已满。缺字段保持 0% · 宽裕，不编造预算 |
+| 调教（内核摘取） | 从对话正向经验和调试过程进系统提示。不要接 `#pulse-memory*`。`#pulse-session-search` 仍搜标题 / 摘要 |
 | `evaluations[].metrics.equity_curve` | 回测「这颗」曲线。只在 `GET /v1/asteroids/{id}` 下发即可，总览可继续剥掉 |
 | `evaluations[].metrics.baseline_equity_curve` | 回测 RSI(14) 对照。缺则只画这颗 |
 | `last_backtest.metrics` | 审视层回测报告。钩子与字段见下 |
@@ -467,11 +514,11 @@
 | `#backtest-tape-badge` | 文案「合成」；非合成则 hidden | `tape === "synthetic"`。禁止「合成盘口」 |
 | `#backtest-packet` | ghost 按钮「下载走步包」，≥44px，坐在 `.backtest-kicker-end`、徽章右侧 | 有填好的报告才去掉 `hidden`。点击下载 JSON（`last_backtest` + 下列展示字段）。文件名 `pulsar-walk-{asteroid_id}.json`。禁止夹带模拟实盘成交或 live 开关 |
 | `#backtest-meta` | `<div><dt>…</dt><dd>…</dd></div>` | **保留现有行**：`symbol` 标的；`sleeve_id`→BTC 现货/美股/美股期货；`style` 风格；`stop_loss_pct`/`take_profit_pct` 止损 / 止盈；区间；`first_ts`/`last_ts`/`calendar_days` 窗口；`timeframe` **1h K** + `bar_count` **N根**；`tape` 真K线/TWS/合成；`fee_bps` 费率；`initial_nav` 起始净值；`sharpe_basis` 年化；范围「未开主网 · 非模拟实盘成交」。**改名**：原「样本外」dt 改为「时段留出」，值仍用 `oos_window` / `holdout_window` / `oos_first_ts`–`oos_last_ts`（末段约 1/5，同一冻结核）。**追加两行（有报告即写，文案冻结）**：回测成交 → 信号后下一根收盘（`fill_clock.backtest`=`next_bar_close`）；纸面成交 → 当根最新收盘（`fill_clock.paper`=`same_bar_last_close`）。缺字段仍显示冻结中文 |
-| `.backtest-legend` | 有曲线则揭 hidden | 这颗 / RSI(14) / 买入持有 / 现金。线型不靠颜色单独区分。这颗 = 净权益 |
-| `[data-chart]` | SVG `.backtest-chart` ~200px | **净** `equity_curve` `.curve-self`；`baseline_equity_curve` `.curve-base`；`buy_hold_curve` `.curve-hold`；`cash_curve` `.curve-cash`；单位 1.0 `.curve-unity`。禁止第五条毛曲线。`aria-label`「回测净权益，对照 RSI(14)、买入持有和现金」 |
+| `.backtest-legend` | 有曲线则揭 hidden | 这颗 / 现任冠军（`benchmarks.incumbent.label`，种子仍是 RSI(14) 时写 RSI(14)） / 买入持有 / 现金。线型不靠颜色单独区分。这颗 = 净权益 |
+| `[data-chart]` | SVG `.backtest-chart` ~200px | **净** `equity_curve` `.curve-self`；`baseline_equity_curve` `.curve-base`；`buy_hold_curve` `.curve-hold`；`cash_curve` `.curve-cash`；单位 1.0 `.curve-unity`。禁止第五条毛曲线。`aria-label`「回测净权益，对照 {现任冠军}、买入持有和现金」 |
 | `.backtest-axis` | 起 — 止 | `first_ts` — `last_ts` |
-| `#backtest-stats` | 四列定义格（~900px 两列） | **先写** `gross_return` 毛收益；`net_return`（缺则 `total_return`）净收益；`fee_drag` 费用拖累。**再写现有** `profit_factor` 盈亏比；`win_rate` 胜率；`avg_win` 均赢；`avg_loss` 均亏；`turnover` 换手；`exposure` 持仓暴露；`fold_wins`/`folds` **切片胜出**；`test_sharpe`/`baseline_test_sharpe` **时段留出 vs RSI(14)**。带 +/−，不只靠颜色。禁止 dt「收益」同时冒充毛和净 |
-| `#backtest-folds` | kicker + 折片或表；无折则 hidden | kicker **全样本切片诊断**（禁止「走步折叠」）。Caption **同一套规则切三段连续窗口；折初预热已剔除；折间隔离 1 根；不是每折重拟合。** `fold_rows[]`：`fold` `first_ts` `last_ts` `sharpe` `baseline_sharpe` `bars` `beat_rsi14`。协议：`fold_kind`=`slice_diagnostics`；`fold_warmup_purged`=`true`；`fold_embargo_bars`=`1`。键名可留 `walk_forward_*`，界面不写「走步折叠」 |
+| `#backtest-stats` | 四列定义格（~900px 两列） | **先写** `gross_return` 毛收益；`net_return`（缺则 `total_return`）净收益；`fee_drag` 费用拖累。**再写现有** `profit_factor` 盈亏比；`win_rate` 胜率；`avg_win` 均赢；`avg_loss` 均亏；`turnover` 换手；`exposure` 持仓暴露；`fold_wins`/`folds` **切片胜出**；`test_sharpe`/`baseline_test_sharpe` **时段留出 vs 现任冠军**。带 +/−，不只靠颜色。禁止 dt「收益」同时冒充毛和净 |
+| `#backtest-folds` | kicker + 折片或表；无折则 hidden | kicker **全样本切片诊断**（禁止「走步折叠」）。Caption **同一套规则切三段连续窗口；折初预热已剔除；折间隔离 1 根；不是每折重拟合。** `fold_rows[]`：`fold` `first_ts` `last_ts` `sharpe` `baseline_sharpe` `bars` `beat_incumbent`。协议：`fold_kind`=`slice_diagnostics`；`fold_warmup_purged`=`true`；`fold_embargo_bars`=`1`。键名可留 `walk_forward_*`，界面不写「走步折叠」 |
 | `#backtest-months` | kicker/caption「净收益·按月」+ `.backtest-month-grid`；无数据 hidden | `monthly_net[]`：`{year, month, net_return}`。单元格 `.backtest-month` + `.is-up` / `.is-down` / `.is-zero`。格内写 +/− 百分数。不是日历热力图。缺数组则整块 hidden，不编造 0 |
 | `#backtest-universe` | 同行，非表盘 | `universe[]`：`symbol` `total_return` `sharpe` `max_drawdown` `tape`。Caption「同资产线独立走步，不是组合盈亏。」仅同 `sleeve_id`。`primary` 可加粗本册。不要买入持有/平仓列 |
 | `#backtest-trades` | 紧凑列表 | `trade_list[]`：`side` 多/空；开/平价 `entry`/`exit`；`bars_held` 持有根数；`pnl_pct` 盈亏%。`open: true` 标 **未平**。空列表：「这段没有成交。」 |
@@ -490,13 +537,14 @@
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-model`、`#pulse-memory`、`#pulse-self-improve`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 
 | 钩子 | 填 | 字段 / 事件 |
 | --- | --- | --- |
-| `#pulse-self-improve` | 文案固定「唤醒递归自我改进」 | 点击已打开对话框并派发 `pulsar:self-improve-open` |
+| `#pulse-context` | `role="meter"` 只读圆；`--pulse-context-pct`、`data-pressure`、`aria-label`「上下文容量 n% · {pressure_zh}」 | `overview.context` 与聊天 `result.context`：`used`/`budget`/`pressure`/`pressure_zh`。`tabindex="-1"`。title 固定「偏紧会让出较早工具结果，不会打开主网。」不是按钮，不打开主网，不是 RSI |
+| `#pulse-self-improve` | 文案固定「唤醒递归自我改进」 | 点击已打开对话框并派发 `pulsar:self-improve-open`（`detail.mode === "global"`，`detail.live === false`） |
 | `#self-improve-abilities` | 文本 | `self_improve.inventory.abilities` |
 | `#self-improve-sources` | 文本 | `self_improve.inventory.sources` |
 | `#self-improve-tools` | 文本 | `self_improve.inventory.tools` |
@@ -507,9 +555,16 @@ CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking
 | `#self-improve-research-est` | 文本 | `self_improve.quote.research_est` |
 | `#self-improve-backtest-est` | 文本 | `self_improve.quote.backtest_est` |
 | `#self-improve-scope-list` | `<li>` 列表；去掉 `[data-empty]` | `self_improve.scopes[]` |
-| `#self-improve-gates` | **不要改** | 冻结核文案 |
+| `#self-improve-gates` | **文案固定** | 永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。 |
 | `#self-improve-live` | 保持 `checked=false` `disabled` | 外环不得自己打开主网 |
-| `#self-improve-grant` | 准许开工 | 监听 `pulsar:self-improve-grant`，`detail.live === false`。开工走 `start_improve`，禁止 research/live |
-| `#self-improve-briefing` | 去掉 `hidden` 后填 dd | `briefing.{reached,sim_return,rsi14,harness_keep,gaps}`。RSI(14)=相对强弱 |
+| `#self-improve-grant` | 准许开工 | 监听 `pulsar:self-improve-grant`，`detail.live === false`，`detail.mode === "global"`。开工走 `start_improve`，禁止 research/live |
+| `#self-improve-briefing` | 去掉 `hidden` 后填 dd；也可由 `#self-improve-informed` 揭开 | `briefing.{reached,sim_return,rsi14,harness_keep,gaps}`。RSI(14)=相对强弱。对话框里一直能打开 |
 | `#self-improve-briefing-card` | clone 进 `.bot` 事实卡 | 同上；`[data-reached]` `[data-sim]` `[data-rsi]` `[data-keep]` `[data-gaps]` |
-| `#self-improve-status` | `textContent` + `data-stage` | `proposed` / `running` / `done`。中文：已提出 / 进行中 / 本阶段完成 |
+| `#self-improve-status` | `textContent` + `data-stage` | `""` / `proposed` / `running` / `done` / `scheduled` / `paused` / `unread`。中文：尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 |
+| `#self-improve-schedule` | 开关「按间隔报备」 | `self_improve.schedule.enabled`。派发 `pulsar:self-improve-schedule`。缺字段保持关 |
+| `#self-improve-interval` | 下拉 1 小时 / 6 小时 / 24 小时 / 7 天 | `schedule.interval_seconds` = 3600 / 21600 / 86400 / 604800。默认 24 小时 |
+| `#self-improve-standing` | 勾选「已授权范围内定时开工」 | `schedule.standing`。勾选后到点可在已收权限内跑一轮；仍不打开主网、不改停机和限额 |
+| `#self-improve-pause` | 暂停定时 | 派发 `pulsar:self-improve-pause`。`schedule.paused`。定时关着时 disabled |
+| `#self-improve-stop` | 停这一轮 | 派发 `pulsar:self-improve-stop`。进行中才可点。不是取消对话框 |
+| `#self-improve-horses` | 待人准许的新公式 / 新马 | `self_improve.pending_horses[]` 或 `catalog_horses` 里 `proposed`。模型不能自己准许。缺则空态句 |
+| `#self-improve-informed` | 「看简报」 | 揭开 `#self-improve-briefing`，派发 `pulsar:self-improve-informed`。定时跑完后清掉「有简报未看」 |

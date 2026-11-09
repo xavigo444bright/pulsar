@@ -31,7 +31,8 @@ def test_research_cycle_promotes_only_rsi_and_never_noise(tmp_path: Path):
         if row["factor_id"] == BASELINE_ID:
             assert row["state"] in {"candidate", "paper", "rejected"}
         if row["state"] == "paper":
-            assert "rsi" in (row.get("family") or "rsi")
+            family = str(row.get("family") or "rsi")
+            assert family in {"rsi", "momentum", "trend", "volatility", "oscillator", "volume"}
     assert rt.settings.live_enabled() is False
     ov = rt.overview()
     for acct in ov["accounts"]:

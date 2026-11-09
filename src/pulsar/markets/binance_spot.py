@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from pulsar.markets.candles import cached_bars, commit_tape
 from pulsar.markets.paper import PaperBook, last_close
 from pulsar.markets.remote import fetch_binance_klines, fetch_binance_testnet_account
 from pulsar.markets.synthetic import generate_bars
+from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Account, Bar, Fill, Order, Position
 
 
@@ -20,6 +23,7 @@ class BinanceSpotAdapter:
         remote_tape: bool = False,
         api_key: str = "",
         api_secret: str = "",
+        data_dir: Path | None = None,
     ) -> None:
         self.book = book
         self.testnet = testnet
@@ -29,6 +33,7 @@ class BinanceSpotAdapter:
         self.api_secret = api_secret
         self.mode = "live" if live_enabled and not testnet else ("testnet" if testnet else "sim")
         self._cache: dict[str, list[Bar]] = {}
+        self._store = TapeStore(data_dir, self.market_id)
         self.tape_source = "synthetic"
         self._tape_error: str | None = None
         self._probe: dict | None = None
@@ -44,6 +49,8 @@ class BinanceSpotAdapter:
             current_tape=self.tape_source,
             load_remote=lambda sym, tf, n: fetch_binance_klines(sym, timeframe=tf, limit=max(n, 200)),
             load_synth=lambda sym, tf, n: generate_bars(sym, n=max(n, 200), timeframe=tf),
+            load_store=self._store.load,
+            save_store=self._store.save,
         )
         commit_tape(self, tape, err)
         if bars:

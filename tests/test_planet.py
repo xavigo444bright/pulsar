@@ -65,6 +65,7 @@ def test_combine_and_stops_and_legs():
     assert book_is_synthetic([{"tape": "synthetic"}])
     assert book_is_synthetic([{"tape": "binance_public"}, {"tape": None}])
     assert not book_is_synthetic([{"tape": "binance_public"}])
+    assert not book_is_synthetic([{"tape": "ibkr_stored"}])
     assert mix_asteroid_id("crypto_spot", ["rsi14_slope", "rsi2_mr"]) == "ast_mix_crypto_spot_rsi14_slope_rsi2_mr"
     board = {("rsi2_mr", "crypto_spot"): "paper", ("rsi14_slope", "crypto_spot"): "rejected"}
     assert mix_board_state(["rsi2_mr", "rsi14_slope"], "crypto_spot", board) == "candidate"

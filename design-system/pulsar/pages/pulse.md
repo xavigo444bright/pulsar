@@ -12,10 +12,14 @@ Master: `design-system/pulsar/MASTER.md`. This file wins on the Pulse surface.
 - Chrome is one glass row: wordmark + mode. No disclaimer. Status icons and $ / ¥ sit in a second cluster under it. Not a status dashboard.
 - LIVE / 停机 / 券商与盘口 are icons in that cluster, not on the composer.
 - Empty: orb + hello + centered composer. Equal-size asteroid cards only if `overview.asteroids` has items (same 140×168 cell as Spinning).
-- Quiet agent chrome on the composer, not a second dashboard: `#pulse-model` (Grok / DeepSeek / 兼容 / 本地规则), collapsed `#pulse-memory`, and `#pulse-self-improve` 「唤醒递归自我改进」 (≥44px). Switching model or granting a stage does **not** open live.
-- Sessions (`#pulse-sessions`, `#pulse-session-new`): overlay rail, 44px 新对话. History list only after past chats, and only when the rail is open. Overlay does **not** shift the centered composer.
+- Quiet agent chrome on the composer, one creek-glass row, not a second dashboard: `#pulse-model` (Grok / DeepSeek / 兼容 / 本地规则), `#pulse-context` (creek stroke ring, `role="meter"`, used/budget, `data-pressure` ok/tight/full), and `#pulse-self-improve` 「唤醒递归自我改进」 (≥44px). `#pulse-context` is a required hook: readonly, not a button, not a settings page, not an RSI track. Switching model, reading capacity, or waking the outer loop does **not** open live. Coaching is harvested from conversation (positive experience + debugging) into the system prompt — no pin / retire / filter chrome, no `#pulse-memory*`. Keep `#pulse-session-search`.
+- Sessions (`#pulse-sessions`, `#pulse-session-new`): overlay rail, 44px 新对话. History list only after past chats, and only when the rail is open. Open rail shows `#pulse-session-search` (titles/summaries). Overlay does **not** shift the centered composer.
 - After first message: thread is the only information surface; composer docks bottom.
 - Waiting is `details.thinking#thinking-row`: small rotating pulsar + visible label 「思考」 + Cursor-like chevron. Not an orb alone, not 「发送中…」, not a CSS ring, not bouncing dots, not 「思考中」. Default collapsed; click summary (≥44px) to read `.thinking-body` muted prose. After the reply the same fold sits above the answer inside `.bot`, still collapsed. Abort is a quiet creek ghost. Edit is 「改」 on the user bubble.
+
+## Accessibility
+
+Focus order on Pulse: 新对话 →（有历史）历史 → `#pulse-session-search` → mode → currency → `#pulse-model` → `#pulse-context`（只读，`tabindex="-1"`，Tab 跳过）→ `#pulse-self-improve` → asteroids → thread → input → send. Skip any coaching management panel. Hit targets ≥44px. Visible focus ring.
 
 ## Motion
 
@@ -23,4 +27,4 @@ Composer is the shared element. Morph to Spinning’s mini Pulse window. Spring 
 
 ## Copy density
 
-Greeting once（有事直接问 Pulsar）. No subtitle, no suggestion chips, no input placeholder. No second toolbar. Currency switch is Spinning-only. Visible wait copy is 「思考」 next to the pulsar; composer `aria-label` may say 脉冲在转. Abort = 中止. Edit = 改. Thinking summary = 思考. Session new = 新对话. History = 历史. Memory summary = 记忆. Memory hint = 脉冲会读也会写。这不是设置页，也不会打开主网。 Model picker labels: Grok / DeepSeek / 兼容 / 本地规则. Wake = 唤醒递归自我改进. Dialog intro = 这一阶段要自行进化量化策略，目标是模拟或已准许的成交收益。先看资源和权限，准许后才开工。 Primary = 准许开工. Ghost = 取消. Gates = 永不赋予：改停机门、改限额、挪用真实资金、外环私自打开主网. Live checkbox (disabled, unchecked) = 主网成交 · 不会被外环自己打开. Gaps = 缺口会写明缺什么，不编造舆情或真金。 Briefing kicker = 阶段简报.
+Greeting once（有事直接问 Pulsar）. No subtitle, no suggestion chips, no input placeholder. No second toolbar. Currency switch is Spinning-only. Visible wait copy is 「思考」 next to the pulsar; composer `aria-label` may say 脉冲在转. Abort = 中止. Edit = 改. Thinking summary = 思考. Session new = 新对话. History = 历史. Session search = 搜标题或摘要. No coaching chrome (no 调教 / 钉住 / 退役 / 种类筛). Model picker labels: Grok / DeepSeek / 兼容 / 本地规则. Context meter `#pulse-context` aria-label = 「上下文容量 12% · 宽裕」 (pressure_zh 宽裕 / 偏紧 / 已满). Title = 「偏紧会让出较早工具结果，不会打开主网。」 Wake = 唤醒递归自我改进（整台代理一轮，`mode: global`）. Dialog intro = 这一轮对着整台代理。先看资源和权限，准许后才开工。不是针对一颗小行星。 Primary = 准许开工. Ghost = 取消. Gates = 永不赋予：改停机和限额、挪用真实资金、外环私自打开主网. Live checkbox (disabled, unchecked) = 主网成交 · 不会被外环自己打开. Cadence = 按间隔报备 + 1 小时 / 6 小时 / 24 小时 / 7 天, not a settings page. Standing = 已授权范围内定时开工. Intervene = 暂停定时 / 停这一轮. Informed = 看简报. Horses = 待人准许的新公式或新马. Gaps = 缺口会写明缺什么，不编造舆情或真金。 Briefing kicker = 阶段简报.

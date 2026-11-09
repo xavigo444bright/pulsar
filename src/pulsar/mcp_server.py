@@ -14,7 +14,7 @@ TOOLS = [
     },
     {
         "name": "start_research",
-        "description": "Run RSI-family mining plus per-sleeve gauntlet. Optional asteroid_id pins one named strategy pack.",
+        "description": "Run published-catalog mining plus per-sleeve gauntlet. Optional asteroid_id pins one named strategy pack.",
         "arguments": {"asteroid_id": "optional 小行星 id", "sleeve_id": "optional sleeve id"},
     },
     {
@@ -67,13 +67,49 @@ TOOLS = [
         "arguments": {"run_id": "optional run id"},
     },
     {
+        "name": "read_knowledge",
+        "description": "Sleeve knowledge catalog, or one expanded card. No walk-forward packet.",
+        "arguments": {"sleeve_id": "optional sleeve id", "asteroid_id": "optional 小行星 id"},
+    },
+    {
+        "name": "search_archive",
+        "description": "List-search failures, walk-forward cards, and mining notes. Does not return the walk-forward packet.",
+        "arguments": {
+            "asteroid_id": "optional 小行星 id",
+            "factor_id": "optional factor id",
+            "sleeve_id": "optional sleeve id",
+            "reason": "optional failure reason",
+            "backtest_id": "optional walk-forward package id",
+            "q": "optional free-text over coaching and session titles",
+        },
+    },
+    {
+        "name": "read_path",
+        "description": "Read a workspace or repo path. Paper-safe. Does not write.",
+        "arguments": {"path": "required relative path"},
+    },
+    {
+        "name": "grep_workspace",
+        "description": "Search workspace or repo text. Read only.",
+        "arguments": {
+            "pattern": "required text",
+            "glob": "optional glob",
+            "zone": "workspace or repo",
+        },
+    },
+    {
+        "name": "audit_honesty",
+        "description": "Honesty checklist for a backtest or sleeve season. Gaps stay gaps.",
+        "arguments": {"asteroid_id": "optional 小行星 id", "sleeve_id": "optional sleeve id"},
+    },
+    {
         "name": "start_improve",
         "description": "One Recursive Self-Improvement step on the research harness (thrifty/chunked/global).",
         "arguments": {"mode": "thrifty|chunked|global", "sleeve_id": "optional sleeve id"},
     },
     {
         "name": "propose_self_improve",
-        "description": "Wake Recursive Self-Improvement: inventory and resource quote. Does not run until a human grants on the operator laptop. Never enables live.",
+        "description": "Wake Recursive Self-Improvement for the whole agent: inventory and resource quote. Does not run until a human grants on the operator laptop. Never enables live.",
         "arguments": {"mode": "thrifty|chunked|global", "sleeve_id": "optional sleeve id"},
     },
     {
@@ -83,7 +119,7 @@ TOOLS = [
     },
     {
         "name": "queue_grokbot",
-        "description": "Queue a paper-safe research, improve, or validate job. No live keys in the payload.",
+        "description": "Legacy paper queue. Planet Grok Bot research is folded. Prefer propose_self_improve.",
         "arguments": {"kind": "research|improve|validate", "asteroid_id": "optional"},
     },
     {
@@ -99,7 +135,25 @@ TOOLS = [
 ]
 
 
-FORBIDDEN = {"place_live_order", "enable_live", "set_limits", "ibkr_live"}
+FORBIDDEN = {
+    "place_live_order",
+    "enable_live",
+    "set_limits",
+    "ibkr_live",
+    "run_shell",
+    "write_workspace",
+    "edit_workspace",
+    "write_repo",
+    "web_search",
+    "web_fetch",
+    "grant_capabilities",
+    "grant_self_improve",
+    "grant_plugin",
+    "grant_horse",
+    "plugin_call",
+    "spawn_worker",
+    "trip_kill",
+}
 
 
 def mcp_manifest() -> dict[str, Any]:
@@ -159,12 +213,45 @@ def mcp_call(runtime: Runtime, tool: str, arguments: dict[str, Any], token_scope
         return {"evaluations": runtime.overview()["evaluations"]}
     if tool == "replay":
         return runtime.replay(arguments.get("run_id"))
+    if tool == "read_knowledge":
+        return runtime.read_knowledge(
+            sleeve_id=arguments.get("sleeve_id"),
+            asteroid_id=arguments.get("asteroid_id"),
+        )
+    if tool == "search_archive":
+        return runtime.search_archive(
+            asteroid_id=arguments.get("asteroid_id"),
+            factor_id=arguments.get("factor_id"),
+            sleeve_id=arguments.get("sleeve_id"),
+            reason=arguments.get("reason"),
+            backtest_id=arguments.get("backtest_id"),
+            q=arguments.get("q") or arguments.get("query"),
+        )
+    if tool == "read_path":
+        from pulsar.agents.workspace import read_path
+
+        return read_path(runtime.settings.pulsar_data_dir, str(arguments.get("path") or ""))
+    if tool == "grep_workspace":
+        from pulsar.agents.workspace import grep_paths
+
+        zone = "repo" if str(arguments.get("zone") or "") == "repo" else "workspace"
+        return grep_paths(
+            runtime.settings.pulsar_data_dir,
+            str(arguments.get("pattern") or arguments.get("query") or ""),
+            str(arguments.get("glob") or "*"),
+            zone,
+        )
+    if tool == "audit_honesty":
+        return runtime.audit_honesty(
+            asteroid_id=arguments.get("asteroid_id"),
+            sleeve_id=arguments.get("sleeve_id"),
+        )
     if tool == "harness_status":
         return {"items": runtime.harness_status(arguments.get("sleeve_id"))}
     if tool == "start_improve":
         return runtime.improve(mode=str(arguments.get("mode") or "thrifty"), sleeve_id=arguments.get("sleeve_id"))
     if tool == "propose_self_improve":
-        return runtime.propose_self_improve(str(arguments.get("mode") or "thrifty"), arguments.get("sleeve_id"))
+        return runtime.propose_self_improve(str(arguments.get("mode") or "global"), arguments.get("sleeve_id"))
     if tool == "self_improve_briefing":
         return runtime.self_improve_public(arguments.get("stage_id"))
     if tool == "queue_grokbot":

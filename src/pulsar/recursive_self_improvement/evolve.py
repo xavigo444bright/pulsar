@@ -9,17 +9,19 @@ from __future__ import annotations
 
 from typing import Any
 
+from pulsar.markets.tapes import RESEARCH_TAPES, STORED_TAPES
 from pulsar.recursive_self_improvement.stage import GOAL
+from pulsar.research.gaps import data_gaps, gap_notes
 from pulsar.research.rsi.family import BASELINE_ID
-from pulsar.sleeves import SLEEVE_BY_ID, watchlist_for
+from pulsar.sleeves import SLEEVE_BY_ID, symbol_fits_sleeve, watchlist_for
 
-REAL_TAPES = {"binance_public", "ibkr"}
+REAL_TAPES = RESEARCH_TAPES
 
 DO_NOT = (
     "不把拧 memory_topk 当成进化",
     "不编造舆情",
     "不打开主网",
-    "不扩 RSI 族以外的因子",
+    "目录外公式须人准许后才进赛",
 )
 
 
@@ -87,14 +89,17 @@ def rank_watch_symbols(
     ranked: list[tuple[float, str]] = []
     seen: set[str] = set()
     for sleeve_id, symbol in preferred or []:
-        if sleeve_id in wanted and symbol not in seen:
+        if sleeve_id not in wanted or not symbol_fits_sleeve(sleeve_id, symbol):
+            continue
+        if symbol not in seen:
             seen.add(symbol)
             ranked.append((10_000.0, symbol))
     for row in watch_rows or []:
-        if str(row.get("sleeve_id") or "") not in wanted:
+        sid = str(row.get("sleeve_id") or "")
+        if sid not in wanted:
             continue
         symbol = str(row.get("symbol") or "")
-        if not symbol or symbol in seen:
+        if not symbol or symbol in seen or not symbol_fits_sleeve(sid, symbol):
             continue
         seen.add(symbol)
         change = abs(float(row.get("change_pct") or 0.0))
@@ -134,14 +139,22 @@ def diagnose(
     """Pick one bottleneck toward simulated / granted-fill profit."""
     tapes = sleeve_tapes or {}
     tags = extract_tags(lessons)
+    custom_watches = [
+        row
+        for row in (custom_watches or [])
+        if symbol_fits_sleeve(str(row.get("sleeve_id") or ""), str(row.get("symbol") or ""))
+    ]
+    watch_rows = [
+        row
+        for row in (watch_rows or [])
+        if symbol_fits_sleeve(str(row.get("sleeve_id") or ""), str(row.get("symbol") or ""))
+    ]
     focus, skipped = _focus_sleeves(sleeves, tapes)
     gaps: list[str] = []
-    if not sentiment_ready:
-        gaps.append("舆情源未接，本阶段去拉公共恐惧贪婪/资金费率/多空比/公开标题，不编造、不扩因子族")
+    for note in gap_notes(data_gaps(tapes, sentiment_ready=sentiment_ready)):
+        gaps.append(note)
     if kill:
         gaps.append("停机已触发，本阶段不会下成交")
-    if not any(tapes.get(sid) in REAL_TAPES for sid in sleeves):
-        gaps.append("还没有真K线，回测与研究可能走合成盘口")
     for item in skipped:
         gaps.append(item["reason"])
     _ = live_enabled
@@ -149,9 +162,11 @@ def diagnose(
     next_human: list[str] = []
     if not sentiment_ready:
         next_human.append("公共舆情源接不上时才需要付费资讯或推特钥匙")
-    if any(tapes.get(sid) not in REAL_TAPES for sid in ("us_equity", "us_future") if sid in set(sleeves) | set(focus)):
-        if tapes.get("us_equity") not in REAL_TAPES or tapes.get("us_future") not in REAL_TAPES:
-            next_human.append("美股/期货要真K线，需要本机 TWS 接通")
+    us_tapes = [tapes.get(sid) for sid in ("us_equity", "us_future") if sid in set(sleeves) | set(focus)]
+    if any(tape in STORED_TAPES for tape in us_tapes):
+        next_human.append("美股/期货通道断了。本阶段用本地已存真K线，不是此刻成交价。")
+    elif any(tape not in RESEARCH_TAPES for tape in us_tapes):
+        next_human.append("美股/期货要真K线，需要本机 TWS 接通。接通后会把真K线存下来，以后断了也能离线对照。")
 
     bottleneck = _pick_bottleneck(
         kill=kill,
@@ -169,10 +184,12 @@ def diagnose(
         sentiment_ready=sentiment_ready,
     )
     if bottleneck["id"] == "glue_watch_to_research":
-        gaps.append("研究循环的晋升仍只吃资产线主标的，选股关注尚未驱动 gauntlet")
+        gaps.append("研究循环的晋升仍只吃资产线主标的，选股关注还没接到研究")
     next_agent = [bottleneck.get("action") or bottleneck.get("why") or bottleneck.get("label") or bottleneck.get("id")]
 
-    preferred = parse_focus(lessons)
+    preferred = [
+        (sid, sym) for sid, sym in parse_focus(lessons) if symbol_fits_sleeve(sid, sym)
+    ]
     ranked = rank_watch_symbols(watch_rows, focus, preferred)
     return {
         "goal": GOAL,
@@ -210,6 +227,48 @@ def format_plan_notes(
         lines.append("需要人补：" + "；".join(str(item) for item in diagnosis["next_human"]))
     lines.append("禁止：" + "；".join(str(item) for item in (diagnosis.get("do_not") or DO_NOT)))
     return "\n".join(lines)[:1500]
+
+
+def continuation_decision(
+    *,
+    granted: set[str] | list[str],
+    rounds_done: int,
+    max_rounds: int,
+    killed: bool,
+    next_bottleneck_id: str,
+    lessons_written: int,
+    live_changed: bool,
+) -> tuple[bool, str]:
+    """One extra research round inside the same grant. Never a second grant, never live."""
+    if live_changed:
+        return False, "live_moved"
+    if "research" not in set(granted):
+        return False, "research_not_granted"
+    if killed or next_bottleneck_id == "kill":
+        return False, "kill"
+    if next_bottleneck_id == "human_gap":
+        return False, "human_gap"
+    if lessons_written < 1:
+        return False, "no_lesson"
+    if int(max_rounds) < 2 or int(rounds_done) >= int(max_rounds):
+        return False, "max_rounds"
+    if int(rounds_done) >= 2:
+        return False, "one_continuation"
+    return True, "read_lessons"
+
+
+def advance_bottleneck(previous_id: str, nxt: dict[str, Any]) -> dict[str, Any]:
+    """If the next diagnosis repeats the one we just acted on, hand the gap to a person."""
+    bottleneck = dict(nxt.get("bottleneck") or {})
+    if bottleneck.get("id") == previous_id:
+        human = "；".join(str(item) for item in (nxt.get("next_human") or [])[:3])
+        return {
+            "id": "human_gap",
+            "label": "等人补缺口",
+            "why": "这一阶段能补的已经补过，下一阶段不会重复同一诊断。" + (human or ""),
+            "action": human or "等人补舆情或接通 TWS。",
+        }
+    return bottleneck
 
 
 def merge_gaps(*groups: list[str] | None) -> list[str]:
@@ -251,7 +310,7 @@ def _focus_sleeves(
             skipped.append(
                 {
                     "sleeve_id": sid,
-                    "reason": f"{sid} 走 {tape}，本阶段跳过，不假装真盘",
+                    "reason": f"{sid} 走 {tape}，本阶段跳过，不假装真盘，也不用上一屏报价当K线",
                 }
             )
         return real, skipped
@@ -297,7 +356,7 @@ def _pick_bottleneck(
         return _bn(
             "glue_watch_to_research",
             "选股没接到研究",
-            "关注列表没有驱动晋升：gauntlet 仍只吃资产线主标的。本阶段用扫描、回测宇宙和说明书把这个缺口钉住。",
+            "关注列表没有驱动晋升：研究循环仍只吃资产线主标的。本阶段用扫描、回测宇宙和说明书把这个缺口钉住。",
         )
     if not sentiment_ready and "sentiment_feed" not in did:
         return _bn(
@@ -309,8 +368,8 @@ def _pick_bottleneck(
     if len(ids) >= 2 and not mixes and "mix_uncomposed" not in did:
         return _bn(
             "mix_uncomposed",
-            "过门因子未组合",
-            "同资产线已有两只过门因子，还没有组合行星。组合比再拧说明书旋钮更接近模拟收益。",
+            "入选模拟盘的因子未组合",
+            "同资产线已有两只入选模拟盘的因子，还没有组合行星。组合比再拧说明书旋钮更接近模拟收益。",
         )
     if not lessons and not pulse_memories and "memory_empty" not in did:
         return _bn(
@@ -340,7 +399,7 @@ def _pick_bottleneck(
     acted = parse_acted(lessons)
     wanted = set(focus) | set(sleeves)
     for sleeve_id, symbol in parse_focus(lessons):
-        if sleeve_id not in wanted:
+        if sleeve_id not in wanted or not symbol_fits_sleeve(sleeve_id, symbol):
             continue
         sleeve = SLEEVE_BY_ID.get(sleeve_id)
         primary = sleeve.symbol if sleeve else ""

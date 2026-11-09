@@ -7,15 +7,29 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
+from pulsar.agents.browse import read_image, verify_page
+from pulsar.agents.coaching import (
+    PINNED_CAP,
+    extract_forgets,
+    extract_lessons,
+    is_kernel_slogan,
+    normalize_kind,
+    public_row as coaching_public,
+    same_lesson,
+)
+from pulsar.agents.context_loop import snapshot as context_snapshot
 from pulsar.agents.chat import (
     ChatRouter,
     ROUTE_THOUGHT_ZH,
+    format_archive,
     format_asteroids,
     format_asteroid_brief,
     format_backtest,
     format_board,
+    format_catalog,
     format_harness,
     format_improve,
+    format_knowledge,
     format_self_improve_briefing,
     format_self_improve_propose,
     format_grokbot,
@@ -24,6 +38,21 @@ from pulsar.agents.chat import (
     format_rejections,
     format_research,
     format_risk,
+    format_season,
+)
+from pulsar.agents.compress import context_budget, fold_history
+from pulsar.agents.plugins import public_plugin, run_plugin
+from pulsar.agents.workers import WORKER_DENY, run_worker
+from pulsar.agents.workspace import (
+    WRITE_SCOPES,
+    edit_workspace,
+    grep_paths,
+    read_path,
+    run_shell,
+    web_fetch,
+    web_search,
+    write_repo,
+    write_workspace,
 )
 from pulsar.agents.operator import Operator
 from pulsar.agents.pulse import PulseAgent
@@ -31,7 +60,19 @@ from pulsar.agents.researcher import Researcher
 from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.agents.validator import Validator
 from pulsar.asteroids import asteroid_id, seed_hypothesis, seed_name
+from pulsar.research.gaps import data_gaps
+from pulsar.research.knowledge import knowledge_catalog, render_sleeve_card, sleeve_card
 from pulsar.research.rsi.formula import factor_catalog, public_factor, spec_by_id
+from pulsar.research.user_horses import (
+    COMPUTABLE_KINDS,
+    KIND_ZH,
+    kind_family,
+    kinds_public,
+    merge_params,
+    public_horse,
+    slug_id,
+    specs_from_rows,
+)
 from pulsar.research.planet import (
     book_is_synthetic,
     combine_raw,
@@ -64,22 +105,35 @@ from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
 from pulsar.ports.market import Order
 from pulsar.promotion.machine import PromotionMachine
+from pulsar.research.failures import kin_of_failures, record_failure
 from pulsar.research.fills import (
     SLICE_PCT,
     latest_raw_signal,
-    net_qty,
+    net_qty_by_symbol,
     order_slices,
     plan_fill,
     tradable_sign,
 )
+from pulsar.research.archive import memories_for_research, query_archive, reason_from_text
+from pulsar.research.honesty import audit_metrics, audit_season
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl, replay_notes, symbol_reads
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
 from pulsar.research.picks import pick_symbols, screening_specs, sleeve_factor_picks
-from pulsar.research.rsi.miner import candidate_universe
+from pulsar.research.rsi.miner import bind_user_horses, candidate_universe
+from pulsar.research.season import champion_id_or_seed, match_note, schedule_horses, season_horses
+from pulsar.research.sources import source_gap_notes
 from pulsar.db import utcnow
 from pulsar.recursive_self_improvement import Budget, RecursiveSelfImprovement
+from pulsar.recursive_self_improvement.schedule import (
+    clamp_interval,
+    due as schedule_due,
+    sanitize_standing,
+    schedule_public,
+)
 from pulsar.recursive_self_improvement.evolve import (
+    advance_bottleneck,
+    continuation_decision,
     diagnose,
     format_plan_notes,
     merge_gaps,
@@ -107,11 +161,17 @@ from pulsar.sleeves import (
     SLEEVE_BY_ID,
     SLEEVE_BY_MARKET,
     SLEEVES,
+    infer_sleeve,
     quote_timeframe,
     screen_for,
     sleeve_ids,
+    symbol_fits_sleeve,
     watchlist_for,
 )
+
+
+class StageCancelled(Exception):
+    """Human stopped a running Recursive Self-Improvement stage."""
 
 
 @dataclass
@@ -133,12 +193,24 @@ class Runtime:
     _fx_quote: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _watch_at: float = field(default=0.0, init=False, repr=False)
     _watch_rows: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
+    _screen_at: float = field(default=0.0, init=False, repr=False)
+    _screen_rows: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
     _bars_by_key: dict[tuple[str, str], list[Any]] = field(default_factory=dict, init=False, repr=False)
     _sentiment_at: float = field(default=0.0, init=False, repr=False)
     _sentiment: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _overnight_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _rsi_run_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _rsi_clock_started: bool = field(default=False, init=False, repr=False)
+    _chat_session_id: str | None = field(default=None, init=False, repr=False)
+    _worker_depth: int = field(default=0, init=False, repr=False)
+    _in_worker: bool = field(default=False, init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self.bind_catalog()
+        self.retire_kernel_coaching()
 
     def overview(self) -> dict[str, Any]:
+        self.bind_catalog()
         rsi_readouts = self._rsi_readouts()
         accounts = []
         for market in self.markets.all():
@@ -181,7 +253,7 @@ class Runtime:
         for row in evals:
             row["metrics"] = _metrics_public(row.get("metrics"))
         memories = self.db.fetchall(
-            "SELECT sleeve_id, title, reason, created FROM memories ORDER BY id DESC LIMIT 20"
+            "SELECT sleeve_id, title, reason, kind, family, params, why, created FROM memories ORDER BY id DESC LIMIT 20"
         )
         audit = self.db.fetchall(
             "SELECT ts, actor, action, payload FROM audit_log ORDER BY id DESC LIMIT 30"
@@ -199,7 +271,9 @@ class Runtime:
                 row["sleeve_id"] = sleeve.id if sleeve else None
         harness = [_harness_public(self.get_harness(sleeve.id)) for sleeve in SLEEVES]
         harness_snapshots = self.harness_status()
-        asteroids = self.list_asteroids()
+        asteroids = self.list_asteroids(include_hidden=True)
+        hidden_n = sum(1 for row in asteroids if row.get("hidden"))
+        visible = [row for row in asteroids if not row.get("hidden")]
         return {
             "live_enabled": self.settings.live_enabled(),
             "decision_backend": self.decision.backend,
@@ -223,6 +297,8 @@ class Runtime:
             "board": board,
             "evaluations": evals,
             "memories": memories,
+            "coaching": [coaching_public(row) for row in self.db.list_coaching(limit=40)],
+            "capabilities": self.capability_status(),
             "audit": audit,
             "risk_events": risk_events,
             "limits": {k: v.__dict__ for k, v in limits_from_settings(self.settings).items()},
@@ -238,13 +314,27 @@ class Runtime:
             "sentiment": self.sentiment_board(),
             "replay": self.replay_index(),
             "grokbot_jobs": self.grokbot_public_jobs(),
-            "asteroids": asteroids,
+            "asteroids": visible,
+            "asteroids_hidden_n": hidden_n,
+            "asteroids_hidden_note": (
+                f"{hidden_n} 颗已经收起：没赢过现在最好的，或和已经失败的太像。" if hidden_n else ""
+            ),
             "factor_catalog": factor_catalog(),
             "harness": harness,
             "harness_snapshots": harness_snapshots,
             "orders": orders,
             "fills": orders,
             "self_improve": self.self_improve_public(),
+            "champions": {
+                row["sleeve_id"]: {
+                    "factor_id": row["factor_id"],
+                    "holdout": row.get("holdout"),
+                    "updated": row.get("updated"),
+                }
+                for row in self.db.list_champions()
+            },
+            "context": self._context_meter(),
+            "catalog_horses": [public_horse(row) for row in self.db.list_catalog_horses()],
         }
 
     def _rsi_readouts(self) -> list[dict[str, Any]]:
@@ -297,6 +387,25 @@ class Runtime:
         markets = self.markets.all()
         return [self._overlay_venue(row, market) for row, market in zip(self._venues_rows, markets)]
 
+    def _tape_snapshot(self) -> list[dict[str, Any]]:
+        """Already-known venue labels. Propose does not ping TWS or treat last-screen quotes as K-lines."""
+        markets = self.markets.all()
+        if self._venues_rows and len(self._venues_rows) == len(markets):
+            return [self._overlay_venue(row, market) for row, market in zip(self._venues_rows, markets)]
+        rows: list[dict[str, Any]] = []
+        for market in markets:
+            rows.append(
+                {
+                    "market_id": getattr(market, "market_id", ""),
+                    "venue": getattr(market, "venue", ""),
+                    "mode": getattr(market, "mode", ""),
+                    "tape": getattr(market, "tape_source", "synthetic"),
+                    "has_keys": False,
+                    "broker_ok": bool(getattr(market, "_broker_ok", False)),
+                }
+            )
+        return rows
+
     def fx_quote(self, *, force: bool = False) -> dict[str, Any]:
         pinned = float(self.settings.pulsar_fx_usd_cny or 0.0)
         if pinned > 0:
@@ -320,10 +429,41 @@ class Runtime:
         now = time.time()
         if not force and self._watch_rows and now - self._watch_at < 45:
             return self._watch_rows
-        extras = self.db.list_tape_watch()
+        extras = self._tape_extras()
+        rows, bars_by_key = self._quote_groups(
+            {sleeve.id: watchlist_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES}
+        )
+        self._bars_by_key.update(bars_by_key)
+        self._watch_at = now
+        self._watch_rows = rows
+        return rows
+
+    def screen_quotes(self, *, force: bool = False) -> list[dict[str, Any]]:
+        now = time.time()
+        if not force and self._screen_rows and now - self._screen_at < 45:
+            return self._screen_rows
+        extras = self._tape_extras()
+        rows, bars_by_key = self._quote_groups(
+            {sleeve.id: screen_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES}
+        )
+        self._bars_by_key.update(bars_by_key)
+        self._screen_at = time.time()
+        self._screen_rows = rows
+        return rows
+
+    def _tape_extras(self) -> dict[str, list[str]]:
         extra_by_sleeve: dict[str, list[str]] = {}
-        for row in extras:
-            extra_by_sleeve.setdefault(str(row["sleeve_id"]), []).append(str(row["symbol"]))
+        for row in self.db.list_tape_watch():
+            sid = str(row["sleeve_id"])
+            symbol = str(row["symbol"])
+            if not symbol_fits_sleeve(sid, symbol):
+                continue
+            extra_by_sleeve.setdefault(sid, []).append(symbol)
+        return extra_by_sleeve
+
+    def _quote_groups(
+        self, names_by_sleeve: dict[str, tuple[str, ...] | list[str]]
+    ) -> tuple[list[dict[str, Any]], dict[tuple[str, str], list[Any]]]:
         rows: list[dict[str, Any]] = []
         bars_by_key: dict[tuple[str, str], list[Any]] = {}
         for sleeve in SLEEVES:
@@ -331,7 +471,8 @@ class Runtime:
             symbols = []
             tf = quote_timeframe(sleeve.id)
             quote_n = 60 if tf.startswith("1d") else 40
-            for symbol in screen_for(sleeve.id, extra_by_sleeve.get(sleeve.id, [])):
+            seeds = set(watchlist_for(sleeve.id))
+            for symbol in names_by_sleeve.get(sleeve.id, ()):
                 try:
                     bars = market.candles(symbol, timeframe=tf, limit=quote_n)
                 except Exception:  # noqa: BLE001
@@ -342,7 +483,7 @@ class Runtime:
                 quote = _quote_from_bars(
                     symbol, bars, tape, primary=symbol == sleeve.symbol, timeframe=tf
                 )
-                quote["custom"] = symbol not in watchlist_for(sleeve.id)
+                quote["custom"] = symbol not in seeds
                 quote["timeframe"] = tf
                 symbols.append(quote)
                 bars_by_key[(sleeve.id, symbol)] = bars
@@ -354,10 +495,7 @@ class Runtime:
                     "symbols": symbols,
                 }
             )
-        self._bars_by_key = bars_by_key
-        self._watch_at = now
-        self._watch_rows = rows
-        return rows
+        return rows, bars_by_key
 
     def tape_board(self, *, force: bool = False) -> dict[str, Any]:
         watches = self.watchlists(force=force)
@@ -380,8 +518,9 @@ class Runtime:
             key=lambda row: abs(float(row["change_pct"])),
             reverse=True,
         )[:8]
+        screens = self._screen_rows or watches
         picks: list[dict[str, Any]] = []
-        for group in watches:
+        for group in screens:
             sid = str(group.get("sleeve_id") or "")
             quotes = list(group.get("symbols") or [])
             bars_map = {
@@ -493,9 +632,18 @@ class Runtime:
             by_sleeve = {sid: self.get_harness(sid) for sid in target_ids}
             if harness is not None and len(target_ids) == 1:
                 by_sleeve[target_ids[0]] = harness
-            memories_by_sleeve = {
-                sid: self.db.recent_memories(sid, by_sleeve[sid].memory_topk) for sid in target_ids
-            }
+            focus_ids = list(factor_ids) if factor_ids else None
+            memories_by_sleeve = {}
+            for sid in target_ids:
+                ids = focus_ids
+                if ids is None:
+                    ids = [spec.id for spec in by_sleeve[sid].universe()]
+                memories_by_sleeve[sid] = memories_for_research(
+                    self.db,
+                    sid,
+                    by_sleeve[sid].memory_topk,
+                    ids,
+                )
             records = self.validator.run_gauntlet(
                 self.markets,
                 live_enabled=self.settings.live_enabled(),
@@ -507,6 +655,9 @@ class Runtime:
             )
             journals = self._write_mining_journals(records, memories_by_sleeve)
             fills = self._signal_fills(records) if place_fills else []
+            knowledge = "\n\n".join(
+                render_sleeve_card(sleeve_card(self.db, sid)) for sid in target_ids
+            )
             prompt = None
             if len(target_ids) == 1:
                 sid = target_ids[0]
@@ -515,12 +666,16 @@ class Runtime:
                     memories_by_sleeve[sid],
                     self.db.list_self_improve_lessons(40),
                     compact_notes(self.db.latest_sentiment() or {}),
+                    knowledge,
                 )
+            elif knowledge:
+                prompt = "本轮各资产线知识卡片都要读。\n\n" + knowledge
             tape = {
                 sid: getattr(self.markets.get(SLEEVE_BY_ID[sid].market_id), "tape_source", "synthetic")
                 for sid in target_ids
                 if sid in SLEEVE_BY_ID
             }
+            sentiment_ready = bool((self.db.latest_sentiment() or {}).get("ok"))
             summary = {
                 "count": len(records),
                 "paper": [{"factor_id": r.factor.id, "sleeve_id": r.sleeve_id} for r in records if r.state == "paper"],
@@ -533,6 +688,7 @@ class Runtime:
                 "fills": fills,
                 "prompt": prompt,
                 "tape": tape,
+                "data_gaps": data_gaps(tape, sentiment_ready=sentiment_ready),
                 "run_id": run_id,
                 "asteroid_id": asteroid_id,
                 "factor_ids": list(factor_ids) if factor_ids else None,
@@ -548,6 +704,153 @@ class Runtime:
         result = self.compute.submit(TaskRequest(kind="research", payload={}), _run)
         self.db.audit("researcher", "cycle", result.detail)
         return [result.model_dump()]
+
+    def run_family_season(
+        self,
+        sleeve_ids: tuple[str, ...] | None = None,
+        place_fills: bool = True,
+        max_matches: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Code-owned horse race. RSI(14) defends until beaten. No invented kinds."""
+        self.bind_catalog()
+        self.ensure_seed_asteroids()
+        targets = sleeve_ids or tuple(sleeve.id for sleeve in SLEEVES)
+        killed = bool(self._kill_public().get("tripped"))
+        fills_ok = bool(place_fills) and not killed
+        cap = int(max_matches) if max_matches is not None else None
+        matches: list[dict[str, Any]] = []
+        research_rows: list[dict[str, Any]] = []
+        paper: list[dict[str, Any]] = []
+        rejected: list[dict[str, Any]] = []
+        fills: list[dict[str, Any]] = []
+        champions: dict[str, str] = {}
+        season_id = uuid.uuid4().hex[:12]
+        for sid in targets:
+            if sid not in SLEEVE_BY_ID:
+                continue
+            incumbent = champion_id_or_seed(self.db.champion_factor(sid))
+            if self.db.champion_factor(sid) is None:
+                self.db.set_champion(sid, incumbent, season_id=season_id)
+            horses = schedule_horses(season_horses(), incumbent)
+            if cap is not None:
+                horses = horses[: max(1, cap)]
+            for spec in horses:
+                prior = incumbent
+                mems = self.db.recent_memories(sid, 40)
+                kin = kin_of_failures(spec, mems, champion_id=incumbent)
+                if kin is not None:
+                    record_failure(self.db, spec, sid, "kin_of_failed_horse")
+                    self.db.set_promotion(spec.id, sid, "rejected", "kin_of_failed_horse")
+                    self.db.set_asteroid_pinned(asteroid_id(spec.id, sid), False)
+                    rejected.append({"factor_id": spec.id, "sleeve_id": sid, "reason": "kin_of_failed_horse"})
+                    matches.append(
+                        {
+                            "sleeve_id": sid,
+                            "challenger": spec.id,
+                            "name": spec.name,
+                            "source": spec.source,
+                            "incumbent": prior,
+                            "state": "rejected",
+                            "reason": "kin_of_failed_horse",
+                            "belt_changed": False,
+                            "note": f"{spec.name} 和已经失败的太像，不再试。",
+                        }
+                    )
+                    continue
+                rows = self.research(
+                    sleeve_ids=(sid,),
+                    factor_ids=(spec.id,),
+                    place_fills=fills_ok and spec.kind != "noise",
+                )
+                research_rows.extend(rows)
+                detail = (rows[0].get("detail") if rows else None) or {}
+                rec_state = "rejected"
+                rec_reason = ""
+                if any(row.get("factor_id") == spec.id for row in (detail.get("paper") or [])):
+                    rec_state = "paper"
+                    rec_reason = "passed_sleeve_gates"
+                elif any(row.get("factor_id") == spec.id for row in (detail.get("candidate") or [])):
+                    rec_state = "candidate"
+                    rec_reason = "champion_reference" if spec.id == prior else "candidate"
+                elif any(row.get("factor_id") == spec.id for row in (detail.get("rejected") or [])):
+                    rec_state = "rejected"
+                    rec_reason = "gates_failed"
+                belt_changed = False
+                if rec_state == "paper" and spec.kind != "noise" and spec.id != prior:
+                    holdout = self._latest_holdout(spec.id, sid)
+                    self.db.set_champion(sid, spec.id, holdout=holdout, season_id=season_id)
+                    incumbent = spec.id
+                    belt_changed = True
+                paper.extend(row for row in (detail.get("paper") or []) if isinstance(row, dict))
+                rejected.extend(row for row in (detail.get("rejected") or []) if isinstance(row, dict))
+                fills.extend(row for row in (detail.get("fills") or []) if isinstance(row, dict))
+                matches.append(
+                    {
+                        "sleeve_id": sid,
+                        "challenger": spec.id,
+                        "name": spec.name,
+                        "source": spec.source,
+                        "incumbent": prior,
+                        "state": rec_state,
+                        "reason": rec_reason,
+                        "belt_changed": belt_changed,
+                        "note": match_note(spec, prior, rec_state, belt_changed),
+                    }
+                )
+            champions[sid] = champion_id_or_seed(self.db.champion_factor(sid))
+        tape = {
+            sid: getattr(self.markets.get(SLEEVE_BY_ID[sid].market_id), "tape_source", "synthetic")
+            for sid in targets
+            if sid in SLEEVE_BY_ID
+        }
+        sentiment_ready = bool((self.db.latest_sentiment() or {}).get("ok"))
+        summary = {
+            "season_id": season_id,
+            "champions": champions,
+            "matches": matches,
+            "paper": paper,
+            "rejected": rejected,
+            "fills": fills,
+            "source_gaps": source_gap_notes(),
+            "data_gaps": data_gaps(tape, sentiment_ready=sentiment_ready),
+            "count": len(matches),
+        }
+        honesty = audit_season(summary)
+        summary["honesty"] = honesty
+        self.db.audit("season", "run", {"season_id": season_id, "champions": champions, "n": len(matches)})
+        return [
+            {
+                "ok": True,
+                "kind": "season",
+                "where": "local",
+                "detail": summary,
+                "research": research_rows,
+                "honesty": honesty,
+            }
+        ]
+
+    def _latest_holdout(self, factor_id: str, sleeve_id: str) -> float | None:
+        row = self.db.fetchone(
+            """SELECT metrics FROM evaluations
+               WHERE factor_id = ? AND sleeve_id = ?
+               ORDER BY id DESC LIMIT 1""",
+            (factor_id, sleeve_id),
+        )
+        if row is None:
+            return None
+        metrics = row.get("metrics")
+        if isinstance(metrics, str):
+            try:
+                metrics = json.loads(metrics)
+            except json.JSONDecodeError:
+                return None
+        if not isinstance(metrics, dict):
+            return None
+        value = metrics.get("test_sharpe")
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
 
     def why(self, factor_id: str | None = None, sleeve_id: str | None = None) -> list[dict[str, Any]]:
         if factor_id:
@@ -706,7 +1009,7 @@ class Runtime:
                 merged,
             )
 
-    def list_asteroids(self) -> list[dict[str, Any]]:
+    def list_asteroids(self, *, include_hidden: bool = False) -> list[dict[str, Any]]:
         self.ensure_seed_asteroids()
         self._hydrate_asteroid_evidence()
         specs = {spec.id: spec for spec in candidate_universe()}
@@ -719,6 +1022,10 @@ class Runtime:
             legs = parse_legs(row)
             mix = is_mix(row["id"])
             state = mix_board_state(legs, row["sleeve_id"], board) if mix else (evidence.get("state") or "hypothesis")
+            pinned = bool(row.get("pinned"))
+            hidden = str(state) in {"rejected", "retired"} and not pinned
+            if hidden and not include_hidden:
+                continue
             rows.append(
                 {
                     "id": row["id"],
@@ -728,11 +1035,12 @@ class Runtime:
                     "factor_id": row["factor_id"],
                     "hypothesis": row["hypothesis"],
                     "state": state,
+                    "hidden": hidden,
                     "reason": evidence.get("reason"),
                     "run_id": evidence.get("run_id"),
                     "excess_sharpe": evidence.get("excess_sharpe"),
                     "hypothesis_locked": bool(row.get("hypothesis_locked")),
-                    "pinned": bool(row.get("pinned")),
+                    "pinned": pinned,
                     "mining_next": mining.get("next_action"),
                     "updated": row["updated"],
                     "factor_ids": legs,
@@ -742,7 +1050,7 @@ class Runtime:
                     "mix": mix,
                 }
             )
-        rank = {"paper": 0, "candidate": 1, "hypothesis": 2, "rejected": 3}
+        rank = {"paper": 0, "candidate": 1, "hypothesis": 2, "rejected": 3, "retired": 4}
         rows.sort(key=lambda row: (rank.get(str(row["state"]), 9), str(row["sleeve_id"]), str(row["name"])))
         return rows
 
@@ -942,7 +1250,7 @@ class Runtime:
         chosen = normalize_style(style)
         sl, tp = resolve_stops(chosen, stop_loss_pct, take_profit_pct)
         title = name or ("组合 · " + sleeve.label_zh)
-        note = hypothesis or "同一资产线上的 RSI 族组合。仍对照 RSI(14)，不打开主网。"
+        note = hypothesis or "同一资产线上的目录因子组合。仍对照现任冠军，不打开主网。"
         self.db.insert_asteroid(
             aid,
             title,
@@ -1015,56 +1323,122 @@ class Runtime:
         if style == "conservative" and len(paper_legs) != len(legs):
             return []
         market = self.markets.get(sleeve.market_id)
-        bars = market.candles(sleeve.symbol, limit=800)
-        if not bars or bars[-1].close <= 0:
-            return []
-        price = bars[-1].close
-        signs = []
-        for fid in legs:
-            spec = specs.get(fid)
-            if spec is None:
-                signs.append(0.0)
-                continue
-            signs.append(float(tradable_sign(latest_raw_signal(spec, bars), sleeve.asset_class)))
-        sign = tradable_sign(combine_raw(signs, style), sleeve.asset_class)
-        book = self.markets.book_for(sleeve.market_id)
-        unit = max(sleeve.min_qty, (book.equity() * SLICE_PCT * size_mult(style)) / price)
-        current = net_qty(self._asteroid_orders(ast))
-        planned = plan_fill(sign, current, unit)
-        if planned is None:
-            return []
-        side, qty = planned
         factor_id = paper_legs[0]
+        names = self._paper_symbols(sleeve.id, legs)
+        orders = self._asteroid_orders(ast)
+        held = net_qty_by_symbol(orders)
+        book = self.markets.book_for(sleeve.market_id)
         out: list[dict[str, Any]] = []
-        for step in order_slices(qty, unit):
-            placed = self.operator.place(
-                sleeve.market_id,
-                Order(
-                    symbol=sleeve.symbol,
-                    side=side,
-                    quantity=step,
-                    factor_id=factor_id,
-                    asteroid_id=ast["id"],
-                ),
-                live_enabled=False,
-                grokbot_scope="local",
-            )
-            if not placed.get("ok"):
-                break
-            fill = placed.get("fill") or {}
-            out.append(
-                {
-                    "factor_id": factor_id,
-                    "sleeve_id": sleeve.id,
-                    "asteroid_id": ast["id"],
-                    "side": side,
-                    "quantity": step,
-                    "signal": sign,
-                    "price": fill.get("price"),
-                    "tape": fill.get("tape"),
-                }
-            )
+        for symbol in names:
+            try:
+                bars = market.candles(symbol, limit=800)
+            except Exception:  # noqa: BLE001
+                bars = []
+            if not bars or bars[-1].close <= 0:
+                continue
+            price = bars[-1].close
+            signs = []
+            for fid in legs:
+                spec = specs.get(fid)
+                if spec is None:
+                    signs.append(0.0)
+                    continue
+                signs.append(float(tradable_sign(latest_raw_signal(spec, bars), sleeve.asset_class)))
+            sign = tradable_sign(combine_raw(signs, style), sleeve.asset_class)
+            unit = max(sleeve.min_qty, (book.equity() * SLICE_PCT * size_mult(style)) / price)
+            current = float(held.get(symbol) or 0.0)
+            planned = plan_fill(sign, current, unit)
+            if planned is None:
+                continue
+            side, qty = planned
+            for step in order_slices(qty, unit):
+                placed = self.operator.place(
+                    sleeve.market_id,
+                    Order(
+                        symbol=symbol,
+                        side=side,
+                        quantity=step,
+                        factor_id=factor_id,
+                        asteroid_id=ast["id"],
+                    ),
+                    live_enabled=False,
+                    grokbot_scope="local",
+                )
+                if not placed.get("ok"):
+                    break
+                fill = placed.get("fill") or {}
+                out.append(
+                    {
+                        "factor_id": factor_id,
+                        "sleeve_id": sleeve.id,
+                        "asteroid_id": ast["id"],
+                        "symbol": symbol,
+                        "side": side,
+                        "quantity": step,
+                        "signal": sign,
+                        "price": fill.get("price"),
+                        "tape": fill.get("tape"),
+                    }
+                )
+        wanted = set(names)
+        for symbol, current in held.items():
+            if symbol in wanted or abs(current) < 1e-12:
+                continue
+            try:
+                bars = market.candles(symbol, limit=2)
+            except Exception:  # noqa: BLE001
+                bars = []
+            if not bars or bars[-1].close <= 0:
+                continue
+            price = bars[-1].close
+            unit = max(sleeve.min_qty, (book.equity() * SLICE_PCT * size_mult(style)) / price)
+            planned = plan_fill(0, current, unit)
+            if planned is None:
+                continue
+            side, qty = planned
+            for step in order_slices(qty, unit):
+                placed = self.operator.place(
+                    sleeve.market_id,
+                    Order(
+                        symbol=symbol,
+                        side=side,
+                        quantity=step,
+                        factor_id=factor_id,
+                        asteroid_id=ast["id"],
+                    ),
+                    live_enabled=False,
+                    grokbot_scope="local",
+                )
+                if not placed.get("ok"):
+                    break
+                fill = placed.get("fill") or {}
+                out.append(
+                    {
+                        "factor_id": factor_id,
+                        "sleeve_id": sleeve.id,
+                        "asteroid_id": ast["id"],
+                        "symbol": symbol,
+                        "side": side,
+                        "quantity": step,
+                        "signal": 0,
+                        "price": fill.get("price"),
+                        "tape": fill.get("tape"),
+                        "reason": "not_in_picks",
+                    }
+                )
         return out
+
+    def _paper_symbols(self, sleeve_id: str, legs: list[str]) -> list[str]:
+        sleeve = SLEEVE_BY_ID.get(sleeve_id)
+        names: list[str] = []
+        if sleeve:
+            names.append(sleeve.symbol)
+        for symbol in self._backtest_universe(sleeve_id, legs):
+            if symbol not in names:
+                names.append(symbol)
+            if len(names) >= 4:
+                break
+        return names
 
     def _apply_stops(self, sleeves: set[str]) -> list[dict[str, Any]]:
         fills: list[dict[str, Any]] = []
@@ -1077,55 +1451,61 @@ class Runtime:
             orders = self._asteroid_orders(ast)
             if book_is_synthetic(orders):
                 continue
-            book = attribute_orders(orders)
-            qty = float(book.get("quantity") or 0)
-            avg = float(book.get("avg_price") or 0)
-            if abs(qty) < 1e-12 or avg <= 0:
-                continue
-            mark = self._symbol_mark(sleeve.id, sleeve.symbol)
-            if mark is None:
-                continue
             sl, tp = resolve_stops(ast.get("style"), ast.get("stop_loss_pct"), ast.get("take_profit_pct"))
-            if hit_stop(avg, float(mark), qty, sl, tp) is None:
-                continue
-            price = float(mark)
-            unit = max(sleeve.min_qty, (self.markets.book_for(sleeve.market_id).equity() * SLICE_PCT) / price)
-            planned = plan_fill(0, qty, unit)
-            if planned is None:
-                continue
-            side, size = planned
             legs = parse_legs(ast)
             factor_id = legs[0] if legs else ast["factor_id"]
-            for step in order_slices(size, unit):
-                placed = self.operator.place(
-                    sleeve.market_id,
-                    Order(
-                        symbol=sleeve.symbol,
-                        side=side,
-                        quantity=step,
-                        factor_id=factor_id,
-                        asteroid_id=ast["id"],
-                        reduce_only=True,
-                    ),
-                    live_enabled=False,
-                    grokbot_scope="local",
-                )
-                if not placed.get("ok"):
-                    break
-                fill = placed.get("fill") or {}
-                fills.append(
-                    {
-                        "factor_id": factor_id,
-                        "sleeve_id": sleeve.id,
-                        "asteroid_id": ast["id"],
-                        "side": side,
-                        "quantity": step,
-                        "signal": 0,
-                        "price": fill.get("price"),
-                        "tape": fill.get("tape"),
-                        "reason": "stop",
-                    }
-                )
+            by_symbol: dict[str, list[dict[str, Any]]] = {}
+            for row in orders:
+                symbol = str(row.get("symbol") or sleeve.symbol)
+                by_symbol.setdefault(symbol, []).append(row)
+            for symbol, rows in by_symbol.items():
+                book = attribute_orders(rows)
+                qty = float(book.get("quantity") or 0)
+                avg = float(book.get("avg_price") or 0)
+                if abs(qty) < 1e-12 or avg <= 0:
+                    continue
+                mark = self._symbol_mark(sleeve.id, symbol)
+                if mark is None:
+                    continue
+                if hit_stop(avg, float(mark), qty, sl, tp) is None:
+                    continue
+                price = float(mark)
+                unit = max(sleeve.min_qty, (self.markets.book_for(sleeve.market_id).equity() * SLICE_PCT) / price)
+                planned = plan_fill(0, qty, unit)
+                if planned is None:
+                    continue
+                side, size = planned
+                for step in order_slices(size, unit):
+                    placed = self.operator.place(
+                        sleeve.market_id,
+                        Order(
+                            symbol=symbol,
+                            side=side,
+                            quantity=step,
+                            factor_id=factor_id,
+                            asteroid_id=ast["id"],
+                            reduce_only=True,
+                        ),
+                        live_enabled=False,
+                        grokbot_scope="local",
+                    )
+                    if not placed.get("ok"):
+                        break
+                    fill = placed.get("fill") or {}
+                    fills.append(
+                        {
+                            "factor_id": factor_id,
+                            "sleeve_id": sleeve.id,
+                            "asteroid_id": ast["id"],
+                            "symbol": symbol,
+                            "side": side,
+                            "quantity": step,
+                            "signal": 0,
+                            "price": fill.get("price"),
+                            "tape": fill.get("tape"),
+                            "reason": "stop",
+                        }
+                    )
         return fills
 
     def handle_chat(
@@ -1151,8 +1531,21 @@ class Runtime:
         session = self._ensure_session(session_id, model)
         sid = session["id"]
         chosen = (model or session.get("model") or "").strip()
-        history = self.db.list_chat_messages(sid)
+        prior = str(session.get("summary") or "")
+        prior_until = int(session.get("summary_until") or 0)
+        pending = self.db.list_messages_after(sid, prior_until)
+        budget = context_budget(self.settings)
+        summary, until, history = fold_history(pending, prior, prior_until, budget_chars=budget)
+        if summary != prior or until != prior_until:
+            self.db.set_chat_summary(sid, summary, until)
         memories = self.db.list_pulse_memories(12)
+        self._chat_session_id = sid
+        prior_assistant = ""
+        for item in reversed(pending):
+            if item.get("role") == "assistant":
+                prior_assistant = str(item.get("content") or "")
+                break
+        self.harvest_coaching(text, prior_assistant)
         self.db.add_chat_message(sid, "user", text)
         if (session.get("title") or "新对话") == "新对话":
             title = " ".join(text.strip().split())[:24] or "新对话"
@@ -1164,6 +1557,10 @@ class Runtime:
                 return event
             result = dict(event.get("result") or {})
             result["session_id"] = sid
+            tightened = result.pop("context_summary", None)
+            tightened_until = int(result.pop("context_until", until) or 0)
+            if isinstance(tightened, str) and (tightened != summary or tightened_until != until):
+                self.db.set_chat_summary(sid, tightened, tightened_until)
             self.db.add_chat_message(
                 sid,
                 "assistant",
@@ -1171,6 +1568,8 @@ class Runtime:
                 tool=result.get("tool"),
                 data={"model": result.get("model")},
             )
+            extra = result.get("context") if isinstance(result.get("context"), dict) else None
+            result["context"] = self._context_meter(sid, extra)
             event = dict(event)
             event["result"] = result
             return event
@@ -1191,7 +1590,13 @@ class Runtime:
         if endpoint is not None:
             try:
                 for event in PulseAgent(self, endpoint).converse_events(
-                    text, asteroid_id, history=history, memories=memories
+                    text,
+                    asteroid_id,
+                    history=history,
+                    memories=memories,
+                    coaching=self.db.list_coaching(status="pinned", limit=PINNED_CAP),
+                    summary=summary,
+                    summary_until=until,
                 ):
                     yield _persist(event)
                 return
@@ -1217,6 +1622,8 @@ class Runtime:
     ) -> dict[str, Any]:
         args = args or {}
         target = str(args.get("asteroid_id") or asteroid_id or "")
+        if getattr(self, "_in_worker", False) and name in WORKER_DENY:
+            return {"ok": False, "reason": "worker_forbidden", "tool": name}
         if name == "overview":
             ov = self.overview()
             return {
@@ -1287,6 +1694,21 @@ class Runtime:
                 "rejected": len((detail or {}).get("rejected") or []),
                 "fills": (detail or {}).get("fills") or [],
             }
+        if name == "run_family_season":
+            sid = str(args.get("sleeve_id") or "").strip()
+            sleeves = (sid,) if sid in SLEEVE_BY_ID else None
+            result = self.run_family_season(sleeve_ids=sleeves)
+            detail = result[0].get("detail") if result else {}
+            return {
+                "ok": True,
+                "kind": "season",
+                "champions": (detail or {}).get("champions"),
+                "matches": (detail or {}).get("matches") or [],
+                "paper": (detail or {}).get("paper") or [],
+                "rejected": (detail or {}).get("rejected") or [],
+                "source_gaps": (detail or {}).get("source_gaps") or [],
+                "honesty": (detail or {}).get("honesty") or (result[0].get("honesty") if result else None),
+            }
         if name == "queue_grokbot":
             kind = str(args.get("kind") or "research")
             return self.queue_grokbot(kind, target or None)
@@ -1314,14 +1736,98 @@ class Runtime:
             return self.remember(str(args.get("title") or ""), str(args.get("body") or args.get("text") or ""))
         if name == "recall":
             return self.recall()
+        if name == "read_knowledge":
+            return self.read_knowledge(
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
+                asteroid_id=str(args.get("asteroid_id") or "") or target,
+            )
+        if name == "search_archive":
+            return self.search_archive(
+                asteroid_id=str(args.get("asteroid_id") or "") or None,
+                factor_id=str(args.get("factor_id") or "") or None,
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
+                reason=str(args.get("reason") or "") or None,
+                backtest_id=str(args.get("backtest_id") or "") or None,
+                q=str(args.get("q") or args.get("query") or "") or None,
+            )
         if name == "forget":
             return self.forget(args.get("memory_id"))
+        if name == "propose_coaching":
+            return self.propose_coaching(
+                str(args.get("kind") or "process"),
+                str(args.get("body") or args.get("text") or ""),
+            )
+        if name == "pin_coaching":
+            return self.pin_coaching(args.get("coaching_id") or args.get("id"))
+        if name == "retire_coaching":
+            return self.retire_coaching(args.get("coaching_id") or args.get("id"))
+        if name == "read_path":
+            return read_path(self.settings.pulsar_data_dir, str(args.get("path") or ""))
+        if name == "write_workspace":
+            return write_workspace(
+                self.settings.pulsar_data_dir,
+                str(args.get("path") or ""),
+                str(args.get("content") or args.get("text") or ""),
+                allowed=self.has_capability("workspace_write"),
+            )
+        if name == "edit_workspace":
+            return edit_workspace(
+                self.settings.pulsar_data_dir,
+                str(args.get("path") or ""),
+                str(args.get("old") or args.get("old_string") or ""),
+                str(args.get("new") or args.get("new_string") or ""),
+                allowed=self.has_capability("workspace_write"),
+            )
+        if name == "grep_workspace":
+            zone = "repo" if str(args.get("zone") or "") == "repo" else "workspace"
+            return grep_paths(
+                self.settings.pulsar_data_dir,
+                str(args.get("pattern") or args.get("query") or ""),
+                str(args.get("glob") or "*"),
+                zone,
+            )
+        if name == "run_shell":
+            return run_shell(
+                self.settings.pulsar_data_dir,
+                str(args.get("command") or args.get("cmd") or ""),
+                shell_ok=self.has_capability("shell"),
+                network_ok=self.has_capability("network"),
+            )
+        if name == "web_search":
+            return web_search(
+                str(args.get("query") or args.get("q") or ""),
+                allowed=self.has_capability("network"),
+            )
+        if name == "web_fetch":
+            return web_fetch(str(args.get("url") or ""), allowed=self.has_capability("network"))
+        if name == "write_repo":
+            return write_repo(
+                str(args.get("path") or ""),
+                str(args.get("content") or args.get("text") or ""),
+                allowed=self.has_capability("repo_patch"),
+            )
+        if name == "ask_user":
+            question = " ".join(str(args.get("question") or args.get("prompt") or "").split())
+            if not question:
+                return {"ok": False, "reason": "empty_question"}
+            return {"ok": True, "ask_user": True, "question": question[:800]}
+        if name == "audit_honesty":
+            return self.audit_honesty(
+                asteroid_id=str(args.get("asteroid_id") or "") or None,
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
+            )
+        if name == "propose_capabilities":
+            return self.propose_capabilities(list(args.get("scopes") or []))
+        if name == "grant_capabilities":
+            if not any(word in user_text for word in ("准许", "grant", "允许")):
+                return {"ok": False, "reason": "grant_requires_explicit_user_request"}
+            return self.grant_capabilities(str(args.get("grant_id") or "") or None, args.get("scopes"))
         if name == "add_watch":
             return self.add_watch(str(args.get("sleeve_id") or ""), str(args.get("symbol") or ""))
         if name == "remove_watch":
             return self.remove_watch(str(args.get("sleeve_id") or ""), str(args.get("symbol") or ""))
         if name == "propose_self_improve":
-            return self.propose_self_improve(str(args.get("mode") or "thrifty"), args.get("sleeve_id"))
+            return self.propose_self_improve(str(args.get("mode") or "global"), args.get("sleeve_id"))
         if name == "grant_self_improve":
             sid = str(args.get("stage_id") or "")
             if not sid:
@@ -1333,6 +1839,53 @@ class Runtime:
             return self.grant_and_run_self_improve(sid, scopes)
         if name == "self_improve_briefing":
             return self.self_improve_public(args.get("stage_id"))
+        if name == "spawn_worker":
+            return run_worker(
+                self,
+                str(args.get("kind") or "verify"),
+                str(args.get("goal") or args.get("task") or user_text),
+                target or None,
+            )
+        if name == "verify_page":
+            return verify_page(
+                str(args.get("url") or ""),
+                network_ok=self.has_capability("network"),
+                expect=str(args.get("expect") or "") or None,
+            )
+        if name == "read_image":
+            attach = args.get("attach")
+            return read_image(
+                self.settings.pulsar_data_dir,
+                str(args.get("path") or ""),
+                attach=bool(attach) if attach is not None else False,
+            )
+        if name == "propose_plugin":
+            return self.propose_plugin(
+                str(args.get("name") or ""),
+                str(args.get("command") or args.get("path") or ""),
+                str(args.get("note") or "") or None,
+            )
+        if name == "grant_plugin":
+            if not any(word in user_text for word in ("准许", "grant", "允许")):
+                return {"ok": False, "reason": "grant_requires_explicit_user_request"}
+            return self.grant_plugin(str(args.get("plugin_id") or args.get("id") or ""))
+        if name == "plugin_call":
+            return self.plugin_call(str(args.get("plugin_id") or args.get("id") or ""), args.get("payload"))
+        if name == "list_catalog":
+            return self.list_catalog()
+        if name == "propose_horse":
+            return self.propose_horse(
+                str(args.get("name") or args.get("id") or ""),
+                str(args.get("kind") or ""),
+                args.get("params") if isinstance(args.get("params"), dict) else {},
+                str(args.get("source") or ""),
+                str(args.get("note") or args.get("description") or "") or None,
+                str(args.get("formula_text") or args.get("formula") or "") or None,
+            )
+        if name == "grant_horse":
+            if not any(word in user_text for word in ("准许", "grant", "允许")):
+                return {"ok": False, "reason": "grant_requires_explicit_user_request"}
+            return self.grant_horse(str(args.get("horse_id") or args.get("id") or ""))
         return {"ok": False, "reason": "unknown_tool", "tool": name}
 
     def _ensure_session(self, session_id: str | None, model: str | None = None) -> dict[str, Any]:
@@ -1352,8 +1905,15 @@ class Runtime:
         row = self.db.create_chat_session("ses_" + uuid.uuid4().hex[:12], title or "新对话", chosen)
         return {"ok": True, "session": row, "messages": []}
 
-    def list_sessions(self) -> dict[str, Any]:
-        return {"sessions": self.db.list_chat_sessions(), "memories": self.db.list_pulse_memories(12)}
+    def list_sessions(self, q: str | None = None) -> dict[str, Any]:
+        needle = " ".join(str(q or "").split())
+        sessions = self.db.search_chat_sessions(needle, 80) if needle else self.db.list_chat_sessions()
+        return {
+            "sessions": sessions,
+            "memories": self.db.list_pulse_memories(12),
+            "coaching": [coaching_public(row) for row in self.db.list_coaching(limit=80)],
+            "capabilities": self.capability_status(),
+        }
 
     def get_session(self, session_id: str) -> dict[str, Any]:
         row = self.db.get_chat_session(session_id)
@@ -1364,6 +1924,9 @@ class Runtime:
             "session": row,
             "messages": self.db.list_chat_messages(session_id),
             "memories": self.db.list_pulse_memories(12),
+            "coaching": [coaching_public(item) for item in self.db.list_coaching(limit=80)],
+            "capabilities": self.capability_status(),
+            "context": self._context_meter(session_id),
         }
 
     def patch_session(self, session_id: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -1385,12 +1948,382 @@ class Runtime:
         text = (body or "").strip()
         if not text:
             return {"ok": False, "reason": "empty_memory"}
+        if is_kernel_slogan(text):
+            return {"ok": False, "reason": "kernel_slogan"}
         heading = (title or text[:24]).strip() or "记忆"
         row = self.db.add_pulse_memory(heading[:80], text[:2000])
-        return {"ok": True, "memory": row}
+        coached = self.db.add_coaching(
+            "preference",
+            text[:2000],
+            status="pinned",
+            source_session_id=self._chat_session_id,
+        )
+        return {"ok": True, "memory": row, "coaching": coaching_public(coached)}
 
     def recall(self) -> dict[str, Any]:
-        return {"ok": True, "memories": self.db.list_pulse_memories()}
+        return {
+            "ok": True,
+            "memories": self.db.list_pulse_memories(),
+            "coaching": [coaching_public(row) for row in self.db.list_coaching(limit=80)],
+        }
+
+    def propose_coaching(self, kind: str, body: str) -> dict[str, Any]:
+        text = " ".join(str(body or "").split())
+        if not text:
+            return {"ok": False, "reason": "empty_coaching"}
+        row = self.db.add_coaching(
+            normalize_kind(kind),
+            text[:2000],
+            status="proposed",
+            source_session_id=self._chat_session_id,
+        )
+        return {"ok": True, "coaching": coaching_public(row)}
+
+    def pin_coaching(self, coaching_id: Any) -> dict[str, Any]:
+        try:
+            mid = int(coaching_id)
+        except (TypeError, ValueError):
+            return {"ok": False, "reason": "unknown_coaching"}
+        row = self.db.set_coaching_status(mid, "pinned")
+        if row is None:
+            return {"ok": False, "reason": "unknown_coaching"}
+        return {"ok": True, "coaching": coaching_public(row)}
+
+    def retire_coaching(self, coaching_id: Any) -> dict[str, Any]:
+        try:
+            mid = int(coaching_id)
+        except (TypeError, ValueError):
+            return {"ok": False, "reason": "unknown_coaching"}
+        row = self.db.set_coaching_status(mid, "retired")
+        if row is None:
+            return {"ok": False, "reason": "unknown_coaching"}
+        return {"ok": True, "coaching": coaching_public(row)}
+
+    def harvest_coaching(self, user_text: str, prior_assistant: str | None = None) -> dict[str, Any]:
+        pinned: list[dict[str, Any]] = []
+        retired: list[dict[str, Any]] = []
+        existing = self.db.list_coaching(status="pinned", limit=PINNED_CAP)
+        for hit in extract_lessons(user_text, prior_assistant):
+            body = str(hit.get("body") or "").strip()
+            if not body:
+                continue
+            if any(same_lesson(body, str(row.get("body") or "")) for row in existing + pinned):
+                continue
+            if len(existing) + len(pinned) >= PINNED_CAP:
+                break
+            row = self.db.add_coaching(
+                normalize_kind(str(hit.get("kind") or "process")),
+                body[:2000],
+                status="pinned",
+                source_session_id=self._chat_session_id,
+            )
+            pinned.append(coaching_public(row))
+        for needle in extract_forgets(user_text):
+            for row in self.db.list_coaching(status="pinned", limit=PINNED_CAP):
+                if same_lesson(needle, str(row.get("body") or "")) or needle in str(row.get("body") or ""):
+                    retired.append(coaching_public(self.db.set_coaching_status(int(row["id"]), "retired") or row))
+        return {"ok": True, "pinned": pinned, "retired": retired}
+
+    def retire_kernel_coaching(self) -> dict[str, Any]:
+        retired: list[dict[str, Any]] = []
+        for row in self.db.list_coaching(status="pinned", limit=PINNED_CAP):
+            if is_kernel_slogan(str(row.get("body") or "")):
+                done = self.db.set_coaching_status(int(row["id"]), "retired")
+                retired.append(coaching_public(done or row))
+        return {"ok": True, "retired": retired}
+
+    def bind_catalog(self) -> None:
+        rows = self.db.list_catalog_horses(status="granted")
+        bind_user_horses(specs_from_rows(rows))
+
+    def _sleeve_benchmark(self, sleeve_id: str):
+        self.bind_catalog()
+        fid = champion_id_or_seed(self.db.champion_factor(sleeve_id))
+        spec = spec_by_id(fid) or spec_by_id("rsi14_mr")
+        if spec is None:
+            raise RuntimeError("missing_seed_champion")
+        return spec
+
+    def _context_meter(self, session_id: str | None = None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+        budget = context_budget(self.settings)
+        sid = session_id or self._chat_session_id
+        messages: list[dict[str, Any]] = []
+        if sid:
+            for row in self.db.list_chat_messages(sid, limit=80):
+                messages.append(
+                    {
+                        "role": str(row.get("role") or "user"),
+                        "content": str(row.get("content") or ""),
+                    }
+                )
+        snap = context_snapshot(messages, budget)
+        if isinstance(extra, dict):
+            for key in ("used", "budget", "pressure", "pressure_zh", "yielded", "folded", "before"):
+                if extra.get(key) is not None:
+                    snap[key] = extra[key]
+        return snap
+
+    def list_catalog(self) -> dict[str, Any]:
+        self.bind_catalog()
+        horses = factor_catalog()
+        user = [public_horse(row) for row in self.db.list_catalog_horses()]
+        return {
+            "ok": True,
+            "horses": horses,
+            "user": user,
+            "kinds": kinds_public(),
+            "gaps": source_gap_notes(),
+            "seed_champion": "rsi14_mr",
+        }
+
+    def propose_horse(
+        self,
+        name: str,
+        kind: str,
+        params: dict[str, Any] | None,
+        source: str,
+        note: str | None = None,
+        formula_text: str | None = None,
+    ) -> dict[str, Any]:
+        label = " ".join(str(name or "").split())
+        kid = str(kind or "").strip()
+        src = " ".join(str(source or "").split())
+        if not label:
+            return {**self.list_catalog(), "ok": False, "reason": "empty_name"}
+        if not src:
+            return {
+                **self.list_catalog(),
+                "ok": False,
+                "reason": "need_published_source",
+                "note": "登记马必须带来源（论文、书或已发表规则）。目录外公式也可以报备，人核来源并准许后才进目录。",
+            }
+        computable = kid in COMPUTABLE_KINDS
+        formula = " ".join(str(formula_text or "").split())[:800] or None
+        if not computable and not formula:
+            formula = (
+                f"{label} · {kid}。引擎还不会算。人核来源并准许后，仍须把算子写进目录才会赛马。"
+            )
+        horse_id = slug_id(label)
+        existing = self.db.get_catalog_horse(horse_id)
+        if existing:
+            return {**self.list_catalog(), "ok": True, "horse": public_horse(existing), "already": True}
+        row = self.db.add_catalog_horse(
+            horse_id,
+            label[:80],
+            kind_family(kid) or ("proposed" if not computable else "rsi"),
+            kid,
+            merge_params(kid, params) if computable else (params or {}),
+            src[:240],
+            note=(note or "")[:400] or None,
+            formula_text=formula,
+            computable=computable,
+        )
+        return {
+            **self.list_catalog(),
+            "ok": True,
+            "horse": public_horse(row),
+            "need_grant": True,
+            "gap": not computable,
+            "note": (
+                None
+                if computable
+                else "已报备。引擎还不会算，人准许后也不会立刻赛马，先记在待写目录里。"
+            ),
+        }
+
+    def propose_horse_from_text(self, text: str) -> dict[str, Any]:
+        blob = " ".join(str(text or "").split())
+        kid = ""
+        for item, zh in KIND_ZH.items():
+            if item in blob or zh in blob:
+                kid = item
+                break
+        source = ""
+        for sep in ("来源", "出处", "论文"):
+            if sep in blob:
+                source = blob.split(sep, 1)[-1].lstrip("：: ").strip()
+                break
+        name = blob
+        for cut in ("登记马", "报备新马", "登记因子", "来源", "出处", "论文"):
+            name = name.replace(cut, " ")
+        name = " ".join(name.split())[:80]
+        if not kid or not source:
+            return {**self.list_catalog(), "ok": False, "reason": "need_kind_and_source"}
+        return self.propose_horse(name or slug_id(kid), kid, {}, source)
+
+    def grant_horse(self, horse_id: str) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(horse_id or ""))
+        if row is None:
+            latest = (self.db.list_catalog_horses("proposed", 1) or [None])[0]
+            row = latest
+        if row is None:
+            return {**self.list_catalog(), "ok": False, "reason": "unknown_horse"}
+        card = public_horse(row)
+        if not card.get("computable"):
+            granted = self.db.set_catalog_horse_status(str(row["id"]), "granted_pending")
+            return {
+                **self.list_catalog(),
+                "ok": True,
+                "horse": public_horse(granted),
+                "need_impl": True,
+                "note": "你准许了来源。引擎还不会算，下一轮不会拿它赛马。",
+            }
+        granted = self.db.set_catalog_horse_status(str(row["id"]), "granted")
+        self.bind_catalog()
+        return {**self.list_catalog(), "ok": True, "horse": public_horse(granted)}
+
+    def propose_plugin(self, name: str, command: str, note: str | None = None) -> dict[str, Any]:
+        label = " ".join(str(name or "").split())
+        rel = str(command or "").strip()
+        if not label or not rel:
+            return {"ok": False, "reason": "empty_plugin"}
+        row = self.db.add_mcp_plugin(
+            "plug_" + uuid.uuid4().hex[:12],
+            label[:80],
+            rel[:240],
+            note=(note or "")[:400] or None,
+        )
+        return {"ok": True, "plugin": public_plugin(row)}
+
+    def grant_plugin(self, plugin_id: str) -> dict[str, Any]:
+        row = self.db.get_mcp_plugin(str(plugin_id or ""))
+        if row is None:
+            latest = (self.db.list_mcp_plugins("proposed", 1) or [None])[0]
+            row = latest
+        if row is None:
+            return {"ok": False, "reason": "unknown_plugin"}
+        granted = self.db.set_mcp_plugin_status(str(row["id"]), "granted")
+        return {"ok": True, "plugin": public_plugin(granted)}
+
+    def plugin_call(self, plugin_id: str, payload: Any = None) -> dict[str, Any]:
+        row = self.db.get_mcp_plugin(str(plugin_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_plugin"}
+        if str(row.get("status") or "") != "granted":
+            return {"ok": False, "reason": "need_plugin_grant"}
+        return run_plugin(
+            self.settings.pulsar_data_dir,
+            str(row.get("command") or ""),
+            payload,
+            allowed=True,
+            network_ok=self.has_capability("network"),
+        )
+
+    def capability_status(self) -> dict[str, Any]:
+        active = self.db.last_capability_grant("granted")
+        proposed = self.db.last_capability_grant("proposed")
+        scopes = list((active or {}).get("scopes") or [])
+        return {
+            "granted": scopes,
+            "active": active,
+            "proposed": proposed,
+            "need_grant": [name for name in WRITE_SCOPES if name not in scopes],
+        }
+
+    def has_capability(self, name: str) -> bool:
+        active = self.db.last_capability_grant("granted") or {}
+        return name in set(active.get("scopes") or [])
+
+    def propose_capabilities(self, scopes: list[Any] | None) -> dict[str, Any]:
+        granted, denied = sanitize_scopes([str(item) for item in (scopes or [])])
+        wanted = [name for name in granted if name in WRITE_SCOPES]
+        if not wanted:
+            return {"ok": False, "reason": "empty_scopes", "denied": denied}
+        grant_id = "cap_" + uuid.uuid4().hex[:12]
+        row = self.db.add_capability_grant(
+            grant_id,
+            wanted,
+            "写工作区 / 终端 / 联网 / 改仓库须人准许。停机和限额仍冻。",
+        )
+        return {
+            "ok": True,
+            "grant": row,
+            "requested": requested_payload(wanted),
+            "denied": denied,
+            "frozen": True,
+        }
+
+    def grant_capabilities(self, grant_id: str | None, scopes: list[Any] | None = None) -> dict[str, Any]:
+        row = self.db.get_capability_grant(grant_id) if grant_id else self.db.last_capability_grant("proposed")
+        if row is None:
+            return {"ok": False, "reason": "unknown_grant"}
+        wanted = scopes if scopes is not None else row.get("scopes")
+        granted, denied = sanitize_scopes([str(item) for item in (wanted or [])])
+        kept = [name for name in granted if name in WRITE_SCOPES]
+        current = list((self.db.last_capability_grant("granted") or {}).get("scopes") or [])
+        merged = list(dict.fromkeys([*current, *kept]))
+        patched = self.db.patch_capability_grant(str(row["id"]), "granted", merged)
+        self.db.audit("pulse", "grant_capabilities", {"id": row["id"], "granted": merged, "denied": denied})
+        return {"ok": True, "grant": patched, "granted": merged, "denied": denied}
+
+    def audit_honesty(
+        self,
+        asteroid_id: str | None = None,
+        sleeve_id: str | None = None,
+    ) -> dict[str, Any]:
+        if asteroid_id:
+            stored = self.db.list_asteroid_backtests(asteroid_id=asteroid_id, limit=1)
+            metrics = (stored[0].get("metrics") if stored else None) or {}
+            if isinstance(metrics, str):
+                try:
+                    metrics = json.loads(metrics)
+                except json.JSONDecodeError:
+                    metrics = {}
+            row = self.db.get_asteroid(asteroid_id) or {}
+            report = audit_metrics(
+                metrics if isinstance(metrics, dict) else {},
+                sleeve_id=str(row.get("sleeve_id") or sleeve_id or ""),
+                symbol=str((metrics or {}).get("symbol") or ""),
+            )
+            return {"ok": report["ok"], "target": asteroid_id, **report}
+        sid = str(sleeve_id or "").strip() or None
+        tapes = {
+            sleeve.id: getattr(self.markets.get(sleeve.market_id), "tape_source", "synthetic")
+            for sleeve in SLEEVES
+            if sid is None or sleeve.id == sid
+        }
+        season = audit_season(
+            {
+                "data_gaps": data_gaps(tapes, sentiment_ready=bool((self.db.latest_sentiment() or {}).get("ok"))),
+                "source_gaps": [],
+                "sentiment_used": False,
+            }
+        )
+        return {"ok": season["ok"], "target": sid or "all_sleeves", **season}
+
+    def read_knowledge(self, sleeve_id: str | None = None, asteroid_id: str | None = None) -> dict[str, Any]:
+        self.ensure_seed_asteroids()
+        catalog = knowledge_catalog(self.db)
+        if not sleeve_id and asteroid_id:
+            row = self.db.get_asteroid(asteroid_id)
+            sleeve_id = str((row or {}).get("sleeve_id") or "") or None
+        if not sleeve_id:
+            return {"ok": True, "catalog": catalog, "card": None}
+        card = sleeve_card(self.db, sleeve_id)
+        if not card.get("ok"):
+            return {"ok": False, "reason": card.get("reason") or "unknown_sleeve", "catalog": catalog}
+        return {"ok": True, "catalog": catalog, "card": card}
+
+    def search_archive(
+        self,
+        asteroid_id: str | None = None,
+        factor_id: str | None = None,
+        sleeve_id: str | None = None,
+        reason: str | None = None,
+        backtest_id: str | None = None,
+        q: str | None = None,
+    ) -> dict[str, Any]:
+        if asteroid_id:
+            self.ensure_seed_asteroids()
+        return query_archive(
+            self.db,
+            asteroid_id=asteroid_id,
+            factor_id=factor_id,
+            sleeve_id=sleeve_id,
+            reason=reason,
+            backtest_id=backtest_id,
+            q=q,
+        )
 
     def forget(self, memory_id: Any) -> dict[str, Any]:
         try:
@@ -1407,8 +2340,17 @@ class Runtime:
         name = _clean_symbol(symbol)
         if not name:
             return {"ok": False, "reason": "bad_symbol"}
+        if not symbol_fits_sleeve(sleeve_id, name):
+            return {
+                "ok": False,
+                "reason": "cross_sleeve",
+                "symbol": name,
+                "sleeve_id": sleeve_id,
+                "belongs_to": infer_sleeve(name),
+            }
         self.db.add_tape_watch(sleeve_id, name)
         self._watch_rows = []
+        self._screen_rows = []
         return {"ok": True, "symbol": name, "sleeve_id": sleeve_id, "tape": self.tape_board(force=True)}
 
     def remove_watch(self, sleeve_id: str, symbol: str) -> dict[str, Any]:
@@ -1420,12 +2362,13 @@ class Runtime:
         if not self.db.delete_tape_watch(sleeve_id, name):
             return {"ok": False, "reason": "unknown_watch"}
         self._watch_rows = []
+        self._screen_rows = []
         return {"ok": True, "symbol": name, "sleeve_id": sleeve_id, "tape": self.tape_board(force=True)}
 
     def _backtest_universe(self, sleeve_id: str, legs: list[str]) -> list[str]:
-        if not self._watch_rows:
-            self.watchlists()
-        group = next((row for row in self._watch_rows if row.get("sleeve_id") == sleeve_id), None)
+        if not self._screen_rows:
+            self.screen_quotes()
+        group = next((row for row in self._screen_rows if row.get("sleeve_id") == sleeve_id), None)
         quotes = list((group or {}).get("symbols") or [])
         bars_map = {
             str(item.get("symbol") or ""): self._bars_by_key.get((sleeve_id, str(item.get("symbol") or "")), [])
@@ -1445,7 +2388,7 @@ class Runtime:
             for symbol in watchlist_for(sleeve_id):
                 if symbol not in names:
                     names.append(symbol)
-        return names[:8]
+        return names[:12]
 
     def backtest_asteroid(
         self,
@@ -1484,6 +2427,7 @@ class Runtime:
             bars = slice_bars(bars, resolved["start"], resolved["end"])
         tape = getattr(market, "_last_tape", None) or getattr(market, "tape_source", "synthetic")
         before = self.db.fetchone("SELECT COUNT(*) AS n FROM orders") or {"n": 0}
+        bench = self._sleeve_benchmark(sleeve.id)
         report = evaluate_planet(
             legs,
             bars,
@@ -1496,6 +2440,7 @@ class Runtime:
             primary=True,
             stop_loss_pct=sl,
             take_profit_pct=tp,
+            benchmark_spec=bench,
         )
         pub = public_window(resolved)
         report.metrics.update(pub)
@@ -1545,6 +2490,7 @@ class Runtime:
                 stop_loss_pct=sl,
                 take_profit_pct=tp,
                 include_legs=False,
+                benchmark_spec=bench,
             )
             need = 80 if tf.startswith("1d") else 200
             if int((extra.metrics or {}).get("bar_count") or 0) >= need:
@@ -1553,6 +2499,8 @@ class Runtime:
         report.metrics["asteroid_id"] = asteroid_id
         if report.metrics.get("packet") is not None or report.metrics.get("primary"):
             attach_packet(report)
+        honesty = audit_metrics(report.metrics, sleeve_id=sleeve.id, symbol=sleeve.symbol)
+        report.metrics["honesty"] = {key: honesty[key] for key in ("ok", "gaps", "synthetic", "tape") if key in honesty}
         stored = self.db.add_asteroid_backtest(
             f"bt_{uuid.uuid4().hex[:12]}",
             asteroid_id,
@@ -1567,13 +2515,14 @@ class Runtime:
         self.db.audit(
             "pulse",
             "backtest",
-            {"asteroid_id": asteroid_id, "passed": report.passed, "placed_fills": False},
+            {"asteroid_id": asteroid_id, "passed": report.passed, "placed_fills": False, "honesty_ok": honesty["ok"]},
         )
         return {
             "ok": True,
             "placed_fills": False,
             "orders_unchanged": int(before.get("n") or 0) == int(after.get("n") or 0),
             "backtest": stored,
+            "honesty": honesty,
         }
 
     def queue_grokbot(self, kind: str, asteroid_id: str | None = None, mode: str = "thrifty") -> dict[str, Any]:
@@ -1636,29 +2585,41 @@ class Runtime:
             saved = self.db.finish_job(job["id"], "failed", {"error": str(exc)})
             return {"ok": False, "job": saved, "reason": str(exc)}
 
-    def dispatch_grokbot_planet(self, asteroid_id: str, kind: str = "research") -> dict[str, Any]:
-        """Queue overnight research and replay for one planet. No live keys in the payload."""
+    def dispatch_grokbot_planet(
+        self,
+        asteroid_id: str,
+        kind: str = "research",
+        *,
+        drain: bool = False,
+    ) -> dict[str, Any]:
+        """Planet Grok Bot research is folded. Use agent-wide Recursive Self-Improvement."""
+        del kind, drain
         self.ensure_seed_asteroids()
         if self.db.get_asteroid(asteroid_id) is None:
             return {"ok": False, "reason": "unknown_asteroid", "live_enabled": self.settings.live_enabled()}
-        job_kind = kind if kind in {"research", "improve", "validate"} else "research"
-        queued = self.queue_grokbot(job_kind, asteroid_id)
-        if not queued.get("ok"):
-            return {
-                "ok": False,
-                "reason": queued.get("reason") or "queue_failed",
-                "live_enabled": self.settings.live_enabled(),
-            }
-        replay = self.queue_grokbot("validate", asteroid_id) if job_kind == "research" else {"ok": True, "job": None}
-        overnight = self.overnight_grokbot("thrifty")
         return {
-            "ok": True,
+            "ok": False,
+            "reason": "folded",
             "live_enabled": self.settings.live_enabled(),
-            "job": self._job_card(queued.get("job")),
-            "replay_job": self._job_card(replay.get("job")),
-            "overnight": overnight,
-            "jobs": self.grokbot_public_jobs(asteroid_id),
+            "note": "Grok Bot 研究已收起。整台代理的递归自我改进走唤醒、资源预估和人准许。",
         }
+
+    def _kick_overnight(self, mode: str = "thrifty") -> str:
+        if mode not in ("thrifty", "chunked", "global"):
+            return "unknown_mode"
+        if not self._overnight_lock.acquire(blocking=False):
+            return "busy"
+
+        def _run() -> None:
+            try:
+                self._drain_grokbot(mode)
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                self._overnight_lock.release()
+
+        threading.Thread(target=_run, daemon=True, name="pulsar-grokbot").start()
+        return "started"
 
     def _job_card(self, job: dict[str, Any] | None) -> dict[str, Any] | None:
         if not job:
@@ -1720,12 +2681,10 @@ class Runtime:
         }
 
     def _grokbot_validate(self) -> dict[str, Any]:
-        board = self.overview()["board"]
-        noise_open = [
-            row
-            for row in board
-            if row.get("factor_id") == "noise_control" and row.get("state") != "rejected"
-        ]
+        rows = self.db.fetchall(
+            "SELECT factor_id, sleeve_id, state FROM promotions WHERE factor_id = 'noise_control'"
+        )
+        noise_open = [row for row in rows if row.get("state") != "rejected"]
         return {"ok": not noise_open, "noise_open": noise_open, "live_enabled": self.settings.live_enabled()}
 
     def _rule_chat(self, text: str, asteroid_id: str | None = None) -> dict[str, Any]:
@@ -1736,13 +2695,40 @@ class Runtime:
         return result or {"tool": "overview", "reply": "没有回复。", "data": None, "model": "rules", "trace": []}
 
     def _rule_chat_events(self, text: str, asteroid_id: str | None = None):
+        teaching = bool(extract_lessons(text))
         if any(word in text for word in ("准许开工", "准许进化", "准了")):
             tool = "grant_self_improve"
+        elif any(word in text for word in ("准许这匹马", "准许新马", "准许登记")):
+            tool = "grant_horse"
+        elif any(word in text for word in ("登记马", "报备新马", "登记因子")):
+            tool = "propose_horse"
         elif any(word in text for word in ("阶段简报", "进化简报")):
             tool = "self_improve_briefing"
+        elif not teaching and any(word in text for word in ("优胜劣汰", "赛马", "开赛", "生成因子")):
+            tool = "run_family_season"
+        elif any(
+            word in text
+            for word in (
+                "因子目录",
+                "自行挖掘",
+                "只能挖",
+                "只能挖掘",
+                "为什么只能",
+                "挖掘因子",
+                "新因子",
+                "因子族",
+            )
+        ):
+            tool = "list_catalog"
         elif any(word in text for word in ("唤醒递归自我改进", "唤醒", "自行进化")):
             tool = "propose_self_improve"
-        elif any(word in text for word in ("回测", "backtest")):
+        elif any(word in text for word in ("知识卡片", "知识库")):
+            tool = "read_knowledge"
+        elif any(word in text for word in ("档案", "检索", "走步包", "失败原因")):
+            tool = "search_archive"
+        elif any(word in text for word in ("解释拒绝", "为什么没过", "没过门", "为什么被拒", "为什么没晋升", "未过门")):
+            tool = "why_not_promoted"
+        elif not teaching and any(word in text for word in ("回测", "backtest")):
             tool = "backtest_asteroid"
         elif any(word in text for word in ("忘掉", "forget")):
             tool = "forget"
@@ -1758,6 +2744,14 @@ class Runtime:
         if tool == "start_research":
             payload = self.research(asteroid_id=asteroid_id)
             reply = format_research(payload[0])
+        elif tool == "run_family_season":
+            sid = None
+            if asteroid_id:
+                ast = self.db.get_asteroid(asteroid_id)
+                if ast:
+                    sid = str(ast.get("sleeve_id") or "")
+            payload = self.run_family_season(sleeve_ids=(sid,) if sid in SLEEVE_BY_ID else None)
+            reply = format_season(payload[0])
         elif tool == "queue_grokbot":
             kind = "improve" if any(word in text for word in ("改进", "improve", "自迭代")) else "research"
             payload = self.queue_grokbot(kind, asteroid_id)
@@ -1768,7 +2762,12 @@ class Runtime:
         elif tool == "read_asteroid":
             payload, reply = self._asteroid_brief(asteroid_id)
         elif tool == "why_not_promoted":
-            payload, reply = self._why_chat(asteroid_id)
+            focus, how = self._rule_focus(asteroid_id)
+            if how == "many":
+                payload = {"ok": False, "reason": "many_pinned"}
+                reply = "钉住了多颗小行星。先对准其中一颗，再解释为什么没赢过。"
+            else:
+                payload, reply = self._why_chat(focus)
         elif tool == "risk_status":
             payload = self._kill_public()
             reply = format_risk(payload)
@@ -1777,7 +2776,7 @@ class Runtime:
             reply = "已停机。后续下单将被拒绝。不能从对话打开主网。"
         elif tool == "paper_trade":
             payload = {"ok": False, "reason": "use_start_research_to_paper_fill_promoted"}
-            reply = "过门之后按最新信号记模拟成交。信号和仓位没变就不再加仓。聊天里没有下单席。"
+            reply = "赢过现在最好的之后，按最新信号记模拟成交。信号和仓位没变就不再加仓。聊天里没有下单席。"
         elif tool == "list_factors":
             payload = self.overview()["board"]
             ast_row = self.db.get_asteroid(asteroid_id) if asteroid_id else None
@@ -1788,6 +2787,15 @@ class Runtime:
                     if row.get("factor_id") == ast_row["factor_id"] and row.get("sleeve_id") == ast_row["sleeve_id"]
                 ]
             reply = format_board(payload)
+        elif tool == "list_catalog":
+            payload = self.list_catalog()
+            reply = format_catalog(payload)
+        elif tool == "propose_horse":
+            payload = self.propose_horse_from_text(text)
+            reply = format_catalog(payload if payload.get("ok") else {**self.list_catalog(), **payload})
+        elif tool == "grant_horse":
+            payload = self.grant_horse("")
+            reply = format_catalog({**self.list_catalog(), **payload})
         elif tool == "start_improve":
             payload = self.improve()
             reply = format_improve(payload)
@@ -1809,11 +2817,15 @@ class Runtime:
             payload = self.harness_status()
             reply = format_harness(payload)
         elif tool == "backtest_asteroid":
-            if not asteroid_id:
+            focus, how = self._rule_focus(asteroid_id)
+            if how == "many":
+                payload = {"ok": False, "reason": "many_pinned"}
+                reply = "钉住了多颗小行星。先对准其中一颗，再回测。回测对照现任冠军，不下模拟成交。"
+            elif how == "none":
                 payload = {"ok": False, "reason": "no_asteroid"}
-                reply = "先对准一颗小行星，再回测。回测对照 RSI(14)，不下模拟成交。"
+                reply = "先对准一颗小行星，或钉住一颗，再回测。回测对照现任冠军，不下模拟成交。"
             else:
-                payload = self.backtest_asteroid(asteroid_id)
+                payload = self.backtest_asteroid(str(focus))
                 reply = format_backtest(payload)
         elif tool == "remember":
             body = text.split("记住", 1)[-1].lstrip("：: ").strip() or text
@@ -1822,6 +2834,12 @@ class Runtime:
         elif tool == "recall":
             payload = self.recall()
             reply = format_memories(payload)
+        elif tool == "read_knowledge":
+            payload = self.read_knowledge(asteroid_id=asteroid_id)
+            reply = format_knowledge(payload)
+        elif tool == "search_archive":
+            payload = self.search_archive(asteroid_id=asteroid_id, reason=reason_from_text(text))
+            reply = format_archive(payload)
         elif tool == "forget":
             payload = {"ok": False, "reason": "need_memory_id"}
             reply = "忘掉哪一条？先看记忆列表，再指定编号。"
@@ -1843,8 +2861,40 @@ class Runtime:
             },
         }
 
+    def _pinned_asteroid_ids(self) -> list[str]:
+        rows = self.db.fetchall("SELECT id FROM asteroids WHERE pinned = 1 ORDER BY updated DESC")
+        return [str(row["id"]) for row in rows if row.get("id")]
+
+    def _rule_focus(self, asteroid_id: str | None) -> tuple[str | None, str]:
+        """Chat focus wins. Otherwise the single pinned asteroid. Never guess among several."""
+        if asteroid_id:
+            return asteroid_id, "focused"
+        pinned = self._pinned_asteroid_ids()
+        if len(pinned) == 1:
+            return pinned[0], "focused"
+        if len(pinned) > 1:
+            return None, "many"
+        return None, "none"
+
+    def _refresh_data_gaps(
+        self, sleeves: tuple[str, ...], gaps: list[str]
+    ) -> tuple[list[str], list[dict[str, Any]]]:
+        kwargs = self._self_improve_diagnose_kwargs(sleeves, force_tape=False)
+        fresh = data_gaps(kwargs["sleeve_tapes"], sentiment_ready=bool(kwargs["sentiment_ready"]))
+        kept = [
+            item
+            for item in gaps
+            if "合成盘口" not in item and "舆情源未接" not in item and "不是真K线" not in item and "还没有真K线" not in item
+        ]
+        return merge_gaps(kept, [str(row["note"]) for row in fresh]), fresh
+
     def _why_chat(self, asteroid_id: str | None) -> tuple[list[dict[str, Any]], str]:
-        ast_row = self.db.get_asteroid(asteroid_id) if asteroid_id else None
+        if asteroid_id:
+            ast_row = self.db.get_asteroid(asteroid_id)
+            if ast_row is None:
+                return [{"ok": False, "reason": "unknown_asteroid"}], "没有这颗小行星。先打开总览，再对准一颗。"
+        else:
+            ast_row = None
         if ast_row is None:
             payload = self.why()
             return payload, format_rejections(payload)
@@ -1970,9 +3020,192 @@ class Runtime:
     def self_improve_public(self, stage_id: str | None = None) -> dict[str, Any]:
         row = self.db.get_self_improve_stage(stage_id) if stage_id else self.db.last_self_improve_stage()
         lessons = self.db.list_self_improve_lessons(8)
-        return {"stage": row, "lessons": lessons, "goal": GOAL}
+        pending = [
+            public_horse(item)
+            for item in self.db.list_catalog_horses()
+            if str(item.get("status") or "") in {"proposed", "granted_pending"}
+        ]
+        return {
+            "stage": row,
+            "lessons": lessons,
+            "goal": GOAL,
+            "schedule": self.schedule_public(),
+            "pending_horses": pending,
+        }
 
-    def propose_self_improve(self, mode: str = "thrifty", sleeve_id: str | None = None) -> dict[str, Any]:
+    def schedule_public(self) -> dict[str, Any]:
+        pending_n = sum(
+            1
+            for item in self.db.list_catalog_horses()
+            if str(item.get("status") or "") in {"proposed", "granted_pending"}
+        )
+        return schedule_public(
+            self.db.get_self_improve_schedule(),
+            unseen_briefing=self._unseen_briefing(),
+            pending_n=pending_n,
+        )
+
+    def _unseen_briefing(self) -> bool:
+        done = (
+            self.db.last_self_improve_stage("done")
+            or self.db.last_self_improve_stage("failed")
+            or self.db.last_self_improve_stage("cancelled")
+        )
+        if not done:
+            return False
+        from pulsar.recursive_self_improvement.schedule import parse_ts
+
+        informed = parse_ts(self.db.get_self_improve_schedule().get("informed_at"))
+        finished = parse_ts(done.get("finished") or done.get("updated"))
+        if finished is None:
+            return False
+        if informed is None:
+            return True
+        if finished.tzinfo is None:
+            finished = finished.replace(tzinfo=informed.tzinfo)
+        return finished > informed
+
+    def patch_self_improve_schedule(self, fields: dict[str, Any] | None) -> dict[str, Any]:
+        payload = dict(fields or {})
+        updates: dict[str, Any] = {}
+        denied: list[str] = []
+        if "enabled" in payload:
+            updates["enabled"] = bool(payload.get("enabled"))
+        if "paused" in payload:
+            updates["paused"] = bool(payload.get("paused"))
+        if "interval_seconds" in payload:
+            updates["interval_seconds"] = clamp_interval(
+                payload.get("interval_seconds"),
+                float(self.settings.pulsar_improve_schedule_min_seconds),
+            )
+        if "standing_scopes" in payload:
+            kept, denied = sanitize_standing(payload.get("standing_scopes"))
+            updates["standing_scopes"] = kept
+        if updates:
+            self.db.patch_self_improve_schedule(updates)
+            self.db.audit("recursive_self_improvement", "schedule", updates)
+        return {"ok": True, "schedule": self.schedule_public(), "denied": denied}
+
+    def ack_self_improve(self, stage_id: str | None = None) -> dict[str, Any]:
+        self.db.patch_self_improve_schedule({"informed_at": utcnow()})
+        return self.self_improve_public(stage_id)
+
+    def cancel_self_improve(self, stage_id: str) -> dict[str, Any]:
+        row = self.db.get_self_improve_stage(stage_id)
+        if row is None:
+            return {"ok": False, "reason": "unknown_stage"}
+        status = str(row.get("status") or "")
+        if status in {"proposed", "granted"}:
+            patched = self.db.patch_self_improve_stage(
+                stage_id, {"status": "cancelled", "finished": utcnow()}
+            )
+            self.db.audit("recursive_self_improvement", "cancel", {"id": stage_id, "status": status})
+            return {"ok": True, "stage": patched}
+        if status == "running":
+            patched = self.db.patch_self_improve_stage(stage_id, {"cancel_requested": 1})
+            self.db.audit("recursive_self_improvement", "cancel_request", {"id": stage_id})
+            return {"ok": True, "stage": patched, "note": "正在停这一轮"}
+        return {"ok": False, "reason": "already_finished", "stage": row}
+
+    def _self_improve_should_stop(self, stage_id: str) -> bool:
+        row = self.db.get_self_improve_stage(stage_id)
+        return bool(row and (row.get("cancel_requested") or row.get("status") == "cancelled"))
+
+    def ensure_self_improve_clock(self) -> None:
+        if self._rsi_clock_started:
+            return
+        self._rsi_clock_started = True
+
+        def _loop() -> None:
+            while True:
+                time.sleep(20)
+                try:
+                    self.tick_self_improve_schedule()
+                except Exception:  # noqa: BLE001
+                    pass
+
+        threading.Thread(target=_loop, daemon=True, name="pulsar-rsi-clock").start()
+
+    def _kick_self_improve_run(self, stage_id: str) -> str:
+        if not self._rsi_run_lock.acquire(blocking=False):
+            return "busy"
+
+        def _run() -> None:
+            try:
+                self.run_self_improve(stage_id)
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                self._rsi_run_lock.release()
+
+        threading.Thread(target=_run, daemon=True, name="pulsar-rsi-run").start()
+        return "started"
+
+    def tick_self_improve_schedule(self, *, force: bool = False, drain: bool = False) -> dict[str, Any]:
+        sched = self.db.get_self_improve_schedule()
+        if not sched.get("enabled") or sched.get("paused"):
+            return {"ok": True, "reason": "idle", "schedule": self.schedule_public()}
+        busy = self.db.last_self_improve_stage("running")
+        if busy:
+            return {"ok": True, "reason": "busy", "stage": busy, "schedule": self.schedule_public()}
+        standing = list(sched.get("standing_scopes") or [])
+        waiting = self.db.last_self_improve_stage("proposed")
+        if waiting and not standing:
+            return {
+                "ok": True,
+                "reason": "waiting_grant",
+                "stage": waiting,
+                "schedule": self.schedule_public(),
+            }
+        if waiting and standing:
+            granted = self.grant_self_improve(str(waiting["id"]), standing)
+            if not granted.get("ok"):
+                return granted
+            if drain:
+                ran = self.run_self_improve(str(waiting["id"]))
+                return {**ran, "reason": "started", "schedule": self.schedule_public()}
+            kick = self._kick_self_improve_run(str(waiting["id"]))
+            return {
+                "ok": True,
+                "reason": kick,
+                "stage": granted.get("stage"),
+                "schedule": self.schedule_public(),
+            }
+        if not force and not schedule_due(sched.get("last_tick"), int(sched.get("interval_seconds") or 86400)):
+            return {"ok": True, "reason": "wait", "schedule": self.schedule_public()}
+        proposed = self.propose_self_improve(mode="global", origin="schedule")
+        if not proposed.get("ok"):
+            return proposed
+        stage_id = str((proposed.get("stage") or {}).get("id") or "")
+        self.db.patch_self_improve_schedule({"last_tick": utcnow(), "last_stage_id": stage_id})
+        if not standing:
+            return {
+                "ok": True,
+                "reason": "proposed",
+                "stage": proposed.get("stage"),
+                "schedule": self.schedule_public(),
+            }
+        granted = self.grant_self_improve(stage_id, standing)
+        if not granted.get("ok"):
+            return granted
+        if drain:
+            ran = self.run_self_improve(stage_id)
+            return {**ran, "reason": "started", "schedule": self.schedule_public()}
+        kick = self._kick_self_improve_run(stage_id)
+        return {
+            "ok": True,
+            "reason": kick,
+            "stage": granted.get("stage"),
+            "schedule": self.schedule_public(),
+        }
+
+    def propose_self_improve(
+        self,
+        mode: str = "global",
+        sleeve_id: str | None = None,
+        *,
+        origin: str = "human",
+    ) -> dict[str, Any]:
         busy = self.db.last_self_improve_stage("running")
         if busy:
             return {"ok": False, "reason": "busy", "stage": busy}
@@ -1986,13 +3219,14 @@ class Runtime:
             accounts.append(dump)
         diagnosis = diagnose(**self._self_improve_diagnose_kwargs(sleeves, force_tape=False))
         inventory = build_inventory(
-            venues=self.venue_status(),
+            venues=self._tape_snapshot(),
             accounts=accounts,
             kill=self._kill_public(),
             live_enabled=self.settings.live_enabled(),
             diagnosis=diagnosis,
         )
         resources = resource_quote(self.settings, chosen, sleeves)
+        resources["origin"] = origin if origin in {"human", "schedule"} else "human"
         requested = list(DEFAULT_SCOPES)
         row = self.db.add_self_improve_stage(
             "sis_" + uuid.uuid4().hex[:12],
@@ -2021,6 +3255,11 @@ class Runtime:
         if isinstance(wanted, str):
             wanted = [part.strip() for part in wanted.replace(",", " ").split() if part.strip()]
         granted, denied = sanitize_scopes(wanted)
+        extra_caps = [name for name in granted if name in WRITE_SCOPES]
+        if extra_caps:
+            cap_id = "cap_" + uuid.uuid4().hex[:12]
+            self.db.add_capability_grant(cap_id, extra_caps, "self_improve")
+            self.db.patch_capability_grant(cap_id, "granted", extra_caps)
         live_on = self.settings.live_enabled()
         if "live_trade" in granted:
             denied = [*denied, "live_trade"]
@@ -2167,12 +3406,14 @@ class Runtime:
             "mix": is_mix(asteroid_id),
             "universe_best": best,
             "universe_n": len(universe) if isinstance(universe, list) else 0,
+            "incumbent_id": metrics.get("incumbent_id"),
+            "incumbent_label": metrics.get("incumbent_label"),
         }
 
     def _self_improve_diagnose_kwargs(self, sleeves: tuple[str, ...], *, force_tape: bool) -> dict[str, Any]:
         sleeve_tapes: dict[str, str] = {}
         venues_by_market = {
-            str(row.get("market_id") or ""): row for row in (self.venue_status() or [])
+            str(row.get("market_id") or ""): row for row in self._tape_snapshot()
         }
         for sleeve in SLEEVES:
             row = venues_by_market.get(sleeve.market_id) or {}
@@ -2180,18 +3421,18 @@ class Runtime:
                 row.get("tape")
                 or getattr(self.markets.get(sleeve.market_id), "tape_source", "synthetic")
             )
+        wanted = set(sleeves)
         watch_rows: list[dict[str, Any]] = []
-        try:
-            if force_tape or self._watch_rows:
-                board = self.tape_board(force=force_tape)
+        if force_tape:
+            try:
+                board = self.tape_board(force=True)
                 watch_rows = [
                     item
                     for item in (board.get("watchlist") or [])
-                    if item.get("sleeve_id") in sleeves
+                    if item.get("sleeve_id") in wanted
                 ]
-        except Exception:  # noqa: BLE001
-            watch_rows = []
-        wanted = set(sleeves)
+            except Exception:  # noqa: BLE001
+                watch_rows = []
         paper: list[dict[str, Any]] = []
         rejected: list[dict[str, Any]] = []
         for row in self.db.fetchall("SELECT factor_id, sleeve_id, state, reason FROM promotions"):
@@ -2257,6 +3498,23 @@ class Runtime:
             "kept": True,
         }
 
+    def _self_improve_draft_horses(self, stage_id: str, sleeves: tuple[str, ...]) -> list[dict[str, Any]]:
+        del sleeves
+        existing = {str(row.get("id") or "") for row in self.db.list_catalog_horses()}
+        names = {str(row.get("name") or "") for row in self.db.list_catalog_horses()}
+        label = "相对强弱21"
+        if label in names or slug_id(label) in existing:
+            return []
+        out = self.propose_horse(
+            label,
+            "rsi_mean_reversion",
+            {"period": 21, "oversold": 30, "overbought": 70},
+            "Wilder 1978 New Concepts in Technical Trading Systems",
+            note=f"origin:{stage_id} 递归自我改进报备，周期 21，待人核是否采用",
+        )
+        horse = out.get("horse") or {}
+        return [horse] if horse and out.get("ok") else []
+
     def _self_improve_scan_insight(self, sleeve_ids: tuple[str, ...]) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for sid in sleeve_ids:
@@ -2272,6 +3530,9 @@ class Runtime:
             best: dict[str, Any] | None = None
             primary: dict[str, Any] | None = None
             for row in rows:
+                symbol = str(row.get("symbol") or "")
+                if not symbol_fits_sleeve(sid, symbol):
+                    continue
                 metrics = _json_obj(row.get("metrics"))
                 score = float(
                     metrics.get("test_sharpe")
@@ -2282,7 +3543,7 @@ class Runtime:
                 item = {
                     "sleeve_id": sid,
                     "factor_id": row.get("factor_id"),
-                    "symbol": row.get("symbol"),
+                    "symbol": symbol,
                     "score": score,
                     "passed": bool(row.get("passed")),
                 }
@@ -2408,6 +3669,8 @@ class Runtime:
             )
 
         def upsert(step: dict[str, Any], extra: dict[str, Any] | None = None) -> None:
+            if self._self_improve_should_stop(stage_id):
+                raise StageCancelled()
             self._self_improve_upsert(steps, step)
             publish(extra)
 
@@ -2435,10 +3698,15 @@ class Runtime:
                     item
                     for item in (self.tape_board(force=True).get("watchlist") or [])
                     if item.get("sleeve_id") in focus
+                    and symbol_fits_sleeve(str(item.get("sleeve_id") or ""), str(item.get("symbol") or ""))
                 ]
             else:
                 scoped = []
-            preferred = parse_focus(self.db.list_self_improve_lessons(8))
+            preferred = [
+                (sid, sym)
+                for sid, sym in parse_focus(self.db.list_self_improve_lessons(8))
+                if symbol_fits_sleeve(sid, sym)
+            ]
             symbols = rank_watch_symbols(scoped, focus, preferred) or watch_symbols_for(focus)
             if scoped:
                 tapes = sorted({str(item.get("tape") or "synthetic") for item in scoped})
@@ -2477,9 +3745,9 @@ class Runtime:
                     "id": "indicators",
                     "label": "技术与交易指标",
                     "status": "done",
-                    "family": "RSI",
+                    "family": "catalog",
                     "factors": factor_ids,
-                    "note": "对照 RSI(14)。不扩未实现的指标族。",
+                    "note": "对照现任冠军。种子是 RSI(14)，可以被打败。马只来自已登记目录。",
                 }
             )
             sent = self._self_improve_fetch_sentiment()
@@ -2492,7 +3760,7 @@ class Runtime:
                 upsert({"id": "research", "label": "研究循环", "status": "running"})
                 for sid in focus:
                     research_rows.extend(
-                        self.research(
+                        self.run_family_season(
                             sleeve_ids=(sid,),
                             place_fills=place_fills,
                         )
@@ -2518,12 +3786,40 @@ class Runtime:
                         "n": len(research_rows),
                         "paper": [row.get("factor_id") for row in paper_rows],
                         "rejected": research_view[0].get("rejected_ids") if research_view else [],
-                        "note": f"过门 {len(paper_ids)} · 拒绝 {sum(item.get('rejected') or 0 for item in research_view)}",
+                        "note": f"入选模拟盘 {len(paper_ids)} · 拒绝 {sum(item.get('rejected') or 0 for item in research_view)}",
                     }
                 )
-                did.append(f"研究 {','.join(focus)} 过门 {len(paper_ids)}")
+                did.append(f"研究 {','.join(focus)} 入选模拟盘 {len(paper_ids)}")
             else:
                 upsert({"id": "research", "label": "研究循环", "status": "skipped", "reason": "未准许研究"})
+            if "catalog_propose" in granted:
+                drafts = self._self_improve_draft_horses(stage_id, focus)
+                if drafts:
+                    diagnosis.setdefault("next_human", [])
+                    names = "、".join(str(row.get("name") or row.get("id")) for row in drafts)
+                    hint = f"有 {len(drafts)} 匹新马等你核来源并准许：{names}"
+                    if hint not in diagnosis["next_human"]:
+                        diagnosis["next_human"].insert(0, hint)
+                    upsert(
+                        {
+                            "id": "catalog_propose",
+                            "label": "报备新公式",
+                            "status": "done",
+                            "n": len(drafts),
+                            "horses": [row.get("id") for row in drafts],
+                            "note": "只报备，人准许后才进目录。引擎还不会算的不会赛马。",
+                        }
+                    )
+                    did.append(hint)
+                else:
+                    upsert(
+                        {
+                            "id": "catalog_propose",
+                            "label": "报备新公式",
+                            "status": "skipped",
+                            "reason": "这一轮没有新的可报备公式",
+                        }
+                    )
             composed: list[str] = []
             if "mix_planet" in granted:
                 upsert({"id": "multifactor", "label": "多因子", "status": "running"})
@@ -2536,7 +3832,7 @@ class Runtime:
                         legs,
                         name="阶段组合 · " + SLEEVE_BY_ID[sid].label_zh,
                         style="conservative",
-                        hypothesis="本阶段过门的 RSI 族组合。仍对照 RSI(14)，不打开主网。",
+                        hypothesis="本阶段入选模拟盘的目录因子组合。仍对照现任冠军，不打开主网。",
                     )
                     mix_id = str(((made.get("asteroid") or {}).get("id")) or "")
                     if made.get("ok") and mix_id:
@@ -2559,7 +3855,7 @@ class Runtime:
                             "id": "multifactor",
                             "label": "多因子",
                             "status": "skipped",
-                            "reason": "本阶段过门因子不足两只，不能组合同资产线行星",
+                            "reason": "本阶段入选模拟盘的因子不足两只，不能组合同资产线行星",
                         }
                     )
             else:
@@ -2662,7 +3958,7 @@ class Runtime:
                 sid = str(item.get("sleeve_id") or "")
                 symbol = str(item.get("symbol") or "")
                 primary = str(item.get("primary") or "")
-                if sid and symbol and symbol != primary:
+                if sid and symbol and symbol != primary and symbol_fits_sleeve(sid, symbol):
                     lesson_rows.append(
                         (
                             f"LESSON:focus:{sid}:{symbol} 扫描里优于主标的 {primary}",
@@ -2675,7 +3971,12 @@ class Runtime:
             primary_sym = ""
             if best_sleeve and SLEEVE_BY_ID.get(best_sleeve):
                 primary_sym = SLEEVE_BY_ID[best_sleeve].symbol
-            if best_sym and best_sleeve and best_sym != primary_sym:
+            if (
+                best_sym
+                and best_sleeve
+                and best_sym != primary_sym
+                and symbol_fits_sleeve(best_sleeve, best_sym)
+            ):
                 lesson_rows.append(
                     (
                         f"LESSON:focus:{best_sleeve}:{best_sym} 回测宇宙收益优于主标的 {primary_sym}",
@@ -2703,15 +4004,7 @@ class Runtime:
             for text, evidence in lesson_rows:
                 self.db.add_self_improve_lesson(stage_id, focus[0] if focus else None, text, evidence)
             next_diag = diagnose(**self._self_improve_diagnose_kwargs(sleeves, force_tape=False))
-            next_bn = dict(next_diag.get("bottleneck") or {})
-            if next_bn.get("id") == this_id:
-                human = "；".join(str(item) for item in (next_diag.get("next_human") or [])[:3])
-                next_bn = {
-                    "id": "human_gap",
-                    "label": "等人补缺口",
-                    "why": "这一阶段能补的已经补过，下一阶段不会重复同一诊断。" + (human or ""),
-                    "action": human or "等人补舆情或接通 TWS。",
-                }
+            next_bn = advance_bottleneck(this_id, next_diag)
             diagnosis["next_agent"] = [next_bn.get("action") or next_bn.get("why") or next_bn.get("id")]
             diagnosis["next_human"] = next_diag.get("next_human") or diagnosis.get("next_human") or []
             if "harness_edit" in granted:
@@ -2752,12 +4045,51 @@ class Runtime:
                 }
             )
             did.append("写入脉冲记忆与阶段教训")
+            allowed, why = continuation_decision(
+                granted=granted,
+                rounds_done=1,
+                max_rounds=int(self.settings.pulsar_improve_max_rounds),
+                killed=killed,
+                next_bottleneck_id=str(next_bn.get("id") or ""),
+                lessons_written=len(lesson_rows),
+                live_changed=self.settings.live_enabled() != live_before,
+            )
+            continuation: dict[str, Any] = {"continued": False, "reason": why, "read_lessons": 0}
+            if allowed:
+                followed = self._self_improve_continue_round(
+                    stage_id=stage_id,
+                    granted=granted,
+                    sleeves=sleeves,
+                    steps=steps,
+                    research_rows=research_rows,
+                    research_view=research_view,
+                    backtests=backtests,
+                    did=did,
+                    findings=findings,
+                    place_fills=place_fills,
+                    selection=selection,
+                    force_tape=force_tape,
+                )
+                diagnosis = followed["diagnosis"]
+                next_bn = followed["next_bottleneck"]
+                research_view = followed["research_view"]
+                continuation = {
+                    "continued": True,
+                    "reason": "read_lessons",
+                    "read_lessons": followed["read_lessons"],
+                    "bottleneck": (diagnosis.get("bottleneck") or {}).get("id"),
+                }
+            gaps, fresh_gaps = self._refresh_data_gaps(sleeves, gaps)
             briefing = publish(
                 {
                     "memory_written": True,
                     "next_bottleneck": next_bn,
                     "next_agent": [next_bn.get("action") or next_bn.get("why") or next_bn.get("id")],
                     "next_human": diagnosis.get("next_human") or [],
+                    "rounds": 2 if continuation["continued"] else 1,
+                    "continued": bool(continuation["continued"]),
+                    "continuation": continuation,
+                    "data_gaps": fresh_gaps,
                 }
             )
             finished = self.db.patch_self_improve_stage(
@@ -2766,12 +4098,155 @@ class Runtime:
             )
             self.db.audit("recursive_self_improvement", "run", {"id": stage_id, "expected_met": briefing["expected_met"]})
             return {"ok": True, "stage": finished, "briefing": briefing, "live_opened_by_loop": False}
+        except StageCancelled:
+            briefing = publish({"cancelled": True})
+            finished = self.db.patch_self_improve_stage(
+                stage_id,
+                {"status": "cancelled", "briefing": briefing, "finished": utcnow()},
+            )
+            self.db.audit("recursive_self_improvement", "cancelled", {"id": stage_id})
+            return {"ok": True, "cancelled": True, "stage": finished, "briefing": briefing, "live_opened_by_loop": False}
         except Exception as exc:  # noqa: BLE001
             failed = self.db.patch_self_improve_stage(
                 stage_id,
                 {"status": "failed", "briefing": {"error": str(exc)[:240], "steps": steps}, "finished": utcnow()},
             )
             return {"ok": False, "reason": str(exc)[:240], "stage": failed}
+
+    def _self_improve_continue_round(
+        self,
+        *,
+        stage_id: str,
+        granted: set[str],
+        sleeves: tuple[str, ...],
+        steps: list[dict[str, Any]],
+        research_rows: list[Any],
+        research_view: list[dict[str, Any]],
+        backtests: list[dict[str, Any]],
+        did: list[str],
+        findings: list[str],
+        place_fills: bool,
+        selection: dict[str, Any],
+        force_tape: bool,
+    ) -> dict[str, Any]:
+        """Read this stage's lessons and run one more research round. Same grant. No cron. No live."""
+        diagnosis = diagnose(**self._self_improve_diagnose_kwargs(sleeves, force_tape=force_tape))
+        focus = tuple(diagnosis.get("focus_sleeves") or sleeves) or sleeves
+        bottleneck = diagnosis.get("bottleneck") or {}
+        read_n = int(diagnosis.get("read_lessons") or 0)
+        self._self_improve_upsert(
+            steps,
+            {
+                "id": "continue_diagnose",
+                "label": "续跑 · 读教训",
+                "status": "done",
+                "n": read_n,
+                "bottleneck": bottleneck.get("id"),
+                "note": bottleneck.get("why") or bottleneck.get("label") or bottleneck.get("id"),
+            },
+        )
+        preferred = [
+            (sid, sym)
+            for sid, sym in parse_focus(self.db.list_self_improve_lessons(8))
+            if symbol_fits_sleeve(sid, sym)
+        ]
+        symbols = rank_watch_symbols([], focus, preferred) or watch_symbols_for(focus)
+        selection["ranked"] = symbols
+        self._self_improve_upsert(
+            steps,
+            {
+                "id": "continue_pick",
+                "label": "续跑 · 选股",
+                "status": "done",
+                "symbols": symbols,
+                "sleeves": list(focus),
+                "note": "按上一轮教训重排，不编造新标的",
+            },
+        )
+        if "research" in granted:
+            for sid in focus:
+                research_rows.extend(
+                    self.run_family_season(sleeve_ids=(sid,), place_fills=place_fills)
+                )
+            view, _paper, _fills = self._self_improve_research_view(research_rows)
+            research_view[:] = view
+            self._self_improve_upsert(
+                steps,
+                {
+                    "id": "continue_research",
+                    "label": "续跑 · 研究",
+                    "status": "done",
+                    "n": len(research_rows),
+                    "note": f"读了 {read_n} 条教训后再研究",
+                },
+            )
+            did.append(f"读教训后续跑研究 {','.join(focus)}")
+        if "backtest" in granted:
+            added = 0
+            for sid in focus:
+                row_bt = self._self_improve_backtest_one(primary_asteroid(sid))
+                if row_bt:
+                    backtests.append(row_bt)
+                    added += 1
+            self._self_improve_upsert(
+                steps,
+                {
+                    "id": "continue_backtest",
+                    "label": "续跑 · 回测",
+                    "status": "done",
+                    "n": added,
+                    "note": "对照现任冠军",
+                },
+            )
+            did.append(f"续跑回测 {added} 颗")
+        else:
+            self._self_improve_upsert(
+                steps,
+                {
+                    "id": "continue_backtest",
+                    "label": "续跑 · 回测",
+                    "status": "skipped",
+                    "reason": "未准许回测",
+                },
+            )
+        this_id = str(bottleneck.get("id") or "")
+        sleeve_id = focus[0] if focus else None
+        if this_id:
+            self.db.add_self_improve_lesson(
+                stage_id,
+                sleeve_id,
+                f"LESSON:did:{this_id}",
+                {"continued": True, "read_lessons": read_n},
+            )
+        self.db.add_self_improve_lesson(
+            stage_id,
+            sleeve_id,
+            f"LESSON:did:continued 同一准许内读了 {read_n} 条教训，又跑了一轮研究。",
+            {"read_lessons": read_n, "bottleneck": this_id},
+        )
+        self.remember("递归自我改进", f"同一准许续跑：读了 {read_n} 条教训。未开主网。")
+        self._self_improve_upsert(
+            steps,
+            {
+                "id": "continue_remember",
+                "label": "续跑 · 记忆",
+                "status": "done",
+                "n": read_n,
+                "note": "教训已读，本轮写回",
+            },
+        )
+        did.append("同一准许内读教训后续跑一轮")
+        findings.append(f"续跑前读了 {read_n} 条教训")
+        nxt = diagnose(**self._self_improve_diagnose_kwargs(sleeves, force_tape=False))
+        next_bn = advance_bottleneck(this_id, nxt)
+        diagnosis["next_agent"] = [next_bn.get("action") or next_bn.get("why") or next_bn.get("id")]
+        diagnosis["next_human"] = nxt.get("next_human") or diagnosis.get("next_human") or []
+        return {
+            "diagnosis": diagnosis,
+            "next_bottleneck": next_bn,
+            "research_view": research_view,
+            "read_lessons": read_n,
+        }
 
     def grant_and_run_self_improve(self, stage_id: str, scopes: list[str] | None = None) -> dict[str, Any]:
         granted = self.grant_self_improve(stage_id, scopes)
@@ -2828,6 +4303,7 @@ def _slim_backtest(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "ok": True,
         "placed_fills": False,
+        "honesty": payload.get("honesty") or metrics.get("honesty"),
         "backtest": {
             "id": row.get("id"),
             "asteroid_id": row.get("asteroid_id"),
@@ -2874,6 +4350,7 @@ def _slim_backtest(payload: dict[str, Any]) -> dict[str, Any]:
             "window_truncated": metrics.get("window_truncated"),
             "stop_loss_pct": metrics.get("stop_loss_pct"),
             "take_profit_pct": metrics.get("take_profit_pct"),
+            "honesty": payload.get("honesty") or metrics.get("honesty"),
             "factor_legs": [
                 {
                     "factor_id": leg.get("factor_id"),

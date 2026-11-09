@@ -48,3 +48,392 @@ def rolling_mean(x: np.ndarray, window: int) -> np.ndarray:
     out[: window - 1] = x[: window - 1]
     out[window - 1 :] = (c[window - 1 :] - np.concatenate(([0], c[:-window]))) / window
     return out
+
+
+def tsmom_signal(close: np.ndarray, lookback: int = 480, skip: int = 24) -> np.ndarray:
+    """Sign of own trailing return. Moskowitz-Ooi-Pedersen form; lookback is in bars."""
+    close = np.asarray(close, dtype=float)
+    out = np.zeros_like(close)
+    need = int(lookback) + int(skip)
+    if need <= 0 or len(close) <= need:
+        return out
+    for i in range(need, len(close)):
+        past = close[i - skip]
+        older = close[i - need]
+        if older == 0:
+            continue
+        ret = past / older - 1.0
+        if ret > 0:
+            out[i] = 1.0
+        elif ret < 0:
+            out[i] = -1.0
+    return out
+
+
+def ma_cross_signal(close: np.ndarray, fast: int = 20, slow: int = 50) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    fast_ma = rolling_mean(close, max(2, int(fast)))
+    slow_ma = rolling_mean(close, max(int(fast) + 1, int(slow)))
+    out = np.zeros_like(close)
+    out[fast_ma > slow_ma] = 1.0
+    out[fast_ma < slow_ma] = -1.0
+    out[: max(2, int(slow)) - 1] = 0.0
+    return out
+
+
+def hold_until_flip(raw: np.ndarray) -> np.ndarray:
+    out = np.zeros_like(raw)
+    last = 0.0
+    for i, v in enumerate(raw):
+        if v != 0:
+            last = float(v)
+        out[i] = last
+    return out
+
+
+def ema(values: np.ndarray, period: int) -> np.ndarray:
+    values = np.asarray(values, dtype=float)
+    n = len(values)
+    out = np.zeros(n)
+    if n == 0:
+        return out
+    p = max(1, int(period))
+    k = 2.0 / (p + 1.0)
+    out[0] = values[0]
+    for i in range(1, n):
+        out[i] = values[i] * k + out[i - 1] * (1.0 - k)
+    return out
+
+
+def rolling_std(values: np.ndarray, window: int) -> np.ndarray:
+    values = np.asarray(values, dtype=float)
+    n = len(values)
+    out = np.zeros(n)
+    w = max(2, int(window))
+    for i in range(w - 1, n):
+        chunk = values[i - w + 1 : i + 1]
+        mean = float(chunk.mean())
+        var = float(np.mean((chunk - mean) ** 2))
+        out[i] = var ** 0.5
+    return out
+
+
+def true_range(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> np.ndarray:
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    n = len(close)
+    tr = np.zeros(n)
+    if n == 0:
+        return tr
+    tr[0] = high[0] - low[0]
+    for i in range(1, n):
+        hl = high[i] - low[i]
+        hc = abs(high[i] - close[i - 1])
+        lc = abs(low[i] - close[i - 1])
+        tr[i] = max(hl, hc, lc)
+    return tr
+
+
+def wilder_smooth(values: np.ndarray, period: int) -> np.ndarray:
+    values = np.asarray(values, dtype=float)
+    n = len(values)
+    p = max(1, int(period))
+    out = np.zeros(n)
+    if n < p:
+        return out
+    out[p - 1] = float(values[:p].mean())
+    for i in range(p, n):
+        out[i] = (out[i - 1] * (p - 1) + values[i]) / p
+    return out
+
+
+def macd_hist_signal(
+    close: np.ndarray,
+    fast: int = 12,
+    slow: int = 26,
+    signal: int = 9,
+) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    fast_p = max(1, int(fast))
+    slow_p = max(fast_p + 1, int(slow))
+    sig_p = max(1, int(signal))
+    line = ema(close, fast_p) - ema(close, slow_p)
+    sig = ema(line, sig_p)
+    hist = line - sig
+    out = np.zeros_like(close)
+    warm = slow_p + sig_p - 1
+    out[hist > 0] = 1.0
+    out[hist < 0] = -1.0
+    out[:warm] = 0.0
+    return out
+
+
+def bollinger_mr_signal(close: np.ndarray, period: int = 20, nstd: float = 2.0) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    p = max(2, int(period))
+    width = float(nstd)
+    mid = rolling_mean(close, p)
+    std = rolling_std(close, p)
+    raw = np.zeros_like(close)
+    raw[close < mid - width * std] = 1.0
+    raw[close > mid + width * std] = -1.0
+    raw[: p - 1] = 0.0
+    return hold_until_flip(raw)
+
+
+def stoch_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    period: int = 14,
+    smooth: int = 3,
+    oversold: float = 20.0,
+    overbought: float = 80.0,
+) -> np.ndarray:
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    n = len(close)
+    p = max(2, int(period))
+    k = np.full(n, 50.0)
+    for i in range(p - 1, n):
+        hh = float(high[i - p + 1 : i + 1].max())
+        ll = float(low[i - p + 1 : i + 1].min())
+        k[i] = 50.0 if hh == ll else 100.0 * (close[i] - ll) / (hh - ll)
+    d = rolling_mean(k, max(1, int(smooth)))
+    raw = np.zeros(n)
+    raw[d < float(oversold)] = 1.0
+    raw[d > float(overbought)] = -1.0
+    raw[: p - 1] = 0.0
+    return hold_until_flip(raw)
+
+
+def cci_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    period: int = 20,
+    oversold: float = -100.0,
+    overbought: float = 100.0,
+) -> np.ndarray:
+    tp = (np.asarray(high, dtype=float) + np.asarray(low, dtype=float) + np.asarray(close, dtype=float)) / 3.0
+    n = len(tp)
+    p = max(2, int(period))
+    raw = np.zeros(n)
+    for i in range(p - 1, n):
+        chunk = tp[i - p + 1 : i + 1]
+        mean = float(chunk.mean())
+        md = float(np.mean(np.abs(chunk - mean)))
+        cci = 0.0 if md == 0.0 else (tp[i] - mean) / (0.015 * md)
+        if cci < float(oversold):
+            raw[i] = 1.0
+        elif cci > float(overbought):
+            raw[i] = -1.0
+    return hold_until_flip(raw)
+
+
+def willr_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    period: int = 14,
+    oversold: float = -80.0,
+    overbought: float = -20.0,
+) -> np.ndarray:
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    n = len(close)
+    p = max(2, int(period))
+    raw = np.zeros(n)
+    for i in range(p - 1, n):
+        hh = float(high[i - p + 1 : i + 1].max())
+        ll = float(low[i - p + 1 : i + 1].min())
+        wr = -50.0 if hh == ll else -100.0 * (hh - close[i]) / (hh - ll)
+        if wr < float(oversold):
+            raw[i] = 1.0
+        elif wr > float(overbought):
+            raw[i] = -1.0
+    return hold_until_flip(raw)
+
+
+def donchian_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    period: int = 20,
+) -> np.ndarray:
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    n = len(close)
+    p = max(2, int(period))
+    raw = np.zeros(n)
+    for i in range(p, n):
+        hh = float(high[i - p : i].max())
+        ll = float(low[i - p : i].min())
+        if close[i] > hh:
+            raw[i] = 1.0
+        elif close[i] < ll:
+            raw[i] = -1.0
+    return hold_until_flip(raw)
+
+
+def roc_signal(close: np.ndarray, period: int = 12) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    n = len(close)
+    p = max(1, int(period))
+    out = np.zeros(n)
+    for i in range(p, n):
+        older = close[i - p]
+        if older == 0:
+            continue
+        ret = close[i] / older - 1.0
+        if ret > 0:
+            out[i] = 1.0
+        elif ret < 0:
+            out[i] = -1.0
+    return out
+
+
+def ema_cross_signal(close: np.ndarray, fast: int = 12, slow: int = 26) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    fast_p = max(1, int(fast))
+    slow_p = max(fast_p + 1, int(slow))
+    fast_ema = ema(close, fast_p)
+    slow_ema = ema(close, slow_p)
+    out = np.zeros_like(close)
+    out[fast_ema > slow_ema] = 1.0
+    out[fast_ema < slow_ema] = -1.0
+    out[: slow_p - 1] = 0.0
+    return out
+
+
+def keltner_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    period: int = 20,
+    natr: float = 2.0,
+) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    p = max(2, int(period))
+    mid = ema(close, p)
+    atr = wilder_smooth(true_range(high, low, close), p)
+    width = float(natr)
+    raw = np.zeros_like(close)
+    raw[close > mid + width * atr] = 1.0
+    raw[close < mid - width * atr] = -1.0
+    raw[: p - 1] = 0.0
+    return hold_until_flip(raw)
+
+
+def mfi_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    volume: np.ndarray,
+    period: int = 14,
+    oversold: float = 20.0,
+    overbought: float = 80.0,
+) -> np.ndarray:
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    volume = np.asarray(volume, dtype=float)
+    tp = (high + low + close) / 3.0
+    n = len(close)
+    pos = np.zeros(n)
+    neg = np.zeros(n)
+    for i in range(1, n):
+        flow = tp[i] * volume[i]
+        if tp[i] > tp[i - 1]:
+            pos[i] = flow
+        elif tp[i] < tp[i - 1]:
+            neg[i] = flow
+    p = max(2, int(period))
+    raw = np.zeros(n)
+    for i in range(p, n):
+        ps = float(pos[i - p + 1 : i + 1].sum())
+        ns = float(neg[i - p + 1 : i + 1].sum())
+        if ns == 0.0:
+            mfi = 50.0 if ps == 0.0 else 100.0
+        else:
+            mfi = 100.0 - 100.0 / (1.0 + ps / ns)
+        if mfi < float(oversold):
+            raw[i] = 1.0
+        elif mfi > float(overbought):
+            raw[i] = -1.0
+    return hold_until_flip(raw)
+
+
+def adx_signal(
+    high: np.ndarray,
+    low: np.ndarray,
+    close: np.ndarray,
+    period: int = 14,
+    threshold: float = 25.0,
+) -> np.ndarray:
+    high = np.asarray(high, dtype=float)
+    low = np.asarray(low, dtype=float)
+    close = np.asarray(close, dtype=float)
+    n = len(close)
+    p = max(2, int(period))
+    plus_dm = np.zeros(n)
+    minus_dm = np.zeros(n)
+    for i in range(1, n):
+        up = high[i] - high[i - 1]
+        down = low[i - 1] - low[i]
+        if up > down and up > 0:
+            plus_dm[i] = up
+        if down > up and down > 0:
+            minus_dm[i] = down
+    atr = wilder_smooth(true_range(high, low, close), p)
+    sm_plus = wilder_smooth(plus_dm, p)
+    sm_minus = wilder_smooth(minus_dm, p)
+    plus_di = np.zeros(n)
+    minus_di = np.zeros(n)
+    dx = np.zeros(n)
+    for i in range(p - 1, n):
+        if atr[i] == 0:
+            continue
+        plus_di[i] = 100.0 * sm_plus[i] / atr[i]
+        minus_di[i] = 100.0 * sm_minus[i] / atr[i]
+        denom = plus_di[i] + minus_di[i]
+        if denom != 0:
+            dx[i] = 100.0 * abs(plus_di[i] - minus_di[i]) / denom
+    adx = np.zeros(n)
+    first = p - 1
+    adx_at = first + p - 1
+    if n > adx_at:
+        adx[adx_at] = float(dx[first : first + p].mean())
+        for i in range(adx_at + 1, n):
+            adx[i] = (adx[i - 1] * (p - 1) + dx[i]) / p
+    out = np.zeros(n)
+    thresh = float(threshold)
+    out[(adx > thresh) & (plus_di > minus_di)] = 1.0
+    out[(adx > thresh) & (minus_di > plus_di)] = -1.0
+    out[:adx_at] = 0.0
+    return out
+
+
+def obv_ma_signal(close: np.ndarray, volume: np.ndarray, period: int = 20) -> np.ndarray:
+    close = np.asarray(close, dtype=float)
+    volume = np.asarray(volume, dtype=float)
+    n = len(close)
+    obv = np.zeros(n)
+    for i in range(1, n):
+        if close[i] > close[i - 1]:
+            obv[i] = obv[i - 1] + volume[i]
+        elif close[i] < close[i - 1]:
+            obv[i] = obv[i - 1] - volume[i]
+        else:
+            obv[i] = obv[i - 1]
+    p = max(2, int(period))
+    ma = rolling_mean(obv, p)
+    out = np.zeros(n)
+    out[obv > ma] = 1.0
+    out[obv < ma] = -1.0
+    out[: p - 1] = 0.0
+    return out

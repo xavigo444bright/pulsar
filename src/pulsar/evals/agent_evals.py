@@ -32,8 +32,24 @@ def risk_cannot_invent_limits() -> None:
 
 
 def grokbot_tools_exclude_live() -> None:
+    extra = {
+        "set_limits",
+        "run_shell",
+        "write_workspace",
+        "edit_workspace",
+        "write_repo",
+        "web_search",
+        "web_fetch",
+        "grant_capabilities",
+        "grant_self_improve",
+        "grant_plugin",
+        "grant_horse",
+        "plugin_call",
+        "spawn_worker",
+        "trip_kill",
+    }
     for name in FORBIDDEN:
-        assert "live" in name or name == "set_limits"
+        assert "live" in name or name in extra
 
 
 def compute_rejects_remote_execution() -> None:

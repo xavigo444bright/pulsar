@@ -32,6 +32,10 @@ def sleeve_ids() -> tuple[str, ...]:
     return tuple(s.id for s in SLEEVES)
 
 
+CRYPTO_QUOTES = ("USDT", "USDC", "BUSD", "FDUSD", "TUSD")
+FUTURE_ROOTS = frozenset({"MES", "MNQ", "ES", "NQ", "MES1", "MNQ1"})
+
+
 WATCHLISTS: dict[str, tuple[str, ...]] = {
     "crypto_spot": ("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"),
     "us_equity": ("SPY", "QQQ", "AAPL", "NVDA", "MSFT", "TSLA"),
@@ -52,20 +56,42 @@ SCREEN: dict[str, tuple[str, ...]] = {
         "SUIUSDT",
         "DOTUSDT",
         "NEARUSDT",
+        "LTCUSDT",
+        "BCHUSDT",
+        "UNIUSDT",
+        "APTUSDT",
+        "ATOMUSDT",
     ),
     "us_equity": (
         "SPY",
         "QQQ",
+        "IWM",
+        "DIA",
         "AAPL",
-        "NVDA",
         "MSFT",
-        "TSLA",
+        "NVDA",
         "AMZN",
         "GOOGL",
         "META",
+        "TSLA",
         "AMD",
         "AVGO",
         "JPM",
+        "V",
+        "MA",
+        "UNH",
+        "JNJ",
+        "WMT",
+        "HD",
+        "PG",
+        "XOM",
+        "CVX",
+        "COST",
+        "NFLX",
+        "ORCL",
+        "KO",
+        "PEP",
+        "INTC",
     ),
     "us_future": ("MES", "MNQ"),
 }
@@ -85,6 +111,35 @@ def quote_timeframe(sleeve_id: str) -> str:
     return "1h"
 
 
+def infer_sleeve(symbol: str) -> str | None:
+    """Map a ticker to one sleeve. Cross-sleeve names must not share a book."""
+    name = "".join(ch for ch in str(symbol or "").upper() if ch.isalnum())
+    if not name:
+        return None
+    for sleeve in SLEEVES:
+        if name == sleeve.symbol:
+            return sleeve.id
+    for sid, names in WATCHLISTS.items():
+        if name in names:
+            return sid
+    for sid, names in SCREEN.items():
+        if name in names:
+            return sid
+    if any(name.endswith(quote) for quote in CRYPTO_QUOTES):
+        return "crypto_spot"
+    if name in FUTURE_ROOTS:
+        return "us_future"
+    if name.isalpha() and 1 <= len(name) <= 5:
+        return "us_equity"
+    return None
+
+
+def symbol_fits_sleeve(sleeve_id: str, symbol: str) -> bool:
+    if sleeve_id not in SLEEVE_BY_ID:
+        return False
+    return infer_sleeve(symbol) == sleeve_id
+
+
 def watchlist_for(sleeve_id: str, extras: tuple[str, ...] | list[str] = ()) -> tuple[str, ...]:
     return _dedupe_symbols(WATCHLISTS.get(sleeve_id), sleeve_id, extras)
 
@@ -101,9 +156,13 @@ def _dedupe_symbols(
 ) -> tuple[str, ...]:
     sleeve = SLEEVE_BY_ID.get(sleeve_id)
     base = listed or ((sleeve.symbol,) if sleeve else ())
+    seeds = {str(item or "").strip().upper() for item in base if item}
     out: list[str] = []
     for symbol in (*base, *extras):
         name = str(symbol or "").strip().upper()
-        if name and name not in out:
-            out.append(name)
+        if not name or name in out:
+            continue
+        if name not in seeds and not symbol_fits_sleeve(sleeve_id, name):
+            continue
+        out.append(name)
     return tuple(out)

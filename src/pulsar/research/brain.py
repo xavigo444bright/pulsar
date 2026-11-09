@@ -7,9 +7,9 @@ from typing import Any
 from pulsar.asteroids import asteroid_id, seed_hypothesis
 from pulsar.promotion.machine import PromotionRecord
 from pulsar.research.rsi.family import BASELINE_ID
+from pulsar.markets.tapes import TAPE_ZH
 from pulsar.sleeves import SLEEVE_BY_ID
 
-TAPE_ZH = {"binance_public": "真K线", "ibkr": "TWS", "synthetic": "合成"}
 NEXT_ZH = {
     "keep": "继续观察这颗小行星",
     "revise": "改假设再验，不扩因子族",
@@ -21,7 +21,7 @@ def coerce_next_action(picked: str, rec: PromotionRecord) -> str:
     spec = rec.factor
     if spec.kind == "noise":
         return "retire"
-    if spec.id == BASELINE_ID:
+    if spec.id == BASELINE_ID or rec.reason in {"baseline_reference", "champion_reference"}:
         return "keep"
     if rec.state == "paper" and picked == "retire":
         return "keep"
@@ -88,7 +88,7 @@ def narrative(rec: PromotionRecord, thesis: str, next_action: str) -> str:
     reasons = rec.reason or "gates_failed"
     return (
         f"假设：{claim}\n"
-        f"证据：未过门（{reasons}）。相对 RSI(14) 超额 Sharpe {excess_txt}，{fold_txt}。"
+        f"证据：没赢过现在最好的（{reasons}）。相对 RSI(14) 超额 Sharpe {excess_txt}，{fold_txt}。"
         f"盘口 {tape}。\n"
         f"下一步：{next_line}。不扩因子族。"
     )

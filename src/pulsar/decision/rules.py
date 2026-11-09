@@ -15,7 +15,7 @@ from pulsar.ports.decision import (
     validate_questions,
 )
 
-RSI_FAMILY_TOKENS = (
+CATALOG_TOKENS = (
     "rsi",
     "stochrsi",
     "relative strength",
@@ -23,6 +23,30 @@ RSI_FAMILY_TOKENS = (
     "overbought",
     "divergence",
     "wilder",
+    "momentum",
+    "moving average",
+    "sma",
+    "ema",
+    "tsmom",
+    "trend",
+    "connors",
+    "aqr",
+    "macd",
+    "bollinger",
+    "stochastic",
+    "stoch",
+    "cci",
+    "williams",
+    "willr",
+    "donchian",
+    "roc",
+    "keltner",
+    "mfi",
+    "adx",
+    "obv",
+    "oscillator",
+    "volatility",
+    "volume",
 )
 
 
@@ -47,8 +71,8 @@ class RuleDecisionPort:
 
     def _noul(self, name: str, question: Question, state: dict[str, Any]) -> float:
         blob = _blob(state)
-        if name in {"is_rsi_family", "rsi_family"}:
-            return 0.97 if _looks_rsi(blob) else 0.08
+        if name in {"is_rsi_family", "rsi_family", "is_catalog_operator"}:
+            return 0.97 if _looks_catalog(blob) else 0.08
         if name in {"overfit_suspect", "looks_overfit"}:
             complexity = float(state.get("complexity", 0))
             folds_failed = int(state.get("folds_failed", 0))
@@ -82,7 +106,7 @@ class RuleDecisionPort:
             if state.get("kill_already"):
                 return 0.0
             return 0.2
-        if _looks_rsi(blob):
+        if _looks_catalog(blob):
             return 0.85
         return 0.5
 
@@ -111,14 +135,14 @@ class RuleDecisionPort:
         blob = _blob(state) + " " + question.instructions.lower()
         picked = keys[0]
         if name == "next_action":
-            if state.get("is_noise") or (not _looks_rsi(blob) and not state.get("is_baseline")):
+            if state.get("is_noise") or (not _looks_catalog(blob) and not state.get("is_baseline")):
                 picked = _prefer(keys, ("retire", "revise", "keep"))
             elif state.get("is_baseline") or state.get("gates_passed") or state.get("state") in {"paper", "candidate"}:
                 picked = _prefer(keys, ("keep", "revise", "retire"))
             else:
                 picked = _prefer(keys, ("revise", "retire", "keep"))
         elif name in {"disposition", "next_step"}:
-            if not _looks_rsi(blob):
+            if not _looks_catalog(blob):
                 picked = _prefer(keys, ("discard", "memory", "drop"))
             elif state.get("gates_passed"):
                 picked = _prefer(keys, ("promote_paper", "gauntlet", "paper"))
@@ -131,9 +155,11 @@ class RuleDecisionPort:
             if any(w in intent for w in ("kill", "停机", "halt")):
                 picked = _prefer(keys, ("kill", "risk_status"))
             elif any(w in intent for w in ("grok", "grokbot", "云端")):
-                picked = _prefer(keys, ("queue_grokbot", "start_research"))
+                picked = _prefer(keys, ("propose_self_improve", "start_research"))
             elif any(w in intent for w in ("假设", "成立", "下一步", "改不改", "退役", "笔记")):
                 picked = _prefer(keys, ("read_asteroid", "why_not_promoted", "list_asteroids"))
+            elif any(w in intent for w in ("解释拒绝", "没过门", "未过门", "为什么被拒", "为什么没过")):
+                picked = _prefer(keys, ("why_not_promoted", "read_asteroid"))
             elif any(w in intent for w in ("why", "为什么", "没晋升", "promote")):
                 picked = _prefer(keys, ("why_not_promoted", "list_factors"))
             elif any(w in intent for w in ("准许开工", "准许进化", "准了")):
@@ -146,6 +172,14 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("harness_status", "start_improve"))
             elif any(w in intent for w in ("improve", "自我改进", "自迭代", "递归")):
                 picked = _prefer(keys, ("start_improve", "harness_status"))
+            elif any(w in intent for w in ("知识卡片", "知识库")):
+                picked = _prefer(keys, ("read_knowledge", "search_archive", "read_asteroid"))
+            elif any(w in intent for w in ("档案", "检索", "走步包", "失败原因")):
+                picked = _prefer(keys, ("search_archive", "why_not_promoted", "read_asteroid"))
+            elif any(w in intent for w in ("因子目录", "自行挖掘", "只能挖", "只能挖掘", "登记马", "挖掘因子")):
+                picked = _prefer(keys, ("list_catalog", "overview"))
+            elif any(w in intent for w in ("优胜劣汰", "赛马", "开赛", "生成因子")):
+                picked = _prefer(keys, ("run_family_season", "start_research"))
             elif any(w in intent for w in ("research", "挖", "mine", "factor", "研究", "gauntlet")):
                 picked = _prefer(keys, ("start_research", "list_factors"))
             elif any(w in intent for w in ("小行星", "asteroid", "策略包")):
@@ -175,8 +209,8 @@ def _blob(state: dict[str, Any]) -> str:
     return " ".join(parts).lower()
 
 
-def _looks_rsi(blob: str) -> bool:
-    return any(tok in blob for tok in RSI_FAMILY_TOKENS)
+def _looks_catalog(blob: str) -> bool:
+    return any(tok in blob for tok in CATALOG_TOKENS)
 
 
 def _prefer(keys: list[str], wanted: tuple[str, ...]) -> str:

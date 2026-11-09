@@ -81,11 +81,10 @@ def test_grokbot_queue_has_no_secrets_and_validate_runs(tmp_path: Path):
     assert done["job"]["status"] == "done"
     assert rt.work_grokbot()["reason"] == "empty"
     chat = rt.handle_chat("交给 grok 研究", asteroid_id="ast_rsi14_slope_crypto_spot")
-    assert chat["tool"] == "queue_grokbot"
-    assert "队列" in chat["reply"]
+    assert chat["tool"] == "propose_self_improve"
 
 
-def test_planet_grokbot_runs_research_replay_off_live(tmp_path: Path):
+def test_planet_grokbot_research_is_folded(tmp_path: Path):
     settings = Settings(
         pulsar_db_path=tmp_path / "p.db",
         pulsar_data_dir=tmp_path,
@@ -94,26 +93,16 @@ def test_planet_grokbot_runs_research_replay_off_live(tmp_path: Path):
     rt = build_runtime(settings, db_path=settings.pulsar_db_path)
     rt.overview()
     aid = "ast_rsi14_mr_us_equity"
-    out = rt.dispatch_grokbot_planet(aid)
-    blob = json.dumps(out)
-    assert out["ok"] is True
+    out = rt.dispatch_grokbot_planet(aid, drain=True)
+    assert out["ok"] is False
+    assert out["reason"] == "folded"
     assert out["live_enabled"] is False
-    assert "api_key" not in blob
-    assert "BINANCE" not in blob
-    jobs = rt.grokbot_public_jobs(aid)
-    assert jobs
-    assert all(row["status"] == "done" for row in jobs)
-    assert {row["kind"] for row in jobs} >= {"research", "validate"}
-    detail = rt.get_asteroid(aid)
-    assert detail["evaluations"] or detail["replays"]["passes"]
     missing = rt.dispatch_grokbot_planet("nope")
     assert missing["ok"] is False
     assert missing["reason"] == "unknown_asteroid"
     client = TestClient(create_app(rt))
-    listed = client.get("/v1/grokbot/jobs", params={"asteroid_id": aid}).json()["jobs"]
-    assert listed
-    assert all(row["asteroid_id"] == aid for row in listed)
-    assert "result" not in listed[0]
+    posted = client.post("/v1/grokbot", json={"asteroid_id": aid})
+    assert posted.status_code == 410
     assert client.post("/v1/grokbot", json={"asteroid_id": "nope"}).status_code == 404
     assert "grokbot_jobs" in client.get("/v1/overview").json()
 
@@ -244,7 +233,7 @@ def test_chat_events_stream_thoughts_then_reply(tmp_path: Path):
     assert kinds[0] == "thought"
     assert "tool" in kinds
     assert kinds[-1] == "done"
-    assert any("风控" in text for text in thoughts)
+    assert any("停机" in text and "限额" in text for text in thoughts)
 
 
 def test_chat_sse_writes_thinking_events(tmp_path: Path):
@@ -256,7 +245,7 @@ def test_chat_sse_writes_thinking_events(tmp_path: Path):
         blob = b"".join(res.iter_bytes()).decode()
     assert '"type": "thought"' in blob
     assert '"type": "done"' in blob
-    assert "风控" in blob
+    assert "停机和限额" in blob
 
 
 def test_pulse_grok_body_asks_for_low_reasoning():

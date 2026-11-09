@@ -45,8 +45,7 @@ def test_research_writes_mining_journal(tmp_path: Path):
     assert isinstance(mining["claim_holds"], float)
     assert mining["chain"]
     assert got["asteroid"]["evidence"]["mining"]["narrative"] == mining["narrative"]
-    ov = rt.overview()
-    row = next(item for item in ov["asteroids"] if item["id"] == aid)
+    row = next(item for item in rt.list_asteroids(include_hidden=True) if item["id"] == aid)
     assert row["default_name"]
     assert row["mining_next"] in {"keep", "revise", "retire"}
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from pulsar.asteroids import benchmark_label
 from pulsar.backtest.engine import (
     downsample_aligned,
     drawdown_series,
@@ -15,8 +16,9 @@ from pulsar.backtest.engine import (
 from pulsar.backtest.gates import GateReport
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.market import Bar
+from pulsar.research.honesty import audit_metrics
 from pulsar.research.planet import ALLOWED_FACTORS, normalize_style, resolve_stops, size_mult
-from pulsar.research.rsi.family import BASELINE_ID, SEEDS, signal_from_spec, warmup_bars
+from pulsar.research.rsi.family import BASELINE_ID, SEEDS, FactorSpec, signal_from_spec, warmup_bars
 from pulsar.research.rsi.formula import public_factor
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
 
@@ -55,6 +57,7 @@ def evaluate_planet(
     stop_loss_pct: float | None = None,
     take_profit_pct: float | None = None,
     include_legs: bool | None = None,
+    benchmark_spec: FactorSpec | None = None,
 ) -> GateReport:
     specs = [ALLOWED_FACTORS[fid] for fid in factor_ids if fid in ALLOWED_FACTORS]
     arrays = bars_to_arrays(bars)
@@ -84,7 +87,8 @@ def evaluate_planet(
         return GateReport(False, ["insufficient_bars"], context)
     series = [signal_from_spec(spec)(arrays) for spec in specs]
     signal = mix_signal(series, chosen) if len(specs) > 1 else series[0]
-    baseline_spec = next(seed for seed in SEEDS if seed.id == BASELINE_ID)
+    baseline_spec = benchmark_spec or next(seed for seed in SEEDS if seed.id == BASELINE_ID)
+    bench_label = benchmark_label(baseline_spec)
     base_signal = signal_from_spec(baseline_spec)(arrays)
     periods = 252.0 if str(timeframe).startswith("1d") else float(24 * 365)
     stamps = [bar.ts for bar in bars]
@@ -140,6 +144,7 @@ def evaluate_planet(
                 "cost_drag": cand.cost_drag,
                 "max_drawdown": cand.max_drawdown,
                 "beat_rsi14": cand.sharpe > base.sharpe,
+                "beat_incumbent": cand.sharpe > base.sharpe,
             }
         )
     test_len = max(80, len(close) // 5)
@@ -286,7 +291,9 @@ def evaluate_planet(
         "stop_loss_pct": sl,
         "take_profit_pct": tp,
         "mix": len(specs) > 1,
-        "is_baseline": len(specs) == 1 and specs[0].id == BASELINE_ID,
+        "is_baseline": len(specs) == 1 and specs[0].id == baseline_spec.id,
+        "incumbent_id": baseline_spec.id,
+        "incumbent_label": bench_label,
         "rsi_last": float(rsi_series[-1]) if len(rsi_series) else None,
         "rsi_period": 14,
         "first_close": float(close[0]),
@@ -313,7 +320,22 @@ def evaluate_planet(
                 "max_drawdown": result.max_drawdown,
                 "trades": result.trades,
             },
-            "rsi14": {"label": "RSI(14)", "sharpe": baseline.sharpe, "total_return": float(baseline.equity[-1] - 1.0), "max_drawdown": baseline.max_drawdown, "trades": baseline.trades},
+            "incumbent": {
+                "id": baseline_spec.id,
+                "label": bench_label,
+                "sharpe": baseline.sharpe,
+                "total_return": float(baseline.equity[-1] - 1.0),
+                "max_drawdown": baseline.max_drawdown,
+                "trades": baseline.trades,
+            },
+            "rsi14": {
+                "id": baseline_spec.id,
+                "label": bench_label,
+                "sharpe": baseline.sharpe,
+                "total_return": float(baseline.equity[-1] - 1.0),
+                "max_drawdown": baseline.max_drawdown,
+                "trades": baseline.trades,
+            },
             "buy_hold": {"label": "买入持有", "sharpe": buy_hold.sharpe, "total_return": buy_hold_return, "max_drawdown": buy_hold.max_drawdown, "trades": buy_hold.trades},
             "cash": {"label": "现金", "sharpe": 0.0, "total_return": 0.0, "max_drawdown": 0.0, "trades": 0},
         },
@@ -329,14 +351,17 @@ def evaluate_planet(
         metrics.pop("benchmarks", None)
         metrics.pop("monthly_returns", None)
         metrics.pop("monthly_net", None)
+    seed_yardstick = baseline_spec.id == BASELINE_ID
     if metrics["is_baseline"]:
-        reasons = ["baseline_reference"]
+        reasons = ["baseline_reference" if seed_yardstick else "champion_reference"]
         passed = True
     else:
         if excess <= 0:
-            reasons.append("did_not_beat_rsi14_baseline")
+            reasons.append("did_not_beat_rsi14_baseline" if seed_yardstick else "did_not_beat_incumbent")
         if test.sharpe <= base_test.sharpe:
-            reasons.append("holdout_did_not_beat_baseline")
+            reasons.append(
+                "holdout_did_not_beat_baseline" if seed_yardstick else "holdout_did_not_beat_incumbent"
+            )
         if fold_wins * 2 < len(folds):
             reasons.append("walk_forward_majority_failed")
         if result.turnover > 0.6:
@@ -367,6 +392,7 @@ def evaluate_planet(
                         stop_loss_pct=sl,
                         take_profit_pct=tp,
                         include_legs=False,
+                        benchmark_spec=baseline_spec,
                     ),
                     sl,
                     tp,
@@ -376,6 +402,10 @@ def evaluate_planet(
             ]
     else:
         metrics["factor_legs"] = []
+    honesty = audit_metrics(metrics, sleeve_id=sleeve_id, symbol=symbol)
+    metrics["honesty"] = {
+        key: honesty[key] for key in ("ok", "gaps", "synthetic", "tape") if key in honesty
+    }
     report = GateReport(passed=passed, reasons=reasons, metrics=metrics)
     if primary:
         attach_packet(report)

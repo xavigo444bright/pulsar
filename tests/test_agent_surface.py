@@ -60,7 +60,10 @@ def test_evaluate_planet_vs_rsi14_without_fills(tmp_path: Path):
     assert m["first_ts"] and m["last_ts"]
     assert isinstance(m["trade_list"], list)
     assert "buy_hold_return" in m
+    assert m["incumbent_id"] == "rsi14_mr"
+    assert m["incumbent_label"] == "RSI(14)"
     assert m["benchmarks"]["rsi14"]["label"] == "RSI(14)"
+    assert m["benchmarks"]["incumbent"]["label"] == "RSI(14)"
     assert m["benchmarks"]["self"]["label"] == "这颗"
     assert m["benchmarks"]["buy_hold"]["label"] == "买入持有"
     assert m["benchmarks"]["cash"]["label"] == "现金"
@@ -73,6 +76,59 @@ def test_evaluate_planet_vs_rsi14_without_fills(tmp_path: Path):
     assert m["holdout_label"] == "时段留出"
     assert m["packet"]["schema"] == "pulsar.backtest.v1"
     assert "total_return_gross" in m
+
+
+def test_evaluate_planet_compares_to_passed_champion():
+    from pulsar.research.rsi.miner import spec_by_id
+
+    bars = generate_bars("BTCUSDT", n=400)
+    champ = spec_by_id("macd_12269")
+    assert champ is not None
+    report = evaluate_planet(
+        ["rsi2_mr"],
+        bars,
+        5.0,
+        "conservative",
+        symbol="BTCUSDT",
+        sleeve_id="crypto_spot",
+        tape="binance_public",
+        benchmark_spec=champ,
+    )
+    m = report.metrics
+    assert m["incumbent_id"] == "macd_12269"
+    assert m["incumbent_label"] == "MACD"
+    assert m["benchmarks"]["incumbent"]["id"] == "macd_12269"
+    assert m["benchmarks"]["incumbent"]["label"] == "MACD"
+    assert m["benchmarks"]["rsi14"]["label"] == "MACD"
+    assert "did_not_beat_rsi14_baseline" not in report.reasons
+    assert "holdout_did_not_beat_baseline" not in report.reasons
+    assert "baseline_reference" not in report.reasons
+    self_report = evaluate_planet(
+        ["macd_12269"],
+        bars,
+        5.0,
+        "conservative",
+        symbol="BTCUSDT",
+        sleeve_id="crypto_spot",
+        tape="binance_public",
+        benchmark_spec=champ,
+    )
+    assert self_report.passed is True
+    assert self_report.reasons == ["champion_reference"]
+    assert self_report.metrics["is_baseline"] is True
+
+
+def test_backtest_asteroid_reads_sleeve_champion(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    rt.db.set_champion("crypto_spot", "macd_12269")
+    before = len(rt.db.fetchall("SELECT id FROM orders"))
+    out = rt.backtest_asteroid("ast_rsi2_mr_crypto_spot")
+    assert out["ok"] is True
+    assert out["placed_fills"] is False
+    m = out["backtest"]["metrics"]
+    assert m["incumbent_id"] == "macd_12269"
+    assert m["incumbent_label"] == "MACD"
+    assert len(rt.db.fetchall("SELECT id FROM orders")) == before
 
 
 def test_extract_trades_round_trip():
@@ -97,7 +153,11 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     home = client.get("/")
     assert 'id="pulse-sessions"' in home.text
     assert 'id="pulse-model"' in home.text
-    assert 'id="pulse-memory"' in home.text
+    assert 'id="pulse-context"' in home.text
+    assert 'id="pulse-self-improve"' in home.text
+    assert 'id="pulse-memory"' not in home.text
+    assert 'id="pulse-memory-filters"' not in home.text
+    assert 'id="pulse-session-search"' in home.text
     assert 'id="mod-tape"' in home.text
     assert 'id="sec-backtest"' in home.text
     assert 'id="asteroid-backtest"' in home.text
@@ -126,6 +186,11 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert mem.status_code == 200
     listed = client.get("/v1/memories")
     assert any("BTC" in (row.get("body") or "") for row in listed.json()["memories"])
+    coach = client.post("/v1/coaching", json={"kind": "constraint", "body": "不要混 RKLB", "status": "pinned"})
+    assert coach.status_code == 200
+    assert coach.json()["coaching"]["status"] == "pinned"
+    coaches = client.get("/v1/coaching").json()["coaching"]
+    assert any("RKLB" in (row.get("body") or "") for row in coaches)
 
     before = len(rt.db.fetchall("SELECT id FROM orders"))
     aid = "ast_rsi14_mr_crypto_spot"
@@ -181,6 +246,16 @@ def test_tape_board_has_markets_movers_and_custom_watch(tmp_path: Path):
     assert MARKETS_STRIP[0] == ("crypto_spot", "BTCUSDT")
     added = rt.add_watch("us_equity", "amd")
     assert added["ok"] is True
+    cross = rt.add_watch("crypto_spot", "RKLB")
+    assert cross["ok"] is False
+    assert cross["reason"] == "cross_sleeve"
+    assert cross["belongs_to"] == "us_equity"
+    equity_rklb = rt.add_watch("us_equity", "RKLB")
+    assert equity_rklb["ok"] is True
+    crypto_names = {row["symbol"] for row in equity_rklb["tape"]["watchlist"] if row["sleeve_id"] == "crypto_spot"}
+    assert "RKLB" not in crypto_names
+    equity_names = {row["symbol"] for row in equity_rklb["tape"]["watchlist"] if row["sleeve_id"] == "us_equity"}
+    assert "RKLB" in equity_names
     names = {row["symbol"] for row in added["tape"]["watchlist"] if row["sleeve_id"] == "us_equity"}
     assert "AMD" in names
     by_sym = {row["symbol"]: row["change_pct"] for row in tape["watchlist"] if row["sleeve_id"] == "us_equity"}

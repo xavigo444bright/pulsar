@@ -3,27 +3,35 @@ from __future__ import annotations
 from typing import Any
 
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
+from pulsar.research.archive import reason_label
+from pulsar.research.knowledge import render_catalog, render_sleeve_card
 
 
 ROUTE_THOUGHT_ZH = {
     "overview": "这句话像在问总览，先看账本、停机和晋升。",
     "list_factors": "这句话在问因子榜，按资产线看晋升状态。",
     "list_asteroids": "这句话在问小行星目录。",
-    "why_not_promoted": "这句话在问为什么没过门，只读拒绝原因。",
+    "why_not_promoted": "这句话在问为什么没赢过现在最好的，只读拒绝原因。",
     "read_asteroid": "这句话对准一颗小行星：假设、证据、下一步。",
-    "queue_grokbot": "这句话要把研究排进 Grok Bot 队列，不跑主网。",
-    "start_research": "这句话要开一轮本机 RSI 研究循环。",
-    "risk_status": "这句话在问风控：停机有没有触发。",
+    "queue_grokbot": "Grok Bot 研究已收起。整台代理走递归自我改进。",
+    "start_research": "这句话要开一轮本机研究循环。",
+    "run_family_season": "这句话要开族内赛季：目录里的马挑战现任冠军。",
+    "list_catalog": "这句话在问因子目录或自行挖掘：列出已登记的马，而不是说只能挖相对强弱。",
+    "propose_horse": "这句话要按已发表来源登记一匹新马，须等人准许。",
+    "grant_horse": "这句话准许一匹已报备的马进入目录赛季。",
+    "risk_status": "这句话在问停机和限额有没有触发。",
     "kill": "这句话在要求停机。",
-    "paper_trade": "聊天里没有下单席，过门后才记模拟成交。",
+    "paper_trade": "聊天里没有下单席，赢过现在最好的之后才记模拟成交。",
     "start_improve": "这句话要动递归自我改进，只改研究说明书。",
     "propose_self_improve": "这句话要唤醒递归自我改进：先报备资源与权限，未准许不开工。",
     "grant_self_improve": "这句话是准许开工。门禁仍在：不停机、不改限额、不挪用资金、不私自开主网。",
     "self_improve_briefing": "这句话在读递归自我改进的阶段简报。",
     "harness_status": "这句话在读研究说明书快照。",
-    "backtest_asteroid": "这句话要回测一颗小行星，对照 RSI(14)，不下成交。",
+    "backtest_asteroid": "这句话要回测一颗小行星，对照现任冠军，不下成交。",
     "remember": "这句话要把偏好写进长期记忆。",
     "recall": "这句话在读长期记忆。",
+    "search_archive": "这句话在检索研究档案：小行星、走步包或失败原因。只读卡片，不拿走步整包。",
+    "read_knowledge": "这句话在读资产线知识卡片。目录先看，展开的是当前这一条。走步整包不在卡片里。",
 }
 
 CHAT_TOOLS = {
@@ -33,7 +41,11 @@ CHAT_TOOLS = {
     "why_not_promoted": "Explain a rejected factor",
     "read_asteroid": "Read one pinned asteroid: rejection, whether the hypothesis still holds, and the next step",
     "queue_grokbot": "Queue research or improve for a Grok Bot worker. Does not send live keys.",
-    "start_research": "Run an RSI-family research cycle",
+    "start_research": "Run a published-catalog research cycle",
+    "run_family_season": "Run the family horse race. RSI(14) is the seed champion and can lose.",
+    "list_catalog": "List registered catalog horses. Mining is not RSI-only; the model cannot invent operators.",
+    "propose_horse": "Propose a catalog horse. Needs a source. Unknown kinds stay pending until a human grants; they do not race until the engine can compute them.",
+    "grant_horse": "Grant a proposed catalog horse after the user 准许.",
     "risk_status": "Show kill switch and books",
     "kill": "Trip the kill switch",
     "paper_trade": "Place a tiny paper order for a promoted factor",
@@ -42,9 +54,11 @@ CHAT_TOOLS = {
     "grant_self_improve": "Grant a proposed Recursive Self-Improvement stage and run it. Cannot disable kill, raise limits, divert funds, or enable live.",
     "self_improve_briefing": "Show the latest Recursive Self-Improvement stage briefing",
     "harness_status": "Show research-harness snapshots (not fills)",
-    "backtest_asteroid": "Walk-forward backtest one asteroid vs RSI(14). No fills.",
+    "backtest_asteroid": "Walk-forward backtest one asteroid vs the sleeve champion. No fills.",
     "remember": "Write a long-term pulse memory",
     "recall": "List long-term pulse memories",
+    "search_archive": "Search research archives by asteroid, walk-forward package, or failure reason. Cards only.",
+    "read_knowledge": "Read one sleeve knowledge card: family rules, mining notes, plan, lessons, walk-forward summaries. No packet.",
 }
 
 STATE_ZH = {
@@ -106,7 +120,39 @@ def format_overview(payload: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def format_season(result: dict[str, Any]) -> str:
+    if result.get("ok") is False:
+        return f"赛季没有跑完：{result.get('reason') or 'unknown'}。"
+    detail = result.get("detail") or result
+    champions = detail.get("champions") or {}
+    matches = detail.get("matches") or []
+    paper = detail.get("paper") or []
+    belts = "；".join(f"{sid} 冠军 {fid}" for sid, fid in champions.items()) or "还没有冠军"
+    lines = [
+        f"族内赛季结束。{belts}。",
+        "RSI(14) 是种子冠军，会被打败。赢过现在最好的那一匹就换冠。噪声对照不能戴冠军。",
+        f"本轮 {len(matches)} 场，入选模拟盘 {len(paper)} 条。",
+    ]
+    for row in matches[:12]:
+        note = str(row.get("note") or "").strip()
+        if note:
+            lines.append(f"- {note}")
+    gaps = [str(item) for item in (detail.get("source_gaps") or []) if item]
+    if gaps:
+        lines.append("马匹来源缺口：" + "；".join(gaps))
+    notes = [str(row.get("note") or "") for row in (detail.get("data_gaps") or []) if row.get("note")]
+    if notes:
+        lines.append("盘口缺口：" + "；".join(notes))
+    honesty = result.get("honesty") or detail.get("honesty") or {}
+    gaps = [str(item) for item in (honesty.get("gaps") or []) if item]
+    if gaps:
+        lines.append("诚实清单缺口：" + "；".join(gaps[:6]))
+    return "\n".join(lines)
+
+
 def format_research(result: dict[str, Any]) -> str:
+    if result.get("kind") == "season" or (result.get("detail") or {}).get("matches"):
+        return format_season(result)
     if result.get("ok") is False:
         detail = result.get("detail") or {}
         return f"研究循环失败：{detail.get('error', 'unknown')}"
@@ -118,14 +164,20 @@ def format_research(result: dict[str, Any]) -> str:
     target = f"钉对小行星 {detail['asteroid_id']}。" if detail.get("asteroid_id") else ""
     mining = detail.get("mining") or []
     brain = f"挖掘大脑写了 {len(mining)} 条笔记。" if mining else ""
+    gap_txt = ""
+    notes = [str(row.get("note") or "") for row in (detail.get("data_gaps") or []) if row.get("note")]
+    if notes:
+        gap_txt = "缺口：" + "；".join(notes) + "。"
     return (
         f"研究循环结束。{target}模拟实盘 {len(paper)} 条，拒绝 {len(rejected)} 条，"
         f"本轮按信号记模拟成交 {len(fills)} 笔。仓位没变不加仓。晋升键是因子 × 资产线。"
-        f"{brain}{extra}"
+        f"{brain}{extra}{gap_txt}"
     )
 
 
 def format_grokbot(payload: dict[str, Any]) -> str:
+    if payload.get("reason") == "folded" or (not payload.get("ok") and payload.get("reason") == "folded"):
+        return payload.get("note") or "Grok Bot 研究已收起。请唤醒递归自我改进，看资源和权限后再准许。"
     if not payload.get("ok"):
         return f"Grok Bot 队列没有收下：{payload.get('reason') or 'unknown'}。"
     job = payload.get("job") or {}
@@ -141,7 +193,7 @@ def format_grokbot(payload: dict[str, Any]) -> str:
 
 def format_asteroids(rows: list[dict[str, Any]]) -> str:
     if not rows:
-        return "还没有小行星。打开总览会种下 RSI 族策略包。"
+        return "还没有小行星。打开总览会种下目录里的策略包。"
     paper = [row for row in rows if row.get("state") == "paper"]
     lines = [f"小行星 {len(rows)} 颗。一套策略 = 一个假设 × 一条资产线。模拟实盘 {len(paper)} 颗："]
     show = paper or rows
@@ -166,13 +218,13 @@ def format_asteroid_brief(
 ) -> str:
     name = ast.get("name") or ast.get("id") or "小行星"
     state = (promo or {}).get("state") or ast.get("state") or "hypothesis"
-    reason = (promo or {}).get("reason") or ""
+    reason = _shown_reason((promo or {}).get("reason") or "")
     label = STATE_ZH.get(state, state)
     hypothesis = ast.get("hypothesis") or (mining or {}).get("thesis") or "还没写下假设"
     if state == "paper":
-        status = f"状态：已过门，{label}。{reason}".strip()
+        status = f"状态：已经在模拟盘，{label}。{reason}".strip()
     elif state == "rejected":
-        status = f"状态：拒绝，没过门。{reason or 'gates_failed'}".strip()
+        status = f"状态：拒绝，没赢过现在最好的。{reason or '账上还没有原因码'}".strip()
     elif state == "candidate":
         status = f"状态：{label}。这是 RSI(14) 标尺，不当发现。{reason}".strip()
     else:
@@ -195,19 +247,29 @@ def format_asteroid_brief(
     return "\n".join(lines)
 
 
+def _shown_reason(reason: str | None) -> str:
+    raw = str(reason or "").strip()
+    if not raw:
+        return ""
+    label = reason_label(raw)
+    if label and label != raw:
+        return f"{label}（{raw}）"
+    return label or raw
+
+
 def format_asteroid_why(ast: dict[str, Any], promo: dict[str, Any] | None) -> str:
     name = ast.get("name") or ast.get("id") or "小行星"
     sleeve = ast.get("sleeve_id") or (promo or {}).get("sleeve_id") or ""
     factor = ast.get("factor_id") or (promo or {}).get("factor_id") or ""
     state = (promo or {}).get("state") or "hypothesis"
-    reason = (promo or {}).get("reason") or ""
+    reason = _shown_reason((promo or {}).get("reason") or "")
     label = STATE_ZH.get(state, state)
     if state == "paper":
-        return f"小行星「{name}」已过门，在 {sleeve} 上是模拟实盘。{reason}".strip()
+        return f"小行星「{name}」已经在模拟盘，资产线 {sleeve}。{reason}".strip()
     if state == "candidate":
         return f"小行星「{name}」是 RSI(14) 基线对照，标成候选，不当发现。{reason}".strip()
     if state == "rejected":
-        return f"小行星「{name}」未晋升（{factor} × {sleeve}）：{reason or 'gates_failed'}"
+        return f"小行星「{name}」未晋升（{factor} × {sleeve}）：{reason or '账上还没有原因码'}"
     return f"小行星「{name}」还在假设，尚未挖掘。"
 
 
@@ -216,7 +278,8 @@ def format_rejections(rows: list[dict[str, Any]]) -> str:
         return "还没有被拒绝的因子 × 资产线。先开始研究。"
     lines = ["未晋升（因子 × 资产线）："]
     lines.extend(
-        f"- {row.get('factor_id')} / {row.get('sleeve_id')}：{row.get('reason')}" for row in rows[:12]
+        f"- {row.get('factor_id')} / {row.get('sleeve_id')}：{_shown_reason(row.get('reason')) or '账上还没有原因码'}"
+        for row in rows[:12]
     )
     return "\n".join(lines)
 
@@ -228,6 +291,54 @@ def format_board(rows: list[dict[str, Any]]) -> str:
         f"- {row.get('factor_id')} / {row.get('sleeve_id')} [{STATE_ZH.get(row.get('state'), row.get('state'))}] {row.get('reason')}"
         for row in rows
     )
+
+
+def format_catalog(payload: dict[str, Any]) -> str:
+    lines = [
+        "不是只能挖相对强弱。目录里能赛马的，是已发表的 K 线算子：相对强弱、MACD、布林带、随机指标、CCI、威廉、唐奇安、动量、均线、凯尔特纳、资金流量、ADX、能量潮，以及人按来源准许过的同类规则。",
+        "目录外公式可以报备，人核来源并准许后才进目录。引擎还不会算的先记下，不会拿去赛马。舆情只进笔记。",
+        "RSI(14) 是种子冠军，会被同目录马打败。要自行挖掘：报备名称、种类、参数、已发表来源，再说准许这匹马。",
+    ]
+    if payload.get("ok") is False:
+        reason = str(payload.get("reason") or "")
+        note = str(payload.get("note") or "")
+        if reason == "need_published_source":
+            lines.append(note or "登记马必须带来源。")
+        elif reason == "kind_not_computable":
+            lines.append(note or "这一类还不能计算，写成缺口。")
+        if payload.get("gap") and payload.get("ok"):
+            lines.append(str(payload.get("note") or "已报备。引擎还不会算，人准许后也不会立刻赛马。"))
+        elif reason == "need_kind_and_source":
+            lines.append("登记时请带上可计算种类和已发表来源。")
+        elif reason == "unknown_horse":
+            lines.append("还没有待准许的马。先报备一匹。")
+        elif reason:
+            lines.append(f"这一步没写成：{reason}。")
+    horse = payload.get("horse") or {}
+    if horse:
+        status = "待准许" if horse.get("status") == "proposed" else horse.get("status") or ""
+        lines.append(
+            f"这匹马：{horse.get('name') or horse.get('id')} · {horse.get('kind_zh') or horse.get('kind')} · {status} · 来源 {horse.get('source') or '—'}"
+        )
+        if payload.get("need_grant"):
+            lines.append("还没进赛季。你说「准许这匹马」之后才会绑进目录。")
+    kinds = payload.get("kinds") or []
+    if kinds:
+        lines.append("可计算种类：" + "、".join(str(row.get("zh") or row.get("id")) for row in kinds))
+    horses = payload.get("horses") or []
+    if horses:
+        lines.append("已登记目录：")
+        for row in horses[:40]:
+            fam = row.get("family") or ""
+            src = row.get("source") or ""
+            lines.append(f"- {row.get('id')} {row.get('name')} · {fam} · {src}")
+    pending = [row for row in (payload.get("user") or []) if row.get("status") in {"proposed", "granted_pending"}]
+    if pending:
+        lines.append("待准许：" + "、".join(str(row.get("name") or row.get("id")) for row in pending[:8]))
+    gaps = [str(item) for item in (payload.get("gaps") or []) if item]
+    if gaps:
+        lines.append("来源缺口：" + "；".join(gaps))
+    return "\n".join(lines)
 
 
 def format_risk(kill: dict[str, Any]) -> str:
@@ -267,9 +378,12 @@ def format_self_improve_propose(payload: dict[str, Any]) -> str:
         (
             f"资源：最多 {resources.get('max_seconds')} 秒、{resources.get('max_rounds')} 轮、"
             f"{resources.get('max_tokens')} token。"
+            f"赛马约 {resources.get('est_matches') or resources.get('est_research_cycles') or 0} 场"
+            f"（目录 {resources.get('est_horses') or 0} 匹）。"
+            f"{resources.get('quote_note') or ''}"
         ),
         f"请求权限：{labels or '无'}。",
-        "永不赋予：改停机门、改限额、挪用真实资金、外环私自打开主网。",
+        "永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。",
     ]
     if bottleneck:
         lines.append(
@@ -284,7 +398,8 @@ def format_self_improve_propose(payload: dict[str, Any]) -> str:
         lines.append("需要你补的：" + "；".join(str(item) for item in next_human[:3]))
     if gaps:
         lines.append("缺口：" + "；".join(str(item) for item in gaps))
-    lines.append("说「准许开工」后才会按这个计划动手。本阶段不会自己打开主网。")
+    lines.append("若准许了研究，并且轮次预算至少 2，这一次准许会在第一轮之后读教训再跑一轮，然后停。")
+    lines.append("定时须人打开。没有常驻权限时到点只报备。说「准许开工」后才会动手。本阶段不会自己打开主网。")
     return "\n".join(lines)
 
 
@@ -315,6 +430,9 @@ def format_self_improve_briefing(payload: dict[str, Any]) -> str:
         return f"递归自我改进正在跑：{current}。不会自己打开主网。"
     met = "达到本阶段预期" if briefing.get("expected_met") else "尚未达到本阶段预期"
     lines = [f"递归自我改进阶段简报（{stage.get('status')}）：{met}。"]
+    if briefing.get("continued"):
+        read_n = (briefing.get("continuation") or {}).get("read_lessons") or 0
+        lines.append(f"同一准许内读了 {read_n} 条教训，又跑了一轮研究。没有另开准许，也没有打开主网。")
     bottleneck = briefing.get("bottleneck") or {}
     if bottleneck:
         lines.append(f"瓶颈：{bottleneck.get('why') or bottleneck.get('label') or bottleneck.get('id')}")
@@ -349,13 +467,15 @@ def format_self_improve_briefing(payload: dict[str, Any]) -> str:
         bits = []
         for row in backtests:
             name = row.get("asteroid_id") or row.get("symbol") or "回测"
-            gate = "过门" if row.get("passed") else "未过门"
+            gate = "赢过" if row.get("passed") else "没赢过"
             ret = row.get("total_return")
             bh = row.get("buy_hold_return")
             ret_txt = f" {ret:+.2%}" if isinstance(ret, (int, float)) else ""
             bh_txt = f" / 买入持有 {bh:+.2%}" if isinstance(bh, (int, float)) else ""
             bits.append(f"{name} {gate}{ret_txt}{bh_txt}")
-        lines.append("对照 RSI(14)：" + "；".join(bits) + "。")
+        yards = {str(row.get("incumbent_label")) for row in backtests if row.get("incumbent_label")}
+        yard = yards.pop() if len(yards) == 1 else "现任冠军"
+        lines.append(f"对照 {yard}：" + "；".join(bits) + "。")
     harness = briefing.get("harness") or []
     if harness:
         if any(row.get("knob") == "plan_notes" for row in harness):
@@ -372,11 +492,20 @@ def format_self_improve_briefing(payload: dict[str, Any]) -> str:
         lines.append("需要你补的：" + "；".join(str(item) for item in briefing["next_human"][:3]))
     if briefing.get("memory_written"):
         lines.append("已写入脉冲记忆与阶段教训，下一唤醒会读。")
+    lines.append("舆情只进笔记，没有当作晋升证据。")
     gaps = briefing.get("gaps") or []
     if gaps:
         lines.append("缺口：" + "；".join(str(item) for item in gaps))
     lines.append("外环没有打开主网。")
     return "\n".join(lines)
+
+
+def _yardstick_label(metrics: dict[str, Any]) -> str:
+    pack = metrics.get("benchmarks") if isinstance(metrics.get("benchmarks"), dict) else {}
+    inc = pack.get("incumbent") if isinstance(pack.get("incumbent"), dict) else {}
+    rsi = pack.get("rsi14") if isinstance(pack.get("rsi14"), dict) else {}
+    label = inc.get("label") or metrics.get("incumbent_label") or rsi.get("label")
+    return str(label or "现任冠军")
 
 
 def format_backtest(payload: dict[str, Any]) -> str:
@@ -398,18 +527,24 @@ def format_backtest(payload: dict[str, Any]) -> str:
     nav = metrics.get("initial_nav")
     nav_txt = f"起始净值 {nav}。" if isinstance(nav, (int, float)) else "起始净值 1。"
     basis = metrics.get("sharpe_basis") or ""
-    passed = "对照 RSI(14) 过门" if row.get("passed") or metrics.get("passed") else "对照 RSI(14) 未过门"
+    yard = _yardstick_label(metrics)
+    passed = f"对照 {yard}，赢过现在最好的" if row.get("passed") or metrics.get("passed") else f"对照 {yard}，没赢过"
     ret = metrics.get("total_return")
     gross = metrics.get("total_return_gross")
     drag = metrics.get("cost_drag")
     bh = metrics.get("buy_hold_return")
-    rsi14 = ((metrics.get("benchmarks") or {}).get("rsi14") or {}).get("total_return")
+    pack = metrics.get("benchmarks") if isinstance(metrics.get("benchmarks"), dict) else {}
+    inc = pack.get("incumbent") if isinstance(pack.get("incumbent"), dict) else {}
+    rsi14_pack = pack.get("rsi14") if isinstance(pack.get("rsi14"), dict) else {}
+    yard_ret = inc.get("total_return")
+    if yard_ret is None:
+        yard_ret = rsi14_pack.get("total_return")
     ret_txt = f"这颗净 {ret:+.2%}。" if isinstance(ret, (int, float)) else ""
     if isinstance(gross, (int, float)):
         ret_txt += f"毛 {gross:+.2%}。"
     if isinstance(drag, (int, float)) and drag:
         ret_txt += f"费用拖累 {drag:+.2%}。"
-    rsi_txt = f"RSI(14) {rsi14:+.2%}。" if isinstance(rsi14, (int, float)) else ""
+    rsi_txt = f"{yard} {yard_ret:+.2%}。" if isinstance(yard_ret, (int, float)) else ""
     bh_txt = f"买入持有 {bh:+.2%}。" if isinstance(bh, (int, float)) else ""
     excess = metrics.get("excess_sharpe")
     extra = f"超额 Sharpe {excess:.3f}。" if isinstance(excess, (int, float)) else ""
@@ -420,7 +555,7 @@ def format_backtest(payload: dict[str, Any]) -> str:
     folds = metrics.get("folds")
     wins = metrics.get("fold_wins")
     wf_label = metrics.get("wf_label") or "切片诊断"
-    fold_txt = f"{wf_label} {wins}/{folds} 折打赢 RSI(14)。" if wins is not None and folds else ""
+    fold_txt = f"{wf_label} {wins}/{folds} 折打赢 {yard}。" if wins is not None and folds else ""
     holdout = metrics.get("holdout_window") or metrics.get("oos_window")
     oos = metrics.get("holdout_first_ts") or metrics.get("oos_first_ts")
     oos_last = metrics.get("holdout_last_ts") or metrics.get("oos_last_ts")
@@ -430,7 +565,7 @@ def format_backtest(payload: dict[str, Any]) -> str:
     else:
         oos_txt = f"{hold_label} {str(oos)[:10]} → {str(oos_last)[:10]}。" if oos and oos_last else ""
     reasons = row.get("reasons") or []
-    why = "；".join(str(item) for item in reasons[:4])
+    why = _shown_reason(",".join(str(item) for item in reasons[:4]))
     note = f" 原因：{why}。" if why else ""
     head = f"{symbol} · {tf}"
     if bars:
@@ -471,23 +606,99 @@ def format_backtest(payload: dict[str, Any]) -> str:
             bits.append(piece)
         if bits:
             leg_txt = "因子：" + "；".join(bits) + "。"
+    tape_name = str(metrics.get("tape") or "")
+    gap_txt = ""
+    if tape_name not in {"binance_public", "ibkr"}:
+        gap_txt = "缺口：这是合成盘口，不是真K线。没有补造K线来冒充实盘。这次对照不能当成实盘证据。"
+    honesty = payload.get("honesty") or metrics.get("honesty") or {}
+    honesty_gaps = [str(item) for item in (honesty.get("gaps") or []) if item]
+    if honesty_gaps:
+        gap_txt += "诚实清单：" + "；".join(honesty_gaps[:6])
     return (
         f"回测结束，没有记模拟成交。{head}。{nav_txt}{passed}。{ret_txt}{rsi_txt}{bh_txt}现金 0%。{extra}{trade_line}{fold_txt}{oos_txt}{leg_txt}{note}"
         "回测按信号后下一根收盘成交，纸面用当根最新收盘。这是小行星自己的走步，不打开主网。"
+        f"{gap_txt}"
     )
+
+
+def format_archive(payload: dict[str, Any]) -> str:
+    if not payload.get("ok"):
+        reason = payload.get("reason") or "empty"
+        if reason == "empty_query":
+            return "要检索档案，先对准一颗小行星，或说出失败原因、走步包编号。"
+        if reason == "unknown_asteroid":
+            return "没有这颗小行星。先打开总览，再对准一颗。"
+        if reason == "unknown_backtest":
+            return "没有这个走步包。"
+        return f"档案没有查到：{reason}。"
+    failures = payload.get("failures") or []
+    walks = payload.get("walks") or []
+    runs = payload.get("runs") or []
+    notes = payload.get("notes") or []
+    coaching = payload.get("coaching") or []
+    sessions = payload.get("sessions") or []
+    if not any((failures, walks, runs, notes, coaching, sessions)):
+        return "档案里没有对上的失败、走步包、调教或会话。"
+    lines = ["研究档案（卡片，不含走步整包）："]
+    for row in notes[:2]:
+        action = row.get("next_action") or "—"
+        lines.append(f"- 笔记 {row.get('asteroid_id')} 下一步 {action}")
+    for row in failures[:6]:
+        why = row.get("why") or "；".join(row.get("reasons_zh") or []) or row.get("reason") or "—"
+        title = row.get("title") or row.get("factor_id") or "失败"
+        lines.append(f"- 失败 {title}：{why}")
+    for row in walks[:4]:
+        why = "；".join(row.get("reasons_zh") or []) or ("赢过" if row.get("passed") else "没赢过")
+        sharpe = row.get("sharpe")
+        sharpe_txt = f" Sharpe {sharpe:.3f}" if isinstance(sharpe, (int, float)) else ""
+        lines.append(f"- 走步 {row.get('id')} {row.get('asteroid_id')}{sharpe_txt}：{why}")
+    for row in runs[:4]:
+        lines.append(
+            f"- 研究 {row.get('id')} 入选模拟盘 {row.get('paper')} / 拒绝 {row.get('rejected')}"
+        )
+    for row in coaching[:4]:
+        lines.append(f"- 调教 {row.get('kind_zh') or row.get('kind')} {row.get('status_zh') or row.get('status')}：{row.get('body')}")
+    for row in sessions[:4]:
+        lines.append(f"- 会话 {row.get('title') or row.get('id')}")
+    return "\n".join(lines)
+
+
+def format_knowledge(payload: dict[str, Any]) -> str:
+    if not payload.get("ok"):
+        return "没有这条资产线的知识卡片。目录里是 crypto_spot、us_equity、us_future。"
+    card = payload.get("card")
+    if not card:
+        return render_catalog(payload.get("catalog") or [])
+    return render_sleeve_card(card)
 
 
 def format_memories(payload: dict[str, Any]) -> str:
     rows = payload.get("memories") or []
+    coaching = payload.get("coaching") or []
     if payload.get("memory"):
         item = payload["memory"]
-        return f"已记住：{item.get('title') or item.get('body')}"
+        extra = ""
+        if payload.get("coaching") and isinstance(payload["coaching"], dict):
+            extra = " 并写下一条待钉住的调教。"
+        return f"已记住：{item.get('title') or item.get('body')}{extra}"
     if payload.get("ok") and payload.get("memory_id") is not None and not rows:
         return "这条记忆已忘掉。"
-    if not rows:
-        return "还没有长期记忆。直接说「记住：……」即可。"
-    lines = [f"长期记忆 {len(rows)} 条："]
-    lines.extend(f"- {row.get('id')} {row.get('title')}: {row.get('body')}" for row in rows[:12])
+    if payload.get("coaching") and isinstance(payload.get("coaching"), dict) and payload.get("ok"):
+        row = payload["coaching"]
+        status = row.get("status_zh") or row.get("status") or "待钉住"
+        return f"调教已{status}：{row.get('body')}"
+    if not rows and not coaching:
+        return "还没有长期记忆。纠正过程时我会提议调教，不必等「记住」。"
+    lines = []
+    if coaching and isinstance(coaching, list):
+        lines.append(f"调教 {len(coaching)} 条：")
+        lines.extend(
+            f"- {row.get('id')} [{row.get('kind_zh') or row.get('kind')}] {row.get('status_zh') or row.get('status')} {row.get('body')}"
+            for row in coaching[:12]
+        )
+    if rows:
+        lines.append(f"长期记忆 {len(rows)} 条：")
+        lines.extend(f"- {row.get('id')} {row.get('title')}: {row.get('body')}" for row in rows[:12])
     return "\n".join(lines)
 
 

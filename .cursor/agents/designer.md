@@ -68,7 +68,7 @@ A traditional app/web canvas. Modules are **drafts**—honest empty states, not 
 
 Proposed modules (user has not locked copy or order—design a flexible board):
 
-1. **因子挖掘与自迭代** — RSI-family mining. If the outer loop appears, spell **递归自我改进** in full. Never label it RSI.
+1. **因子挖掘与自迭代** — Published-catalog mining. If the outer loop appears, spell **递归自我改进** in full. Never label it RSI. RSI in the UI means Relative Strength Index only.
 2. **模拟盘与复盘自进化** — paper book, fills, why a factor stayed paper. Rollback of harness ≠ rollback of fills.
 3. **三个 sleeve 的市场情况** — `crypto_spot` / `us_equity` / `us_future` as three peers, never one blended equity.
 4. **个人资产纵览** — per-sleeve cash/equity; optional “total” only if labeled 分账合计 and not used as a trading number.

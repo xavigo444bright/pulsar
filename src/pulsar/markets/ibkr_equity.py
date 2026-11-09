@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from pulsar.markets.candles import cached_bars, commit_tape
 from pulsar.markets.paper import PaperBook, last_close
 from pulsar.markets.remote import fetch_ibkr_bars, ping_ibkr
 from pulsar.markets.synthetic import generate_bars
+from pulsar.markets.tapes import STORED_TAPES, TapeStore
 from pulsar.ports.market import Account, Bar, Fill, Order, Position
 
 
@@ -20,6 +23,7 @@ class IBKREquityAdapter:
         host: str = "127.0.0.1",
         port: int = 7497,
         client_id: int = 1,
+        data_dir: Path | None = None,
     ) -> None:
         self.book = book
         self.connected = connected
@@ -27,6 +31,7 @@ class IBKREquityAdapter:
         self.port = port
         self.client_id = client_id
         self._cache: dict[str, list[Bar]] = {}
+        self._store = TapeStore(data_dir, self.market_id)
         self.tape_source = "synthetic"
         self._tape_error: str | None = None
         self._broker_ok = False
@@ -53,6 +58,8 @@ class IBKREquityAdapter:
                 timeout=5.0 if n < 200 else 10.0,
             ),
             load_synth=lambda sym, tf, n: generate_bars(sym, n=max(n, 200), timeframe=tf),
+            load_store=self._store.load,
+            save_store=self._store.save,
         )
         commit_tape(self, tape, err)
         if bars:
@@ -86,6 +93,9 @@ class IBKREquityAdapter:
                 used = ping.get("host")
                 if used:
                     self.host = str(used)
+                if self._broker_ok and self.tape_source in STORED_TAPES:
+                    self._cache.clear()
+                    self.tape_source = "ibkr"
             except Exception as exc:
                 self._broker_ok = False
                 if not self._tape_error:

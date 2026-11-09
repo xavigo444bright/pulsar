@@ -10,12 +10,12 @@ Master: `design-system/pulsar/MASTER.md`. This file wins on the Spinning surface
 
 Flexible 2×2 + full-width 资产线 row. Each module carries 「草案」.
 
-0. 小行星 — equal 140×168 cards; circle-cropped planet photo; sleeve badge top-right; mix cards may add a quiet 组合 chip on the status row. Click expands a highlighted large card (假设 / 策略 / **回测** `#sec-backtest` / 挖掘 / 复盘). Backtest is **creek paper on the sheet**, not a blotter, not Bloomberg, not a fifth module. Keep `#backtest-meta` · four **net** series vs RSI(14)/买入持有/现金 · `#backtest-stats` · `#backtest-style` 保守/激进 · `#backtest-presets` · `#asteroid-backtest` · `#backtest-factors` · `#backtest-universe` (caption「同资产线独立走步，不是组合盈亏。」) · `#backtest-trades`. Honesty add-ons (do not invent brokers / live / a fifth gross curve): execution clocks in `#backtest-meta`；毛/净/费用 in `#backtest-stats`；`#backtest-folds` kicker「全样本切片诊断」；`#backtest-months` caption「净收益·按月」；ghost `#backtest-packet`「下载走步包」 in `.backtest-kicker-end`. Synthetic tape **合成**. Button `#asteroid-backtest` 「回测」 POSTs the **on-paper** style / stops / dates — never POST `/v1/research`, never live, never the paper book. Strategy cluster: 保守/激进 segmented, 止损 % / 止盈 %, same-sleeve RSI `.leg-chip`s, `#asteroid-formulas` labeled 公式 then Python per leg, ghost 「组成新行星」. Sheet actions: 钉到脉冲 · 保存 · **Grok Bot** (glass peer, overnight research + replay for this planet) · **针对挖掘** (local mine). Both can write replay. Busy Grok Bot reads 「Grok Bot 研究中…」 and looks pressed. No live enable. Mix is another planet on the same sleeve, not a blended book.
-1. 因子挖掘与自迭代 — RSI family; rows collapsed (name · 资产线 · 状态芯片); expand shows labeled 公式 (math) then Python tabs 聚宽 / Ptrade / QMT. Outer loop **递归自我改进**. Quiet `#self-improve-status` for latest stage (`proposed` / `running` / `done`). Not a new module. Never label the loop RSI. Do not expand the RSI family from this sheet.
+0. 小行星 — equal 140×168 cards; circle-cropped planet photo; sleeve badge top-right; mix cards may add a quiet 组合 chip on the status row. Click expands a highlighted large card (假设 / 策略 / **回测** `#sec-backtest` / 挖掘 / 复盘). Backtest is **creek paper on the sheet**, not a blotter, not Bloomberg, not a fifth module. Keep `#backtest-meta` · four **net** series vs 现任冠军/买入持有/现金 · `#backtest-stats` · `#backtest-style` 保守/激进 · `#backtest-presets` · `#asteroid-backtest` · `#backtest-factors` · `#backtest-universe` (caption「同资产线独立走步，不是组合盈亏。」) · `#backtest-trades`. Honesty add-ons (do not invent brokers / live / a fifth gross curve): execution clocks in `#backtest-meta`；毛/净/费用 in `#backtest-stats`；`#backtest-folds` kicker「全样本切片诊断」；`#backtest-months` caption「净收益·按月」；ghost `#backtest-packet`「下载走步包」 in `.backtest-kicker-end`. Synthetic tape **合成**. Button `#asteroid-backtest` 「回测」 POSTs the **on-paper** style / stops / dates — never POST `/v1/research`, never live, never the paper book. Strategy cluster: 保守/激进 segmented, 止损 % / 止盈 %, same-sleeve RSI `.leg-chip`s, `#asteroid-formulas` labeled 公式 then Python per leg, ghost 「组成新行星」. Sheet actions: 钉到脉冲 · 保存 · **针对挖掘** (local mine for this planet). Do not draw Grok Bot. Replay is written by 针对挖掘. No live enable. Mix is another planet on the same sleeve, not a blended book. Recursive Self-Improvement is a whole-agent round, not this planet.
+1. 因子挖掘与自迭代 — 已发表目录；rows collapsed (name · 资产线 · 状态芯片); expand shows labeled 公式 (math) then Python tabs 聚宽 / Ptrade / QMT. Outer loop **递归自我改进** (whole agent). Quiet `#self-improve-status` for 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看. Click opens `#self-improve-dialog`. Not a new module. Never label the loop RSI. Do not expand the RSI family from this sheet.
 2. 个人资产纵览 — per 资产线; 分账合计 is display-only; amounts follow chrome USD/CNY
 3. **行情** `#mod-tape` — Apple Stocks IA replacing 三条资产线·市场. `#tape-markets` strip BTC / SPY / QQQ / MES; `#tape-watchlist` rows (name, sparkline, last, %); `#tape-movers` 热点. Three 资产线 stay separate (D007). Not a blended portfolio, not a Bloomberg terminal.
 4. 模拟实盘与复盘自进化 — click-to-expand paper / fills; harness rollback ≠ fill rollback
-5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」
+5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` as a smaller creek stroke ring in composer chrome. Do not split capacity into a board module, and do not draw it as an RSI track.
 
 ## Backtest honesty（`#sec-backtest`）
 
@@ -59,7 +59,7 @@ Lead with three signed definition cells, then the existing compact stats. Chart 
 
 `equity_curve` / `.curve-self` is **net**. Never plot `gross_equity_curve`. Legend stays 这颗 / RSI(14) / 买入持有 / 现金.
 
-Rename the holdout stats cell **时段留出 vs RSI(14)** (not 样本外). Rename **切片胜出** (not 折叠胜出) so stats do not contradict `#backtest-folds`.
+Rename the holdout stats cell **时段留出 vs 现任冠军** (not 样本外; while the seed still holds the belt the label is RSI(14)). Rename **切片胜出** (not 折叠胜出) so stats do not contradict `#backtest-folds`.
 
 ### Slice diagnostics (`#backtest-folds`)
 
@@ -78,7 +78,7 @@ Last ~1/5 of the same frozen rule. Every user-visible string that was 样本外 
 | 位置 | 文案 |
 | --- | --- |
 | `#backtest-meta` dt | 时段留出 |
-| `#backtest-stats` dt | 时段留出 vs RSI(14) |
+| `#backtest-stats` dt | 时段留出 vs 现任冠军（种子仍是 RSI(14) 时写 RSI(14)） |
 | 拒绝原因 `holdout_did_not_beat_baseline` | 时段留出未击败 RSI(14) |
 | 拒绝原因 `walk_forward_majority_failed` | 切片诊断多数未过 |
 

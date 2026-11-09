@@ -87,6 +87,10 @@ def test_evaluate_planet_stamps_honesty_and_packet():
     assert packet["fold_rows"]
     assert packet["monthly_returns"]
     assert "python" not in (packet["factor_legs"][0] if packet["factor_legs"] else {})
+    honesty = m["honesty"]
+    assert honesty["ok"] is True
+    assert honesty["tape"] == "binance_public"
+    assert honesty["synthetic"] is False
 
 
 def test_monthly_returns_group_by_calendar_month():

@@ -1,10 +1,10 @@
 # Pulsar
 
-Paper-first personal wealth agent. Large models propose **RSI-family** factors. A Jev-shaped **DecisionPort** makes typed judgments. Statistical gates and paper trading decide promotion. Code — not the model — places orders, and only inside isolated risk books.
+Paper-first personal wealth agent. Large models propose **published OHLCV catalog** factors (relative strength, MACD, bands, oscillators, trend, volume). A Jev-shaped **DecisionPort** makes typed judgments. Statistical gates and paper trading decide promotion. Code — not the model — places orders, and only inside isolated risk books.
 
 **Not financial advice. Default is simulated/paper trading. Live Binance spot is a double-flag opt-in. IBKR live is not enabled in v1.**
 
-中文：这是开源财富 Agent 的可演示雏形。默认 **脉冲 Pulse**（整页只跟 agent 说话）；**自转 Spinning** 再展开模块。挖因子只在 RSI 族内。BTC 现货是第一条实盘闭环；美股/美股期货走 IBKR 纸交易适配。Grok Bot 只能跑研究与纸交易。
+中文：这是开源财富 Agent 的可演示雏形。默认 **脉冲 Pulse**（整页只跟 agent 说话）；**自转 Spinning** 再展开模块。挖因子在已登记的已发表 K 线目录里，不是只锁相对强弱。BTC 现货是第一条实盘闭环；美股/美股期货走 IBKR 纸交易适配。Grok Bot 只能跑研究与纸交易。
 
 ## 60-second demo
 
@@ -66,7 +66,7 @@ pulsar replay
 ## What is gated
 
 ```
-hypothesis → DecisionPort (RSI family?) → per-sleeve walk-forward / holdout vs RSI(14)
+hypothesis → DecisionPort (published catalog?) → per-sleeve walk-forward / holdout vs sleeve champion (seed RSI(14))
          → paper only on the sleeve that passed (crypto_spot / us_equity / us_future)
          → live only if you opt in
          → cross-sleeve fragility is a diagnostic, not a hard gate

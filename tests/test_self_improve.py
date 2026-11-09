@@ -22,6 +22,36 @@ def _runtime(tmp_path: Path, **extra):
     return build_runtime(settings, db_path=settings.pulsar_db_path)
 
 
+def test_continuation_stays_inside_one_grant():
+    from pulsar.recursive_self_improvement.evolve import continuation_decision
+
+    base = dict(
+        granted={"research", "briefing"},
+        rounds_done=1,
+        max_rounds=2,
+        killed=False,
+        next_bottleneck_id="sentiment_feed",
+        lessons_written=2,
+        live_changed=False,
+    )
+    ok, reason = continuation_decision(**base)
+    assert ok is True
+    assert reason == "read_lessons"
+    stopped, why = continuation_decision(**{**base, "max_rounds": 1})
+    assert stopped is False
+    assert why == "max_rounds"
+    stopped, why = continuation_decision(**{**base, "next_bottleneck_id": "human_gap"})
+    assert why == "human_gap"
+    stopped, why = continuation_decision(**{**base, "killed": True})
+    assert why == "kill"
+    stopped, why = continuation_decision(**{**base, "granted": {"briefing"}})
+    assert why == "research_not_granted"
+    stopped, why = continuation_decision(**{**base, "live_changed": True})
+    assert why == "live_moved"
+    stopped, why = continuation_decision(**{**base, "rounds_done": 2, "max_rounds": 3})
+    assert why == "one_continuation"
+
+
 def test_expected_met_ignores_noop_harness():
     assert (
         expected_met(
@@ -71,6 +101,11 @@ def test_propose_quotes_resources_and_does_not_trade(tmp_path: Path):
     assert "paper_trade" in stage["requested_scopes"]
     assert "live_trade" not in stage["requested_scopes"]
     assert stage["resources"]["max_rounds"] >= 1
+    horses = int(stage["resources"]["est_horses"])
+    matches = int(stage["resources"]["est_matches"])
+    assert horses >= 8
+    assert matches >= horses
+    assert stage["resources"]["max_seconds"] >= 45 + 10 * matches
     assert any("舆情" in gap for gap in (stage["inventory"]["gaps"] or []))
     assert len(rt.db.fetchall("SELECT id FROM orders")) == orders_before
     assert rt.settings.live_enabled() is live_before is False
@@ -115,7 +150,7 @@ def test_grant_denies_absolute_and_does_not_enable_live(tmp_path: Path):
 def test_grant_without_paper_trade_leaves_orders(tmp_path: Path):
     rt = _runtime(tmp_path)
     orders_before = len(rt.db.fetchall("SELECT id FROM orders"))
-    stage_id = rt.propose_self_improve()["stage"]["id"]
+    stage_id = rt.propose_self_improve(mode="thrifty")["stage"]["id"]
     out = rt.grant_and_run_self_improve(stage_id, ["watchlist", "briefing", "research"])
     assert out["ok"] is True
     briefing = out["briefing"]
@@ -123,15 +158,55 @@ def test_grant_without_paper_trade_leaves_orders(tmp_path: Path):
     assert briefing["live_opened_by_loop"] is False
     assert briefing["live_enabled_after"] is False
     assert any(step["id"] == "research" and step["status"] == "done" for step in briefing["steps"])
+    assert briefing["continued"] is False
+    assert briefing["continuation"]["reason"] == "max_rounds"
+    assert not any(step["id"] == "continue_research" for step in briefing["steps"])
     assert any(step["id"] == "sentiment" and step["status"] == "skipped" for step in briefing["steps"])
     assert len(rt.db.fetchall("SELECT id FROM orders")) == orders_before
     assert rt.settings.live_enabled() is False
 
 
+def test_granted_research_reads_lessons_and_runs_one_more_round(tmp_path: Path):
+    rt = _runtime(tmp_path, pulsar_improve_max_rounds=2, pulsar_improve_max_seconds=120)
+    orders_before = len(rt.db.fetchall("SELECT id FROM orders"))
+    live_before = rt.settings.live_enabled()
+    stage_id = rt.propose_self_improve(mode="thrifty")["stage"]["id"]
+    out = rt.grant_and_run_self_improve(stage_id, ["research", "briefing"])
+    assert out["ok"] is True
+    assert out["live_opened_by_loop"] is False
+    assert rt.settings.live_enabled() is live_before is False
+    briefing = out["briefing"]
+    assert briefing["rounds"] == 2
+    assert briefing["continued"] is True
+    assert briefing["continuation"]["reason"] == "read_lessons"
+    assert briefing["continuation"]["read_lessons"] >= 1
+    diagnose = next(step for step in briefing["steps"] if step["id"] == "continue_diagnose")
+    assert diagnose["n"] >= 1
+    assert any(step["id"] == "continue_research" and step["status"] == "done" for step in briefing["steps"])
+    assert any(step["id"] == "continue_backtest" and step["status"] == "skipped" for step in briefing["steps"])
+    assert len(rt.db.fetchall("SELECT id FROM orders")) == orders_before
+    again = rt.run_self_improve(stage_id)
+    assert again["ok"] is False
+    assert again["reason"] == "already_finished"
+
+
+def test_kill_blocks_the_extra_round(tmp_path: Path):
+    rt = _runtime(tmp_path, pulsar_improve_max_rounds=2, pulsar_improve_max_seconds=120)
+    rt.trip("test_kill")
+    stage_id = rt.propose_self_improve(mode="thrifty")["stage"]["id"]
+    out = rt.grant_and_run_self_improve(stage_id, ["research", "briefing"])
+    assert out["ok"] is True
+    assert out["briefing"]["continued"] is False
+    assert out["briefing"]["continuation"]["reason"] == "kill"
+    assert out["live_opened_by_loop"] is False
+    assert rt.settings.live_enabled() is False
+    assert not any(step["id"] == "continue_research" for step in out["briefing"]["steps"])
+
+
 def test_grant_paper_trade_may_fill_but_never_opens_live(tmp_path: Path):
     rt = _runtime(tmp_path)
     live_before = rt.settings.live_enabled()
-    stage_id = rt.propose_self_improve()["stage"]["id"]
+    stage_id = rt.propose_self_improve(mode="thrifty")["stage"]["id"]
     out = rt.grant_and_run_self_improve(stage_id, ["research", "paper_trade", "briefing"])
     assert out["ok"] is True
     assert out["live_opened_by_loop"] is False
@@ -162,6 +237,8 @@ def test_api_and_mcp_surface(tmp_path: Path):
     assert home.status_code == 200
     assert "唤醒递归自我改进" in home.text
     assert "self-improve-dialog" in home.text
+    assert "self-improve-schedule" in home.text
+    assert "asteroid-grokbot" not in home.text
     assert "准许开工" in home.text
     assert "self-improve-steps" in home.text
     assert "self-improve-plan" in home.text
@@ -197,7 +274,7 @@ def test_api_and_mcp_surface(tmp_path: Path):
     try:
         mcp_call(rt, "grant_self_improve", {"stage_id": stage_id})
         raise AssertionError("mcp must not grant")
-    except KeyError:
+    except (KeyError, PermissionError):
         pass
 
 
@@ -216,10 +293,13 @@ def test_live_already_on_still_cannot_be_opened_by_loop(tmp_path: Path):
 
 
 def test_default_scopes_omit_live():
-    from pulsar.recursive_self_improvement import GRANTABLE
+    from pulsar.recursive_self_improvement import GRANTABLE, STANDING_SCOPES
     assert "live_trade" not in DEFAULT_SCOPES
     assert "live_trade" not in GRANTABLE
     assert "paper_trade" in DEFAULT_SCOPES
+    assert "catalog_propose" in DEFAULT_SCOPES
+    assert "catalog_propose" in STANDING_SCOPES
+    assert "shell" not in STANDING_SCOPES
 
 
 def test_run_picks_sleeve_symbols_and_backtests_mix(tmp_path: Path):
@@ -387,3 +467,50 @@ def test_diagnose_names_glue_then_moves_bottleneck():
         "paper_focus",
         "sentiment_feed",
     }
+
+
+def test_diagnose_drops_cross_sleeve_focus():
+    from pulsar.recursive_self_improvement.evolve import diagnose, rank_watch_symbols
+    from pulsar.sleeves import infer_sleeve, symbol_fits_sleeve, watchlist_for
+
+    assert infer_sleeve("RKLB") == "us_equity"
+    assert infer_sleeve("BTCUSDT") == "crypto_spot"
+    assert not symbol_fits_sleeve("crypto_spot", "RKLB")
+    assert "RKLB" not in watchlist_for("crypto_spot", ["RKLB", "ETHUSDT"])
+    assert "ETHUSDT" in watchlist_for("crypto_spot", ["RKLB", "ETHUSDT"])
+    ranked = rank_watch_symbols(
+        [{"sleeve_id": "crypto_spot", "symbol": "RKLB", "change_pct": 90.0, "rsi14": 80.0}],
+        ("crypto_spot",),
+        [("crypto_spot", "RKLB"), ("crypto_spot", "ETHUSDT")],
+    )
+    assert "RKLB" not in ranked
+    assert ranked[0] == "ETHUSDT"
+    mixed = diagnose(
+        sleeves=("crypto_spot",),
+        sleeve_tapes={"crypto_spot": "binance_public"},
+        kill=False,
+        live_enabled=False,
+        lessons=[
+            {"lesson": "LESSON:did:glue_watch_to_research"},
+            {"lesson": "LESSON:did:selection_defaults"},
+            {"lesson": "LESSON:research_ignores_watch 晋升仍只看主标的"},
+            {"lesson": "LESSON:focus:crypto_spot:RKLB 扫描里优于主标的 BTCUSDT"},
+            {"lesson": "LESSON:focus:crypto_spot:ETHUSDT 扫描里优于主标的 BTCUSDT"},
+        ],
+        pulse_memories=[{"title": "递归自我改进"}],
+        custom_watches=[{"sleeve_id": "crypto_spot", "symbol": "RKLB"}],
+        paper_factors=[
+            {"factor_id": "rsi7_mr", "state": "paper"},
+            {"factor_id": "rsi_div20", "state": "paper"},
+        ],
+        mixes=[{"id": "ast_mix_crypto_spot_x"}],
+        harness_notes={"crypto_spot": "plan"},
+        watch_rows=[{"sleeve_id": "crypto_spot", "symbol": "RKLB", "change_pct": 12.0}],
+        rejected_factors=[],
+        sentiment_ready=True,
+    )
+    assert mixed["bottleneck"]["id"] == "paper_focus"
+    assert "ETHUSDT" in (mixed["bottleneck"].get("why") or "")
+    assert "RKLB" not in (mixed["bottleneck"].get("why") or "")
+    assert mixed["preferred_focus"] == [{"sleeve_id": "crypto_spot", "symbol": "ETHUSDT"}]
+    assert "RKLB" not in (mixed.get("ranked_symbols") or [])

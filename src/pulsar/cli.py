@@ -14,13 +14,13 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Pulsar paper
 
 @app.command()
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
-    """Run the API used by the web UI and Grok Bot MCP."""
+    """Run the API used by the web UI."""
     uvicorn.run("pulsar.api.app:app", host=host, port=port, reload=False)
 
 
 @app.command()
 def research(asteroid: str | None = None) -> None:
-    """Run one RSI-family research + gauntlet + paper fills. Optional --asteroid pins a 小行星."""
+    """Run one published-catalog research + gauntlet + paper fills. Optional --asteroid pins a 小行星."""
     rt = build_runtime()
     result = rt.research(asteroid_id=asteroid)
     typer.echo(json.dumps(result, indent=2, default=str))
@@ -108,7 +108,7 @@ def replay(run_id: str | None = None) -> None:
     typer.echo(json.dumps(rt.replay(run_id), indent=2, default=str))
 
 
-grokbot_app = typer.Typer(help="Queue paper jobs for a Grok Bot worker")
+grokbot_app = typer.Typer(help="Legacy paper queue. Planet research is folded; use Recursive Self-Improvement.")
 app.add_typer(grokbot_app, name="grokbot")
 
 

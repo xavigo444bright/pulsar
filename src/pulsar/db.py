@@ -62,6 +62,10 @@ CREATE TABLE IF NOT EXISTS memories (
   sleeve_id TEXT,
   title TEXT NOT NULL,
   reason TEXT NOT NULL,
+  kind TEXT,
+  family TEXT,
+  params TEXT,
+  why TEXT,
   created TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS orders (
@@ -101,6 +105,13 @@ CREATE TABLE IF NOT EXISTS harness_current (
   sleeve_id TEXT PRIMARY KEY,
   version INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sleeve_champions (
+  sleeve_id TEXT PRIMARY KEY,
+  factor_id TEXT NOT NULL,
+  holdout REAL,
+  season_id TEXT,
+  updated TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS research_runs (
   id TEXT PRIMARY KEY,
   created TEXT NOT NULL,
@@ -136,7 +147,9 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   title TEXT NOT NULL,
   model TEXT,
   created TEXT NOT NULL,
-  updated TEXT NOT NULL
+  updated TEXT NOT NULL,
+  summary TEXT,
+  summary_until INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS chat_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -186,7 +199,20 @@ CREATE TABLE IF NOT EXISTS self_improve_stages (
   created TEXT NOT NULL,
   updated TEXT NOT NULL,
   started TEXT,
-  finished TEXT
+  finished TEXT,
+  cancel_requested INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS self_improve_schedule (
+  id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  paused INTEGER NOT NULL DEFAULT 0,
+  interval_seconds INTEGER NOT NULL DEFAULT 86400,
+  standing_scopes TEXT NOT NULL,
+  last_tick TEXT,
+  last_stage_id TEXT,
+  informed_at TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS self_improve_lessons (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -201,7 +227,63 @@ CREATE TABLE IF NOT EXISTS sentiment_snapshots (
   created TEXT NOT NULL,
   payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS coaching (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  body TEXT NOT NULL,
+  source_session_id TEXT,
+  status TEXT NOT NULL,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS capability_grants (
+  id TEXT PRIMARY KEY,
+  status TEXT NOT NULL,
+  scopes TEXT NOT NULL,
+  note TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mcp_plugins (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  command TEXT NOT NULL,
+  status TEXT NOT NULL,
+  note TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS catalog_horses (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  family TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  params TEXT NOT NULL,
+  source TEXT NOT NULL,
+  status TEXT NOT NULL,
+  note TEXT,
+  formula_text TEXT,
+  computable INTEGER NOT NULL DEFAULT 1,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
 """
+
+
+def _grant_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    out = dict(row)
+    raw = row.get("scopes")
+    if isinstance(raw, str) and raw:
+        try:
+            loaded = json.loads(raw)
+            out["scopes"] = loaded if isinstance(loaded, list) else []
+        except json.JSONDecodeError:
+            out["scopes"] = []
+    elif not isinstance(raw, list):
+        out["scopes"] = []
+    return out
 
 
 def _message_public(row: dict[str, Any]) -> dict[str, Any]:
@@ -245,7 +327,28 @@ def _stage_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
                 out[key] = raw
         elif raw in (None, ""):
             out[key] = [] if key.endswith("scopes") or key == "sleeves" else None
+    out["cancel_requested"] = bool(int(out.get("cancel_requested") or 0))
     return out
+
+
+def _schedule_public(row: dict[str, Any] | None) -> dict[str, Any]:
+    data = dict(row or {})
+    raw = data.get("standing_scopes")
+    if isinstance(raw, str) and raw:
+        try:
+            loaded = json.loads(raw)
+            data["standing_scopes"] = loaded if isinstance(loaded, list) else []
+        except json.JSONDecodeError:
+            data["standing_scopes"] = []
+    elif not isinstance(raw, list):
+        data["standing_scopes"] = []
+    data["enabled"] = bool(int(data.get("enabled") or 0))
+    data["paused"] = bool(int(data.get("paused") or 0))
+    try:
+        data["interval_seconds"] = int(data.get("interval_seconds") or 86400)
+    except (TypeError, ValueError):
+        data["interval_seconds"] = 86400
+    return data
 
 
 def _job_public(row: dict[str, Any]) -> dict[str, Any]:
@@ -283,6 +386,16 @@ class Database:
         rows = self._conn.execute(f"PRAGMA table_info({table})").fetchall()
         return {row[1] for row in rows}
 
+    def _add_column(self, table: str, name: str, ddl: str, cols: set[str]) -> None:
+        if name in cols:
+            return
+        try:
+            self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {ddl}")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column" not in str(exc).lower():
+                raise
+        cols.add(name)
+
     def _migrate(self) -> None:
         promo_cols = self._columns("promotions")
         if "sleeve_id" not in promo_cols:
@@ -312,8 +425,11 @@ class Database:
         if "sleeve_id" not in order_cols:
             self._conn.execute("ALTER TABLE orders ADD COLUMN sleeve_id TEXT")
         mem_cols = self._columns("memories")
-        if "sleeve_id" not in mem_cols:
-            self._conn.execute("ALTER TABLE memories ADD COLUMN sleeve_id TEXT")
+        self._add_column("memories", "sleeve_id", "sleeve_id TEXT", mem_cols)
+        self._add_column("memories", "kind", "kind TEXT", mem_cols)
+        self._add_column("memories", "family", "family TEXT", mem_cols)
+        self._add_column("memories", "params", "params TEXT", mem_cols)
+        self._add_column("memories", "why", "why TEXT", mem_cols)
         if "asteroids" not in {row[0] for row in self._conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}:
             self._conn.executescript(
                 """
@@ -496,6 +612,30 @@ class Database:
                   finished TEXT
                 )"""
             )
+            tables.add("self_improve_stages")
+        stage_cols = self._columns("self_improve_stages")
+        self._add_column(
+            "self_improve_stages",
+            "cancel_requested",
+            "cancel_requested INTEGER NOT NULL DEFAULT 0",
+            stage_cols,
+        )
+        if "self_improve_schedule" not in tables:
+            self._conn.execute(
+                """CREATE TABLE self_improve_schedule (
+                  id TEXT PRIMARY KEY,
+                  enabled INTEGER NOT NULL DEFAULT 0,
+                  paused INTEGER NOT NULL DEFAULT 0,
+                  interval_seconds INTEGER NOT NULL DEFAULT 86400,
+                  standing_scopes TEXT NOT NULL,
+                  last_tick TEXT,
+                  last_stage_id TEXT,
+                  informed_at TEXT,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
+            tables.add("self_improve_schedule")
         if "self_improve_lessons" not in tables:
             self._conn.execute(
                 """CREATE TABLE self_improve_lessons (
@@ -515,6 +655,84 @@ class Database:
                   payload TEXT NOT NULL
                 )"""
             )
+        if "coaching" not in tables:
+            self._conn.execute(
+                """CREATE TABLE coaching (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  kind TEXT NOT NULL,
+                  body TEXT NOT NULL,
+                  source_session_id TEXT,
+                  status TEXT NOT NULL,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
+        if "capability_grants" not in tables:
+            self._conn.execute(
+                """CREATE TABLE capability_grants (
+                  id TEXT PRIMARY KEY,
+                  status TEXT NOT NULL,
+                  scopes TEXT NOT NULL,
+                  note TEXT,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
+        if "mcp_plugins" not in tables:
+            self._conn.execute(
+                """CREATE TABLE mcp_plugins (
+                  id TEXT PRIMARY KEY,
+                  name TEXT NOT NULL,
+                  command TEXT NOT NULL,
+                  status TEXT NOT NULL,
+                  note TEXT,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
+        if "catalog_horses" not in tables:
+            self._conn.execute(
+                """CREATE TABLE catalog_horses (
+                  id TEXT PRIMARY KEY,
+                  name TEXT NOT NULL,
+                  family TEXT NOT NULL,
+                  kind TEXT NOT NULL,
+                  params TEXT NOT NULL,
+                  source TEXT NOT NULL,
+                  status TEXT NOT NULL,
+                  note TEXT,
+                  formula_text TEXT,
+                  computable INTEGER NOT NULL DEFAULT 1,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
+        horse_cols = self._columns("catalog_horses")
+        self._add_column("catalog_horses", "formula_text", "formula_text TEXT", horse_cols)
+        self._add_column(
+            "catalog_horses",
+            "computable",
+            "computable INTEGER NOT NULL DEFAULT 1",
+            horse_cols,
+        )
+        if "sleeve_champions" not in tables:
+            self._conn.execute(
+                """CREATE TABLE sleeve_champions (
+                  sleeve_id TEXT PRIMARY KEY,
+                  factor_id TEXT NOT NULL,
+                  holdout REAL,
+                  season_id TEXT,
+                  updated TEXT NOT NULL
+                )"""
+            )
+        session_cols = self._columns("chat_sessions")
+        if "summary" not in session_cols:
+            self._conn.execute("ALTER TABLE chat_sessions ADD COLUMN summary TEXT")
+        if "summary_until" not in session_cols:
+            self._conn.execute(
+                "ALTER TABLE chat_sessions ADD COLUMN summary_until INTEGER NOT NULL DEFAULT 0"
+            )
+        self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:
         self._conn.execute(
@@ -607,6 +825,41 @@ class Database:
                     ev["metrics"] = {}
         return row
 
+    def champion_factor(self, sleeve_id: str) -> str | None:
+        row = self.fetchone(
+            "SELECT factor_id FROM sleeve_champions WHERE sleeve_id = ?",
+            (sleeve_id,),
+        )
+        if row is None:
+            return None
+        fid = str(row.get("factor_id") or "").strip()
+        return fid or None
+
+    def list_champions(self) -> list[dict[str, Any]]:
+        return self.fetchall(
+            "SELECT sleeve_id, factor_id, holdout, season_id, updated FROM sleeve_champions ORDER BY sleeve_id"
+        )
+
+    def set_champion(
+        self,
+        sleeve_id: str,
+        factor_id: str,
+        *,
+        holdout: float | None = None,
+        season_id: str | None = None,
+    ) -> None:
+        self._conn.execute(
+            """INSERT INTO sleeve_champions (sleeve_id, factor_id, holdout, season_id, updated)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(sleeve_id) DO UPDATE SET
+                 factor_id=excluded.factor_id,
+                 holdout=excluded.holdout,
+                 season_id=excluded.season_id,
+                 updated=excluded.updated""",
+            (sleeve_id, factor_id, holdout, season_id, utcnow()),
+        )
+        self._conn.commit()
+
     def set_promotion(self, factor_id: str, sleeve_id: str, state: str, reason: str) -> None:
         self._conn.execute(
             """INSERT INTO promotions (factor_id, sleeve_id, state, reason, updated)
@@ -618,11 +871,21 @@ class Database:
         self._conn.commit()
 
     def remember_failure(
-        self, title: str, reason: str, factor_id: str | None = None, sleeve_id: str | None = None
+        self,
+        title: str,
+        reason: str,
+        factor_id: str | None = None,
+        sleeve_id: str | None = None,
+        *,
+        kind: str | None = None,
+        family: str | None = None,
+        params: str | None = None,
+        why: str | None = None,
     ) -> None:
         self._conn.execute(
-            "INSERT INTO memories (factor_id, sleeve_id, title, reason, created) VALUES (?, ?, ?, ?, ?)",
-            (factor_id, sleeve_id, title, reason, utcnow()),
+            """INSERT INTO memories (factor_id, sleeve_id, title, reason, kind, family, params, why, created)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (factor_id, sleeve_id, title, reason, kind, family, params, why, utcnow()),
         )
         self._conn.commit()
 
@@ -631,11 +894,30 @@ class Database:
         if limit == 0:
             return []
         return self.fetchall(
-            """SELECT factor_id, sleeve_id, title, reason, created FROM memories
+            """SELECT id, factor_id, sleeve_id, title, reason, kind, family, params, why, created FROM memories
                WHERE sleeve_id = ? OR sleeve_id IS NULL
                ORDER BY id DESC LIMIT ?""",
             (sleeve_id, limit),
         )
+
+    def search_failure_memories(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        factor_ids: list[str] | None = None,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT id, factor_id, sleeve_id, title, reason, kind, family, params, why, created FROM memories WHERE 1=1"
+        params: list[Any] = []
+        if sleeve_id:
+            sql += " AND (sleeve_id = ? OR sleeve_id IS NULL)"
+            params.append(sleeve_id)
+        if factor_ids:
+            sql += f" AND factor_id IN ({','.join('?' for _ in factor_ids)})"
+            params.extend(factor_ids)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(max(0, int(limit)))
+        return self.fetchall(sql, tuple(params))
 
     def add_order(self, fill: dict[str, Any]) -> None:
         self._conn.execute(
@@ -967,6 +1249,20 @@ class Database:
         )
         return [_message_public(row) for row in rows]
 
+    def list_messages_after(self, session_id: str, after_id: int = 0) -> list[dict[str, Any]]:
+        rows = self.fetchall(
+            "SELECT * FROM chat_messages WHERE session_id = ? AND id > ? ORDER BY id ASC",
+            (session_id, int(after_id)),
+        )
+        return [_message_public(row) for row in rows]
+
+    def set_chat_summary(self, session_id: str, summary: str, until_id: int) -> None:
+        self._conn.execute(
+            "UPDATE chat_sessions SET summary = ?, summary_until = ?, updated = ? WHERE id = ?",
+            (summary, int(until_id), utcnow(), session_id),
+        )
+        self._conn.commit()
+
     def list_pulse_memories(self, limit: int = 40) -> list[dict[str, Any]]:
         return self.fetchall("SELECT * FROM pulse_memories ORDER BY id DESC LIMIT ?", (limit,))
 
@@ -985,6 +1281,213 @@ class Database:
         cur = self._conn.execute("DELETE FROM pulse_memories WHERE id = ?", (memory_id,))
         self._conn.commit()
         return cur.rowcount > 0
+
+    def add_coaching(
+        self,
+        kind: str,
+        body: str,
+        *,
+        status: str = "proposed",
+        source_session_id: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO coaching (kind, body, source_session_id, status, created, updated)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (kind, body, source_session_id, status, now, now),
+        )
+        self._conn.commit()
+        row = self.fetchone("SELECT * FROM coaching ORDER BY id DESC LIMIT 1")
+        assert row is not None
+        return row
+
+    def list_coaching(
+        self,
+        *,
+        status: str | None = None,
+        kind: str | None = None,
+        limit: int = 80,
+    ) -> list[dict[str, Any]]:
+        if status and kind:
+            return self.fetchall(
+                "SELECT * FROM coaching WHERE status = ? AND kind = ? ORDER BY id DESC LIMIT ?",
+                (status, kind, int(limit)),
+            )
+        if status:
+            return self.fetchall(
+                "SELECT * FROM coaching WHERE status = ? ORDER BY id DESC LIMIT ?",
+                (status, int(limit)),
+            )
+        if kind:
+            return self.fetchall(
+                "SELECT * FROM coaching WHERE kind = ? ORDER BY id DESC LIMIT ?",
+                (kind, int(limit)),
+            )
+        return self.fetchall("SELECT * FROM coaching ORDER BY id DESC LIMIT ?", (int(limit),))
+
+    def get_coaching(self, coaching_id: int) -> dict[str, Any] | None:
+        return self.fetchone("SELECT * FROM coaching WHERE id = ?", (int(coaching_id),))
+
+    def set_coaching_status(self, coaching_id: int, status: str) -> dict[str, Any] | None:
+        self._conn.execute(
+            "UPDATE coaching SET status = ?, updated = ? WHERE id = ?",
+            (status, utcnow(), int(coaching_id)),
+        )
+        self._conn.commit()
+        return self.get_coaching(coaching_id)
+
+    def add_mcp_plugin(
+        self,
+        plugin_id: str,
+        name: str,
+        command: str,
+        *,
+        status: str = "proposed",
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO mcp_plugins (id, name, command, status, note, created, updated)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (plugin_id, name, command, status, note, now, now),
+        )
+        self._conn.commit()
+        row = self.get_mcp_plugin(plugin_id)
+        assert row is not None
+        return row
+
+    def get_mcp_plugin(self, plugin_id: str) -> dict[str, Any] | None:
+        return self.fetchone("SELECT * FROM mcp_plugins WHERE id = ?", (plugin_id,))
+
+    def list_mcp_plugins(self, status: str | None = None, limit: int = 40) -> list[dict[str, Any]]:
+        if status:
+            return self.fetchall(
+                "SELECT * FROM mcp_plugins WHERE status = ? ORDER BY updated DESC LIMIT ?",
+                (status, int(limit)),
+            )
+        return self.fetchall("SELECT * FROM mcp_plugins ORDER BY updated DESC LIMIT ?", (int(limit),))
+
+    def add_catalog_horse(
+        self,
+        horse_id: str,
+        name: str,
+        family: str,
+        kind: str,
+        params: dict[str, Any],
+        source: str,
+        *,
+        status: str = "proposed",
+        note: str | None = None,
+        formula_text: str | None = None,
+        computable: bool = True,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO catalog_horses
+               (id, name, family, kind, params, source, status, note, formula_text, computable, created, updated)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                horse_id,
+                name,
+                family,
+                kind,
+                json.dumps(params, ensure_ascii=False),
+                source,
+                status,
+                note,
+                formula_text,
+                1 if computable else 0,
+                now,
+                now,
+            ),
+        )
+        self._conn.commit()
+        row = self.get_catalog_horse(horse_id)
+        assert row is not None
+        return row
+
+    def get_catalog_horse(self, horse_id: str) -> dict[str, Any] | None:
+        return self.fetchone("SELECT * FROM catalog_horses WHERE id = ?", (horse_id,))
+
+    def list_catalog_horses(self, status: str | None = None, limit: int = 80) -> list[dict[str, Any]]:
+        if status:
+            return self.fetchall(
+                "SELECT * FROM catalog_horses WHERE status = ? ORDER BY updated DESC LIMIT ?",
+                (status, int(limit)),
+            )
+        return self.fetchall("SELECT * FROM catalog_horses ORDER BY updated DESC LIMIT ?", (int(limit),))
+
+    def set_catalog_horse_status(self, horse_id: str, status: str) -> dict[str, Any] | None:
+        self._conn.execute(
+            "UPDATE catalog_horses SET status = ?, updated = ? WHERE id = ?",
+            (status, utcnow(), horse_id),
+        )
+        self._conn.commit()
+        return self.get_catalog_horse(horse_id)
+
+    def set_mcp_plugin_status(self, plugin_id: str, status: str) -> dict[str, Any] | None:
+        self._conn.execute(
+            "UPDATE mcp_plugins SET status = ?, updated = ? WHERE id = ?",
+            (status, utcnow(), plugin_id),
+        )
+        self._conn.commit()
+        return self.get_mcp_plugin(plugin_id)
+
+    def search_coaching(self, needle: str, limit: int = 12) -> list[dict[str, Any]]:
+        text = f"%{needle}%"
+        return self.fetchall(
+            """SELECT * FROM coaching
+               WHERE body LIKE ? OR kind LIKE ?
+               ORDER BY id DESC LIMIT ?""",
+            (text, text, int(limit)),
+        )
+
+    def search_chat_sessions(self, needle: str, limit: int = 12) -> list[dict[str, Any]]:
+        text = f"%{needle}%"
+        return self.fetchall(
+            """SELECT id, title, model, summary, created, updated FROM chat_sessions
+               WHERE title LIKE ? OR IFNULL(summary, '') LIKE ?
+               ORDER BY updated DESC LIMIT ?""",
+            (text, text, int(limit)),
+        )
+
+    def add_capability_grant(self, grant_id: str, scopes: list[str], note: str | None = None) -> dict[str, Any]:
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO capability_grants (id, status, scopes, note, created, updated)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (grant_id, "proposed", json.dumps(list(scopes)), note, now, now),
+        )
+        self._conn.commit()
+        row = self.get_capability_grant(grant_id)
+        assert row is not None
+        return row
+
+    def get_capability_grant(self, grant_id: str) -> dict[str, Any] | None:
+        row = self.fetchone("SELECT * FROM capability_grants WHERE id = ?", (grant_id,))
+        return _grant_public(row) if row else None
+
+    def last_capability_grant(self, status: str | None = None) -> dict[str, Any] | None:
+        if status:
+            row = self.fetchone(
+                "SELECT * FROM capability_grants WHERE status = ? ORDER BY updated DESC LIMIT 1",
+                (status,),
+            )
+        else:
+            row = self.fetchone("SELECT * FROM capability_grants ORDER BY updated DESC LIMIT 1")
+        return _grant_public(row) if row else None
+
+    def patch_capability_grant(self, grant_id: str, status: str, scopes: list[str] | None = None) -> dict[str, Any] | None:
+        row = self.fetchone("SELECT * FROM capability_grants WHERE id = ?", (grant_id,))
+        if row is None:
+            return None
+        payload = json.dumps(list(scopes)) if scopes is not None else row.get("scopes")
+        self._conn.execute(
+            "UPDATE capability_grants SET status = ?, scopes = ?, updated = ? WHERE id = ?",
+            (status, payload, utcnow(), grant_id),
+        )
+        self._conn.commit()
+        return self.get_capability_grant(grant_id)
 
     def add_asteroid_backtest(
         self,
@@ -1021,6 +1524,24 @@ class Database:
     def get_asteroid_backtest(self, backtest_id: str) -> dict[str, Any] | None:
         row = self.fetchone("SELECT * FROM asteroid_backtests WHERE id = ?", (backtest_id,))
         return _backtest_public(row) if row else None
+
+    def list_asteroid_backtests(
+        self,
+        asteroid_id: str | None = None,
+        sleeve_id: str | None = None,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM asteroid_backtests WHERE 1=1"
+        params: list[Any] = []
+        if asteroid_id:
+            sql += " AND asteroid_id = ?"
+            params.append(asteroid_id)
+        if sleeve_id:
+            sql += " AND sleeve_id = ?"
+            params.append(sleeve_id)
+        sql += " ORDER BY created DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        return [_backtest_public(row) or {} for row in self.fetchall(sql, tuple(params))]
 
     def last_asteroid_backtest(self, asteroid_id: str) -> dict[str, Any] | None:
         row = self.fetchone(
@@ -1118,6 +1639,7 @@ class Database:
             "briefing",
             "started",
             "finished",
+            "cancel_requested",
         }
         sets: list[str] = ["updated = ?"]
         values: list[Any] = [utcnow()]
@@ -1132,6 +1654,49 @@ class Database:
         self._conn.execute(f"UPDATE self_improve_stages SET {', '.join(sets)} WHERE id = ?", values)
         self._conn.commit()
         return self.get_self_improve_stage(stage_id)
+
+    def get_self_improve_schedule(self) -> dict[str, Any]:
+        row = self.fetchone("SELECT * FROM self_improve_schedule WHERE id = 'default'")
+        if row:
+            return _schedule_public(row)
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO self_improve_schedule
+               (id, enabled, paused, interval_seconds, standing_scopes, last_tick, last_stage_id, informed_at, created, updated)
+               VALUES ('default', 0, 0, 86400, '[]', NULL, NULL, NULL, ?, ?)""",
+            (now, now),
+        )
+        self._conn.commit()
+        row = self.fetchone("SELECT * FROM self_improve_schedule WHERE id = 'default'")
+        assert row is not None
+        return _schedule_public(row)
+
+    def patch_self_improve_schedule(self, fields: dict[str, Any]) -> dict[str, Any]:
+        self.get_self_improve_schedule()
+        allowed = {
+            "enabled",
+            "paused",
+            "interval_seconds",
+            "standing_scopes",
+            "last_tick",
+            "last_stage_id",
+            "informed_at",
+        }
+        sets: list[str] = ["updated = ?"]
+        values: list[Any] = [utcnow()]
+        for key, value in fields.items():
+            if key not in allowed:
+                continue
+            if key in {"enabled", "paused"}:
+                value = 1 if value else 0
+            if key == "standing_scopes" and not isinstance(value, str):
+                value = json.dumps(list(value or []), ensure_ascii=False)
+            sets.append(f"{key} = ?")
+            values.append(value)
+        values.append("default")
+        self._conn.execute(f"UPDATE self_improve_schedule SET {', '.join(sets)} WHERE id = ?", values)
+        self._conn.commit()
+        return self.get_self_improve_schedule()
 
     def add_self_improve_lesson(self, stage_id: str, sleeve_id: str | None, lesson: str, evidence: dict[str, Any]) -> None:
         self._conn.execute(

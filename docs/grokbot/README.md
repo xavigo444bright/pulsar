@@ -1,6 +1,6 @@
 # Grok Bot workers
 
-Grok Bot is a persistent cloud computer. Pulsar treats it as a research factory, not a broker.
+Planet-sheet Grok Bot research is folded (D035). Whole-agent Recursive Self-Improvement is the outer loop: quote resources, collect a human grant, then run. Legacy CLI still drains the old paper queue. Grok Bot cannot grant, cannot hold live keys, and cannot place orders.
 
 ## Named bots
 
@@ -32,7 +32,7 @@ pulsar seed
 
 If you need HTTP MCP from another Bot, start `pulsar serve` on the operator computer and call `POST /mcp/call`. Tools are paper-scoped. `place_live_order` is always 403.
 
-On the planet sheet, **Grok Bot** queues overnight research plus replay for that asteroid (`POST /v1/grokbot`). Pulse tools still rename, pin, edit hypotheses, trip kill, and start local research, using the operator's chat key. Cursor's model list is not that chat loop.
+On the planet sheet, **Grok Bot** enqueues research plus replay for that asteroid (`POST /v1/grokbot`) and returns immediately. The serve process drains the queue in the background. Pulse tools still rename, pin, edit hypotheses, trip kill, and start local research, using the operator's chat key. Cursor's model list is not that chat loop. Grok Bot cannot grant, cannot hold live keys, and cannot place orders.
 
 Pulse can also queue a job (`queue_grokbot`) without putting live keys in the payload. On that same computer, drain one job with:
 

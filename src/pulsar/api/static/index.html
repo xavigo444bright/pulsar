@@ -116,6 +116,16 @@
       --sessions-rail: 52px;
       --tape-spark-w: 56px;
       --tape-spark-h: 28px;
+
+      --pulse-context-size: 22px;
+      --pulse-context-size-spin: 16px;
+      --pulse-context-pct: 0;
+      --pulse-context-stroke: 2px;
+      --pulse-context-stroke-tight: 2.5px;
+      --pulse-context-stroke-full: 3px;
+      --pulse-context-track: color-mix(in srgb, var(--creek-700) 52%, var(--creek-200));
+      --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
+      --pulse-context-well: color-mix(in srgb, var(--caustic) 42%, transparent);
     }
 
     * { box-sizing: border-box; }
@@ -465,6 +475,40 @@
       max-height: min(48vh, 360px);
       overflow: auto;
     }
+    #pulse-session-search {
+      display: none;
+      width: 100%;
+      min-height: var(--hit);
+      margin: 0;
+      padding: 0 14px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-capsule);
+      background: color-mix(in srgb, var(--white-100) 70%, transparent);
+      color: var(--color-foreground);
+      font: 500 14px/1.2 var(--font-sans);
+      box-shadow:
+        inset 1.25px 1.5px 0 rgba(255, 255, 255, 0.96),
+        inset 0 -6px 10px color-mix(in srgb, var(--creek-400) 16%, transparent);
+      appearance: none;
+      -webkit-appearance: none;
+      transition:
+        border-color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out);
+    }
+    #pulse-session-search::placeholder {
+      color: var(--color-muted-foreground);
+      opacity: 0.72;
+      font-weight: 400;
+    }
+    #pulse-session-search:hover,
+    #pulse-session-search:focus-visible {
+      border-color: var(--creek-500);
+      background: color-mix(in srgb, var(--white-100) 82%, transparent);
+    }
+    #pulse-sessions.is-open #pulse-session-search { display: block; }
+    #pulse-session-search:not(:placeholder-shown) + #pulse-sessions-list:empty::after {
+      content: "没有匹配的标题或摘要";
+    }
     #pulse-sessions.is-open #pulse-sessions-list { display: flex; }
     #pulse-sessions-list:empty::after {
       content: "还没有对话";
@@ -632,20 +676,33 @@
       line-height: 1.4;
     }
     #self-improve-status {
+      display: block;
+      width: 100%;
       margin: -4px 0 14px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      min-height: var(--hit);
       font-size: 13px;
       font-weight: 400;
       line-height: 1.4;
       color: var(--color-muted-foreground);
+      font-family: inherit;
     }
     #self-improve-status[data-stage="proposed"] { color: var(--creek-800); }
-    #self-improve-status[data-stage="running"] {
+    #self-improve-status[data-stage="running"],
+    #self-improve-status[data-stage="unread"] {
       color: var(--creek-700);
       font-weight: 600;
     }
-    #self-improve-status[data-stage="done"] {
+    #self-improve-status[data-stage="done"],
+    #self-improve-status[data-stage="scheduled"] {
       color: var(--color-foreground);
       font-weight: 600;
+    }
+    #self-improve-status[data-stage="paused"] {
+      color: var(--creek-800);
     }
     #self-improve-status[data-stage="failed"] {
       color: var(--color-destructive);
@@ -825,25 +882,28 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       margin-bottom: 8px;
     }
     html[data-mode="spinning"] .composer-chrome {
       margin-bottom: 6px;
     }
     #pulse-model {
+      order: 1;
       flex: 0 1 auto;
       width: auto;
       min-width: 132px;
       max-width: 200px;
       min-height: var(--hit);
       margin: 0;
-      padding: 0 14px;
+      padding: 0 14px 0 16px;
+      border: 1px solid var(--color-border);
       border-radius: var(--radius-capsule);
-      background: color-mix(in srgb, var(--white-100) 62%, transparent);
       color: var(--color-muted-foreground);
       font: 600 13px/1 var(--font-sans);
       appearance: none;
+      cursor: pointer;
+      background-color: color-mix(in srgb, var(--white-100) 62%, transparent);
       background-image:
         linear-gradient(45deg, transparent 50%, var(--creek-700) 50%),
         linear-gradient(135deg, var(--creek-700) 50%, transparent 50%);
@@ -853,53 +913,89 @@
       background-size: 6px 6px, 6px 6px;
       background-repeat: no-repeat;
       padding-right: 32px;
+      box-shadow:
+        inset 1px 1.5px 0 var(--glass-spec),
+        inset 0 -6px 10px color-mix(in srgb, var(--creek-400) 16%, transparent);
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out);
     }
     #pulse-model:hover, #pulse-model:focus-visible {
       color: var(--color-foreground);
       border-color: var(--creek-500);
+      background-color: color-mix(in srgb, var(--creek-400) 18%, var(--white-100));
     }
-    #pulse-memory {
-      flex: 0 1 auto;
-      min-width: 0;
-      max-width: 100%;
-      border-radius: var(--radius-control);
-    }
-    #pulse-memory > summary {
-      display: flex;
+    #pulse-context {
+      order: 2;
+      display: inline-flex;
       align-items: center;
+      justify-content: center;
+      flex: 0 0 var(--hit);
+      width: var(--hit);
+      height: var(--hit);
+      min-width: var(--hit);
       min-height: var(--hit);
-      padding: 0 14px;
-      border-radius: var(--radius-capsule);
-      list-style: none;
-      font: 600 13px/1 var(--font-sans);
-      color: var(--color-muted-foreground);
-      cursor: pointer;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--pulse-context-arc);
+      cursor: default;
+      -webkit-user-select: none;
+      user-select: none;
     }
-    #pulse-memory > summary::-webkit-details-marker { display: none; }
-    #pulse-memory > summary::after {
-      content: "▾";
-      margin-left: auto;
-      font-size: 11px;
-      opacity: 0.7;
+    #pulse-context .pulse-context-ring {
+      width: var(--pulse-context-size);
+      height: var(--pulse-context-size);
+      display: block;
+      overflow: visible;
+      pointer-events: none;
     }
-    #pulse-memory[open] > summary {
-      color: var(--color-foreground);
+    #pulse-context .pulse-context-track,
+    #pulse-context .pulse-context-arc {
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+      stroke-width: var(--pulse-context-stroke);
     }
-    #pulse-memory[open] > summary::after { content: "▴"; }
-    #pulse-memory .memory-panel {
-      padding: 4px 8px 10px;
+    #pulse-context .pulse-context-track {
+      fill: var(--pulse-context-well);
+      stroke: var(--pulse-context-track);
     }
-    #pulse-memory .memory-panel p {
-      margin: 0 0 8px;
+    #pulse-context .pulse-context-arc {
+      fill: none;
+      stroke: currentColor;
+      stroke-dasharray: var(--pulse-context-pct) 100;
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        stroke-width var(--duration-fast) var(--ease-out);
     }
-    #pulse-memory-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-bottom: 8px;
+    #pulse-context[aria-valuenow="0"] .pulse-context-arc {
+      opacity: 0;
     }
-    #pulse-memory-list:empty { display: none; }
+    #pulse-context[data-pressure="ok"] {
+      --pulse-context-stroke: 2px;
+      --pulse-context-track: color-mix(in srgb, var(--creek-700) 52%, var(--creek-200));
+      --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
+    }
+    #pulse-context[data-pressure="tight"] {
+      --pulse-context-stroke: var(--pulse-context-stroke-tight);
+      --pulse-context-track: color-mix(in srgb, var(--creek-700) 70%, var(--creek-200));
+      --pulse-context-arc: var(--creek-700);
+    }
+    #pulse-context[data-pressure="full"] {
+      --pulse-context-stroke: var(--pulse-context-stroke-full);
+      --pulse-context-track: color-mix(in srgb, var(--creek-800) 55%, var(--creek-200));
+      --pulse-context-arc: var(--creek-800);
+      --pulse-context-well: color-mix(in srgb, var(--creek-100) 70%, var(--white-100));
+    }
+    html[data-mode="spinning"] #pulse-context {
+      --pulse-context-size: var(--pulse-context-size-spin);
+    }
     #pulse-self-improve {
+      order: 3;
       flex: 0 1 auto;
       margin-left: auto;
       min-height: var(--hit);
@@ -910,6 +1006,7 @@
       background: color-mix(in srgb, var(--white-100) 62%, transparent);
       color: var(--creek-700);
       font: 600 13px/1 var(--font-sans);
+      white-space: nowrap;
       box-shadow:
         inset 1px 1.5px 0 var(--glass-spec),
         inset 0 -6px 10px color-mix(in srgb, var(--creek-400) 16%, transparent);
@@ -925,15 +1022,6 @@
       background: color-mix(in srgb, var(--creek-400) 18%, var(--white-100));
     }
     html[data-mode="spinning"] #pulse-self-improve { display: none; }
-    .memory-item {
-      font-size: 13px;
-      color: var(--color-foreground);
-      padding: 8px 10px;
-      border-radius: 12px;
-      background: color-mix(in srgb, var(--white-100) 70%, transparent);
-      min-height: var(--hit);
-    }
-    .memory-item .muted { margin-top: 2px; }
     .chip {
       background: color-mix(in srgb, var(--white-100) 55%, transparent);
       color: var(--color-muted-foreground);
@@ -2036,33 +2124,6 @@
         color var(--duration-fast) var(--ease-out),
         filter var(--duration-fast) var(--ease-out);
     }
-    /* Grok Bot: glass peer. 针对挖掘 stays the local creek wash. */
-    #asteroid-grokbot {
-      background: color-mix(in srgb, var(--glass-tint) 86%, var(--caustic));
-      color: var(--color-foreground);
-      border: 1px solid color-mix(in srgb, white 70%, var(--creek-400) 30%);
-      -webkit-backdrop-filter: blur(24px) saturate(1.6);
-      backdrop-filter: blur(24px) saturate(1.6);
-      box-shadow:
-        inset 1.5px 2px 0 var(--glass-spec),
-        inset -1px -6px 12px color-mix(in srgb, var(--creek-400) 20%, transparent),
-        0 1px 0 rgba(255, 255, 255, 0.7),
-        0 6px 14px color-mix(in srgb, var(--creek-700) 10%, transparent);
-    }
-    #asteroid-grokbot:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--creek-200) 32%, var(--white-100));
-    }
-    #asteroid-grokbot:active:not(:disabled),
-    #asteroid-grokbot[aria-busy="true"],
-    #asteroid-grokbot:disabled {
-      background: color-mix(in srgb, var(--creek-400) 26%, var(--creek-100));
-      border-color: color-mix(in srgb, var(--creek-500) 35%, white);
-      box-shadow:
-        inset 0 3px 8px color-mix(in srgb, var(--creek-700) 18%, transparent),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.42);
-      filter: saturate(0.92);
-      opacity: 1;
-    }
     #asteroid-actions #asteroid-mine {
       box-shadow:
         inset 1px 1.5px 0 rgba(255, 255, 255, 0.88),
@@ -2802,8 +2863,8 @@
     #self-improve-dialog .dialog {
       display: flex;
       flex-direction: column;
-      max-width: 480px;
-      max-height: min(88dvh, 860px);
+      max-width: 520px;
+      max-height: min(88dvh, calc(100dvh - 24px));
       overflow: hidden;
       padding: 0;
     }
@@ -2811,8 +2872,19 @@
       flex: 0 0 auto;
       padding: 20px 20px 10px;
     }
-    .self-improve-head h3 { margin: 0 0 8px; }
+    .self-improve-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .self-improve-head-row h3 { margin: 0; }
     .self-improve-head p { margin: 0; }
+    #self-improve-informed {
+      flex: 0 0 auto;
+      margin: 0;
+    }
     .self-improve-body {
       flex: 1 1 auto;
       min-height: 0;
@@ -2821,11 +2893,18 @@
     }
     .self-improve-foot {
       flex: 0 0 auto;
-      padding: 8px 20px 20px;
+      padding: 4px 20px 16px;
     }
-    .self-improve-foot .self-improve-gates { margin-bottom: 8px; }
-    .self-improve-foot .self-improve-live { margin-bottom: 12px; }
-    #self-improve-dialog .dialog-actions { padding: 0; }
+    .self-improve-foot .self-improve-cadence { margin-bottom: 8px; }
+    .self-improve-foot .self-improve-horses-block { margin: 0 0 8px; }
+    .self-improve-foot .self-improve-horses-block h4 { margin: 0 0 2px; font-size: 12px; }
+    .self-improve-foot .self-improve-gates { margin-bottom: 6px; }
+    .self-improve-foot .self-improve-live { margin-bottom: 8px; }
+    #self-improve-dialog .dialog-actions {
+      padding: 0;
+      align-items: center;
+      flex-wrap: wrap;
+    }
     .self-improve-block { margin: 0 0 12px; }
     #self-improve-quote .self-improve-dl {
       grid-template-columns: 1fr 1fr;
@@ -2883,8 +2962,8 @@
     }
     #self-improve-scope-list li.muted { color: var(--color-muted-foreground); }
     .self-improve-gates {
-      margin: 0 0 12px;
-      padding: 12px 14px;
+      margin: 0 0 8px;
+      padding: 8px 12px;
       border-radius: 16px;
       background: color-mix(in srgb, var(--white-100) 70%, transparent);
       border: 1px solid var(--color-border);
@@ -2897,7 +2976,7 @@
       align-items: center;
       gap: 10px;
       min-height: var(--hit);
-      margin: 0 0 16px;
+      margin: 0 0 8px;
       padding: 0 2px;
       font-size: 13px;
       line-height: 1.35;
@@ -2912,9 +2991,161 @@
       margin: 0;
       padding: 0;
       accent-color: var(--creek-700);
+    }
+    #self-improve-live {
       opacity: 0.5;
       pointer-events: none;
     }
+    .self-improve-cadence {
+      margin: 0 0 12px;
+      padding: 2px 12px 8px;
+      border-radius: 20px;
+      background: color-mix(in srgb, var(--white-100) 58%, transparent);
+      border: 1px solid color-mix(in srgb, white 70%, var(--creek-400) 30%);
+      box-shadow:
+        inset 1.5px 2px 0 var(--glass-spec),
+        inset -1px -8px 14px color-mix(in srgb, var(--creek-400) 14%, transparent);
+    }
+    .self-improve-cadence-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: var(--hit);
+      flex-wrap: wrap;
+    }
+    .self-improve-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-height: var(--hit);
+      margin: 0;
+      flex: 1 1 12em;
+      font: 600 14px/1.2 var(--font-sans);
+      color: var(--color-foreground);
+      cursor: pointer;
+    }
+    .self-improve-switch input {
+      appearance: none;
+      -webkit-appearance: none;
+      flex: 0 0 44px;
+      width: 44px;
+      height: 28px;
+      margin: 0;
+      padding: 0;
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      background: color-mix(in srgb, var(--creek-200) 48%, var(--white-100));
+      box-shadow: inset 1px 1px 0 var(--glass-spec);
+      position: relative;
+      cursor: pointer;
+    }
+    .self-improve-switch input::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--white-100);
+      box-shadow: 0 1px 4px color-mix(in srgb, var(--abyss-950) 16%, transparent);
+      transition: transform var(--duration-fast) var(--ease-liquid);
+    }
+    .self-improve-switch input:checked {
+      background: var(--creek-500);
+      border-color: var(--creek-700);
+    }
+    .self-improve-switch input:checked::after {
+      transform: translateX(16px);
+    }
+    .self-improve-switch input:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+    #self-improve-interval {
+      appearance: none;
+      min-height: var(--hit);
+      min-width: 7.5em;
+      margin: 0;
+      padding: 0 32px 0 14px;
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      color: var(--color-foreground);
+      font: 600 13px/1 var(--font-sans);
+      cursor: pointer;
+      background-color: color-mix(in srgb, var(--white-100) 70%, transparent);
+      background-image:
+        linear-gradient(45deg, transparent 50%, var(--creek-700) 50%),
+        linear-gradient(135deg, var(--creek-700) 50%, transparent 50%);
+      background-position:
+        calc(100% - 16px) calc(50% - 3px),
+        calc(100% - 10px) calc(50% - 3px);
+      background-size: 6px 6px, 6px 6px;
+      background-repeat: no-repeat;
+      box-shadow: inset 1px 1.5px 0 var(--glass-spec);
+    }
+    #self-improve-interval:hover,
+    #self-improve-interval:focus-visible {
+      border-color: var(--creek-500);
+    }
+    .self-improve-standing {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-height: var(--hit);
+      margin: 2px 0 0;
+      padding: 4px 2px 2px;
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--color-foreground);
+      cursor: pointer;
+    }
+    .self-improve-standing input {
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      margin: 12px 0 0;
+      accent-color: var(--creek-700);
+      cursor: pointer;
+    }
+    .self-improve-standing .hint {
+      display: block;
+      margin-top: 2px;
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--color-muted-foreground);
+    }
+    #self-improve-horses {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #self-improve-horses li {
+      min-height: var(--hit);
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 70%, transparent);
+      font-size: 14px;
+      line-height: 1.4;
+      color: var(--color-foreground);
+    }
+    #self-improve-horses li.muted {
+      min-height: 0;
+      padding: 4px 0;
+      background: transparent;
+      color: var(--color-muted-foreground);
+    }
+    .self-improve-intervene {
+      display: flex;
+      gap: 8px;
+      margin-right: auto;
+    }
+    #self-improve-inventory[hidden],
+    #self-improve-quote[hidden],
+    #self-improve-scopes[hidden] { display: none; }
     #self-improve-briefing {
       margin: 0 0 16px;
       padding: 12px 14px;
@@ -2933,9 +3164,6 @@
       padding: 0;
       list-style: none;
     }
-    #self-improve-inventory[hidden],
-    #self-improve-quote[hidden],
-    #self-improve-scopes[hidden] { display: none; }
     #self-improve-steps li {
       display: grid;
       grid-template-columns: 5.5em minmax(0, 1fr);
@@ -3063,8 +3291,9 @@
       }
       #backtest-meta,
       #backtest-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .composer-chrome { gap: 6px; }
+      .composer-chrome { gap: 6px; flex-wrap: wrap; }
       #pulse-model { min-width: 120px; }
+      #pulse-context { flex: 0 0 var(--hit); }
       #pulse-self-improve { margin-left: 0; }
       #self-improve-dialog .dialog { max-width: 100%; }
       .self-improve-dl > div { grid-template-columns: 4.8em minmax(0, 1fr); }
@@ -3078,6 +3307,9 @@
       .pulse-orb { animation: none; }
       .planet--hero { transform: none; }
       .sheet-dialog.asteroid-expanded { animation: none; }
+      #pulse-context .pulse-context-arc {
+        transition: none;
+      }
     }
     @media (prefers-reduced-transparency: reduce) {
       .glass, .module {
@@ -3087,11 +3319,6 @@
       }
       .glass::before, .module::before { display: none; }
       .blob { filter: none; opacity: 0.35; }
-      #asteroid-grokbot {
-        background: var(--color-surface);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-      }
       .asteroid-style {
         background: var(--color-surface);
         box-shadow: none;
@@ -3128,14 +3355,44 @@
       .trace {
         background: var(--color-surface);
       }
+      #pulse-model {
+        background-color: var(--color-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
+      }
+      #pulse-context {
+        --pulse-context-track: var(--creek-700);
+        --pulse-context-arc: var(--creek-700);
+        --pulse-context-well: var(--color-surface);
+        background: transparent;
+      }
+      #pulse-context[data-pressure="ok"] {
+        --pulse-context-track: var(--creek-700);
+        --pulse-context-arc: var(--creek-500);
+        --pulse-context-well: var(--color-surface);
+      }
+      #pulse-context[data-pressure="tight"] {
+        --pulse-context-track: var(--creek-800);
+        --pulse-context-arc: var(--creek-800);
+        --pulse-context-well: var(--color-surface);
+      }
+      #pulse-context[data-pressure="full"] {
+        --pulse-context-track: var(--creek-800);
+        --pulse-context-arc: var(--abyss-950);
+        --pulse-context-well: var(--color-surface);
+        background: transparent;
+      }
       #pulse-sessions,
       html[data-mode="pulse"].is-empty #pulse-sessions.is-open,
-      #pulse-model,
       #pulse-self-improve,
-      #pulse-memory .memory-item,
+      #pulse-session-search,
       #self-improve-scope-list li,
       #self-improve-steps li,
       .self-improve-gates,
+      .self-improve-cadence,
+      #self-improve-interval,
+      #self-improve-horses li,
       #self-improve-briefing,
       .tape-chip,
       .tape-row:hover {
@@ -3188,6 +3445,8 @@
       <svg class="session-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h10"/></svg>
       <span class="session-label">历史</span>
     </button>
+    <label class="sr-only" for="pulse-session-search">搜对话</label>
+    <input id="pulse-session-search" type="search" placeholder="搜标题或摘要" autocomplete="off" hidden />
     <ul id="pulse-sessions-list" hidden></ul>
   </nav>
 
@@ -3210,8 +3469,8 @@
           <h2>因子挖掘与自迭代</h2>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">RSI 族指相对强弱指标。外环写全称：递归自我改进，只改研究说明书。策略对象在上面的小行星。</p>
-        <p class="self-improve-status" id="self-improve-status" data-stage="">递归自我改进 · 尚无阶段</p>
+        <p class="module-note">目录因子是已发表的 K 线算子（相对强弱、MACD、布林、随机指标、趋势与量能等）。界面里的 RSI 只指相对强弱指标。外环写全称：递归自我改进，对准整台代理一轮，三条资产线各自对照现在最好的那一匹。</p>
+        <button type="button" class="self-improve-status" id="self-improve-status" data-stage="" aria-haspopup="dialog" aria-controls="self-improve-dialog">递归自我改进 · 尚无阶段</button>
         <div id="factors-body"></div>
       </article>
 
@@ -3241,7 +3500,7 @@
           <h2>模拟实盘与复盘自进化</h2>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">过门后自动记模拟成交。回滚研究说明书不会回滚已经记下的成交。监控不是下单席。</p>
+        <p class="module-note">赢过现在最好的之后，自动记模拟成交。回滚研究说明书不会回滚已经记下的成交。监控不是下单席。</p>
         <div id="paper-body"></div>
       </article>
 
@@ -3260,7 +3519,7 @@
       <div class="pulse-hero">
         <div class="pulse-orb" aria-hidden="true"></div>
         <p class="pulse-hello">有事直接问 Pulsar</p>
-        <p class="pulse-sub">研究、未晋升原因、风控、停机。默认模拟实盘，主网不会从这里打开。</p>
+        <p class="pulse-sub">研究、没赢过的原因、停机和限额。默认模拟实盘，主网不会从这里打开。</p>
         <div class="pulse-asteroids" id="pulse-asteroids" hidden role="group" aria-label="小行星"></div>
       </div>
       <div class="thread" id="log" aria-live="polite"></div>
@@ -3270,17 +3529,13 @@
           <select id="pulse-model" aria-label="对话模型，换模型不会打开主网" title="换模型不会打开主网">
             <option value="rules">本地规则</option>
           </select>
-          <details id="pulse-memory">
-            <summary>记忆</summary>
-            <div class="memory-panel">
-              <p class="muted">脉冲会读也会写。这不是设置页，也不会打开主网。</p>
-              <div id="pulse-memory-list"></div>
-              <label class="sheet-field" for="pulse-memory-note">这一轮要记住的
-                <textarea id="pulse-memory-note" rows="3" placeholder=""></textarea>
-              </label>
-            </div>
-          </details>
-          <button type="button" id="pulse-self-improve" aria-haspopup="dialog" aria-controls="self-improve-dialog">唤醒递归自我改进</button>
+          <div id="pulse-context" role="meter" tabindex="-1" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="上下文容量 0% · 宽裕" aria-label="上下文容量 0% · 宽裕" title="偏紧会让出较早工具结果，不会打开主网。" data-pressure="ok" data-used="0" data-budget="0" style="--pulse-context-pct: 0;">
+            <svg class="pulse-context-ring" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+              <circle class="pulse-context-track" cx="18" cy="18" r="14" />
+              <circle class="pulse-context-arc" cx="18" cy="18" r="14" pathLength="100" transform="rotate(-90 18 18)" stroke-dasharray="0 100" />
+            </svg>
+          </div>
+          <button type="button" id="pulse-self-improve" aria-haspopup="dialog" aria-controls="self-improve-dialog" aria-label="唤醒递归自我改进，不会打开主网" title="唤醒不会打开主网">唤醒递归自我改进</button>
         </div>
         <div class="composer-status" id="composer-status">
           <div class="asteroid-target" id="asteroid-target" hidden></div>
@@ -3290,7 +3545,7 @@
           <button type="button" class="chip" data-msg="为什么没晋升">为什么没晋升</button>
           <button type="button" class="chip" data-msg="假设还成立吗">假设还成立吗</button>
           <button type="button" class="chip" data-msg="下一步改不改">下一步改不改</button>
-          <button type="button" class="chip" data-msg="风控">风控</button>
+          <button type="button" class="chip" data-msg="风控">停机和限额</button>
           <button type="button" class="chip" data-msg="停机">停机</button>
         </div>
         <form id="form">
@@ -3326,7 +3581,7 @@
       </section>
       <section class="sheet-section" id="sec-strategy" aria-describedby="asteroid-strategy-note">
         <div class="sheet-kicker"><span>策略</span></div>
-        <p class="muted" id="asteroid-strategy-note">种子行星是 1:1 因子，不能改自己的因子。勾选同资产线的其他 RSI 族，可另组成一颗行星。风格与止盈止损只改这一本仓，不打开主网。</p>
+        <p class="muted" id="asteroid-strategy-note">种子行星是 1:1 因子，不能改自己的因子。勾选同资产线的其他目录因子，可另组成一颗行星。风格与止盈止损只改这一本仓，不打开主网。</p>
         <div class="strategy-cluster">
           <div class="strategy-field">
             <span class="strategy-label" id="asteroid-style-label">风格</span>
@@ -3340,7 +3595,7 @@
             <label class="sheet-field" for="asteroid-take">止盈 %<input id="asteroid-take" type="number" min="0" max="50" step="0.1" inputmode="decimal" /></label>
           </div>
           <div class="strategy-field">
-            <span class="strategy-label" id="asteroid-legs-label">同资产线 RSI 族</span>
+            <span class="strategy-label" id="asteroid-legs-label">同资产线目录因子</span>
             <div class="asteroid-legs" id="asteroid-legs" role="group" aria-labelledby="asteroid-legs-label"></div>
           </div>
           <div class="asteroid-formulas" id="asteroid-formulas" hidden></div>
@@ -3391,17 +3646,16 @@
       </section>
       <section class="sheet-section" id="sec-mining">
         <div class="sheet-kicker"><span>挖掘</span><span class="draft" data-draft>草案</span></div>
-        <p class="sheet-body is-draft" data-body>还没有挖掘记录。可在此针对这颗小行星跑一轮，仍会对照 RSI(14) 和噪声。</p>
+        <p class="sheet-body is-draft" data-body>还没有挖掘记录。可在此针对这颗小行星跑一轮，仍会对照现任冠军和噪声。</p>
       </section>
       <section class="sheet-section" id="sec-replay">
         <div class="sheet-kicker"><span>复盘</span><span class="draft" data-draft>草案</span></div>
-        <p class="sheet-body is-draft" data-body>还没有复盘。过门后的模拟成交会出现在这里。三条资产线分账，不是合成盈亏。</p>
+        <p class="sheet-body is-draft" data-body>还没有复盘。入选模拟盘后，成交会出现在这里。三条资产线分账，不是合成盈亏。</p>
         <div data-spark></div>
       </section>
       <div class="dialog-actions sheet-actions" id="asteroid-actions" hidden>
         <button type="button" class="btn-ghost" id="asteroid-pin" aria-pressed="false">钉到脉冲</button>
         <button type="button" class="btn-ghost" id="asteroid-save">保存</button>
-        <button type="button" class="sheet-capsule" id="asteroid-grokbot" aria-busy="false" title="隔夜云端研究并复盘这颗小行星">Grok Bot</button>
         <button type="button" class="go-pulse" id="asteroid-mine">针对挖掘</button>
       </div>
     </div>
@@ -3455,10 +3709,31 @@
   <div class="dialog-root" id="self-improve-dialog" hidden aria-hidden="true">
     <div class="dialog glass" role="dialog" aria-modal="true" aria-labelledby="self-improve-title" aria-describedby="self-improve-desc">
       <header class="self-improve-head">
-        <h3 id="self-improve-title" tabindex="-1">唤醒递归自我改进</h3>
-        <p id="self-improve-desc">先诊断工作台、数据、选股和记忆的缺口，对准模拟或已准许成交收益补一块。准许后才开工，外环不会打开主网。</p>
+        <div class="self-improve-head-row">
+          <h3 id="self-improve-title" tabindex="-1">唤醒递归自我改进</h3>
+          <button type="button" class="btn-ghost" id="self-improve-informed">看简报</button>
+        </div>
+        <p id="self-improve-desc">这一轮对着整台代理。先看资源和权限，准许后才开工。不是针对一颗小行星。外环不会打开主网。</p>
       </header>
       <div class="self-improve-body">
+
+      <section class="self-improve-block" id="self-improve-quote" aria-labelledby="self-improve-quote-title">
+        <h4 id="self-improve-quote-title">资源报价</h4>
+        <dl class="self-improve-dl">
+          <div><dt>时间</dt><dd id="self-improve-time">—</dd></div>
+          <div><dt>轮次</dt><dd id="self-improve-rounds">—</dd></div>
+          <div><dt>token</dt><dd id="self-improve-tokens">—</dd></div>
+          <div><dt>预估赛马</dt><dd id="self-improve-research-est">—</dd></div>
+          <div><dt>预估回测</dt><dd id="self-improve-backtest-est">—</dd></div>
+        </dl>
+      </section>
+
+      <section class="self-improve-block" id="self-improve-scopes" aria-labelledby="self-improve-scopes-title">
+        <h4 id="self-improve-scopes-title">请求权限</h4>
+        <ul id="self-improve-scope-list">
+          <li class="muted" data-empty>尚未列出本阶段权限。</li>
+        </ul>
+      </section>
 
       <section class="self-improve-block" id="self-improve-plan" hidden>
         <h4>本阶段计划</h4>
@@ -3486,13 +3761,13 @@
           <div><dt>研究</dt><dd id="self-improve-briefing-research">—</dd></div>
           <div><dt>模拟成交</dt><dd id="self-improve-briefing-fills">—</dd></div>
           <div><dt>模拟收益</dt><dd id="self-improve-briefing-sim">—</dd></div>
-          <div><dt>对照 RSI(14)</dt><dd id="self-improve-briefing-rsi">—</dd></div>
+          <div><dt>对照现在最好的</dt><dd id="self-improve-briefing-rsi">—</dd></div>
           <div><dt>说明书</dt><dd id="self-improve-briefing-keep">—</dd></div>
           <div><dt>缺口</dt><dd id="self-improve-briefing-gaps">缺口会写明缺什么，不编造舆情或真金。</dd></div>
         </dl>
       </section>
 
-      <section class="self-improve-block" id="self-improve-inventory" aria-labelledby="self-improve-inventory-title">
+      <section class="self-improve-block" id="self-improve-inventory" hidden aria-labelledby="self-improve-inventory-title">
         <h4 id="self-improve-inventory-title">能力清单</h4>
         <dl class="self-improve-dl">
           <div><dt>能力</dt><dd id="self-improve-abilities">尚未报备</dd></div>
@@ -3502,32 +3777,46 @@
         </dl>
       </section>
 
-      <section class="self-improve-block" id="self-improve-quote" aria-labelledby="self-improve-quote-title">
-        <h4 id="self-improve-quote-title">资源报价</h4>
-        <dl class="self-improve-dl">
-          <div><dt>时间</dt><dd id="self-improve-time">—</dd></div>
-          <div><dt>轮次</dt><dd id="self-improve-rounds">—</dd></div>
-          <div><dt>token</dt><dd id="self-improve-tokens">—</dd></div>
-          <div><dt>预估研究</dt><dd id="self-improve-research-est">—</dd></div>
-          <div><dt>预估回测</dt><dd id="self-improve-backtest-est">—</dd></div>
-        </dl>
-      </section>
-
-      <section class="self-improve-block" id="self-improve-scopes" aria-labelledby="self-improve-scopes-title">
-        <h4 id="self-improve-scopes-title">请求权限</h4>
-        <ul id="self-improve-scope-list">
-          <li class="muted" data-empty>尚未列出本阶段权限。</li>
-        </ul>
-      </section>
       </div>
 
       <footer class="self-improve-foot">
-        <p class="self-improve-gates" id="self-improve-gates">永不赋予：改停机门、改限额、挪用真实资金、外环私自打开主网。</p>
+        <section class="self-improve-cadence" aria-label="按间隔报备">
+          <div class="self-improve-cadence-row">
+            <label class="self-improve-switch" for="self-improve-schedule">
+              <input type="checkbox" id="self-improve-schedule" role="switch" aria-checked="false">
+              按间隔报备
+            </label>
+            <label class="sr-only" for="self-improve-interval">间隔</label>
+            <select id="self-improve-interval" aria-label="报备间隔">
+              <option value="3600">1 小时</option>
+              <option value="21600">6 小时</option>
+              <option value="86400" selected>24 小时</option>
+              <option value="604800">7 天</option>
+            </select>
+          </div>
+          <label class="self-improve-standing" for="self-improve-standing">
+            <input type="checkbox" id="self-improve-standing">
+            <span>已授权范围内定时开工
+              <span class="hint">勾选后，到点可在已收权限内自己跑一轮。仍不打开主网，不改停机和限额。没勾时，定时只报备，等人点准许开工。</span>
+            </span>
+          </label>
+        </section>
+        <section class="self-improve-block self-improve-horses-block" aria-labelledby="self-improve-horses-title">
+          <h4 id="self-improve-horses-title">待人准许</h4>
+          <ul id="self-improve-horses">
+            <li class="muted" data-empty>没有待准许的新公式或新马。模型不能自己准许。</li>
+          </ul>
+        </section>
+        <p class="self-improve-gates" id="self-improve-gates">永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。</p>
         <label class="self-improve-live" for="self-improve-live">
           <input type="checkbox" id="self-improve-live" disabled tabindex="-1" aria-checked="false" aria-disabled="true">
-          主网成交 · 本阶段只做模拟实盘
+          主网成交 · 不会被外环自己打开
         </label>
         <div class="dialog-actions">
+          <div class="self-improve-intervene">
+            <button type="button" class="btn-ghost" id="self-improve-pause">暂停定时</button>
+            <button type="button" class="btn-ghost" id="self-improve-stop">停这一轮</button>
+          </div>
           <button type="button" class="btn-ghost" id="self-improve-cancel">取消</button>
           <button type="button" id="self-improve-grant">准许开工</button>
         </div>
@@ -3545,7 +3834,7 @@
       <div class="fact-row" data-research>研究 —</div>
       <div class="fact-row" data-fills>模拟成交 —</div>
       <div class="fact-row" data-sim>模拟收益 —</div>
-      <div class="fact-row" data-rsi>对照 RSI(14) —</div>
+      <div class="fact-row" data-rsi>对照现在最好的 —</div>
       <div class="fact-row" data-keep>说明书 —</div>
       <div class="fact-row" data-steps></div>
       <div class="muted" data-gaps>缺口会写明缺什么，不编造舆情或真金。</div>
@@ -3584,13 +3873,13 @@
     const TOOL_ZH = {
       start_research: "研究循环",
       why_not_promoted: "未晋升",
-      risk_status: "风控",
+      risk_status: "停机和限额",
       kill: "停机",
       overview: "总览",
       list_factors: "因子榜",
       list_asteroids: "小行星",
       read_asteroid: "这颗小行星",
-      queue_grokbot: "Grok Bot",
+      queue_grokbot: "研究排队",
       get_asteroid: "这颗小行星",
       patch_asteroid: "改小行星",
       trip_kill: "停机",
@@ -3607,6 +3896,10 @@
       propose_self_improve: "唤醒递归自我改进",
       grant_self_improve: "准许开工",
       self_improve_briefing: "阶段简报",
+      list_catalog: "因子目录",
+      propose_horse: "报备新马",
+      grant_horse: "准许新马",
+      run_family_season: "族内赛季",
     };
 
     const htmlEl = document.documentElement;
@@ -3646,6 +3939,7 @@
     let currentSessionId = localStorage.getItem(SESSION_CUR) || "";
     let pulseSessions = [];
     let pulseMemories = [];
+    let pulseSessionQuery = "";
     let pulseModels = [];
 
     function esc(s) {
@@ -4082,23 +4376,32 @@
     }
     const BACKTEST_REASON_ZH = {
       did_not_beat_rsi14_baseline: "未击败 RSI(14)",
+      did_not_beat_incumbent: "未击败现任冠军",
       holdout_did_not_beat_baseline: "时段留出未击败 RSI(14)",
+      holdout_did_not_beat_incumbent: "时段留出未击败现任冠军",
       walk_forward_majority_failed: "切片诊断多数未过",
       turnover_too_high: "换手过高",
       drawdown_too_high: "回撤过大",
       insufficient_bars: "K线不足",
       no_legs: "没有因子腿",
-      baseline_reference: "这是 RSI(14) 基线",
+      baseline_reference: "这是 RSI(14) 种子冠军",
+      champion_reference: "这是现任冠军对照",
       too_complex: "结构过复杂",
-      not_rsi_family: "不是 RSI 族",
+      not_rsi_family: "不在赛季目录",
+      not_catalog_horse: "不在赛季目录",
       rejected_family_or_noise: "噪声或族外",
     };
     const BACKTEST_BENCH = [
       { id: "self", label: "这颗", cls: "is-self" },
-      { id: "rsi14", label: "RSI(14)", cls: "is-base" },
+      { id: "incumbent", label: "现任冠军", cls: "is-base", aliases: ["rsi14"] },
       { id: "buy_hold", label: "买入持有", cls: "is-hold" },
       { id: "cash", label: "现金", cls: "is-cash" },
     ];
+    function incumbentLabel(m) {
+      const pack = (m && m.benchmarks && typeof m.benchmarks === "object") ? m.benchmarks : {};
+      const inc = pack.incumbent || pack.rsi14 || {};
+      return inc.label || m.incumbent_label || "现任冠军";
+    }
     function sharpeBasisNote(m) {
       const note = m && (m.annualization || m.annualization_note || m.sharpe_note);
       if (note) return String(note);
@@ -4152,17 +4455,19 @@
     }
     function backtestHeaderNote(bt, m) {
       const reasons = (bt.reasons || m.reasons || []).slice(0, 3);
-      if (reasons.includes("baseline_reference")) {
-        return "这是 RSI(14) 基线对照。未打开主网，不是模拟实盘成交。";
+      const who = incumbentLabel(m);
+      if (reasons.includes("baseline_reference") || reasons.includes("champion_reference")) {
+        return "这是 " + who + " 对照。未打开主网，不是模拟实盘成交。";
       }
       const why = reasons.map((r) => BACKTEST_REASON_ZH[r] || r).filter(Boolean).join("；");
-      const gate = bt.passed === true ? "对照 RSI(14) 过门。" : bt.passed === false ? "对照 RSI(14) 未过门。" : "";
+      const gate = bt.passed === true ? ("对照 " + who + "，赢过现在最好的。") : bt.passed === false ? ("对照 " + who + "，没赢过。") : "";
       const extra = (bt.passed === false && why) ? why + "。" : "";
       return (gate + extra + "未打开主网，不是模拟实盘成交。").trim();
     }
     function backtestBenchRows(m) {
       const pack = (m && m.benchmarks && typeof m.benchmarks === "object") ? m.benchmarks : {};
       const rsiCurve = m.baseline_equity_curve || m.rsi14_curve;
+      const incumbentPack = pack.incumbent || pack.rsi14 || {};
       const fallbacks = {
         self: {
           total_return: firstNum([m.total_return, curveEndReturn(m.equity_curve)]),
@@ -4170,11 +4475,17 @@
           max_drawdown: m.max_drawdown,
           trades: m.closed_trades != null ? m.closed_trades : m.trades,
         },
+        incumbent: {
+          total_return: firstNum([incumbentPack.total_return, m.baseline_return, curveEndReturn(rsiCurve)]),
+          sharpe: firstNum([incumbentPack.sharpe, m.baseline_sharpe]),
+          max_drawdown: firstNum([incumbentPack.max_drawdown, m.baseline_drawdown]),
+          trades: incumbentPack.trades,
+        },
         rsi14: {
-          total_return: firstNum([pack.rsi14 && pack.rsi14.total_return, m.baseline_return, curveEndReturn(rsiCurve)]),
-          sharpe: firstNum([pack.rsi14 && pack.rsi14.sharpe, m.baseline_sharpe]),
-          max_drawdown: firstNum([pack.rsi14 && pack.rsi14.max_drawdown, m.baseline_drawdown]),
-          trades: pack.rsi14 && pack.rsi14.trades,
+          total_return: firstNum([incumbentPack.total_return, m.baseline_return, curveEndReturn(rsiCurve)]),
+          sharpe: firstNum([incumbentPack.sharpe, m.baseline_sharpe]),
+          max_drawdown: firstNum([incumbentPack.max_drawdown, m.baseline_drawdown]),
+          trades: incumbentPack.trades,
         },
         buy_hold: {
           total_return: firstNum([pack.buy_hold && pack.buy_hold.total_return, m.buy_hold_return, curveEndReturn(m.buy_hold_curve)]),
@@ -4185,12 +4496,18 @@
         cash: { total_return: 0, sharpe: 0, max_drawdown: 0, trades: 0 },
       };
       return BACKTEST_BENCH.map((spec) => {
-        const row = pack[spec.id] || {};
-        const fb = fallbacks[spec.id] || {};
+        const aliases = spec.aliases || [];
+        let row = pack[spec.id] || {};
+        if (!row.label && !row.total_return && !row.sharpe) {
+          for (const key of aliases) {
+            if (pack[key]) { row = pack[key]; break; }
+          }
+        }
+        const fb = fallbacks[spec.id] || fallbacks.rsi14 || {};
         return {
           id: spec.id,
           cls: spec.cls,
-          label: row.label || spec.label,
+          label: spec.id === "incumbent" ? (row.label || incumbentLabel(m)) : (row.label || spec.label),
           total_return: firstNum([row.total_return, fb.total_return]),
           sharpe: firstNum([row.sharpe, fb.sharpe]),
           max_drawdown: firstNum([row.max_drawdown, fb.max_drawdown]),
@@ -4208,7 +4525,7 @@
     function backtestPairs(rows) {
       return rows.map((row) => `<div><dt>${esc(row[0])}</dt><dd>${row[1]}</dd></div>`).join("");
     }
-    function backtestChart(pack) {
+    function backtestChart(pack, yard) {
       const series = [
         { cls: "curve-self", nums: curveNums(pack.self) },
         { cls: "curve-base", nums: curveNums(pack.base) },
@@ -4235,7 +4552,7 @@
         ? `<line class="curve-unity" x1="0" y1="${yOf(1).toFixed(1)}" x2="${w}" y2="${yOf(1).toFixed(1)}"></line>`
         : "";
       const lines = series.map((row) => `<polyline class="${row.cls}" points="${toPts(row.nums)}"></polyline>`).join("");
-      return `<svg class="backtest-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="回测净权益，对照 RSI(14)、买入持有和现金">
+      return `<svg class="backtest-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="回测净权益，对照 ${esc(yard || pack.label || "现任冠军")}、买入持有和现金">
         ${fill}${unity}${lines}
       </svg>`;
     }
@@ -4336,7 +4653,11 @@
       const btn = document.getElementById("asteroid-backtest");
       const hasChart = curveNums(selfC).length > 1;
       if (badge) badge.hidden = !(filled && m.tape === "synthetic");
-      if (legend) legend.hidden = !hasChart;
+      if (legend) {
+        legend.hidden = !hasChart;
+        const legendBase = legend.querySelector(".is-base");
+        if (legendBase) legendBase.innerHTML = `<i aria-hidden="true"></i>${esc(filled ? incumbentLabel(m) : "现任冠军")}`;
+      }
       const nav = firstNum([m.initial_nav, m.start_nav, m.nav0, bt.initial_nav]);
       const navTxt = fmt(nav == null ? 1 : nav, 2);
       const tf = m.timeframe || m.bar_size || "1h";
@@ -4377,7 +4698,7 @@
           base: m.baseline_equity_curve || m.rsi14_curve,
           hold: m.buy_hold_curve,
           cash: m.cash_curve,
-        }) : "";
+        }, incumbentLabel(m)) : "";
       }
       if (benches) {
         const rows = filled ? backtestBenchRows(m) : [];
@@ -4413,7 +4734,7 @@
           ["换手", m.turnover == null ? "—" : fmtAbsPct(m.turnover, 1)],
           ["持仓暴露", m.exposure == null ? "—" : fmtAbsPct(m.exposure, 1)],
           ["切片胜出", (foldWins == null && foldN == null) ? "—" : String(foldWins == null ? "—" : foldWins) + " / " + String(foldN == null ? "—" : foldN)],
-          ["时段留出 vs RSI(14)", fmt(holdout, 3) + " / " + fmt(holdoutBase, 3)],
+          ["时段留出 vs " + incumbentLabel(m), fmt(holdout, 3) + " / " + fmt(holdoutBase, 3)],
         ]) : "";
       }
       if (foldsEl) {
@@ -4430,7 +4751,7 @@
             }).join("")}</div>`;
         } else {
           const winLine = (m.fold_wins != null || m.folds != null)
-            ? (String(m.fold_wins == null ? "—" : m.fold_wins) + " / " + String(m.folds == null ? rows.length : m.folds) + " 折打赢 RSI(14)")
+            ? (String(m.fold_wins == null ? "—" : m.fold_wins) + " / " + String(m.folds == null ? rows.length : m.folds) + " 折打赢 " + incumbentLabel(m))
             : "";
           const oosLine = oos ? (m.holdout_label || "时段留出") + " " + oos : "";
           const extra = [winLine, oosLine].filter(Boolean).join(" · ");
@@ -4439,7 +4760,7 @@
             ${extra ? `<p class="muted">${esc(extra)}</p>` : ""}
             <div class="backtest-scroll"><table class="backtest-table">
             <caption>${esc(note)}</caption>
-            <thead><tr><th>折</th><th>窗口</th><th class="num">这颗</th><th class="num">RSI(14)</th><th class="num">根数</th></tr></thead>
+            <thead><tr><th>折</th><th>窗口</th><th class="num">这颗</th><th class="num">${esc(incumbentLabel(m))}</th><th class="num">根数</th></tr></thead>
             <tbody>${rows.map((row, i) => {
               const label = row.fold != null ? row.fold : (row.id != null ? row.id : (i + 1));
               const a = row.first_ts || row.start || row.window_start;
@@ -4447,7 +4768,7 @@
               const win = row.window || ((a || b) ? (fmtDay(a) + " → " + fmtDay(b)) : "—");
               const base = firstNum([row.baseline_sharpe, row.rsi14_sharpe]);
               const bars = row.bars != null ? row.bars : row.bar_count;
-              const beat = row.beat_rsi14 ? " · 赢" : "";
+              const beat = (row.beat_incumbent || row.beat_rsi14) ? " · 赢" : "";
               return `<tr>
                 <td>${esc(String(label))}${beat}</td>
                 <td class="when">${esc(win)}</td>
@@ -4589,7 +4910,6 @@
       const el = document.activeElement;
       if (!el) return false;
       if (el.id === "asteroid-hypothesis" || el.id === "asteroid-name" || el.id === "asteroid-stop" || el.id === "asteroid-take") return true;
-      if (el.id === "pulse-memory-note") return true;
       if (el.closest && el.closest(".tape-add")) return true;
       return false;
     }
@@ -4646,7 +4966,7 @@
       const state = ev.state || promo.state;
       if (state) lines.push(STATE_ZH[state] || state);
       if (ev.reason || promo.reason) lines.push(ev.reason || promo.reason);
-      if (ev.excess_sharpe != null) lines.push("相对 RSI(14) 超额 Sharpe " + fmt(ev.excess_sharpe, 3));
+      if (ev.excess_sharpe != null) lines.push("相对现任冠军超额 Sharpe " + fmt(ev.excess_sharpe, 3));
       if (ev.tape) lines.push("盘口 " + (TAPE_ZH[ev.tape] || ev.tape));
       if (ev.run_id) lines.push("run " + ev.run_id);
       return lines.join("\n");
@@ -4657,26 +4977,6 @@
       if (!Number.isFinite(n)) return "—";
       const sign = n > 0 ? "+" : "";
       return sign + n.toFixed(2);
-    }
-    function grokbotStatusLine(id) {
-      if (!id) return "";
-      const jobs = ((lastOverview && lastOverview.grokbot_jobs) || []).filter((row) => row.asteroid_id === id);
-      if (!jobs.length) return "";
-      const last = jobs.find((row) => row.kind === "research") || jobs[0];
-      const zh = { queued: "已排队", running: "研究中", done: "已复盘", failed: "失败" };
-      const kind = { research: "研究", validate: "复盘", improve: "改进" }[last.kind] || last.kind;
-      return "Grok Bot　" + kind + "　" + (zh[last.status] || last.status);
-    }
-    async function waitGrokbotJobs(id) {
-      for (let i = 0; i < 45; i++) {
-        const res = await fetch(API + "/v1/grokbot/jobs?asteroid_id=" + encodeURIComponent(id));
-        const data = await res.json().catch(() => ({ jobs: [] }));
-        const jobs = data.jobs || [];
-        const pending = jobs.filter((row) => row.status === "queued" || row.status === "running");
-        if (jobs.length && !pending.length) return jobs;
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-      }
-      return [];
     }
     function replayCopy(detail) {
       const ledger = (detail && detail.ledger) || {};
@@ -4714,7 +5014,7 @@
         lines.push("标的挖掘");
         symbols.forEach((row) => {
           const role = row.primary ? "主标的" : "观察";
-          const gate = row.passed ? "过门" : "未过门";
+          const gate = row.passed ? "赢过" : "没赢过";
           const excess = row.excess_sharpe != null ? "　超额 Sharpe " + fmt(row.excess_sharpe, 3) : "";
           lines.push((row.symbol || "") + "　" + role + "　" + gate + excess);
         });
@@ -4727,16 +5027,11 @@
         });
       }
       lines.push("复盘经过");
-      const grokLine = grokbotStatusLine((detail && detail.id) || asteroidSheetId);
-      if (grokLine) {
-        lines.push(grokLine);
-        lines.push("Grok Bot 是研究工人：跑本机 RSI 循环和校验，不是大模型在改假设。下一步由挖掘大脑写。");
-      }
       if (!passes.length && !notes.length) {
-        lines.push("还没有针对这颗的复盘。点 Grok Bot 隔夜研究并复盘，或本机「针对挖掘」。");
+        lines.push("还没有针对这颗的复盘。点「针对挖掘」立刻跑一轮。整台代理的递归自我改进走唤醒。");
       }
       passes.forEach((pass, i) => {
-        const gate = pass.passed ? "过门" : "未过门";
+        const gate = pass.passed ? "赢过" : "没赢过";
         const excess = pass.excess_sharpe != null ? "　超额 Sharpe " + fmt(pass.excess_sharpe, 3) : "";
         const tape = pass.tape ? "　" + (TAPE_ZH[pass.tape] || pass.tape) : "";
         lines.push((i + 1) + ". " + gate + excess + tape);
@@ -4887,7 +5182,7 @@
       if (note) {
         note.textContent = mix
           ? "这颗是同一资产线的组合行星，不是跨市场合仓。风格与止盈止损只改这一本仓，不打开主网。"
-          : "种子行星是 1:1 因子，不能改自己的因子。勾选同资产线的其他 RSI 族，可另组成一颗行星。风格与止盈止损只改这一本仓，不打开主网。";
+          : "种子行星是 1:1 因子，不能改自己的因子。勾选同资产线的其他目录因子，可另组成一颗行星。风格与止盈止损只改这一本仓，不打开主网。";
       }
     }
     function pctFromInput(id) {
@@ -4932,8 +5227,8 @@
       const mine = miningCopy(detail);
       const replay = replayCopy(detail);
       fillSheetSection("sec-hypothesis", hyp, "还没有写下假设。");
-      fillSheetSection("sec-mining", mine, "还没有挖掘记录。可在此针对这颗小行星跑一轮，仍会对照 RSI(14) 和噪声。");
-      fillSheetSection("sec-replay", replay, "还没有复盘。过门后的模拟成交会出现在这里。三条资产线分账，不是合成盈亏。");
+      fillSheetSection("sec-mining", mine, "还没有挖掘记录。可在此针对这颗小行星跑一轮，仍会对照现任冠军和噪声。");
+      fillSheetSection("sec-replay", replay, "还没有复盘。入选模拟盘后，成交会出现在这里。三条资产线分账，不是合成盈亏。");
       paintStrategy(merged, detail);
       paintBacktest(detail, isDraftAsteroid(ast && ast.id));
       const draft = isDraftAsteroid(ast && ast.id);
@@ -5042,9 +5337,13 @@
     function renderAsteroidBelt(ov) {
       const list = spinningAsteroids(ov);
       const live = liveAsteroids(ov);
+      const putAway = Number(ov && ov.asteroids_hidden_n || 0);
+      const putNote = putAway
+        ? `<p class="module-note">${putAway} 颗已经收起：没赢过现在最好的，或和已经失败的太像。</p>`
+        : "";
       const note = live.length
-        ? ""
-        : `<div class="empty">还没有挂上小行星。下面三颗是草案，点开仍是空的假设 / 策略 / 挖掘 / 复盘。</div>`;
+        ? putNote
+        : `${putNote}<div class="empty">还没有挂上小行星。下面三颗是草案，点开仍是空的假设 / 策略 / 挖掘 / 复盘。</div>`;
       const cards = list.map((ast) => asteroidCardMarkup(ast, {
         ov,
         action: "open",
@@ -5355,17 +5654,25 @@
       const nav = document.getElementById("pulse-sessions");
       const toggle = document.getElementById("pulse-sessions-toggle");
       const list = document.getElementById("pulse-sessions-list");
+      const search = document.getElementById("pulse-session-search");
       if (!nav) return;
       nav.classList.toggle("is-open", on);
       if (toggle) toggle.setAttribute("aria-expanded", String(on));
       if (list) list.hidden = !on;
+      if (search) search.hidden = !on;
     }
     function paintSessions() {
       const list = document.getElementById("pulse-sessions-list");
       const toggle = document.getElementById("pulse-sessions-toggle");
       if (!list) return;
-      const rows = pulseSessions;
-      if (toggle) toggle.hidden = !rows.length;
+      const q = pulseSessionQuery.trim().toLowerCase();
+      const rows = pulseSessions.filter((row) => {
+        if (!q) return true;
+        const title = String(row.title || "").toLowerCase();
+        const summary = String(row.summary || "").toLowerCase();
+        return title.includes(q) || summary.includes(q);
+      });
+      if (toggle) toggle.hidden = !pulseSessions.length;
       list.innerHTML = rows.map((row) => {
         const current = row.id === currentSessionId ? ` aria-current="true"` : "";
         return `<li><button type="button" class="session-item" data-session="${esc(row.id)}"${current}>${esc(row.title || "新对话")}</button></li>`;
@@ -5385,7 +5692,6 @@
         pulseSessions = data.sessions || [];
         if (Array.isArray(data.memories)) pulseMemories = data.memories;
         paintSessions();
-        paintPulseMemory();
       } catch (err) {
         pulseSessions = [];
       }
@@ -5422,8 +5728,8 @@
         localStorage.setItem(SESSION_CUR, id);
         replayMessages(data.messages || []);
         pulseMemories = data.memories || pulseMemories;
-        paintPulseMemory();
         paintPulseModel(lastOverview);
+        paintPulseContext(data.context);
       } catch (err) {
         return;
       }
@@ -5440,7 +5746,7 @@
           if (data.ok) {
             replayMessages(data.messages || []);
             pulseMemories = data.memories || pulseMemories;
-            paintPulseMemory();
+            paintPulseContext(data.context);
           }
         } catch (err) {}
       } else {
@@ -5472,30 +5778,38 @@
         ? ("当前 " + llm.label + "。换模型不会打开主网。")
         : "换模型不会打开主网。钥匙在模型接口里。";
     }
-    function paintPulseMemory() {
-      const host = document.getElementById("pulse-memory-list");
-      if (!host) return;
-      host.innerHTML = pulseMemories.slice(0, 12).map((m) => {
-        const title = String(m.title || "").trim();
-        const body = String(m.body || m.reason || "").trim();
-        const heading = title || body || "记忆";
-        const extra = body && body !== heading ? `<div class="muted">${esc(body)}</div>` : "";
-        return `<div class="memory-item">${esc(heading)}${extra}
-          <button type="button" class="btn-ghost" data-forget="${esc(m.id)}" aria-label="忘掉 ${esc(heading)}">忘掉</button></div>`;
-      }).join("");
-    }
-    async function savePulseMemory() {
-      const noteEl = document.getElementById("pulse-memory-note");
-      const body = ((noteEl && noteEl.value) || "").trim();
-      if (!body) return;
-      const res = await fetch(API + "/v1/memories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body }),
-      });
-      if (!res.ok) return;
-      if (noteEl) noteEl.value = "";
-      await loadSessions();
+    function paintPulseContext(ctx) {
+      const el = document.getElementById("pulse-context");
+      if (!el) return;
+      ctx = ctx && typeof ctx === "object" ? ctx : {};
+      const used = Math.max(0, Number(ctx.used) || 0);
+      const budget = Math.max(0, Number(ctx.budget) || 0);
+      const zhMap = { ok: "宽裕", tight: "偏紧", full: "已满" };
+      let pressure = String(ctx.pressure || "");
+      if (pressure !== "ok" && pressure !== "tight" && pressure !== "full") {
+        if (!budget) pressure = "ok";
+        else if (used / budget > 0.95) pressure = "full";
+        else if (used / budget > 0.8) pressure = "tight";
+        else pressure = "ok";
+      }
+      const pct = !budget
+        ? (pressure === "full" ? 100 : 0)
+        : Math.max(0, Math.min(100, Math.round((used / budget) * 100)));
+      const zh = ctx.pressure_zh || zhMap[pressure] || "宽裕";
+      const label = "上下文容量 " + pct + "% · " + zh;
+      el.style.setProperty("--pulse-context-pct", String(pct));
+      el.setAttribute("data-pressure", pressure);
+      el.setAttribute("data-used", String(used));
+      el.setAttribute("data-budget", String(budget));
+      el.setAttribute("aria-valuenow", String(pct));
+      el.setAttribute("aria-valuetext", label);
+      el.setAttribute("aria-label", label);
+      el.setAttribute("title", "偏紧会让出较早工具结果，不会打开主网。");
+      const arc = el.querySelector(".pulse-context-arc");
+      if (arc) {
+        arc.setAttribute("stroke-dasharray", pct + " 100");
+        arc.style.opacity = pct <= 0 ? "0" : "1";
+      }
     }
     function factCard(tool, data) {
       if (!data || !tool) return "";
@@ -5542,7 +5856,7 @@
         return `<div class="fact-card glass">
           <div class="fact-kicker">回测</div>
           <div class="fact-row">${esc(head || "这颗")}</div>
-          <div class="fact-row">${m.passed || bt.passed ? "对照 RSI(14) 过门" : "对照 RSI(14) 未过门"}${m.total_return != null ? " · " + fmtFracPct(m.total_return) : ""}${m.buy_hold_return != null ? " · 买入持有 " + fmtFracPct(m.buy_hold_return) : ""}${excess != null ? " · 超额 Sharpe " + fmt(excess, 3) : ""}</div>
+          <div class="fact-row">${m.passed || bt.passed ? "对照 " + esc(incumbentLabel(m)) + "，赢过现在最好的" : "对照 " + esc(incumbentLabel(m)) + "，没赢过"}${m.total_return != null ? " · " + fmtFracPct(m.total_return) : ""}${m.buy_hold_return != null ? " · 买入持有 " + fmtFracPct(m.buy_hold_return) : ""}${excess != null ? " · 超额 Sharpe " + fmt(excess, 3) : ""}</div>
           <div class="muted">没有记模拟成交。不打开主网。</div>
         </div>`;
       }
@@ -5553,7 +5867,7 @@
       if (row.symbols && row.symbols.length) return row.symbols.join(" ");
       if (row.factors && row.factors.length) return row.factors.join(" ");
       if (row.asteroid_ids && row.asteroid_ids.length) return row.asteroid_ids.join(" ");
-      if (row.paper && row.paper.length) return "过门 " + row.paper.join(" ");
+      if (row.paper && row.paper.length) return "入选模拟盘 " + row.paper.join(" ");
       if (row.tapes && row.tapes.length) return row.tapes.join(" ");
       if (row.note) return row.note;
       if (row.reason) return row.reason;
@@ -5574,7 +5888,7 @@
       const rsi = bts.length
         ? bts.map((row) => {
             const name = row.mix ? "组合" : (row.symbol || row.asteroid_id || "这颗");
-            return name + " " + (row.passed ? "过门" : "未过门")
+            return name + " " + (row.passed ? "赢过" : "没赢过")
               + (row.timeframe ? " · " + row.timeframe + "K" : "")
               + (row.first_ts && row.last_ts ? " · " + fmtDay(row.first_ts) + "→" + fmtDay(row.last_ts) : "")
               + (row.total_return != null ? " 这颗 " + fmtFracPct(row.total_return) : "")
@@ -5595,7 +5909,7 @@
       const rejN = researchRows.reduce((n, row) => n + (row.rejected || 0), 0);
       const paperIds = researchRows.flatMap((row) => row.paper_ids || []);
       const research = researchRows.length
-        ? ("过门 " + paperN + " · 拒绝 " + rejN + (paperIds.length ? " · " + paperIds.join(" ") : ""))
+        ? ("入选模拟盘 " + paperN + " · 拒绝 " + rejN + (paperIds.length ? " · " + paperIds.join(" ") : ""))
         : (status === "proposed" ? "尚未开工" : "本阶段没有研究循环");
       const fillsN = (briefing.trade && briefing.trade.fills_delta) || 0;
       const fills = status === "proposed" ? "尚未开工" : (fillsN + " 笔");
@@ -5632,7 +5946,7 @@
         const requested = (stage.requested_scopes || []).join("、") || "见对话框";
         return `<div class="fact-card glass self-improve-briefing-card">
           <div class="fact-kicker">报备</div>
-          <div class="fact-row">阶段 ${esc(stage.id || "")} · ${esc(stage.mode || "thrifty")}</div>
+          <div class="fact-row">阶段 ${esc(stage.id || "")} · ${esc(stage.mode || "global")}</div>
           <div class="fact-row">瓶颈 ${esc(facts.bottleneck || "待准许")}</div>
           <div class="fact-row">请求 ${esc(requested)}</div>
           <div class="muted">${esc(facts.nextAgent && facts.nextAgent !== "—" ? facts.nextAgent : "准许后才会按诊断出的瓶颈动手。不会打开主网。")}</div>
@@ -5659,7 +5973,7 @@
         if (research) research.textContent = "研究 " + facts.research;
         if (fills) fills.textContent = "模拟成交 " + facts.fills;
         if (sim) sim.textContent = "模拟收益 " + facts.sim;
-        if (rsi) rsi.textContent = "对照 RSI(14) " + facts.rsi;
+        if (rsi) rsi.textContent = "对照现在最好的 " + facts.rsi;
         if (keep) keep.textContent = "说明书 " + facts.keep;
         if (gaps) gaps.textContent = facts.gaps;
         if (steps) {
@@ -5677,18 +5991,71 @@
         <div class="muted">${esc(facts.gaps)}</div>
       </div>`;
     }
+    function selfImprovePackFrom(ov) {
+      const base = (lastOverview && lastOverview.self_improve) || {};
+      const pack = Object.assign({}, base, (ov && ov.self_improve) || {});
+      if (ov && ov.self_improve && ov.self_improve.stage) pack.stage = ov.self_improve.stage;
+      if (ov && ov.self_improve && ov.self_improve.schedule) pack.schedule = ov.self_improve.schedule;
+      return pack;
+    }
     function paintSelfImproveStatus(ov) {
       const el = document.getElementById("self-improve-status");
       if (!el) return;
-      const stage = (ov && ov.self_improve && ov.self_improve.stage) || selfImproveStage || null;
-      if (!stage) {
-        el.dataset.stage = "";
-        el.textContent = "递归自我改进 · 尚无阶段";
-        return;
+      const pack = selfImprovePackFrom(ov);
+      const stage = pack.stage || selfImproveStage || null;
+      const sched = pack.schedule || {};
+      const status = (stage && stage.status) || "";
+      let key = "";
+      let text = "尚无阶段";
+      if (status === "running") { key = "running"; text = "进行中"; }
+      else if (status === "proposed" || status === "granted") { key = "proposed"; text = "已报备"; }
+      else if (sched.unseen_briefing) { key = "unread"; text = "有简报未看"; }
+      else if (sched.enabled && sched.paused) { key = "paused"; text = "定时已暂停"; }
+      else if (sched.enabled) { key = "scheduled"; text = "定时已开"; }
+      else if (status === "done" || status === "failed" || status === "cancelled") { key = "done"; text = "本阶段完成"; }
+      el.dataset.stage = key;
+      el.textContent = "递归自我改进 · " + text;
+      paintSelfImproveSchedule(pack);
+    }
+    function paintSelfImproveSchedule(pack) {
+      const sched = (pack && pack.schedule) || {};
+      let horses = (pack && pack.pending_horses) || [];
+      if (!horses.length && lastOverview && lastOverview.catalog_horses) {
+        horses = lastOverview.catalog_horses.filter((row) => row.status === "proposed" || row.status === "granted_pending");
       }
-      const labels = { proposed: "待准许", granted: "已准许", running: "进行中", done: "已出简报", failed: "未跑成" };
-      el.dataset.stage = stage.status || "";
-      el.textContent = "递归自我改进 · " + (labels[stage.status] || stage.status || "尚无阶段");
+      const informed = document.getElementById("self-improve-informed");
+      if (informed) informed.hidden = false;
+      const clock = document.getElementById("self-improve-schedule");
+      if (clock) {
+        clock.checked = !!sched.enabled;
+        clock.setAttribute("aria-checked", clock.checked ? "true" : "false");
+      }
+      const interval = document.getElementById("self-improve-interval");
+      if (interval && sched.interval_seconds) {
+        const value = String(sched.interval_seconds);
+        if ([].some.call(interval.options, (opt) => opt.value === value)) interval.value = value;
+      }
+      const standing = document.getElementById("self-improve-standing");
+      if (standing) standing.checked = !!sched.standing;
+      const pause = document.getElementById("self-improve-pause");
+      if (pause) {
+        pause.textContent = sched.paused ? "恢复定时" : "暂停定时";
+        pause.disabled = !sched.enabled;
+      }
+      const list = document.getElementById("self-improve-horses");
+      if (list) {
+        if (!horses.length) {
+          list.innerHTML = `<li class="muted" data-empty>没有待准许的新公式或新马。模型不能自己准许。</li>`;
+        } else {
+          list.innerHTML = horses.map((row) => {
+            const st = row.status === "granted_pending" ? "已准许来源，引擎还不会算" : (row.status === "granted" ? "已准许" : "待人准许");
+            return `<li>${esc(row.label || row.name || row.id)} · ${esc(row.kind_zh || row.kind || "")} · ${st}</li>`;
+          }).join("");
+        }
+      }
+      const stop = document.getElementById("self-improve-stop");
+      const st = (selfImproveStage && selfImproveStage.status) || (pack && pack.stage && pack.stage.status) || "";
+      if (stop) stop.disabled = !(st === "proposed" || st === "granted" || st === "running");
     }
     function setText(id, value) {
       const el = document.getElementById(id);
@@ -5717,11 +6084,25 @@
       setText("self-improve-sources", sources.join(" · ") || "尚未报备");
       setText("self-improve-tools", tools.join(" · ") || "尚未报备");
       setText("self-improve-gaps", gaps.join("；") || "缺口会写明缺什么，不编造舆情或真金。");
+      const inventory = document.getElementById("self-improve-inventory");
+      if (inventory) inventory.hidden = !(caps.length || sources.length || tools.length);
       paintSelfImprovePlan(inv.diagnosis || {});
       setText("self-improve-time", res.max_seconds != null ? res.max_seconds + " 秒" : "—");
       setText("self-improve-rounds", res.max_rounds != null ? res.max_rounds + " 轮" : "—");
-      setText("self-improve-tokens", res.max_tokens != null ? res.max_tokens + " token" : "—");
-      setText("self-improve-research-est", res.est_research_cycles != null ? res.est_research_cycles + " 次研究循环" : "—");
+      setText(
+        "self-improve-tokens",
+        res.max_tokens != null
+          ? res.max_tokens + " token" + (res.quote_note ? " · 赛马不耗 token" : "")
+          : "—"
+      );
+      setText(
+        "self-improve-research-est",
+        res.est_matches != null
+          ? res.est_matches + " 场（目录 " + (res.est_horses || "—") + " 匹）"
+          : res.est_research_cycles != null
+            ? res.est_research_cycles + " 次研究循环"
+            : "—"
+      );
       setText("self-improve-backtest-est", res.est_backtests != null ? res.est_backtests + " 次回测" : "—");
       const list = document.getElementById("self-improve-scope-list");
       if (list) {
@@ -5762,10 +6143,8 @@
       if (!grant) return;
       const status = (stage && stage.status) || "";
       const working = status === "running" || status === "done" || status === "failed";
-      ["self-improve-inventory", "self-improve-quote", "self-improve-scopes", "self-improve-plan"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.hidden = working;
-      });
+      const plan = document.getElementById("self-improve-plan");
+      if (plan && working) plan.hidden = true;
       if (status === "running") {
         grant.disabled = true;
         grant.textContent = "进行中…";
@@ -6040,7 +6419,7 @@
 
     function fillLines(fills, ov) {
       if (!fills.length) {
-        return `<div class="empty">尚无模拟成交。过门后自动记入，不从这里下单。</div>`;
+        return `<div class="empty">还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。</div>`;
       }
       return fills.slice(0, 8).map((f) => {
         const px = f.price != null ? fmtMoney(f.price, ov) : "";
@@ -6147,7 +6526,7 @@
 
       const facHtml = mappedBoard.length
         ? mappedBoard.slice(0, 16).map((r) => factorRowHtml(r, catalog, evals)).join("")
-        : `<div class="empty">还没有 RSI 族研究循环。回到脉冲，问「开始研究」。<br/>
+        : `<div class="empty">还没有目录研究循环。回到脉冲，问「开始研究」。<br/>
            <button type="button" class="go-pulse" data-go-pulse>去脉冲 Pulse</button></div>`;
       const memories = ov.memories || [];
       const memOpen = expandedExtra.has("memories");
@@ -6221,6 +6600,7 @@
     }
 
     let refreshBusy = false;
+    let tapeBusy = false;
     async function refresh() {
       if (asteroidEditing() || refreshBusy) return;
       refreshBusy = true;
@@ -6229,6 +6609,8 @@
         const rows = ast && ast.asteroids;
         if (!Array.isArray(rows) || !rows.length) return;
         lastOverview = { ...(lastOverview || {}), asteroids: rows };
+        if (ast && ast.asteroids_hidden_n != null) lastOverview.asteroids_hidden_n = ast.asteroids_hidden_n;
+        if (ast && ast.asteroids_hidden_note) lastOverview.asteroids_hidden_note = ast.asteroids_hidden_note;
         if (ast && Array.isArray(ast.factor_catalog)) lastOverview.factor_catalog = ast.factor_catalog;
         renderAsteroidBelt(lastOverview);
         renderPulseAsteroids(lastOverview);
@@ -6243,9 +6625,17 @@
         renderPills(ov);
         renderSpinning(ov);
         paintPulseModel(ov);
-        paintPulseMemory();
+        paintPulseContext((ov && ov.context) || {});
         syncSelectedFromOverview(ov);
         syncCurrencyButtons();
+        if (!tapeBusy) {
+          tapeBusy = true;
+          fetch(API + "/v1/tape").then((r) => r.json()).then((tape) => {
+            if (!tape || !lastOverview) return;
+            lastOverview.tape = tape;
+            if (currentMode === "spinning") renderSpinning(lastOverview);
+          }).catch(() => {}).finally(() => { tapeBusy = false; });
+        }
         if (pendingAsteroidSheet && currentMode === "spinning") {
           const openId = pendingAsteroidSheet;
           pendingAsteroidSheet = "";
@@ -6287,14 +6677,6 @@
         if (currentSessionId) payload.session_id = currentSessionId;
         const modelSel = document.getElementById("pulse-model");
         if (modelSel && modelSel.value) payload.model = modelSel.value;
-        const note = ((document.getElementById("pulse-memory-note") || {}).value || "").trim();
-        if (note || (typeof pulseMemories !== "undefined" && pulseMemories.length)) {
-          payload.memory = {
-            note,
-            items: (pulseMemories || []).slice(0, 8).map((m) => ({ title: m.title || "", reason: m.body || m.reason || "" })),
-            session_id: currentSessionId,
-          };
-        }
         const res = await fetch(API + "/v1/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -6315,6 +6697,7 @@
         const thinking = takeThinkingDetails();
         const who = data.model && data.model !== "rules" ? data.model + "\n" : "";
         add("bot", who + (data.reply || JSON.stringify(data)), data.tool, data.data, { thinking });
+        if (data.context) paintPulseContext(data.context);
         if (data.session_id) {
           currentSessionId = data.session_id;
           localStorage.setItem(SESSION_CUR, currentSessionId);
@@ -6402,23 +6785,13 @@
       sel.title = "已记下 " + model + "。换模型不会打开主网。";
       await loadSessions();
     });
-    const memoryNote = document.getElementById("pulse-memory-note");
-    if (memoryNote) {
-      memoryNote.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          savePulseMemory();
-        }
+    const sessionSearch = document.getElementById("pulse-session-search");
+    if (sessionSearch) {
+      sessionSearch.addEventListener("input", () => {
+        pulseSessionQuery = sessionSearch.value || "";
+        paintSessions();
       });
-      memoryNote.addEventListener("blur", () => savePulseMemory());
     }
-    document.getElementById("pulse-memory").addEventListener("click", async (e) => {
-      const btn = e.target.closest("[data-forget]");
-      if (!btn) return;
-      const id = btn.getAttribute("data-forget");
-      await fetch(API + "/v1/memories/" + encodeURIComponent(id), { method: "DELETE" });
-      await loadSessions();
-    });
     document.getElementById("mod-tape").addEventListener("submit", async (e) => {
       const form = e.target.closest(".tape-add");
       if (!form) return;
@@ -6577,7 +6950,7 @@
       const legs = selectedFactorIds();
       const note = document.getElementById("asteroid-strategy-note");
       if (legs.length < 2) {
-        if (note) note.textContent = "至少勾选两个同一资产线的 RSI 族因子。";
+        if (note) note.textContent = "至少勾选两个同一资产线的目录因子。";
         return;
       }
       const res = await fetch(API + "/v1/asteroids", {
@@ -6593,7 +6966,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        if (note) note.textContent = data.detail === "need_two_factors" ? "至少勾选两个同一资产线的 RSI 族因子。" : "没有组成新行星。";
+        if (note) note.textContent = data.detail === "need_two_factors" ? "至少勾选两个同一资产线的目录因子。" : "没有组成新行星。";
         return;
       }
       const id = (data.asteroid && data.asteroid.id) || "";
@@ -6624,32 +6997,6 @@
       }
       await refresh();
       openAsteroidSheet(asteroidSheetId);
-    });
-    document.getElementById("asteroid-grokbot").addEventListener("click", async () => {
-      if (!asteroidSheetId || isDraftAsteroid(asteroidSheetId)) return;
-      const btn = document.getElementById("asteroid-grokbot");
-      const id = asteroidSheetId;
-      btn.disabled = true;
-      btn.setAttribute("aria-busy", "true");
-      btn.textContent = "Grok Bot 研究中…";
-      try {
-        const res = await fetch(API + "/v1/grokbot", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ asteroid_id: id, kind: "research" }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) return;
-        const overnight = data.overnight || {};
-        const pending = (overnight.jobs || []).some((row) => row.status === "queued" || row.status === "running");
-        if (overnight.reason === "busy" || pending) await waitGrokbotJobs(id);
-        await refresh();
-        await openAsteroidSheet(id);
-      } finally {
-        btn.disabled = false;
-        btn.removeAttribute("aria-busy");
-        btn.textContent = "Grok Bot";
-      }
     });
     document.getElementById("asteroid-mine").addEventListener("click", async () => {
       if (!asteroidSheetId || isDraftAsteroid(asteroidSheetId)) return;
@@ -6906,6 +7253,7 @@
         paper_trade: "模拟实盘成交",
         harness_edit: "改研究说明书",
         briefing: "阶段简报",
+        catalog_propose: "报备新公式（仍须人核来源并准许）",
         live_trade: "主网成交（外环不能自己打开主网开关）",
       };
       const raw = (stage && stage.requested_scopes) || [];
@@ -6926,12 +7274,31 @@
           if (!got || !got.stage) return;
           selfImproveStage = got.stage;
           paintSelfImproveBriefing(got);
-          paintSelfImproveStatus({ self_improve: { stage: got.stage } });
+          paintSelfImproveStatus({ self_improve: got });
           if (got.stage.status === "done" || got.stage.status === "failed") stopSelfImprovePoll();
         } catch (err) {}
       }, 600);
     }
+    async function fetchSelfImprove(url, opts, ms) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms || 12000);
+      try {
+        const res = await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+        return await res.json().catch(() => ({}));
+      } catch (err) {
+        if (err && err.name === "AbortError") return { ok: false, reason: "timeout" };
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    function proposeStuckNote(data) {
+      if (data && data.reason === "busy") return "上一阶段还在跑。";
+      if (data && data.reason === "timeout") return "报备还没回来。多半在等美股通道，不是已经开工。关掉再点一次，或先重启 pulsar serve。";
+      return "没有报备成。";
+    }
     async function openSelfImprove() {
+      window.dispatchEvent(new CustomEvent("pulsar:self-improve-open", { detail: { mode: "global", live: false } }));
       freezeSelfImproveLive();
       selfImproveDialog.hidden = false;
       selfImproveDialog.setAttribute("aria-hidden", "false");
@@ -6946,15 +7313,18 @@
         const current = (lastOverview && lastOverview.self_improve && lastOverview.self_improve.stage) || selfImproveStage;
         let data = null;
         if (current && current.id && (current.status === "proposed" || current.status === "granted" || current.status === "running" || current.status === "done" || current.status === "failed")) {
-          const got = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(current.id))).json();
-          data = { ok: true, stage: got.stage, briefing: (got.stage && got.stage.briefing) || got.briefing, requested: requestedFromStage(got.stage) };
+          const got = await fetchSelfImprove(API + "/v1/self-improve/" + encodeURIComponent(current.id), {}, 8000);
+          if (got && got.reason === "timeout") {
+            data = { ok: true, stage: current, briefing: current.briefing, requested: requestedFromStage(current) };
+          } else {
+            data = { ok: true, stage: got.stage, briefing: (got.stage && got.stage.briefing) || got.briefing, requested: requestedFromStage(got.stage) };
+          }
         } else {
-          const res = await fetch(API + "/v1/self-improve", {
+          data = await fetchSelfImprove(API + "/v1/self-improve", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "thrifty" }),
-          });
-          data = await res.json().catch(() => ({}));
+            body: JSON.stringify({ mode: "global" }),
+          }, 12000);
         }
         if (data && data.stage) {
           selfImproveStage = data.stage;
@@ -6968,9 +7338,13 @@
           }
           if (data.stage.status === "running") watchSelfImprove(data.stage.id);
         } else {
-          setText("self-improve-gaps", (data && data.reason === "busy") ? "上一阶段还在跑。" : "没有报备成。");
+          setText("self-improve-gaps", proposeStuckNote(data));
         }
-        paintSelfImproveStatus({ self_improve: { stage: (data && data.stage) || selfImproveStage } });
+        paintSelfImproveStatus({
+          self_improve: Object.assign({}, (lastOverview && lastOverview.self_improve) || {}, {
+            stage: (data && data.stage) || selfImproveStage,
+          }),
+        });
       } catch (err) {
         setText("self-improve-gaps", "没有报备成。");
       } finally {
@@ -6988,6 +7362,7 @@
       else draftEl.focus();
     }
     document.getElementById("pulse-self-improve").addEventListener("click", openSelfImprove);
+    document.getElementById("self-improve-status").addEventListener("click", openSelfImprove);
     document.getElementById("self-improve-cancel").addEventListener("click", closeSelfImprove);
     document.getElementById("self-improve-grant").addEventListener("click", async () => {
       freezeSelfImproveLive();
@@ -6999,12 +7374,11 @@
           grant.textContent = "报备中…";
         }
         try {
-          const res = await fetch(API + "/v1/self-improve", {
+          const data = await fetchSelfImprove(API + "/v1/self-improve", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ mode: "thrifty" }),
-          });
-          const data = await res.json().catch(() => ({}));
+            body: JSON.stringify({ mode: "global" }),
+          }, 12000);
           if (data && data.stage) {
             selfImproveStage = data.stage;
             paintSelfImprovePropose({
@@ -7014,7 +7388,7 @@
             });
             paintSelfImproveStatus({ self_improve: { stage: data.stage } });
           } else {
-            setText("self-improve-gaps", (data && data.reason === "busy") ? "上一阶段还在跑。" : "没有报备成。");
+            setText("self-improve-gaps", proposeStuckNote(data));
           }
         } catch (err) {
           setText("self-improve-gaps", "没有报备成。");
@@ -7025,6 +7399,7 @@
         return;
       }
       if (!stage || !stage.id) return;
+      window.dispatchEvent(new CustomEvent("pulsar:self-improve-grant", { detail: { live: false, mode: "global", stage_id: stage.id } }));
       if (grant) {
         grant.disabled = true;
         grant.textContent = "进行中…";
@@ -7077,6 +7452,79 @@
     selfImproveDialog.addEventListener("click", (e) => { if (e.target === selfImproveDialog) closeSelfImprove(); });
     selfImproveLive.addEventListener("click", (e) => { e.preventDefault(); freezeSelfImproveLive(); });
     selfImproveLive.addEventListener("change", freezeSelfImproveLive);
+    async function saveSelfImproveSchedule(extra) {
+      const clock = document.getElementById("self-improve-schedule");
+      const standing = document.getElementById("self-improve-standing");
+      const interval = document.getElementById("self-improve-interval");
+      const scopes = (selfImproveStage && selfImproveStage.requested_scopes) || [];
+      const standingDefault = ["watchlist", "remote_tape", "research", "mix_planet", "backtest", "paper_trade", "harness_edit", "briefing", "catalog_propose"];
+      const body = Object.assign({
+        enabled: !!(clock && clock.checked),
+        interval_seconds: Number((interval && interval.value) || 86400),
+        standing: !!(standing && standing.checked),
+        standing_scopes: (standing && standing.checked) ? (scopes.length ? scopes : standingDefault) : [],
+      }, extra || {});
+      window.dispatchEvent(new CustomEvent("pulsar:self-improve-schedule", { detail: Object.assign({ live: false }, body) }));
+      const local = {
+        enabled: body.enabled,
+        paused: !!body.paused,
+        interval_seconds: body.interval_seconds,
+        standing: body.standing,
+      };
+      try {
+        const res = await fetch(API + "/v1/self-improve/schedule", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        paintSelfImproveStatus({
+          self_improve: {
+            stage: selfImproveStage,
+            schedule: data.schedule || local,
+            pending_horses: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.pending_horses) || [],
+          },
+        });
+      } catch (err) {
+        paintSelfImproveStatus({ self_improve: { stage: selfImproveStage, schedule: local } });
+      }
+    }
+    const clockEl = document.getElementById("self-improve-schedule");
+    const intervalEl = document.getElementById("self-improve-interval");
+    const standingEl = document.getElementById("self-improve-standing");
+    if (clockEl) clockEl.addEventListener("change", () => saveSelfImproveSchedule({ paused: false }));
+    if (intervalEl) intervalEl.addEventListener("change", () => saveSelfImproveSchedule());
+    if (standingEl) standingEl.addEventListener("change", () => saveSelfImproveSchedule());
+    document.getElementById("self-improve-pause").addEventListener("click", async () => {
+      const pause = document.getElementById("self-improve-pause");
+      const paused = (pause && pause.textContent) !== "恢复定时";
+      window.dispatchEvent(new CustomEvent("pulsar:self-improve-pause", { detail: { paused, live: false } }));
+      await saveSelfImproveSchedule({ paused, enabled: true });
+    });
+    document.getElementById("self-improve-informed").addEventListener("click", async () => {
+      const box = document.getElementById("self-improve-briefing");
+      if (box) {
+        box.hidden = false;
+        box.scrollIntoView({ block: "nearest" });
+      }
+      window.dispatchEvent(new CustomEvent("pulsar:self-improve-informed", { detail: { live: false } }));
+      const stage = selfImproveStage || ((lastOverview && lastOverview.self_improve && lastOverview.self_improve.stage) || null);
+      if (stage && stage.id) {
+        const got = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(stage.id) + "/ack", { method: "POST" })).json().catch(() => ({}));
+        paintSelfImproveStatus({ self_improve: got });
+      }
+    });
+    document.getElementById("self-improve-stop").addEventListener("click", async () => {
+      const stage = selfImproveStage || ((lastOverview && lastOverview.self_improve && lastOverview.self_improve.stage) || null);
+      if (!stage || !stage.id) return;
+      window.dispatchEvent(new CustomEvent("pulsar:self-improve-stop", { detail: { stage_id: stage.id, live: false } }));
+      const data = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(stage.id) + "/cancel", { method: "POST" })).json().catch(() => ({}));
+      if (data && data.stage) {
+        selfImproveStage = data.stage;
+        paintSelfImproveBriefing({ stage: data.stage, briefing: data.stage.briefing });
+        paintSelfImproveStatus({ self_improve: { stage: data.stage, schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {} } });
+      }
+    });
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
@@ -7108,7 +7556,6 @@
     syncCurrencyButtons();
     applyMode(readMode(), false);
     restorePulseSession();
-    paintPulseMemory();
     if (window.ResizeObserver) new ResizeObserver(syncChromeOffset).observe(chromeEl);
     window.addEventListener("resize", syncChromeOffset);
     syncChromeOffset();

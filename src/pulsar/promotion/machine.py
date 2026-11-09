@@ -7,9 +7,10 @@ from pulsar.backtest.gates import GateReport, evaluate_factor, fragility_diagnos
 from pulsar.db import Database
 from pulsar.markets.registry import MarketRegistry
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
+from pulsar.research.failures import kin_of_failures, record_failure
 from pulsar.research.harness import HarnessSpec
-from pulsar.research.rsi.family import BASELINE_ID, FactorSpec, SEEDS
-from pulsar.research.rsi.miner import candidate_universe
+from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
+from pulsar.research.rsi.miner import candidate_universe, spec_by_id
 from pulsar.sleeves import SLEEVES, Sleeve, watchlist_for
 
 STATES = ("hypothesis", "candidate", "paper", "live", "retired", "rejected")
@@ -40,7 +41,6 @@ class PromotionMachine:
         run_id: str | None = None,
         factor_ids: tuple[str, ...] | None = None,
     ) -> list[PromotionRecord]:
-        baseline = next(seed for seed in SEEDS if seed.id == BASELINE_ID)
         sleeves = SLEEVES if not sleeve_ids else tuple(s for s in SLEEVES if s.id in sleeve_ids)
         bars_by_sleeve = {
             sleeve.id: markets.get(sleeve.market_id).candles(sleeve.symbol, limit=800) for sleeve in sleeves
@@ -50,8 +50,9 @@ class PromotionMachine:
         upserted: set[str] = set()
         for sleeve in sleeves:
             bound = _harness_for(sleeve.id, harness, harness_by_sleeve, len(sleeves))
+            baseline = self.incumbent_spec(sleeve.id)
             if factor_ids:
-                allow = set(factor_ids) | {BASELINE_ID}
+                allow = set(factor_ids) | {baseline.id}
                 universe = [spec for spec in candidate_universe() if spec.id in allow or spec.kind == "noise"]
             else:
                 universe = bound.universe() if bound else candidate_universe()
@@ -64,12 +65,22 @@ class PromotionMachine:
                 family_ok, family_reason = self._family_gate(spec, memories)
                 if not family_ok:
                     self.db.set_promotion(spec.id, sleeve.id, "rejected", family_reason)
-                    self.db.remember_failure(spec.name, family_reason, spec.id, sleeve.id)
+                    record_failure(self.db, spec, sleeve.id, family_reason)
+                    memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": family_reason})
                     records.append(PromotionRecord(spec, sleeve.id, "rejected", family_reason, None))
+                    continue
+                targeted = bool(factor_ids)
+                kin = None if targeted else kin_of_failures(spec, memories, champion_id=baseline.id)
+                if kin is not None:
+                    reason = "kin_of_failed_horse"
+                    self.db.set_promotion(spec.id, sleeve.id, "rejected", reason)
+                    record_failure(self.db, spec, sleeve.id, reason)
+                    records.append(PromotionRecord(spec, sleeve.id, "rejected", reason, None))
                     continue
                 report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
                 market = markets.get(sleeve.market_id)
                 report.metrics["tape"] = getattr(market, "tape_source", "synthetic")
+                report.metrics["sentiment_used"] = False
                 report.metrics["run_id"] = run_id
                 report.metrics["role"] = "primary"
                 reports_by_factor.setdefault(spec.id, {})[sleeve.id] = report
@@ -83,7 +94,10 @@ class PromotionMachine:
                     run_id=run_id,
                 )
                 self._scan_watchlist(spec, sleeve, market, baseline, run_id)
-                records.append(self._dispose_sleeve(spec, sleeve, report, live_enabled))
+                rec = self._dispose_sleeve(spec, sleeve, report, live_enabled)
+                if rec.state == "rejected":
+                    memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": rec.reason})
+                records.append(rec)
         for factor_id, reports in reports_by_factor.items():
             self.db.audit(
                 "validator",
@@ -105,6 +119,7 @@ class PromotionMachine:
                 continue
             report = evaluate_factor(spec, bars, sleeve.fee_bps, baseline)
             report.metrics["tape"] = getattr(market, "tape_source", "synthetic")
+            report.metrics["sentiment_used"] = False
             report.metrics["run_id"] = run_id
             report.metrics["role"] = "scan"
             self.db.add_evaluation(
@@ -133,9 +148,13 @@ class PromotionMachine:
                     "recent_failures": memory_blob,
                 },
                 questions={
-                    "is_rsi_family": Question(
+                    "is_catalog_operator": Question(
                         type="noul",
-                        instructions="The hypothesis belongs to the RSI / StochRSI / RSI-divergence family.",
+                        instructions=(
+                            "The hypothesis is a registered published OHLCV operator "
+                            "(RSI, MACD, MA, Bollinger, stochastic, CCI, Donchian, ROC, "
+                            "Keltner, MFI, ADX, OBV), not sentiment or invented math."
+                        ),
                     ),
                     "novelty": Question(
                         type="score",
@@ -159,10 +178,22 @@ class PromotionMachine:
             {"factor": spec.id},
             {k: v.model_dump() for k, v in decision.answers.items()},
         )
-        rsi_p = float(decision.answers["is_rsi_family"].noul)  # type: ignore[union-attr]
-        if spec.kind != "noise" and rsi_p < 0.5:
-            return False, "rejected_by_decisionport_not_rsi_family"
+        catalog_p = float(decision.answers["is_catalog_operator"].noul)  # type: ignore[union-attr]
+        if spec.kind != "noise" and catalog_p < 0.5:
+            if spec_by_id(spec.id) is not None:
+                return True, "ok"
+            return False, "rejected_by_decisionport_not_catalog"
         return True, "ok"
+
+    def incumbent_spec(self, sleeve_id: str) -> FactorSpec:
+        fid = self.db.champion_factor(sleeve_id) or BASELINE_ID
+        spec = spec_by_id(fid)
+        if spec is not None:
+            return spec
+        seed = spec_by_id(BASELINE_ID)
+        if seed is None:
+            raise RuntimeError("missing_seed_champion")
+        return seed
 
     def _dispose_sleeve(
         self,
@@ -206,11 +237,13 @@ class PromotionMachine:
         if not report.passed:
             reason = ",".join(report.reasons) or "gates_failed"
             self.db.set_promotion(spec.id, sleeve.id, "rejected", reason)
-            self.db.remember_failure(f"{spec.name} / {sleeve.id}", reason, spec.id, sleeve.id)
+            record_failure(self.db, spec, sleeve.id, reason)
             return PromotionRecord(spec, sleeve.id, "rejected", reason, report)
-        if spec.id == BASELINE_ID:
-            self.db.set_promotion(spec.id, sleeve.id, "candidate", "baseline_reference")
-            return PromotionRecord(spec, sleeve.id, "candidate", "baseline_reference", report)
+        incumbent_id = self.incumbent_spec(sleeve.id).id
+        if spec.id == incumbent_id:
+            reason = "baseline_reference" if incumbent_id == BASELINE_ID else "champion_reference"
+            self.db.set_promotion(spec.id, sleeve.id, "candidate", reason)
+            return PromotionRecord(spec, sleeve.id, "candidate", reason, report)
         reason = f"passed_sleeve_gates:{sleeve.id}"
         if live_enabled:
             reason += ";live_opt_in_requires_operator"

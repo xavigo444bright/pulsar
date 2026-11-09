@@ -2,7 +2,7 @@
 
 真源：[DIARY.md](./DIARY.md)
 
-新会话从 [008-quant-agent-handoff.md](./008-quant-agent-handoff.md) 接着做量化智能体缺口（I1–I7），不要重推冻结决策。
+新会话从 [008-quant-agent-handoff.md](./008-quant-agent-handoff.md) 接着看。量化智能体 I1–I7 与族内赛季已落地。不要让模型发明公式，也不要打开主网。
 
 每条固定四段，方便以后对着讲：
 

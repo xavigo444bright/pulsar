@@ -13,6 +13,7 @@ from pydantic import BaseModel
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 from pulsar import __version__
+from pulsar.agents.coaching import public_row as coaching_public
 from pulsar.config import LIVE_CONFIRM_PHRASE
 from pulsar.mcp_server import mcp_call, mcp_manifest
 from pulsar.ports.market import Order
@@ -37,6 +38,21 @@ class SessionIn(BaseModel):
 class MemoryIn(BaseModel):
     title: str | None = None
     body: str
+
+
+class CoachingIn(BaseModel):
+    kind: str = "process"
+    body: str
+    status: str | None = None
+
+
+class CoachingPatch(BaseModel):
+    status: str
+
+
+class CapabilityIn(BaseModel):
+    grant_id: str | None = None
+    scopes: list[str] | None = None
 
 
 class WatchIn(BaseModel):
@@ -118,12 +134,19 @@ class RollbackIn(BaseModel):
 
 
 class SelfImproveIn(BaseModel):
-    mode: str = "thrifty"
+    mode: str = "global"
     sleeve_id: str | None = None
 
 
 class SelfImproveGrantIn(BaseModel):
     scopes: list[str] | None = None
+
+
+class SelfImproveScheduleIn(BaseModel):
+    enabled: bool | None = None
+    paused: bool | None = None
+    interval_seconds: int | None = None
+    standing_scopes: list[str] | None = None
 
 
 def get_runtime() -> Runtime:
@@ -145,6 +168,10 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.on_event("startup")
+    def _start_self_improve_clock() -> None:
+        get_runtime().ensure_self_improve_clock()
 
     @app.get("/")
     def index() -> FileResponse:
@@ -229,6 +256,16 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         body = payload or SelfImproveIn()
         return get_runtime().propose_self_improve(body.mode, body.sleeve_id)
 
+    @app.patch("/v1/self-improve/schedule")
+    def patch_self_improve_schedule(payload: Annotated[SelfImproveScheduleIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or SelfImproveScheduleIn()
+        fields = body.model_dump(exclude_none=True)
+        return get_runtime().patch_self_improve_schedule(fields)
+
+    @app.post("/v1/self-improve/tick")
+    def tick_self_improve(force: bool = False) -> dict[str, Any]:
+        return get_runtime().tick_self_improve_schedule(force=force)
+
     @app.get("/v1/self-improve/{stage_id}")
     def self_improve_stage(stage_id: str) -> dict[str, Any]:
         payload = get_runtime().self_improve_public(stage_id)
@@ -266,9 +303,32 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(status_code=status, detail=result.get("reason") or "start_failed")
         return result
 
+    @app.post("/v1/self-improve/{stage_id}/cancel")
+    def cancel_self_improve(stage_id: str) -> dict[str, Any]:
+        result = get_runtime().cancel_self_improve(stage_id)
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_stage" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "cancel_failed")
+        return result
+
+    @app.post("/v1/self-improve/{stage_id}/ack")
+    def ack_self_improve(stage_id: str) -> dict[str, Any]:
+        return get_runtime().ack_self_improve(stage_id)
+
     @app.get("/v1/asteroids")
     def asteroids() -> dict[str, Any]:
-        return {"asteroids": get_runtime().list_asteroids(), "factor_catalog": factor_catalog()}
+        rt = get_runtime()
+        hidden = rt.list_asteroids(include_hidden=True)
+        visible = [row for row in hidden if not row.get("hidden")]
+        n = len(hidden) - len(visible)
+        return {
+            "asteroids": visible,
+            "asteroids_hidden_n": n,
+            "asteroids_hidden_note": (
+                f"{n} 颗已经收起：没赢过现在最好的，或和已经失败的太像。" if n else ""
+            ),
+            "factor_catalog": factor_catalog(),
+        }
 
     @app.get("/v1/asteroids/{asteroid_id}")
     def asteroid(asteroid_id: str) -> dict[str, Any]:
@@ -319,8 +379,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def grokbot(payload: Annotated[GrokbotIn, Body()]) -> dict[str, Any]:
         result = get_runtime().dispatch_grokbot_planet(payload.asteroid_id, payload.kind)
         if not result.get("ok"):
-            status = 404 if result.get("reason") == "unknown_asteroid" else 400
-            raise HTTPException(status_code=status, detail=result.get("reason") or "grokbot_failed")
+            if result.get("reason") == "folded":
+                status = 410
+            elif result.get("reason") == "unknown_asteroid":
+                status = 404
+            else:
+                status = 400
+            raise HTTPException(status_code=status, detail=result.get("note") or result.get("reason") or "grokbot_failed")
         return result
 
     @app.post("/v1/research")
@@ -332,8 +397,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         }
 
     @app.get("/v1/sessions")
-    def sessions() -> dict[str, Any]:
-        return get_runtime().list_sessions()
+    def sessions(q: str | None = None) -> dict[str, Any]:
+        return get_runtime().list_sessions(q)
 
     @app.post("/v1/sessions")
     def create_session(payload: Annotated[SessionIn | None, Body()] = None) -> dict[str, Any]:
@@ -379,9 +444,63 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_memory")
         return result
 
+    @app.get("/v1/coaching")
+    def coaching(kind: str | None = None, status: str | None = None) -> dict[str, Any]:
+        rt = get_runtime()
+        rows = rt.db.list_coaching(status=status, kind=kind, limit=80)
+        return {"coaching": [coaching_public(row) for row in rows]}
+
+    @app.post("/v1/coaching")
+    def add_coaching(payload: Annotated[CoachingIn, Body()]) -> dict[str, Any]:
+        rt = get_runtime()
+        result = rt.propose_coaching(payload.kind, payload.body)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "empty_coaching")
+        if payload.status == "pinned":
+            cid = (result.get("coaching") or {}).get("id")
+            pinned = rt.pin_coaching(cid)
+            if pinned.get("ok"):
+                return pinned
+        return result
+
+    @app.patch("/v1/coaching/{coaching_id}")
+    def patch_coaching(coaching_id: int, payload: Annotated[CoachingPatch, Body()]) -> dict[str, Any]:
+        rt = get_runtime()
+        status = (payload.status or "").strip()
+        if status == "pinned":
+            result = rt.pin_coaching(coaching_id)
+        elif status == "retired":
+            result = rt.retire_coaching(coaching_id)
+        else:
+            raise HTTPException(status_code=400, detail="bad_status")
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_coaching")
+        return result
+
+    @app.get("/v1/capabilities")
+    def capabilities() -> dict[str, Any]:
+        return get_runtime().capability_status()
+
+    @app.post("/v1/capabilities")
+    def propose_capabilities(payload: Annotated[CapabilityIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().propose_capabilities(payload.scopes)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "empty_scopes")
+        return result
+
+    @app.post("/v1/capabilities/grant")
+    def grant_capabilities(payload: Annotated[CapabilityIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or CapabilityIn()
+        result = get_runtime().grant_capabilities(body.grant_id, body.scopes)
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "unknown_grant")
+        return result
+
     @app.get("/v1/tape")
     def tape() -> dict[str, Any]:
-        return get_runtime().tape_board(force=True)
+        rt = get_runtime()
+        rt.screen_quotes()
+        return rt.tape_board()
 
     @app.get("/v1/sentiment")
     def sentiment() -> dict[str, Any]:

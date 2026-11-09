@@ -5,12 +5,12 @@
 相对 **同一成本模型下的 RSI(14) 均值回归基线**：
 
 - 全样本超额 Sharpe > 0
-- Holdout 超额 Sharpe > 0
+- Holdout 超额 Sharpe > 0（对照现任冠军；种子是 RSI(14)）
 - Walk-forward 多数折胜出
 - 换手 < 0.6 / bar
 - 回撤 < 45%
 - 复杂度 ≤ 6
-- 必须是 RSI 族（噪声对照必须失败）
+- 必须在赛季目录里（噪声对照必须失败；RSI(14) 可被换冠）
 - 晋升键是 `(factor_id, sleeve_id)`；三 sleeve 独立过门
 - 跨 sleeve Sharpe 对照写入 `fragility_diagnostic`，**不**挡该 sleeve 晋升
 

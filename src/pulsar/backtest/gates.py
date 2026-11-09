@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from pulsar.backtest.engine import BacktestResult, downsample_equity, run_signal, walk_forward
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.market import Bar
-from pulsar.research.rsi.family import BASELINE_ID, FactorSpec, is_rsi_family, signal_from_spec, warmup_bars
+from pulsar.research.rsi.family import BASELINE_ID, FactorSpec, is_catalog_horse, signal_from_spec, warmup_bars
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
 
 
@@ -27,8 +27,8 @@ def evaluate_factor(
     reasons: list[str] = []
     if len(close) < 200:
         return GateReport(False, ["insufficient_bars"], {"bars": len(close)})
-    if not is_rsi_family(spec) and spec.kind != "noise":
-        reasons.append("not_rsi_family")
+    if not is_catalog_horse(spec) and spec.kind != "noise":
+        reasons.append("not_catalog_horse")
 
     signal = signal_from_spec(spec)(arrays)
     base_signal = signal_from_spec(baseline_spec)(arrays)
@@ -74,7 +74,8 @@ def evaluate_factor(
         "execution": "next_bar_close",
         "complexity": spec.complexity,
         "factor_id": spec.id,
-        "is_baseline": spec.id == BASELINE_ID,
+        "is_baseline": spec.id == baseline_spec.id,
+        "incumbent_id": baseline_spec.id,
         "rsi_last": float(rsi_series[-1]) if len(rsi_series) else None,
         "rsi_period": rsi_period,
         "oversold": spec.params.get("oversold"),
@@ -88,16 +89,23 @@ def evaluate_factor(
         "baseline_equity_curve": downsample_equity(baseline.equity),
     }
 
-    if spec.id == BASELINE_ID:
-        return GateReport(True, ["baseline_reference"], metrics)
+    if spec.id == baseline_spec.id:
+        reason = "baseline_reference" if baseline_spec.id == BASELINE_ID else "champion_reference"
+        return GateReport(True, [reason], metrics)
 
     if spec.kind == "noise" or reasons:
         reasons.append("rejected_family_or_noise")
         return GateReport(False, reasons, metrics)
     if excess <= 0:
-        reasons.append("did_not_beat_rsi14_baseline")
+        reasons.append(
+            "did_not_beat_rsi14_baseline" if baseline_spec.id == BASELINE_ID else "did_not_beat_incumbent"
+        )
     if test.sharpe <= base_test.sharpe:
-        reasons.append("holdout_did_not_beat_baseline")
+        reasons.append(
+            "holdout_did_not_beat_baseline"
+            if baseline_spec.id == BASELINE_ID
+            else "holdout_did_not_beat_incumbent"
+        )
     if fold_wins < max(1, len(folds) // 2 + (1 if len(folds) else 0) - 1):
         # majority of folds must beat baseline
         if fold_wins * 2 < len(folds):

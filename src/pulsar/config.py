@@ -65,9 +65,13 @@ class Settings(BaseSettings):
 
     pulsar_fx_usd_cny: float = 0.0
 
-    pulsar_improve_max_seconds: float = 120.0
+    pulsar_improve_max_seconds: float = 600.0
     pulsar_improve_max_rounds: int = 3
     pulsar_improve_max_tokens: int = 8000
+    pulsar_improve_schedule_min_seconds: float = 3600.0
+    pulsar_pulse_max_rounds: int = 24
+    pulsar_pulse_max_seconds: float = 600.0
+    pulsar_context_chars: int = 320_000
 
     def live_enabled(self) -> bool:
         return (

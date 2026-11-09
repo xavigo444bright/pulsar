@@ -1,4 +1,4 @@
-"""Per-factor stock picks from a sleeve universe. RSI family only."""
+"""Per-factor stock picks from a sleeve universe. Published catalog horses."""
 
 from __future__ import annotations
 
@@ -8,16 +8,17 @@ from pulsar.asteroids import factor_short, seed_name
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.market import Bar
 from pulsar.backtest.planet import mix_signal
-from pulsar.research.rsi.family import FactorSpec, is_rsi_family, signal_from_spec
+from pulsar.research.rsi.family import FactorSpec, is_catalog_horse, signal_from_spec
 from pulsar.research.rsi.indicators import rsi
+from pulsar.markets.tapes import RESEARCH_TAPES
 from pulsar.research.rsi.miner import candidate_universe
 
-TOP_N = 5
-REAL_TAPES = {"binance_public", "ibkr"}
+TOP_N = 8
+REAL_TAPES = RESEARCH_TAPES
 
 
 def screening_specs() -> list[FactorSpec]:
-    return [spec for spec in candidate_universe() if is_rsi_family(spec)]
+    return [spec for spec in candidate_universe() if is_catalog_horse(spec)]
 
 
 def score_spec(spec: FactorSpec, bars: list[Bar]) -> dict[str, Any]:
@@ -25,20 +26,18 @@ def score_spec(spec: FactorSpec, bars: list[Bar]) -> dict[str, Any]:
         return {"sign": 0.0, "score": 0.0, "rsi": None, "triggered": False}
     arrays = bars_to_arrays(bars)
     close = arrays["close"]
-    period = int(spec.params.get("period", 14))
     signal = signal_from_spec(spec)(arrays)
     last = float(signal[-1]) if len(signal) else 0.0
-    rsi_last = None
-    if len(close) > period:
-        rsi_last = float(rsi(close, period)[-1])
+    rsi_last = float(rsi(close, 14)[-1]) if len(close) > 14 else None
+    persistence = abs(float(signal[-5:].mean())) if len(signal) >= 5 else abs(last)
     extremity = 0.0
     distance = 0.0
-    if rsi_last is not None:
+    if spec.family == "rsi" and rsi_last is not None:
         oversold = float(spec.params.get("oversold", 30))
         overbought = float(spec.params.get("overbought", 70))
         extremity = max(0.0, oversold - rsi_last, rsi_last - overbought)
         distance = abs(rsi_last - 50.0)
-    score = abs(last) * 1000.0 + extremity * 10.0 + distance
+    score = abs(last) * 1000.0 + persistence * 50.0 + extremity * 10.0 + distance
     return {
         "sign": last,
         "score": float(score),

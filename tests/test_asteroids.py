@@ -62,7 +62,7 @@ def test_existing_promotions_hydrate_asteroid_state(tmp_path: Path):
         (json.dumps({"state": "hypothesis", "source": "seed"}), aid),
     )
     rt.db._conn.commit()
-    row = next(item for item in rt.overview()["asteroids"] if item["id"] == aid)
+    row = next(item for item in rt.list_asteroids(include_hidden=True) if item["id"] == aid)
     assert row["state"] in {"paper", "rejected", "candidate"}
     detail = rt.get_asteroid(aid)
     assert detail["promotion"]
@@ -123,7 +123,7 @@ def test_pinned_asteroid_why_stays_on_that_pack(tmp_path: Path):
     assert data[0]["factor_id"] == "rsi14_slope"
     assert data[0]["sleeve_id"] == "crypto_spot"
     if data[0].get("state") == "paper":
-        assert "已过门" in chat["reply"]
+        assert "已经在模拟盘" in chat["reply"]
     risk = rt.handle_chat("风控", asteroid_id=aid)
     assert risk["tool"] == "risk_status"
     assert "停机" in risk["reply"]

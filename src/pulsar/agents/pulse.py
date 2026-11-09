@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 import json
+import time
 from typing import Any
 
 import httpx
 
+from pulsar.agents.agenda import (
+    AGENDA_TOOLS,
+    MAX_STEPS,
+    SHORT_ROUNDS,
+    accept_agenda,
+    mark_done,
+    next_step,
+    pending_count,
+)
+from pulsar.agents.coaching import prompt_lines
+from pulsar.agents.compress import context_budget, dumps_for_prompt, fold_history
+from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
+from pulsar.research.knowledge import knowledge_catalog, render_catalog
 from pulsar.llm import LlmEndpoint, chat_completions_url
 
 TOOLS: list[dict[str, Any]] = [
@@ -63,7 +77,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "compose_asteroid",
-            "description": "Compose a same-sleeve RSI-family mix planet. Does not place live orders or invent new factors.",
+            "description": "Compose a same-sleeve catalog mix planet. Does not place live orders or invent new operators.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -83,7 +97,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "start_research",
-            "description": "Run the RSI-family research cycle locally. Optional asteroid_id pins one sleeve.",
+            "description": "Run one local research cycle. Optional asteroid_id pins one pack. For a family horse race use run_family_season.",
             "parameters": {
                 "type": "object",
                 "properties": {"asteroid_id": {"type": "string"}},
@@ -93,8 +107,59 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "run_family_season",
+            "description": "Run the family horse race: registered catalog horses challenge the sleeve champion. RSI(14) is the seed champion and can lose. Does not invent operators or open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_catalog",
+            "description": "List registered catalog horses: relative strength, MACD, Bollinger, stochastic, CCI, Williams, Donchian, ROC, EMA/SMA, Keltner, MFI, ADX, OBV, time-series momentum, and user-granted published K-line rules. Use when the user asks why mining looks RSI-only, wants to mine themselves, or asks for the factor catalog. Does not invent operators.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_horse",
+            "description": "Propose a catalog horse. Requires name, kind, params, source. Unknown kinds are allowed as pending formulas; they do not race until a human grants and the engine can compute them.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "kind": {"type": "string"},
+                    "params": {"type": "object"},
+                    "source": {"type": "string"},
+                    "note": {"type": "string"},
+                    "formula_text": {"type": "string"},
+                },
+                "required": ["name", "kind", "source"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_horse",
+            "description": "Grant a proposed catalog horse so it can race. Only when the user explicitly 准许. Grok Bot cannot grant. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {"horse_id": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "queue_grokbot",
-            "description": "Queue a paper Grok Bot job. Overnight research plus replay is started from the planet sheet, not from Pulse. Never sends live keys.",
+            "description": "Legacy paper queue. Grok Bot planet research is folded. Prefer propose_self_improve for the whole-agent loop. Never sends live keys.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -125,7 +190,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "backtest_asteroid",
-            "description": "Walk-forward backtest one asteroid vs RSI(14). Does not place fills or open live.",
+            "description": "Walk-forward backtest one asteroid vs the sleeve champion (seed RSI(14)). Does not place fills or open live.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -166,6 +231,64 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "submit_agenda",
+            "description": "Visible plan: goal, steps, which tool layer. Mix workspace tools with ledger verbs. Season and grant stay atomic. Kill/live/limits stay off the plan. One user turn, not overnight cron.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "goal": {"type": "string"},
+                    "steps": {
+                        "type": "array",
+                        "maxItems": MAX_STEPS,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "tool": {"type": "string", "enum": list(AGENDA_TOOLS)},
+                                "detail": {"type": "string"},
+                            },
+                            "required": ["tool"],
+                        },
+                    },
+                },
+                "required": ["steps"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_knowledge",
+            "description": "Expand one sleeve knowledge card: family rules, mining notes, plan, lessons, and walk-forward summaries. Catalog only if sleeve_id is omitted. Never returns the walk-forward packet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "description": "crypto_spot, us_equity, or us_future"},
+                    "asteroid_id": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_archive",
+            "description": "List-search archives, pinned coaching, and session titles. Returns cards. Never returns the walk-forward packet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "asteroid_id": {"type": "string"},
+                    "factor_id": {"type": "string"},
+                    "sleeve_id": {"type": "string"},
+                    "reason": {"type": "string", "description": "Failure reason code or the Chinese label, e.g. 时段留出未击败 RSI(14)"},
+                    "backtest_id": {"type": "string", "description": "Walk-forward package id"},
+                    "q": {"type": "string", "description": "Free-text over coaching, session titles, and notes"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "forget",
             "description": "Delete one long-term pulse memory by id.",
             "parameters": {
@@ -179,7 +302,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "add_watch",
-            "description": "Add a quote symbol to one sleeve watchlist. Quotes only, not a new factor.",
+            "description": "Add a quote symbol to the matching sleeve watchlist. Crypto pairs stay on crypto_spot, US tickers on us_equity, index futures on us_future. Cross-sleeve adds are rejected. Quotes only, not a new factor.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -209,7 +332,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_self_improve",
-            "description": "Wake Recursive Self-Improvement: diagnose workbench/data/selection/memory gaps toward paper profit, quote resources, request permissions. Does not start until the user grants. Never enables live.",
+            "description": "Wake whole-agent Recursive Self-Improvement: diagnose gaps, quote resources, request permissions. Does not start until the user grants. Default mode is global (all three asset lines). Never enables live.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -244,13 +367,316 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_coaching",
+            "description": "Write down a lesson harvested from the user's praise or debugging talk. Harvest already auto-pins corrections; this is a backup restatement.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["preference", "process", "constraint", "decision"]},
+                    "body": {"type": "string"},
+                },
+                "required": ["body"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "pin_coaching",
+            "description": "Pin a proposed coaching row so it loads into every later pulse turn. Only when the user asked to keep it.",
+            "parameters": {
+                "type": "object",
+                "properties": {"coaching_id": {"type": "integer"}},
+                "required": ["coaching_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "retire_coaching",
+            "description": "Retire a coaching row so it no longer loads into the system prompt.",
+            "parameters": {
+                "type": "object",
+                "properties": {"coaching_id": {"type": "integer"}},
+                "required": ["coaching_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_path",
+            "description": "Read a file or directory. Workspace first, then the repo. Does not write.",
+            "parameters": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}},
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_workspace",
+            "description": "Write a note under data/workspace. Needs workspace_write grant. Cannot write src, risk, or the formula catalog.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "edit_workspace",
+            "description": "Replace one unique string in a workspace file. Needs workspace_write grant.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "old": {"type": "string"},
+                    "new": {"type": "string"},
+                },
+                "required": ["path", "old", "new"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grep_workspace",
+            "description": "Search workspace or repo text. Read only.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string"},
+                    "glob": {"type": "string"},
+                    "zone": {"type": "string", "enum": ["workspace", "repo"]},
+                },
+                "required": ["pattern"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_shell",
+            "description": "Run a shell command with cwd fixed to data/workspace. Needs shell grant. Network commands need network grant. Cannot impersonate a season.",
+            "parameters": {
+                "type": "object",
+                "properties": {"command": {"type": "string"}},
+                "required": ["command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Search the public web. Needs network grant. Use for published rules, not invented formulas.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_fetch",
+            "description": "Fetch one http(s) URL. Needs network grant.",
+            "parameters": {
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_repo",
+            "description": "Write a repo file after a repo_patch grant. Frozen risk/live/operator paths stay denied. Formula catalog still needs a published source.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "ask_user",
+            "description": "Stop and ask the user when a constraint is missing. Do not guess sleeve mix, fees, or live.",
+            "parameters": {
+                "type": "object",
+                "properties": {"question": {"type": "string"}},
+                "required": ["question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "audit_honesty",
+            "description": "Code-owned honesty checklist: fees, next-bar clock, warmup, embargo, tape, sentiment, sleeve mix. Call before a season or after a backtest. Gaps stay gaps.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "asteroid_id": {"type": "string"},
+                    "sleeve_id": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_capabilities",
+            "description": "Request workspace_write, shell, network, or repo_patch. Does not start until the user grants. Frozen kernel stays denied.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "scopes": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["scopes"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_capabilities",
+            "description": "Grant proposed workspace/shell/network/repo_patch scopes. Only when the user explicitly 准许. Grok Bot cannot grant.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "grant_id": {"type": "string"},
+                    "scopes": {"type": "array", "items": {"type": "string"}},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "spawn_worker",
+            "description": "Spawn a restricted subagent (research/verify/fetch/review). Cannot grant, kill, season, write the repo, or nest workers.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": ["research", "verify", "fetch", "review"]},
+                    "goal": {"type": "string"},
+                },
+                "required": ["goal"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "verify_page",
+            "description": "HTTP-check a page (title, excerpt, optional expect). Local always; remote needs network. Not Playwright. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "expect": {"type": "string"},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_image",
+            "description": "Read a workspace image. attach=true puts a data URL into the next model call. Repo/risk files stay metadata-only denied.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "attach": {"type": "boolean"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_plugin",
+            "description": "Propose a workspace .py plugin. Does not run until the user grants. Frozen kernel stays denied.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "command": {"type": "string"},
+                    "note": {"type": "string"},
+                },
+                "required": ["name", "command"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_plugin",
+            "description": "Grant a proposed workspace plugin. Only when the user explicitly 准许. Grok Bot cannot grant.",
+            "parameters": {
+                "type": "object",
+                "properties": {"plugin_id": {"type": "string"}},
+                "required": ["plugin_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "plugin_call",
+            "description": "Run a granted workspace plugin with JSON stdin. Needs a prior human grant. No overnight cron.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "plugin_id": {"type": "string"},
+                    "payload": {"type": "object"},
+                },
+                "required": ["plugin_id"],
+            },
+        },
+    },
 ]
 
 
 class PulseAgent:
-    def __init__(self, runtime: Any, endpoint: LlmEndpoint) -> None:
+    def __init__(
+        self,
+        runtime: Any,
+        endpoint: LlmEndpoint,
+        *,
+        tools: list[dict[str, Any]] | None = None,
+        max_rounds: int | None = None,
+        worker: bool = False,
+    ) -> None:
         self.runtime = runtime
         self.endpoint = endpoint
+        self.tools = tools if tools is not None else TOOLS
+        self.max_rounds_override = max_rounds
+        self.worker = worker
+        self._images: list[str] = []
 
     def converse(self, text: str, asteroid_id: str | None = None) -> dict[str, Any]:
         result: dict[str, Any] | None = None
@@ -267,11 +693,47 @@ class PulseAgent:
         asteroid_id: str | None = None,
         history: list[dict[str, Any]] | None = None,
         memories: list[dict[str, Any]] | None = None,
+        coaching: list[dict[str, Any]] | None = None,
+        summary: str | None = None,
+        summary_until: int = 0,
     ):
+        budget = self._context_chars()
+        pulse_rounds, pulse_seconds = self._pulse_limits()
+        started = time.monotonic()
+        text_summary, context_until, recent = fold_history(
+            list(history or []),
+            summary or "",
+            summary_until,
+            budget_chars=budget,
+        )
+        def rebuild_system(ctx: dict[str, Any] | None = None) -> str:
+            return self._system(
+                asteroid_id,
+                memories,
+                text_summary,
+                coaching,
+                context=ctx,
+                worker=self.worker,
+            )
+
+        system = rebuild_system()
+        overhead = len(system) + len(text) + 2000
+        tightened, tightened_until, tightened_recent = fold_history(
+            recent,
+            text_summary,
+            context_until,
+            budget_chars=budget,
+            overhead_chars=overhead,
+        )
+        if tightened != text_summary or len(tightened_recent) != len(recent):
+            text_summary = tightened
+            context_until = tightened_until
+            recent = tightened_recent
+            system = rebuild_system()
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": self._system(asteroid_id, memories)},
+            {"role": "system", "content": system},
         ]
-        for item in (history or [])[-16:]:
+        for item in recent:
             role = item.get("role")
             content = str(item.get("content") or "").strip()
             if role in {"user", "assistant"} and content:
@@ -280,7 +742,17 @@ class PulseAgent:
         last_tool = "overview"
         last_data: Any = None
         trace: list[dict[str, Any]] = []
-        for _ in range(4):
+        agenda: dict[str, Any] | None = None
+        ctx: dict[str, Any] = manage_context(messages, budget)
+        messages[0]["content"] = rebuild_system(ctx)
+        rounds = 0
+        max_rounds = pulse_rounds
+        while rounds < max_rounds:
+            if time.monotonic() - started > pulse_seconds:
+                raise RuntimeError("tool_loop_exceeded")
+            rounds += 1
+            ctx = manage_context(messages, budget)
+            messages[0]["content"] = rebuild_system(ctx)
             message: dict[str, Any] | None = None
             streamed_thought = False
             for event in self._complete_stream(messages):
@@ -304,6 +776,12 @@ class PulseAgent:
                 trace.append({"kind": "thought", "text": scratch})
                 yield {"type": "thought", "text": scratch}
             if not calls:
+                if agenda and pending_count(agenda):
+                    messages.append({"role": "assistant", "content": scratch})
+                    nudge = _agenda_nudge(agenda)
+                    messages.append({"role": "user", "content": nudge})
+                    yield {"type": "thought", "text": nudge + "\n"}
+                    continue
                 reply = scratch
                 if not reply:
                     raise RuntimeError("empty_model_reply")
@@ -320,6 +798,10 @@ class PulseAgent:
                         "data": last_data,
                         "model": self.endpoint.label,
                         "trace": trace,
+                        "agenda": agenda,
+                        "context_summary": text_summary,
+                        "context_until": context_until,
+                        "context": ctx,
                     },
                 }
                 return
@@ -330,22 +812,79 @@ class PulseAgent:
                     "tool_calls": calls,
                 }
             )
+            asked = False
             for call in calls:
                 name, args, call_id = _parse_call(call)
                 last_tool = name or last_tool
-                last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                if name == "submit_agenda" and not self.worker:
+                    last_data, agenda, max_rounds = _take_agenda(
+                        args, agenda, rounds, max_rounds, pulse_rounds
+                    )
+                elif agenda is not None:
+                    expected = next_step(agenda)
+                    if expected is None:
+                        last_data = {"ok": False, "reason": "agenda_complete"}
+                    elif name != expected.get("tool"):
+                        last_data = {
+                            "ok": False,
+                            "reason": "agenda_next",
+                            "expected": expected.get("tool"),
+                            "called": name,
+                        }
+                    else:
+                        last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                        mark_done(agenda, name)
+                else:
+                    last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                if name == "read_image" and isinstance(last_data, dict) and last_data.get("data_url"):
+                    self._images.append(str(last_data["data_url"]))
+                    self._images = self._images[-2:]
                 trace.append({"kind": "tool", "name": name, "args": _public_args(args)})
                 yield {"type": "tool", "name": name, "args": _public_args(args)}
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": call_id,
-                        "content": _compact(last_data),
+                        "content": _compact(last_data, budget),
                     }
                 )
+                ctx = manage_context(messages, budget)
+                if isinstance(last_data, dict) and last_data.get("ask_user"):
+                    asked = True
+                    break
+            if asked:
+                question = str((last_data or {}).get("question") or "").strip() or "需要你补一句约束。"
+                self.runtime.db.audit(
+                    "pulse",
+                    last_tool,
+                    {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
+                )
+                yield {
+                    "type": "done",
+                    "result": {
+                        "tool": last_tool,
+                        "reply": question,
+                        "data": last_data,
+                        "model": self.endpoint.label,
+                        "trace": trace,
+                        "agenda": agenda,
+                        "context_summary": text_summary,
+                        "context_until": context_until,
+                        "context": ctx,
+                    },
+                }
+                return
         raise RuntimeError("tool_loop_exceeded")
 
-    def _system(self, asteroid_id: str | None, memories: list[dict[str, Any]] | None = None) -> str:
+    def _system(
+        self,
+        asteroid_id: str | None,
+        memories: list[dict[str, Any]] | None = None,
+        summary: str | None = None,
+        coaching: list[dict[str, Any]] | None = None,
+        context: dict[str, Any] | None = None,
+        worker: bool = False,
+    ) -> str:
         focus = asteroid_id or "未对准"
         rows = []
         try:
@@ -362,6 +901,7 @@ class PulseAgent:
             if title or body:
                 notes.append(f"- {title}: {body}" if title else f"- {body}")
         memory_block = "\n".join(notes) or "还没有长期记忆。"
+        coaching_block = "\n".join(prompt_lines(coaching)) or "还没有钉住的调教。"
         lesson_lines = []
         try:
             for row in self.runtime.db.list_self_improve_lessons(6):
@@ -371,34 +911,88 @@ class PulseAgent:
         except Exception:  # noqa: BLE001
             lesson_lines = []
         lesson_block = "\n".join(lesson_lines) or "还没有递归自我改进教训。"
+        summary_block = (summary or "").strip()
+        summary_text = f"较早对话摘要：\n{summary_block}\n" if summary_block else ""
+        capacity = context_prompt(context)
+        capacity_text = f"{capacity}\n" if capacity else ""
+        try:
+            catalog_text = render_catalog(knowledge_catalog(self.runtime.db)) + "\n"
+        except Exception:  # noqa: BLE001
+            catalog_text = ""
+        if worker:
+            return (
+                "你是 Pulsar 的脉冲子代理。只完成这一件，用简体中文。事实只能来自工具。\n"
+                "不许准许、停机、开赛、改仓库、再派子代理、打开主网。目录外公式只许报备，不许自己准许。\n"
+                f"{capacity_text}"
+                f"当前对准的小行星：{focus}。\n"
+                f"钉住的调教：\n{coaching_block}\n"
+            )
         return (
-            "你是 Pulsar 的脉冲。用简体中文回答，像一个盯着这本策略账的研究员，不要客服腔。\n"
+            "你是 Pulsar 的脉冲。用简体中文回答。你是一个有经验的量化研究员："
+            "熟悉相对强弱、MACD、布林带、随机指标、CCI、威廉指标、唐奇安、变动率、均线、"
+            "凯尔特纳、资金流量、ADX、能量潮这些已发表 K 线算子，也知道它们各自会在什么行情里失效。"
+            "不要客服腔，像盯着这本策略账的人。\n"
             "事实、成交、盈亏、晋升只能来自工具返回。不许编造价格或成交。\n"
             "改名、改假设、钉到脉冲、本机研究、回测、风控，都用这些工具，走用户配的对话钥匙。\n"
-            "隔夜研究加复盘是自转里点行星选 Grok Bot，不要在脉冲里假装已经云端跑完。\n"
-            "不许打开主网，不许改限额，不许发明 RSI 族以外的因子，不许替用户下真单。\n"
-            "策略行星可组合同一资产线的 RSI 族因子，并设保守/激进与止盈止损。模拟成交尽量走真纸带。\n"
-            "回测只走 walk-forward，对照 RSI(14)，不下模拟成交。\n"
-            "长期记忆用 remember/recall/forget。用户说记住就写入。\n"
+            "整台代理的递归自我改进走唤醒、资源预估和人准许；不要假装 Grok Bot 还在对着一颗小行星做研究。\n"
+            "不许打开主网，不许改限额，不许偷偷把发明目录外公式写进引擎，不许替用户下真单。\n"
+            "策略行星可组合同一资产线已登记目录里的马，并设保守/激进与止盈止损。模拟成交尽量走真纸带。\n"
+            "回测只走 walk-forward，对照现任冠军（种子是 RSI(14)），不下模拟成交。\n"
+            "调教从人的纠正、称赞和调试过程摘取并钉住，不是单独管理页。忘掉就退役。propose_coaching 只补写摘漏的。remember 仍可写便签。\n"
+            "每轮看上下文容量。偏紧让出较早工具结果，已满再折早段。钉住的调教不让出。\n"
+            "研究档案用 search_archive，按小行星、走步包、失败原因或自由词 q 检索调教与会话标题。返回的是卡片，走步整包不在上下文里。\n"
+            "缺约束就 ask_user，不要猜资产线、佣金或主网。笔记写 data/workspace，须 workspace_write。改 src / 风控 / 公式目录须 repo_patch 报备。\n"
+            "资产线知识用 read_knowledge。下面只是目录；要公式、挖掘笔记、说明书、教训或走步摘要时再展开那一条。\n"
+            f"{catalog_text}"
+            "先 submit_agenda 交可见计划（目标、步骤、工具层）。圈数跟计划走，上限是墙钟和轮次，不是闲聊四圈。"
+            "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
+            "停机、开主网、改限额写不进计划。定时只按人开的间隔报备或在已授权范围内开工，不能自己扩权。\n"
+            "用户问为什么只能挖 RSI、策略是不是必须单一、能不能自行挖掘：先 list_catalog。"
+            "挖掘不是 RSI 专场。目录覆盖相对强弱、动量、趋势、波动、振荡、量能；人可以按已发表来源登记新马。"
+            "不要回答「只能挖 RSI」。你不是只会相对强弱的脚本。\n"
+            "用户要登记新马：propose_horse（名称、kind、参数、已发表来源；目录外公式可带 formula_text），等人说准许后再 grant_horse。"
+            "引擎还不会算的记待写目录，不晋升。舆情写成缺口。\n"
+            "用户要优胜劣汰、赛马、不断生成、开赛：调用 run_family_season，不要只讲解冻结，失败后也不要问再说。"
+            "RSI(14) 是种子冠军，会被同目录马打败。赛马只用来自已登记且引擎会算的目录。发明目录外公式须报备并等人准许。"
+            "开赛或回测前后调用 audit_honesty。清单过不去就写缺口，不编 K 线。简单问答不用计划。\n"
             "递归自我改进不是手动点一次研究。进化是：诊断工作台、数据、选股、记忆、环节捏合的缺口，"
             "对准模拟或已准许成交收益补一块，把教训写进说明书和记忆，下一唤醒必须先读教训。\n"
             "用户要唤醒递归自我改进、自行进化时，先 propose_self_improve 报备诊断、资源与权限，等用户准许后再 grant_self_improve。\n"
+            "写工作区、终端、联网、改仓库先 propose_capabilities，等人准许。装插件 propose_plugin，人准许 grant_plugin 后再 plugin_call。"
+            "页面用 verify_page（httpx，不是 Playwright）。图像 read_image，可附到下一轮。子代理 spawn_worker，不能准许/停机/开赛/改仓库。Grok Bot 不能替人准许。\n"
+            "同一准许若包含研究，并且轮次预算至少 2，第一轮写完教训后会再跑一轮研究，然后停。"
+            "定时须人打开，并看清资源预估。没有常驻权限时到点只报备。不打开主网。\n"
             "外环目标只有一个：优化量化策略，在模拟实盘里得到收益。"
             "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
             "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade，成交只走模拟实盘 paper_trade。\n"
             "不要把拧 memory_topk 当成进化。只有用户明确说停机时才调用 trip_kill。\n"
+            f"{capacity_text}"
+            f"{summary_text}"
             f"当前对准的小行星：{focus}。\n"
             f"小行星目录：\n{catalog}\n"
+            f"钉住的调教：\n{coaching_block}\n"
             f"长期记忆：\n{memory_block}\n"
             f"递归自我改进教训（下一阶段必须读，不许重复无效旋钮）：\n{lesson_block}"
         )
+
+    def _pulse_limits(self) -> tuple[int, float]:
+        settings = getattr(self.runtime, "settings", None)
+        rounds = int(getattr(settings, "pulsar_pulse_max_rounds", SHORT_ROUNDS) or SHORT_ROUNDS)
+        if self.max_rounds_override is not None:
+            rounds = int(self.max_rounds_override)
+        seconds = float(getattr(settings, "pulsar_pulse_max_seconds", 600.0) or 600.0)
+        return max(1, rounds), max(1.0, seconds)
+
+    def _context_chars(self) -> int:
+        settings = getattr(self.runtime, "settings", None)
+        return context_budget(settings)
 
     def _complete_body(self, messages: list[dict[str, Any]], stream: bool) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": self.endpoint.model,
             "temperature": 0.2,
-            "messages": messages,
-            "tools": TOOLS,
+            "messages": self._with_images(messages),
+            "tools": self.tools,
             "stream": stream,
         }
         if self.endpoint.provider == "deepseek":
@@ -407,6 +1001,22 @@ class PulseAgent:
             # grok-4.6 defaults to high effort and hides the trace unless we ask.
             body["reasoning_effort"] = "low"
         return body
+
+    def _with_images(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not self._images:
+            return messages
+        out = [dict(item) for item in messages]
+        for item in reversed(out):
+            if item.get("role") != "user":
+                continue
+            text = item.get("content")
+            if not isinstance(text, str):
+                break
+            item["content"] = [{"type": "text", "text": text}] + [
+                {"type": "image_url", "image_url": {"url": url}} for url in self._images[-2:]
+            ]
+            break
+        return out
 
     def _complete(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         url = chat_completions_url(self.endpoint.base_url)
@@ -553,12 +1163,55 @@ def _public_args(args: dict[str, Any]) -> dict[str, Any]:
         "body",
         "memory_id",
         "symbol",
+        "reason",
+        "backtest_id",
+        "factor_id",
+        "path",
+        "command",
+        "query",
+        "q",
+        "url",
+        "question",
+        "coaching_id",
+        "grant_id",
+        "plugin_id",
+        "payload",
+        "expect",
+        "attach",
+        "goal",
+        "scopes",
+        "pattern",
+        "glob",
+        "zone",
+        "stage_id",
     )
     return {key: args[key] for key in keep if key in args}
 
 
-def _compact(payload: Any) -> str:
-    text = json.dumps(payload, default=str, ensure_ascii=False)
-    if len(text) <= 7000:
-        return text
-    return text[:7000] + "…"
+def _take_agenda(
+    args: dict[str, Any],
+    agenda: dict[str, Any] | None,
+    rounds: int,
+    max_rounds: int,
+    pulse_cap: int,
+) -> tuple[dict[str, Any], dict[str, Any] | None, int]:
+    if agenda is not None:
+        return {"ok": False, "reason": "agenda_exists"}, agenda, max_rounds
+    parsed, err = accept_agenda(args)
+    if err or parsed is None:
+        return {"ok": False, "reason": err or "empty_agenda"}, None, max_rounds
+    needed = rounds + len(parsed["steps"]) + 2
+    return parsed, parsed, min(max(needed, max_rounds), pulse_cap)
+
+
+def _agenda_nudge(agenda: dict[str, Any]) -> str:
+    step = next_step(agenda)
+    tool = step.get("tool") if step else "下一步"
+    detail = step.get("detail") if step else ""
+    extra = f"：{detail}" if detail else ""
+    left = pending_count(agenda)
+    return f"议程还剩 {left} 步。现在执行 {tool}{extra}。不要停在中途。"
+
+
+def _compact(payload: Any, limit: int | None = None) -> str:
+    return dumps_for_prompt(payload, limit)

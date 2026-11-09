@@ -144,6 +144,16 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --tape-spark-w: 56px;
   --tape-spark-h: 28px;
 
+  --pulse-context-size: 22px;
+  --pulse-context-size-spin: 16px;
+  --pulse-context-pct: 0;
+  --pulse-context-stroke: 2px;
+  --pulse-context-stroke-tight: 2.5px;
+  --pulse-context-stroke-full: 3px;
+  --pulse-context-track: color-mix(in srgb, var(--creek-700) 52%, var(--creek-200));
+  --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
+  --pulse-context-well: color-mix(in srgb, var(--caustic) 42%, transparent);
+
   /* backtest month cells · creek paper, not a Bloomberg calendar */
   --backtest-month-gap: 6px;
   --backtest-month-radius: 12px;
@@ -249,6 +259,8 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 
 无数据：阈值刻度仍在，值为 `—`。不要画假走势。`prefers-reduced-motion`：针不扫。
 
+`#pulse-context` 不是这条语言。它是对话 used/budget 的溪水描边圆环，没有 30/70 带，没有针，也不代表递归自我改进。
+
 ---
 
 ## 问候光斑 ≠ 小行星
@@ -316,7 +328,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 
 点击自转卡：源卡 `is-open` + 焦点环；审视层本身是 **高亮放大卡**（更亮玻璃描边），内嵌同一张行星照片的 `--asteroid-size-hero`（更强投影、边缘光、高光）。关闭回到等大网格。减少动态：无透视倾斜 / 无放大动画，凸面静帧保留。节顺序：假设 / 策略 / 回测 / 挖掘 / 复盘。英雄头随纸卷走（不 sticky），避免把策略簇夹在头与动作条之间。策略簇不加滑动拇指或额外动效。`.sheet-dialog` 预留下方 72px 滚动垫，组成新行星不被粘底动作条挡住。
 
-复盘曲线仅在 `evaluations[].metrics.equity_curve` 真实存在时画。空节 caption 用 muted +「草案」。回测节是审视纸上的走步报告（`#sec-backtest`），不是仪表盘：四条**净**权益 + 现金发丝，对照 RSI(14) 与买入持有；毛收益只进 `#backtest-stats`，不进图。无 Bloomberg 格网、无十字准星、无第五条毛曲线。
+复盘曲线仅在 `evaluations[].metrics.equity_curve` 真实存在时画。空节 caption 用 muted +「草案」。回测节是审视纸上的走步报告（`#sec-backtest`），不是仪表盘：四条**净**权益 + 现金发丝，对照现任冠军与买入持有；毛收益只进 `#backtest-stats`，不进图。无 Bloomberg 格网、无十字准星、无第五条毛曲线。
 
 ---
 
@@ -330,13 +342,14 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 - **事实卡：** 线程里允许小块玻璃（控制层的延伸），不是第三套仪表盘。
 - **对话框：** 玻璃 sheet + 泡沫遮罩 `color-mix(abyss-950 28%, transparent)`。不是暗色 OLED 模态。
 - **小行星卡：** 固定 140×168。右上角标 + 80px 圆形行星照片 + 一行可滚标题 + 可选状态芯片。`mix: true` 时状态芯片旁一枚 11px 「组合」胶囊（`--creek-700` 字 / creek-100 底），同一行，不换行、不挤高。点开变成高亮展开大卡，英雄位是同一张照片。
-- **策略簇（#sec-strategy）：** 溪水玻璃控制层，不是第二套仪表盘。风格是两键胶囊分段（轨道 inset 高光，选中 700 + 凸面填充，不是滑动拇指）。止损 % / 止盈 % 并排，`--radius-control` 输入、`tabular-nums`、命中 44px。同资产线 RSI 族是 `.leg-chip` 胶囊多选：勾选 = 字重 700 + 内高光，不只靠颜色；种子本因子禁用。组成新行星 / 保存是 ghost 胶囊。标签 `--creek-700` 13px，正文 abyss。减少透明：轨道与芯片实色 `--color-surface`。减少动态：无额外运动。禁止 OLED 模态、Inter、牛油果绿。
+- **策略簇（#sec-strategy）：** 溪水玻璃控制层，不是第二套仪表盘。风格是两键胶囊分段（轨道 inset 高光，选中 700 + 凸面填充，不是滑动拇指）。止损 % / 止盈 % 并排，`--radius-control` 输入、`tabular-nums`、命中 44px。同资产线目录因子是 `.leg-chip` 胶囊多选：勾选 = 字重 700 + 内高光，不只靠颜色；种子本因子禁用。组成新行星 / 保存是 ghost 胶囊。标签 `--creek-700` 13px，正文 abyss。减少透明：轨道与芯片实色 `--color-surface`。减少动态：无额外运动。禁止 OLED 模态、Inter、牛油果绿。
 - **回测（#sec-backtest）：** 审视层连续纸面，不是 Bloomberg、不加玻璃卡、不把月格做成终端日历。`#backtest-meta` 是可折 dl（11px 标签 muted / 13px 600 abyss tabular）。保留现有元信息行，并加两行成交时钟：dt「回测成交」dd「信号后下一根收盘」；dt「纸面成交」dd「当根最新收盘」。长句允许折行，不要改成第二套控件。盘源：真K线 / TWS / **合成**（徽章 `#backtest-tape-badge` 同样写「合成」，creek-200 洗，不是活盘绿）。图例四项：`.is-self` 实线 `--creek-700` 2.5px；`.is-base` 虚线 `--stone-600`；`.is-hold` 细线 `color-mix(creek-700 48%, stone-600)` 1.15px；`.is-cash` 发丝 `--creek-800` 0.7px / 42% 透明（权益=1.0）。`[data-chart]` SVG 高 ~200px；仅「这颗」净权益 20% 溪水填色。禁止第五条毛收益曲线。`.backtest-axis` 12px muted，左起右止。`#backtest-stats` 四列定义格（11px 标签 / 15px 600 值；~900px 两列）。**毛收益 / 净收益 / 费用拖累** 打头，带 +/−，`.pnl-up` 用 `--color-pnl-up`（`--creek-800`），`.pnl-down` 用 `--color-pnl-down`（`--pepper-700`），不只靠颜色。费用拖累按吃掉的收益着色，不要画成牛油果「成本绿」。`#backtest-folds` 与其它走步块同一套 kicker（12px muted）+ 折片（白髓 78% / 发丝边 / 半径 12px）或紧凑表。kicker「全样本切片诊断」——不要用走步折叠的仪表盘口吻。`#backtest-months`：kicker/caption「净收益·按月」。`.backtest-month-grid`（flex wrap，gap `--backtest-month-gap` 6px）里 `.backtest-month` 胶囊，与折片同语法：min-width 72px、padding 8px 10px、半径 12px、发丝边。`.is-up` 底 `--backtest-month-up`；`.is-down` 底 `--backtest-month-down`；`.is-zero` 底 `--backtest-month-zero`；可选 `.is-strong` 用 `-strong` 档。`dt` 11px muted（`3月` 或 `2026-03`）；`dd` 14px 600 tabular，`.pnl-up` / `.pnl-down`。两档洗色即可，不要 10 档热力，不要 weekday 日历头。缺月不填假零。`#backtest-packet` 沿用 `.btn-ghost`：`min-height: var(--hit)`，字号 14px（不要缩成 12px 徽章）。`#backtest-universe` 五行：标的 收益 Sharpe 回撤 盘源；caption muted「同资产线独立走步，不是组合盈亏。」`#backtest-trades`：方向 开价 平价 持有根数 盈亏%；未平 muted「未平」。空：「这段没有成交。」`.backtest-kicker-end`：徽章 · `#backtest-packet` ghost 胶囊（`--hit` 44px，字重 600，「下载走步包」）· 草案。空报告：packet / months / folds / 徽章 `hidden`。按钮「回测」溪水 ghost ≥44px。缺报告走草案 caption，不画假走势。禁止 OLED、Inter、牛油果、终端格网、毛曲线。
-- **脉冲会话（#pulse-sessions）：** 覆盖层，不是侧栏仪表盘。空脉冲只有 44px「新对话」玻璃圆。历史展开才变成 260px 玻璃片。不把 composer 挤离视口中心。
-- **脉冲模型 / 记忆：** `#pulse-model` 胶囊 select，muted，≥44px。`#pulse-memory` 折叠「记忆」，打开才见笔记。禁止做成设置堆。
-- **唤醒递归自我改进：** `#pulse-self-improve` 是 composer 右缘玻璃同伴胶囊（与模型同一套 inset 高光），溪水 700 字，命中 ≥44px，不是第二颗发送，也不是仪表盘入口。自转小窗隐藏。对话框 `#self-improve-dialog` 与停机同材料：浓玻璃 sheet + 泡沫遮罩。清单/报价是定义格，不是 Bloomberg。冻结核是发丝边段落，不用灯笼椒底。`#self-improve-live` 未勾选、disabled、opacity 0.5，不是开主网控件。准许开工溪水 700 填充靠右；取消 ghost 靠左。阶段简报 `#self-improve-briefing` 与线程 `.self-improve-briefing-card` 同一套紧凑 dl/事实卡。自转 `#self-improve-status` 是 13px muted 一行，`running` 才加 600 + creek-700，文字备份阶段名。禁止把外环画成 RSI 轨道。禁止 OLED、Inter、牛油果。
+- **脉冲会话（#pulse-sessions）：** 覆盖层，不是侧栏仪表盘。空脉冲只有 44px「新对话」玻璃圆。历史展开才变成 260px 玻璃片，并出现 `#pulse-session-search` 同族胶囊（搜标题 / 摘要）。不把 composer 挤离视口中心。
+- **脉冲 composer chrome：** 一行安静溪水玻璃胶囊，命中 ≥44px。`#pulse-model`（muted select，inset 高光）+ `#pulse-context`（溪水描边圆环）+ `#pulse-self-improve`（右缘同伴胶囊，溪水 700 字）。换模型、读容量或唤醒都不会打开主网。不要设置页、不要第二仪表盘。调教从对话正向经验和调试过程摘取，自动进系统提示；composer 不画管理面。`#pulse-session-search` 只在 `#pulse-sessions` 展开时出现。减少透明：`#pulse-model` / `#pulse-self-improve` / `#pulse-session-search` 变实色；`#pulse-model` 只改 `background-color`，保留 chevron。`#pulse-context` 圆环变实色描边，不填底。禁止 `#pulse-memory` / `.memory-item` 死 CSS。
+- **上下文容量（#pulse-context）：** 必须钩子。溪水描边圆环，坐在模型与唤醒之间，不是按钮、不是设置页、不是 RSI 轨道、不是思考脉冲星。命中 44×44；可见圆环 Pulse 22px / 自转小窗 16px。井底 `--pulse-context-well` 极淡焦散，让空环也看得见，不是实心按钮。`role="meter"` `tabindex="-1"`。`--pulse-context-pct` 画 used/budget；`data-pressure`：`ok` 安静可见细描边、`tight` 描边更实、`full` 实色 `--creek-800` 闭环——禁止灯笼椒底、禁止 OLED、禁止牛油果。`aria-label`「上下文容量 12% · 宽裕」。title 固定「偏紧会让出较早工具结果，不会打开主网。」减少动态：无转圈，数值可瞬时到位。减少透明：track/arc 实色溪水，well 变 `--color-surface`。焦点可跳过 Tab。自转只缩小圆环，不拆成模块卡。
+- **唤醒递归自我改进：** `#pulse-self-improve` 是 composer 右缘玻璃同伴胶囊（与模型同一套 inset 高光），溪水 700 字，命中 ≥44px，不是第二颗发送，也不是仪表盘入口。自转小窗隐藏。对话框 `#self-improve-dialog` 与停机同材料：浓玻璃 sheet + 泡沫遮罩。清单/报价是定义格，不是 Bloomberg。冻结核是发丝边段落，不用灯笼椒底。文案「永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。」`#self-improve-live` 未勾选、disabled、opacity 0.5，不是开主网控件。准许开工溪水 700 填充靠右；取消 ghost 靠左。定时区 `.self-improve-cadence` 坐在控制页脚：开关 + 间隔胶囊同一行，进度再长也看得见，不是设置页、不是偏好表。`#self-improve-standing` 是下一行 44px 勾选，短说明，不写成长篇帮助。`#self-improve-horses` 紧挨定时条。中途介入 `#self-improve-pause` / `#self-improve-stop` 与取消/准许同一动作条。`#self-improve-informed` 是标题旁 ghost「看简报」。`#self-improve-horses` 是待人准许名单，空态一句。阶段简报 `#self-improve-briefing` 与线程 `.self-improve-briefing-card` 同一套紧凑 dl/事实卡，对话框里一直能打开。自转 `#self-improve-status` 是 13px muted 一行按钮（命中 ≥44px），`running` / `unread` 才加 600 + creek-700，文字备份阶段名。禁止把外环画成 RSI 轨道、禁止画成一颗小行星、禁止 OLED、Inter、牛油果、潜湖青绿。
 - **行情（#mod-tape）：** Apple Stocks 行：名称 / 迷你走势 / 最新 / ±%。市场条胶囊 BTC · SPY · QQQ · MES，左条色只标资产线身份。热点按资产线分组。禁止合成组合、禁止终端黑底。
-- **审视层动作：** 「针对挖掘」是本机溪水洗胶囊。旁边的「Grok Bot」是同伴玻璃胶囊（`--glass-tint` + 高光，命中 ≥44px），不是第二颗发送。钉住 / 保存仍是 ghost。忙碌：文案「Grok Bot 研究中…」，凹面按下，`--ease-liquid` 阻尼，不另加进度条。减少透明时玻璃变实色。
+- **审视层动作：** 「针对挖掘」是本机溪水洗胶囊，命中 ≥44px。钉住 / 保存仍是 ghost。不画 Grok Bot。忙碌：文案「挖掘中…」，凹面按下，`--ease-liquid` 阻尼，不另加进度条。减少透明时玻璃变实色。
 - **草案角标：** 12px 胶囊，muted，不抢主标题。
 - **因子行（默认折叠）：** 名称 + 资产线 + 一枚状态芯片（模拟实盘 / 拒绝 / 候选）。展开后才见 RSI 参数、门控原因、长 id。行高 ≥ 44px。
 - **市场卡 / 模拟实盘（默认折叠）：** 身份 + RSI(14) + 最新/权益一行。展开：关注列表 + 该资产线模拟成交。
@@ -355,6 +368,6 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 | 思考折叠 | summary chevron 180ms ▾→▴；减少动态则瞬时。默认折叠，等待中与回复后都可点开 |
 | 控件 hover | 180ms color/border/fill |
 | 审视胶囊忙碌 | 540ms `--ease-liquid` 凹面按下；减少动态则瞬时 |
-| 禁止 | 板块 stagger、translateY 造成网格跳动、假 iOS 锁屏视差、CSS 圈/三点当思考态 |
+| 禁止 | 板块 stagger、translateY 造成网格跳动、假 iOS 锁屏视差、CSS 圈/三点当思考态、`#pulse-context` 转圈 |
 
 `prefers-reduced-motion: reduce` 关闭过渡与 VT。

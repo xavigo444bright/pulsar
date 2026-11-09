@@ -15,6 +15,7 @@ build/
 data/*.db
 data/*.db-journal
 data/llm.local.json
+data/tapes/
 apps/web/node_modules/
 apps/web/.next/
 apps/web/out/

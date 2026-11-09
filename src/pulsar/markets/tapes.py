@@ -1,0 +1,116 @@
+"""Tape kinds and on-disk published bars.
+
+Live fetch is the default. When the venue is down, research may reuse
+bars that were saved from a previous live fetch. Those are still real
+OHLCV, labeled stale. Last-screen quotes are not a tape. Synthetic is
+never saved, never relabeled as real.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from pulsar.ports.market import Bar
+
+LIVE_TAPES = frozenset({"binance_public", "ibkr"})
+STORED_TAPES = frozenset({"binance_stored", "ibkr_stored"})
+RESEARCH_TAPES = LIVE_TAPES | STORED_TAPES
+REAL_TAPES = RESEARCH_TAPES
+
+STORED_FOR = {
+    "binance_public": "binance_stored",
+    "binance_stored": "binance_stored",
+    "ibkr": "ibkr_stored",
+    "ibkr_stored": "ibkr_stored",
+}
+
+TAPE_ZH = {
+    "binance_public": "真K线",
+    "ibkr": "TWS",
+    "binance_stored": "已存真K线",
+    "ibkr_stored": "已存真K线",
+    "synthetic": "合成",
+}
+
+
+def is_research_tape(tape: str | None) -> bool:
+    return str(tape or "") in RESEARCH_TAPES
+
+
+def is_live_tape(tape: str | None) -> bool:
+    return str(tape or "") in LIVE_TAPES
+
+
+def is_stored_tape(tape: str | None) -> bool:
+    return str(tape or "") in STORED_TAPES
+
+
+def stored_label(tape: str | None) -> str:
+    name = str(tape or "")
+    return STORED_FOR.get(name, name)
+
+
+def tape_label_zh(tape: str | None) -> str:
+    name = str(tape or "synthetic")
+    return TAPE_ZH.get(name, name)
+
+
+class TapeStore:
+    def __init__(self, root: Path | None, venue: str) -> None:
+        self.root = (Path(root) / "tapes" / venue) if root else None
+        self.venue = venue
+
+    def save(self, symbol: str, timeframe: str, bars: list[Bar], tape: str) -> None:
+        if self.root is None or not bars or not is_live_tape(tape):
+            return
+        self.root.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "tape": tape,
+            "stored_tape": stored_label(tape),
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "as_of": _iso(bars[-1].ts),
+            "first_ts": _iso(bars[0].ts),
+            "n": len(bars),
+            "bars": [row.model_dump(mode="json") for row in bars],
+        }
+        path = self._path(symbol, timeframe)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(path)
+
+    def load(self, symbol: str, timeframe: str) -> dict[str, Any] | None:
+        if self.root is None:
+            return None
+        path = self._path(symbol, timeframe)
+        if not path.is_file():
+            return None
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        raw = payload.get("bars") or []
+        bars = [Bar.model_validate(row) for row in raw if isinstance(row, dict)]
+        if not bars:
+            return None
+        origin = str(payload.get("tape") or "")
+        if origin not in LIVE_TAPES and str(payload.get("stored_tape") or "") not in STORED_TAPES:
+            return None
+        return {
+            "bars": bars,
+            "tape": stored_label(origin or str(payload.get("stored_tape") or "")),
+            "as_of": str(payload.get("as_of") or _iso(bars[-1].ts)),
+            "n": len(bars),
+        }
+
+    def _path(self, symbol: str, timeframe: str) -> Path:
+        assert self.root is not None
+        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in f"{symbol}_{timeframe}")
+        return self.root / f"{safe}.json"
+
+
+def _iso(value: object) -> str:
+    text = getattr(value, "isoformat", lambda: str(value))()
+    return str(text)
