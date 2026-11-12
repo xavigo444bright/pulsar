@@ -1,0 +1,340 @@
+"""Research report skeleton, read-only contract, and review search.
+
+The human summary carries return, drawdown, and win rate. The agent JSON
+carries the equity curve, factor attribution, market-state label, and
+failure codes. A next-step hypothesis is filed into the outer loop as a
+proposal. It is not granted here.
+
+RSI in this module means Recursive Self-Improvement. The seed momentum
+indicator is RS Index(14).
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from pulsar.recursive_self_improvement.drawdown import (
+    file_rsi_proposal,
+    hypothesis_for,
+    judge_drawdown,
+)
+
+TRIGGERS = ("experiment_complete", "decay_alert", "outer_loop_briefing")
+SCHEMA = "pulsar.report.v1"
+
+
+class ResearcherReadOnlyError(PermissionError):
+    """The researcher contract can read reports and cannot write."""
+
+
+class ReportStore:
+    def __init__(self, data_dir: Path) -> None:
+        self.root = Path(data_dir) / "reports"
+
+    def write(self, draft: dict[str, Any], *, db: Any | None = None) -> dict[str, Any]:
+        report = build_report(draft)
+        judgment = judge_drawdown(
+            drawdown=float(report["summary"]["drawdown"]),
+            limit=float(draft.get("drawdown_limit") or 0.08),
+            sharpe=_optional_float(draft.get("sharpe")),
+            excess_sharpe=_optional_float(draft.get("excess_sharpe")),
+            win_rate=_optional_float(report["summary"]["win_rate"]),
+        )
+        hypothesis = str(
+            draft.get("next_hypothesis") or hypothesis_for(judgment, report["strategy_id"])
+        )
+        report["rsi_verdict"] = judgment
+        report["next_hypothesis"] = hypothesis
+        report["triggers"] = _triggers(judgment, float(draft.get("drawdown_limit") or 0.08))
+        report["proposal"] = None
+        if db is not None:
+            stage = file_rsi_proposal(
+                db,
+                sleeve_id=report["sleeve_id"],
+                verdict=str(judgment["verdict"]),
+                drawdown=float(report["summary"]["drawdown"]),
+                hypothesis=hypothesis,
+                report_id=report["report_id"],
+                market_state=report["agent"]["market_state"],
+                strategy_id=report["strategy_id"],
+            )
+            report["proposal"] = {
+                "stage_id": stage.get("id"),
+                "status": stage.get("status"),
+                "requires_human": True,
+                "granted_scopes": stage.get("granted_scopes") or [],
+            }
+            if "outer_loop_briefing" not in report["triggers"]:
+                report["triggers"].append("outer_loop_briefing")
+        self._save(report)
+        return report
+
+    def read(self, report_id: str) -> dict[str, Any]:
+        path = self._path(report_id)
+        if not path.is_file():
+            raise KeyError(report_id)
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def search(
+        self,
+        *,
+        strategy_id: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        market_state: str | None = None,
+        db: Any | None = None,
+    ) -> dict[str, Any]:
+        rows = [ _review_row(item) for item in self._all() ]
+        if db is not None:
+            for item in db.list_research_runs(200):
+                rows.append(_run_row(item))
+        kept = []
+        for row in rows:
+            if _matches(
+                row,
+                strategy_id=strategy_id,
+                start=start,
+                end=end,
+                market_state=market_state,
+            ):
+                kept.append(row)
+        kept.sort(key=lambda row: str(row.get("created") or ""))
+        return {
+            "rows": kept,
+            "by_strategy": _group(kept, "strategy_id"),
+            "by_market_state": _group(kept, "market_state"),
+        }
+
+    def _save(self, report: dict[str, Any]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        path = self._path(str(report["report_id"]))
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
+
+    def _path(self, report_id: str) -> Path:
+        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in report_id)
+        return self.root / f"{safe}.json"
+
+    def _all(self) -> list[dict[str, Any]]:
+        if not self.root.is_dir():
+            return []
+        rows: list[dict[str, Any]] = []
+        for path in sorted(self.root.glob("rpt_*.json")):
+            try:
+                rows.append(json.loads(path.read_text(encoding="utf-8")))
+            except (OSError, json.JSONDecodeError):
+                continue
+        return rows
+
+
+class ResearcherReadOnly:
+    """Read reports at three triggers. Cannot fill, grant, or write."""
+
+    def __init__(self, store: ReportStore) -> None:
+        self.store = store
+
+    def read_at(self, trigger: str, report_id: str) -> dict[str, Any]:
+        if trigger not in TRIGGERS:
+            raise ValueError("只读契约只有实验完成、衰减告警、外环简报三个时点")
+        report = self.store.read(report_id)
+        visible = trigger in (report.get("triggers") or [])
+        return {
+            "ok": visible,
+            "trigger": trigger,
+            "writable": False,
+            "reason": None if visible else "not_at_trigger",
+            "summary": report.get("summary") if visible else None,
+            "agent": report.get("agent") if visible else None,
+            "proposal": report.get("proposal") if visible else None,
+        }
+
+    def list_at(self, trigger: str) -> list[dict[str, Any]]:
+        if trigger not in TRIGGERS:
+            raise ValueError("只读契约只有实验完成、衰减告警、外环简报三个时点")
+        found: list[dict[str, Any]] = []
+        for report in self.store._all():
+            if trigger in (report.get("triggers") or []):
+                found.append(self.read_at(trigger, str(report["report_id"])))
+        return found
+
+    def write_report(self, *_args: Any, **_kwargs: Any) -> None:
+        raise ResearcherReadOnlyError("研究员只读，不能写报告。")
+
+    def grant(self, *_args: Any, **_kwargs: Any) -> None:
+        raise ResearcherReadOnlyError("研究员只读，不能准许。")
+
+    def place_order(self, *_args: Any, **_kwargs: Any) -> None:
+        raise ResearcherReadOnlyError("研究员只读，不能写模拟簿。")
+
+
+def build_report(draft: dict[str, Any]) -> dict[str, Any]:
+    total_return = float(draft.get("total_return") or 0.0)
+    if draft.get("drawdown") is not None:
+        drawdown = float(draft["drawdown"])
+    else:
+        drawdown = float(draft.get("max_drawdown") or 0.0)
+    win_rate = float(draft.get("win_rate") or 0.0)
+    market_state = str(draft.get("market_state") or "unknown")
+    created = str(draft.get("created") or datetime.now(timezone.utc).isoformat())
+    equity = list(draft.get("equity_curve") or [])
+    attribution = list(draft.get("factor_attribution") or [])
+    failures = [str(code) for code in (draft.get("failure_codes") or [])]
+    return {
+        "schema": SCHEMA,
+        "report_id": str(draft.get("report_id") or ("rpt_" + uuid4().hex[:12])),
+        "strategy_id": str(draft.get("strategy_id") or ""),
+        "sleeve_id": str(draft.get("sleeve_id") or ""),
+        "snapshot_id": draft.get("snapshot_id"),
+        "created": created,
+        "summary": {
+            "return": total_return,
+            "drawdown": drawdown,
+            "win_rate": win_rate,
+            "text": f"收益 {total_return:.2%}，回撤 {drawdown:.2%}，胜率 {win_rate:.2%}。",
+        },
+        "agent": {
+            "equity_curve": equity,
+            "factor_attribution": attribution,
+            "market_state": market_state,
+            "failure_codes": failures,
+        },
+    }
+
+
+def report_from_backtest_metrics(
+    metrics: dict[str, Any],
+    *,
+    strategy_id: str,
+    sleeve_id: str,
+    market_state: str,
+    snapshot_id: str | None = None,
+) -> dict[str, Any]:
+    """Map an existing backtest metric dict onto the report draft fields."""
+
+    packet = metrics.get("packet") if isinstance(metrics.get("packet"), dict) else {}
+    curves = packet.get("curves") if isinstance(packet.get("curves"), dict) else {}
+    equity = metrics.get("equity_curve") or curves.get("equity") or []
+    reasons = metrics.get("reasons") or packet.get("reasons") or []
+    legs = metrics.get("factor_legs") or packet.get("factor_legs") or []
+    attribution = []
+    for leg in legs:
+        if not isinstance(leg, dict):
+            continue
+        attribution.append(
+            {
+                "factor_id": leg.get("factor_id"),
+                "contribution": leg.get("total_return"),
+            }
+        )
+    return {
+        "strategy_id": strategy_id,
+        "sleeve_id": sleeve_id,
+        "snapshot_id": snapshot_id,
+        "market_state": market_state,
+        "total_return": metrics.get("total_return") or 0.0,
+        "drawdown": metrics.get("max_drawdown") or 0.0,
+        "win_rate": metrics.get("win_rate") or 0.0,
+        "sharpe": metrics.get("sharpe"),
+        "excess_sharpe": metrics.get("excess_sharpe"),
+        "equity_curve": list(equity),
+        "factor_attribution": attribution,
+        "failure_codes": [str(code) for code in reasons],
+    }
+
+
+def _triggers(judgment: dict[str, Any], limit: float) -> list[str]:
+    triggers = ["experiment_complete"]
+    verdict = str(judgment.get("verdict") or "")
+    drawdown = float(judgment.get("drawdown") or 0.0)
+    decay = verdict in {"parameter_aging", "factor_failure", "stop"}
+    if decay or (limit > 0 and drawdown >= limit):
+        triggers.append("decay_alert")
+    return triggers
+
+
+def _review_row(report: dict[str, Any]) -> dict[str, Any]:
+    summary = report.get("summary") or {}
+    agent = report.get("agent") or {}
+    return {
+        "source": "report",
+        "id": report.get("report_id"),
+        "strategy_id": report.get("strategy_id"),
+        "created": report.get("created"),
+        "market_state": agent.get("market_state") or "unknown",
+        "total_return": summary.get("return"),
+        "drawdown": summary.get("drawdown"),
+        "win_rate": summary.get("win_rate"),
+        "failure_codes": list(agent.get("failure_codes") or []),
+    }
+
+
+def _run_row(row: dict[str, Any]) -> dict[str, Any]:
+    summary = row.get("summary") if isinstance(row.get("summary"), dict) else {}
+    return {
+        "source": "research_run",
+        "id": row.get("id"),
+        "strategy_id": (
+            summary.get("strategy_id")
+            or summary.get("factor_id")
+            or summary.get("asteroid_id")
+        ),
+        "created": row.get("created"),
+        "market_state": summary.get("market_state") or "unknown",
+        "total_return": summary.get("total_return"),
+        "drawdown": summary.get("max_drawdown") or summary.get("drawdown"),
+        "win_rate": summary.get("win_rate"),
+        "failure_codes": list(summary.get("failure_codes") or summary.get("reasons") or []),
+    }
+
+
+def _matches(
+    row: dict[str, Any],
+    *,
+    strategy_id: str | None,
+    start: str | None,
+    end: str | None,
+    market_state: str | None,
+) -> bool:
+    if strategy_id and row.get("strategy_id") != strategy_id:
+        return False
+    if market_state and row.get("market_state") != market_state:
+        return False
+    created = str(row.get("created") or "")
+    if start and created < start:
+        return False
+    if end and created > end:
+        return False
+    return True
+
+
+def _group(rows: list[dict[str, Any]], key: str) -> dict[str, dict[str, Any]]:
+    groups: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        name = str(row.get(key) or "unknown")
+        bucket = groups.setdefault(name, {"n": 0, "returns": []})
+        bucket["n"] += 1
+        value = row.get("total_return")
+        if isinstance(value, (int, float)):
+            bucket["returns"].append(float(value))
+    out: dict[str, dict[str, Any]] = {}
+    for name, bucket in groups.items():
+        values: list[float] = bucket["returns"]
+        out[name] = {
+            "n": bucket["n"],
+            "mean_return": (sum(values) / len(values)) if values else None,
+        }
+    return out
+
+
+def _optional_float(value: Any) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
