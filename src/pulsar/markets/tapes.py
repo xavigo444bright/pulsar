@@ -4,6 +4,11 @@ Live fetch is the default. When the venue is down, research may reuse
 bars that were saved from a previous live fetch. Those are still real
 OHLCV, labeled stale. Last-screen quotes are not a tape. Synthetic is
 never saved, never relabeled as real.
+
+This directory is the short tape cache. A short pull may replace
+``symbol_timeframe.json``. It must not replace a research snapshot.
+Frozen research snapshots live under ``research_snapshots/`` and are
+addressed by snapshot id.
 """
 
 from __future__ import annotations
@@ -25,6 +30,9 @@ STORED_FOR = {
     "ibkr": "ibkr_stored",
     "ibkr_stored": "ibkr_stored",
 }
+
+SHORT_CACHE_KIND = "short_cache"
+RESEARCH_SNAPSHOT_KIND = "research_snapshot"
 
 TAPE_ZH = {
     "binance_public": "真K线",
@@ -66,7 +74,11 @@ class TapeStore:
         if self.root is None or not bars or not is_live_tape(tape):
             return
         self.root.mkdir(parents=True, exist_ok=True)
+        path = self._path(symbol, timeframe)
+        if _is_research_snapshot(path):
+            return
         payload = {
+            "kind": SHORT_CACHE_KIND,
             "tape": tape,
             "stored_tape": stored_label(tape),
             "symbol": symbol,
@@ -76,7 +88,6 @@ class TapeStore:
             "n": len(bars),
             "bars": [row.model_dump(mode="json") for row in bars],
         }
-        path = self._path(symbol, timeframe)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
@@ -114,3 +125,15 @@ class TapeStore:
 def _iso(value: object) -> str:
     text = getattr(value, "isoformat", lambda: str(value))()
     return str(text)
+
+
+def _is_research_snapshot(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(payload, dict):
+        return False
+    return payload.get("kind") == RESEARCH_SNAPSHOT_KIND or bool(payload.get("frozen"))
