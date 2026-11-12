@@ -4,12 +4,17 @@ from pulsar.db import Database
 from pulsar.markets.paper import PaperBook
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
 from pulsar.ports.market import Order
+from pulsar.risk.gates import GateFinding, evaluate_gates
 from pulsar.risk.killswitch import KillSwitch
 from pulsar.risk.limits import BookLimits, book_for_market
 
 
 class RiskOfficer:
-    """May trip the kill switch. May not invent new limits or place orders."""
+    """May trip the kill switch on a live daily-loss breach. May not invent limits.
+
+    Drawdown is recorded for Recursive Self-Improvement. It does not trip
+    the kill switch on paper, sandbox, backtest, or live.
+    """
 
     name = "risk_officer"
 
@@ -24,14 +29,31 @@ class RiskOfficer:
         self.decision = decision
         self.kill = kill
         self.books = books
+        self.last_findings: list[GateFinding] = []
+        self.last_drawdown = 0.0
+        self.last_daily_loss = 0.0
+        self._exposure_confirmed: set[tuple[str, str]] = set()
 
-    def review_book(self, market_id: str, book: PaperBook) -> KillSwitch:
+    def confirm_symbol_exposure(self, market_id: str, symbol: str) -> None:
+        self._exposure_confirmed.add((market_id, symbol))
+
+    def drawdown_input(self) -> dict[str, float | bool]:
+        return {
+            "drawdown_pct": self.last_drawdown,
+            "daily_loss_pct": self.last_daily_loss,
+            "hard_stop": False,
+        }
+
+    def review_book(self, market_id: str, book: PaperBook, *, live: bool = False) -> KillSwitch:
         key = book_for_market(market_id)
         limits = self.books[key]
         dd = book.drawdown_pct()
         daily = book.daily_loss_pct()
+        self.last_drawdown = dd
+        self.last_daily_loss = daily
         state = {
             "kill_already": self.kill.tripped,
+            "live": live,
             "drawdown_pct": dd,
             "daily_loss_pct": daily,
             "max_drawdown_pct": limits.max_drawdown_pct,
@@ -43,19 +65,29 @@ class RiskOfficer:
                 questions={
                     "should_trip_kill": Question(
                         type="noul",
-                        instructions="Hard risk limits are already breached.",
+                        instructions="Daily loss on live can trip. Drawdown cannot.",
                     )
                 },
             )
         )
-        advisory = float(noul.answers["should_trip_kill"].noul)  # type: ignore[union-attr]
-        self.db.log_decision(noul.backend, {"market": market_id}, noul.answers["should_trip_kill"].model_dump())
-        if dd >= limits.max_drawdown_pct:
-            self._trip(key, f"drawdown {dd:.2%} >= {limits.max_drawdown_pct:.2%}", market_id)
-        elif daily >= limits.max_daily_loss_pct:
+        self.db.log_decision(
+            noul.backend,
+            {"market": market_id, "live": live},
+            noul.answers["should_trip_kill"].model_dump(),
+        )
+        self.db.add_risk_event(
+            key,
+            "drawdown",
+            {
+                "reason": "recorded_for_rsi",
+                "market_id": market_id,
+                "drawdown_pct": dd,
+                "live": live,
+                "hard_stop": False,
+            },
+        )
+        if live and daily >= limits.max_daily_loss_pct:
             self._trip(key, f"daily loss {daily:.2%} >= {limits.max_daily_loss_pct:.2%}", market_id)
-        elif advisory >= 0.95 and (dd >= limits.max_drawdown_pct * 0.98):
-            self._trip(key, "decisionport_kill_advisory", market_id)
         return self.kill
 
     def allow_order(
@@ -72,15 +104,37 @@ class RiskOfficer:
             return False, f"kill_switch:{self.kill.reason}"
         key = book_for_market(market_id)
         limits = self.books[key]
-        notional = order.quantity * price
-        equity = max(book.equity(), 1.0)
-        if notional / equity > limits.max_notional_pct:
-            return False, "notional_limit"
+        findings = evaluate_gates(
+            book=book,
+            order=order,
+            price=price,
+            limits=limits,
+            live=live_enabled,
+        )
+        self.last_findings = findings
         if grokbot_scope != "local" and live_enabled:
             return False, "grokbot_cannot_live"
         if live_enabled and not promoted:
             return False, "not_promoted"
-        self.review_book(market_id, book)
+        if live_enabled:
+            position = _finding(findings, "position_cap")
+            if position.breached:
+                return False, "notional_limit"
+            exposure = _finding(findings, "symbol_exposure")
+            if exposure.breached and (market_id, order.symbol) not in self._exposure_confirmed:
+                self.db.add_risk_event(
+                    key,
+                    "symbol_exposure",
+                    {
+                        "reason": "needs_human",
+                        "market_id": market_id,
+                        "symbol": order.symbol,
+                        "detail": exposure.detail,
+                        "hard_block": False,
+                    },
+                )
+                return False, "exposure_needs_human"
+        self.review_book(market_id, book, live=live_enabled)
         if self.kill.tripped:
             return False, f"kill_switch:{self.kill.reason}"
         return True, "ok"
@@ -89,3 +143,10 @@ class RiskOfficer:
         self.kill.trip(reason, book)
         self.db.add_risk_event(book, "kill", {"reason": reason, "market_id": market_id})
         self.db.audit(self.name, "kill_switch", {"reason": reason, "market": market_id})
+
+
+def _finding(findings: list[GateFinding], gate: str) -> GateFinding:
+    for row in findings:
+        if row.gate == gate:
+            return row
+    raise KeyError(gate)

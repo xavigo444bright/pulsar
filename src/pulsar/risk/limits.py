@@ -7,10 +7,23 @@ from pulsar.config import Settings
 
 @dataclass
 class BookLimits:
+    """Position cap, daily-loss cap, and the drawdown figure RSI reads.
+
+    ``max_drawdown_pct`` is an input to Recursive Self-Improvement.
+    It is not a fourth live hard gate. ``max_symbol_exposure_pct``
+    defaults to the position cap when omitted.
+    """
+
     name: str
     max_notional_pct: float
     max_daily_loss_pct: float
     max_drawdown_pct: float
+    max_symbol_exposure_pct: float | None = None
+
+    def symbol_exposure_cap(self) -> float:
+        if self.max_symbol_exposure_pct is None:
+            return self.max_notional_pct
+        return self.max_symbol_exposure_pct
 
 
 def limits_from_settings(settings: Settings) -> dict[str, BookLimits]:

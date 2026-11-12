@@ -158,9 +158,20 @@ def test_kill_switch_blocks_orders(tmp_path: Path):
     book = markets.spot_book
     book.peak_equity = 100_000
     book.cash = 90_000
-    # 10% drawdown vs 8% cap
-    risk.review_book("binance_spot", book)
-    assert kill.tripped
+    # 10% drawdown is recorded for RSI. It does not trip the kill switch.
+    risk.review_book("binance_spot", book, live=False)
+    assert not kill.tripped
+    ok, reason = risk.allow_order(
+        "binance_spot",
+        Order(symbol="BTCUSDT", side="buy", quantity=0.001),
+        book,
+        price=40_000,
+        live_enabled=False,
+        promoted=True,
+        grokbot_scope="local",
+    )
+    assert ok and reason == "ok"
+    kill.trip("manual", "spot")
     ok, reason = risk.allow_order(
         "binance_spot",
         Order(symbol="BTCUSDT", side="buy", quantity=0.001),

@@ -78,13 +78,14 @@ class RuleDecisionPort:
             folds_failed = int(state.get("folds_failed", 0))
             return _clamp(0.15 + 0.12 * complexity + 0.2 * folds_failed)
         if name in {"should_trip_kill", "kill"}:
+            # Drawdown is an input to Recursive Self-Improvement, not a kill.
             if state.get("kill_already"):
                 return 1.0
-            dd = float(state.get("drawdown_pct", 0.0))
+            if not state.get("live"):
+                return 0.05
             daily = float(state.get("daily_loss_pct", 0.0))
-            max_dd = float(state.get("max_drawdown_pct", 0.08))
             max_daily = float(state.get("max_daily_loss_pct", 0.02))
-            if dd >= max_dd or daily >= max_daily:
+            if daily >= max_daily:
                 return 0.99
             return 0.05
         if name == "claim_holds":
