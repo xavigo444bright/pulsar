@@ -9,6 +9,7 @@ from pulsar.markets.registry import MarketRegistry
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
 from pulsar.research.failures import kin_of_failures, record_failure
 from pulsar.research.harness import HarnessSpec
+from pulsar.research.required_reading import RequiredReading, assert_required_reading
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
 from pulsar.research.rsi.miner import candidate_universe, spec_by_id
 from pulsar.sleeves import SLEEVES, Sleeve, watchlist_for
@@ -40,7 +41,10 @@ class PromotionMachine:
         memories_by_sleeve: dict[str, list[dict[str, Any]]] | None = None,
         run_id: str | None = None,
         factor_ids: tuple[str, ...] | None = None,
+        required_reading: RequiredReading | None = None,
     ) -> list[PromotionRecord]:
+        reading = assert_required_reading(required_reading)
+        memories_by_sleeve = reading.memories_by_sleeve
         sleeves = SLEEVES if not sleeve_ids else tuple(s for s in SLEEVES if s.id in sleeve_ids)
         bars_by_sleeve = {
             sleeve.id: markets.get(sleeve.market_id).candles(sleeve.symbol, limit=800) for sleeve in sleeves

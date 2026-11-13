@@ -8,6 +8,11 @@ from pulsar.promotion.machine import PromotionRecord
 from pulsar.research.archive import reason_label
 from pulsar.research.brain import coerce_next_action, journal_for
 from pulsar.research.harness import HarnessSpec
+from pulsar.research.required_reading import (
+    LAYER4_MARK,
+    LAYER5_MARK,
+    RequiredReadingError,
+)
 from pulsar.research.rsi.family import BASELINE_ID
 from pulsar.research.rsi.miner import candidate_universe, describe_for_llm
 
@@ -51,7 +56,13 @@ class Researcher:
         lessons: list[dict[str, Any]] | None = None,
         sentiment: str | None = None,
         knowledge: str | None = None,
+        require_layers: bool = False,
     ) -> str:
+        if require_layers:
+            if lessons is None:
+                raise RequiredReadingError("第五层教训未读入研究循环")
+            if memories is None:
+                raise RequiredReadingError("第四层相关失败未读入研究循环")
         specs = harness.universe() if harness else candidate_universe()
         lines = [describe_for_llm(specs)]
         if harness:
@@ -63,16 +74,22 @@ class Researcher:
                 lines.append(f"Notes: {harness.notes}")
         if sentiment:
             lines.append(sentiment)
-            lines.append("舆情只是笔记，不能当成过门或晋升证据。")
-        if lessons:
+            lines.append("舆情只是笔记，不能当成晋升证据。")
+        if require_layers or lessons:
+            lines.append(LAYER5_MARK)
             lines.append("Recursive self-improve lessons (must change the next cycle, never repeat noop knobs):")
-            for row in lessons[:8]:
+            wrote = False
+            for row in lessons or []:
                 text = str(row.get("lesson") or "").strip()
                 if text:
                     lines.append(f"- {text}")
-        if memories:
-            retrieved = [row for row in memories if row.get("retrieved")]
-            rest = [row for row in memories if not row.get("retrieved")]
+                    wrote = True
+            if not wrote:
+                lines.append("（本轮没有新教训，仍须过这一层再开跑。）")
+        if require_layers or memories:
+            lines.append(LAYER4_MARK)
+            retrieved = [row for row in (memories or []) if row.get("retrieved")]
+            rest = [row for row in (memories or []) if not row.get("retrieved")]
             if retrieved:
                 lines.append(
                     "Retrieved failures for these factors (rank is the factor, not recency; do not repeat them):"
@@ -83,6 +100,8 @@ class Researcher:
                 lines.append("Recent failures (do not repeat these hypotheses):")
                 for row in rest:
                     lines.append(f"- {row.get('title')}: {_memory_reason(row)}")
+            if not retrieved and not rest:
+                lines.append("（本轮没有对得上的失败，仍须过这一层再开跑。）")
         if knowledge and knowledge.strip():
             lines.append(knowledge.strip())
         return "\n".join(lines)

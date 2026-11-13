@@ -114,7 +114,12 @@ from pulsar.research.fills import (
     plan_fill,
     tradable_sign,
 )
-from pulsar.research.archive import memories_for_research, query_archive, reason_from_text
+from pulsar.dev.reflux import append_diary_note, reflux_session
+from pulsar.research.archive import query_archive, reason_from_text
+from pulsar.research.required_reading import (
+    assert_prompt_read,
+    load_required_reading,
+)
 from pulsar.research.honesty import audit_metrics, audit_season
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl, replay_notes, symbol_reads
@@ -633,17 +638,8 @@ class Runtime:
             if harness is not None and len(target_ids) == 1:
                 by_sleeve[target_ids[0]] = harness
             focus_ids = list(factor_ids) if factor_ids else None
-            memories_by_sleeve = {}
-            for sid in target_ids:
-                ids = focus_ids
-                if ids is None:
-                    ids = [spec.id for spec in by_sleeve[sid].universe()]
-                memories_by_sleeve[sid] = memories_for_research(
-                    self.db,
-                    sid,
-                    by_sleeve[sid].memory_topk,
-                    ids,
-                )
+            reading = load_required_reading(self.db, target_ids, by_sleeve, focus_ids)
+            memories_by_sleeve = reading.memories_by_sleeve
             records = self.validator.run_gauntlet(
                 self.markets,
                 live_enabled=self.settings.live_enabled(),
@@ -652,24 +648,38 @@ class Runtime:
                 memories_by_sleeve=memories_by_sleeve,
                 run_id=run_id,
                 factor_ids=factor_ids,
+                required_reading=reading,
             )
             journals = self._write_mining_journals(records, memories_by_sleeve)
             fills = self._signal_fills(records) if place_fills else []
             knowledge = "\n\n".join(
                 render_sleeve_card(sleeve_card(self.db, sid)) for sid in target_ids
             )
-            prompt = None
+            sentiment_notes = compact_notes(self.db.latest_sentiment() or {})
             if len(target_ids) == 1:
                 sid = target_ids[0]
                 prompt = self.researcher.prompt_block(
                     by_sleeve[sid],
-                    memories_by_sleeve[sid],
-                    self.db.list_self_improve_lessons(40),
-                    compact_notes(self.db.latest_sentiment() or {}),
+                    reading.for_sleeve(sid),
+                    reading.lessons_for_researcher(),
+                    sentiment_notes,
                     knowledge,
+                    require_layers=True,
                 )
-            elif knowledge:
-                prompt = "本轮各资产线知识卡片都要读。\n\n" + knowledge
+            else:
+                bundled: list[dict[str, Any]] = []
+                for sid in target_ids:
+                    bundled.extend(reading.for_sleeve(sid))
+                prefix = "本轮各资产线知识卡片都要读。\n\n" if knowledge else ""
+                prompt = prefix + self.researcher.prompt_block(
+                    None,
+                    bundled,
+                    reading.lessons_for_researcher(),
+                    sentiment_notes,
+                    knowledge,
+                    require_layers=True,
+                )
+            assert_prompt_read(prompt)
             tape = {
                 sid: getattr(self.markets.get(SLEEVE_BY_ID[sid].market_id), "tape_source", "synthetic")
                 for sid in target_ids
@@ -1538,6 +1548,12 @@ class Runtime:
         summary, until, history = fold_history(pending, prior, prior_until, budget_chars=budget)
         if summary != prior or until != prior_until:
             self.db.set_chat_summary(sid, summary, until)
+            self._write_session_diary(
+                sid,
+                kind="context_fold",
+                title=str(session.get("title") or "会话要点"),
+                summary=summary,
+            )
         memories = self.db.list_pulse_memories(12)
         self._chat_session_id = sid
         prior_assistant = ""
@@ -1570,6 +1586,13 @@ class Runtime:
             )
             extra = result.get("context") if isinstance(result.get("context"), dict) else None
             result["context"] = self._context_meter(sid, extra)
+            if str(result["context"].get("pressure") or "") in {"tight", "full"}:
+                self._write_session_diary(
+                    sid,
+                    kind="context_pressure",
+                    title=str(session.get("title") or "会话要点"),
+                    summary=summary or str(result.get("reply") or ""),
+                )
             event = dict(event)
             event["result"] = result
             return event
@@ -1939,10 +1962,53 @@ class Runtime:
             return {"ok": False, "reason": "unknown_session"}
         return {"ok": True, "session": row}
 
+    def end_session(self, session_id: str) -> dict[str, Any]:
+        row = self.db.get_chat_session(session_id)
+        if row is None:
+            return {"ok": False, "reason": "unknown_session"}
+        summary = str(row.get("summary") or "").strip()
+        if not summary:
+            bits = []
+            for item in self.db.list_chat_messages(session_id, limit=12):
+                text = str(item.get("content") or "").strip()
+                if text:
+                    bits.append(text[:240])
+            summary = " ".join(bits)
+        draft = reflux_session(
+            self.settings.pulsar_data_dir,
+            self.db,
+            session_id=session_id,
+            title=str(row.get("title") or "会话结束"),
+            summary=summary,
+        )
+        return {"ok": True, "session_id": session_id, "reflux": draft}
+
     def delete_session(self, session_id: str) -> dict[str, Any]:
+        ended = self.end_session(session_id)
+        if not ended.get("ok"):
+            return ended
         if not self.db.delete_chat_session(session_id):
             return {"ok": False, "reason": "unknown_session"}
-        return {"ok": True}
+        return {"ok": True, "session_id": session_id}
+
+    def _write_session_diary(
+        self,
+        session_id: str,
+        *,
+        kind: str,
+        title: str,
+        summary: str,
+    ) -> dict[str, Any]:
+        try:
+            return append_diary_note(
+                self.settings.pulsar_data_dir,
+                session_id=session_id,
+                title=title,
+                summary=summary,
+                kind=kind,
+            )
+        except OSError:
+            return {}
 
     def remember(self, title: str, body: str) -> dict[str, Any]:
         text = (body or "").strip()

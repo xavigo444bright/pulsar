@@ -7,6 +7,13 @@ import typer
 import uvicorn
 
 from pulsar.config import get_settings
+from pulsar.dev.reflux import (
+    assert_reviewed_for_commit,
+    high_weight_failures,
+    list_diary_notes,
+    mark_reviewed,
+    write_handoff_draft,
+)
 from pulsar.runtime import build_runtime
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Pulsar paper-first wealth agent")
@@ -156,6 +163,44 @@ def live_status() -> None:
                 "flag": settings.pulsar_live,
                 "confirm_set": bool(settings.pulsar_live_confirm),
             }
+        )
+    )
+
+
+@app.command(hidden=True)
+def reflux(
+    mark_reviewed_path: Path | None = typer.Option(
+        None,
+        "--mark-reviewed",
+        help="Stamp a draft as reviewed. Developer gate only.",
+    ),
+    check: Path | None = typer.Option(
+        None,
+        "--check",
+        help="Exit with error unless a person reviewed this draft.",
+    ),
+) -> None:
+    """Write a developer-side reflux draft from session notes and heavy failures.
+
+    Hidden from default help. Pulse users never see these files.
+    A person on the development side must review the draft before it can be committed.
+    """
+    if mark_reviewed_path is not None:
+        path = mark_reviewed(mark_reviewed_path)
+        typer.echo(json.dumps({"ok": True, "reviewed": True, "path": str(path)}))
+        return
+    if check is not None:
+        assert_reviewed_for_commit(check)
+        typer.echo(json.dumps({"ok": True, "reviewed": True, "path": str(check)}))
+        return
+    rt = build_runtime()
+    notes = list_diary_notes(rt.settings.pulsar_data_dir)
+    failures = high_weight_failures(rt.db)
+    path = write_handoff_draft(rt.settings.pulsar_data_dir, notes=notes, failures=failures)
+    typer.echo(
+        json.dumps(
+            {"ok": True, "draft": str(path), "reviewed": False, "notes": len(notes), "failures": len(failures)},
+            default=str,
         )
     )
 

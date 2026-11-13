@@ -16,6 +16,7 @@ data/*.db
 data/*.db-journal
 data/llm.local.json
 data/tapes/
+data/dev/
 apps/web/node_modules/
 apps/web/.next/
 apps/web/out/
