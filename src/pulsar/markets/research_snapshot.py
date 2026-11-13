@@ -33,14 +33,259 @@ class SnapshotPermissionError(PermissionError):
     """A bound snapshot cannot be changed without approval."""
 
 
+class SnapshotMismatchError(ValueError):
+    """Replayed snapshot is not the requested symbol or timeframe."""
+
+
 def load_snapshot_bars(data_dir: Path, snapshot_id: str) -> list[Bar]:
-    """Thin replay hook. Sandbox and backtest load bars by snapshot id.
+    """Replay bars by snapshot id. Season and backtest use this, not ``tapes/``.
 
     This does not read or write the short tape cache, and it does not
     import a sandbox implementation.
     """
 
     return ResearchSnapshotStore(data_dir).replay(snapshot_id)
+
+
+def snapshot_feed_key(venue: str, symbol: str, timeframe: str) -> str:
+    return f"{venue}:{symbol}:{timeframe}"
+
+
+def freeze_research_bars(
+    data_dir: Path | None,
+    *,
+    symbol: str,
+    timeframe: str,
+    venue: str,
+    bars: list[Bar],
+    tape: str,
+    snapshot_id: str | None = None,
+    conclusion_id: str | None = None,
+) -> dict[str, Any]:
+    """Freeze the bar set a conclusion uses, or replay an existing snapshot id.
+
+    Callers must keep using the returned bars. They must not read ``tapes/``
+    again for this conclusion. A later short pull cannot change these bytes.
+    """
+
+    if snapshot_id:
+        if data_dir is None:
+            raise ValueError("按研究快照编号取 K 线需要 data_dir")
+        spec = ResearchSnapshotStore(data_dir).get(snapshot_id)
+        assert_snapshot_match(spec, symbol=symbol, timeframe=timeframe)
+        replayed = load_snapshot_bars(data_dir, snapshot_id)
+        _bind_optional(data_dir, snapshot_id, conclusion_id)
+        return {**spec, "bars": replayed, "tape": spec.get("tape") or tape}
+    rows = list(bars or [])
+    if not rows or data_dir is None:
+        return {
+            "snapshot_id": None,
+            "bars": rows,
+            "tape": tape,
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "venue": venue,
+            "frozen": False,
+        }
+    spec = ResearchSnapshotStore(data_dir).freeze(
+        symbol=symbol,
+        timeframe=timeframe,
+        venue=venue,
+        bars=rows,
+        as_of=rows[-1].ts,
+        tape=tape,
+    )
+    sid = str(spec["snapshot_id"])
+    replayed = load_snapshot_bars(data_dir, sid)
+    _bind_optional(data_dir, sid, conclusion_id)
+    return {**spec, "bars": replayed, "tape": tape}
+
+
+def pull_and_freeze_bars(
+    data_dir: Path | None,
+    market: Any,
+    symbol: str,
+    *,
+    timeframe: str = "1h",
+    limit: int = 800,
+    snapshot_id: str | None = None,
+    conclusion_id: str | None = None,
+) -> dict[str, Any]:
+    """Pull once only when no snapshot id is given, then always replay the freeze."""
+
+    venue = str(getattr(market, "market_id", None) or "unknown")
+    tape = str(
+        getattr(market, "tape_source", None) or getattr(market, "_last_tape", None) or "synthetic"
+    )
+    if snapshot_id:
+        return freeze_research_bars(
+            data_dir,
+            symbol=symbol,
+            timeframe=timeframe,
+            venue=venue,
+            bars=[],
+            tape=tape,
+            snapshot_id=snapshot_id,
+            conclusion_id=conclusion_id,
+        )
+    pulled: list[Bar] = []
+    if market is not None:
+        pulled = list(market.candles(symbol, timeframe=timeframe, limit=limit) or [])
+        tape = str(
+            getattr(market, "tape_source", None)
+            or getattr(market, "_last_tape", None)
+            or tape
+        )
+        venue = str(getattr(market, "market_id", None) or venue)
+    return freeze_research_bars(
+        data_dir,
+        symbol=symbol,
+        timeframe=timeframe,
+        venue=venue,
+        bars=pulled,
+        tape=tape,
+        conclusion_id=conclusion_id,
+    )
+
+
+def _norm_symbol(value: str) -> str:
+    return "".join(ch for ch in str(value or "").upper() if ch.isalnum())
+
+
+def _norm_timeframe(value: str) -> str:
+    return str(value or "").strip().lower()
+
+
+def assert_snapshot_match(spec: dict[str, Any], *, symbol: str, timeframe: str) -> None:
+    got_symbol = str(spec.get("symbol") or "")
+    got_timeframe = str(spec.get("timeframe") or "")
+    if _norm_symbol(got_symbol) != _norm_symbol(symbol):
+        raise SnapshotMismatchError(f"研究快照品种对不上：这份是 {got_symbol}，要的是 {symbol}。")
+    if _norm_timeframe(got_timeframe) != _norm_timeframe(timeframe):
+        raise SnapshotMismatchError(f"研究快照周期对不上：这份是 {got_timeframe}，要的是 {timeframe}。")
+
+
+def research_bar_limit(sleeve_id: str, *, window: dict[str, Any] | None = None) -> int:
+    """Season and full-window backtest pull the same number of bars."""
+
+    from pulsar.backtest.window import fetch_limit
+    from pulsar.sleeves import quote_timeframe
+
+    tf = quote_timeframe(sleeve_id)
+    wid = str((window or {}).get("id") or "max")
+    if window is not None and wid not in {"", "max"}:
+        return int(fetch_limit(tf, window))
+    return 800
+
+
+def load_research_bars(
+    data_dir: Path | None,
+    market: Any,
+    symbol: str,
+    *,
+    sleeve_id: str,
+    snapshot_id: str | None = None,
+    snapshot_ids: dict[str, str] | None = None,
+    conclusion_id: str | None = None,
+    window: dict[str, Any] | str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    bars: list[Bar] | None = None,
+) -> dict[str, Any]:
+    """One freeze/replay entry for season and backtest.
+
+    Timeframe comes from the sleeve: US equity and futures are daily, crypto spot is hourly.
+    Replay checks symbol and timeframe against the snapshot. A later short tape cannot replace it.
+    """
+
+    from pulsar.backtest.window import resolve_window, slice_bars
+    from pulsar.sleeves import SLEEVE_BY_ID, quote_timeframe
+
+    sleeve = SLEEVE_BY_ID.get(sleeve_id)
+    tf = quote_timeframe(sleeve_id)
+    venue = str(
+        (sleeve.market_id if sleeve else None)
+        or getattr(market, "market_id", None)
+        or "unknown"
+    )
+    key = snapshot_feed_key(venue, symbol, tf)
+    feed = snapshot_ids if snapshot_ids is not None else {}
+    sid = snapshot_id or feed.get(key)
+    tape = str(
+        getattr(market, "tape_source", None) or getattr(market, "_last_tape", None) or "synthetic"
+    )
+    if sid:
+        packed = freeze_research_bars(
+            data_dir,
+            symbol=symbol,
+            timeframe=tf,
+            venue=venue,
+            bars=[],
+            tape=tape,
+            snapshot_id=sid,
+            conclusion_id=conclusion_id,
+        )
+        packed["feed_key"] = key
+        packed["timeframe"] = packed.get("timeframe") or tf
+        if snapshot_ids is not None and packed.get("snapshot_id"):
+            snapshot_ids[key] = str(packed["snapshot_id"])
+        return packed
+
+    pulled: list[Bar] = list(bars) if bars is not None else []
+    win_id = "max"
+    limit_window: dict[str, Any] | None = None
+    if isinstance(window, dict):
+        win_id = str(window.get("id") or "max")
+        limit_window = window
+    elif window:
+        win_id = str(window)
+    if bars is None and market is not None:
+        limit = research_bar_limit(sleeve_id, window=limit_window if win_id not in {"", "max"} else None)
+        try:
+            pulled = list(market.candles(symbol, timeframe=tf, limit=limit) or [])
+        except Exception:  # noqa: BLE001
+            pulled = []
+        tape = str(
+            getattr(market, "tape_source", None) or getattr(market, "_last_tape", None) or tape
+        )
+    rows = pulled
+    if rows and win_id not in {"", "max"}:
+        resolved = resolve_window(
+            timeframe=tf,
+            bars=rows,
+            window=None if win_id == "custom" else win_id,
+            start=start,
+            end=end,
+        )
+        if resolved.get("id") != "max":
+            rows = slice_bars(rows, resolved["start"], resolved["end"])
+    packed = freeze_research_bars(
+        data_dir,
+        symbol=symbol,
+        timeframe=tf,
+        venue=venue,
+        bars=rows,
+        tape=tape,
+        conclusion_id=conclusion_id,
+    )
+    packed["feed_key"] = key
+    packed["timeframe"] = packed.get("timeframe") or tf
+    if snapshot_ids is not None and packed.get("snapshot_id"):
+        snapshot_ids[key] = str(packed["snapshot_id"])
+    return packed
+
+
+def _bind_optional(data_dir: Path, snapshot_id: str, conclusion_id: str | None) -> None:
+    if not conclusion_id:
+        return
+    try:
+        ResearchSnapshotStore(data_dir).bind(
+            snapshot_id,
+            conclusion_id=conclusion_id,
+            state="in_progress",
+        )
+    except (KeyError, SnapshotPermissionError, ValueError):
+        return
 
 
 class ResearchSnapshotStore:

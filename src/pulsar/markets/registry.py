@@ -14,6 +14,7 @@ class MarketRegistry:
         live = settings.live_enabled()
         tape = settings.pulsar_remote_tape
         data_dir = settings.pulsar_data_dir
+        self.data_dir = data_dir
         spot_mode = "live" if live and not settings.binance_testnet else ("testnet" if settings.binance_testnet else "sim")
         self.spot_book = PaperBook("binance_spot", cash, fee_bps=5.0, mode=spot_mode)
         self.equity_book = PaperBook("ibkr_equity", cash, fee_bps=1.0, mode="paper")

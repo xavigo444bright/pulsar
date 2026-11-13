@@ -37,6 +37,9 @@ def test_season_rsi14_is_seed_champion_and_can_lose(tmp_path: Path):
     champ = rt.db.champion_factor("crypto_spot")
     assert champ
     matches = detail["matches"]
+    snaps = detail.get("snapshot_ids") or {}
+    assert snaps
+    assert all(str(value).startswith("snap_") for value in snaps.values())
     assert matches[0]["challenger"] == "noise_control"
     assert matches[0]["state"] == "rejected"
     assert not matches[0]["belt_changed"]

@@ -6,6 +6,7 @@ from typing import Any
 from pulsar.backtest.gates import GateReport, evaluate_factor, fragility_diagnostic
 from pulsar.db import Database
 from pulsar.markets.registry import MarketRegistry
+from pulsar.markets.research_snapshot import load_research_bars
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
 from pulsar.research.failures import kin_of_failures, record_failure
 from pulsar.research.harness import HarnessSpec
@@ -41,14 +42,29 @@ class PromotionMachine:
         memories_by_sleeve: dict[str, list[dict[str, Any]]] | None = None,
         run_id: str | None = None,
         factor_ids: tuple[str, ...] | None = None,
+        snapshot_ids: dict[str, str] | None = None,
+        snapshot_conclusion_id: str | None = None,
         required_reading: RequiredReading | None = None,
     ) -> list[PromotionRecord]:
         reading = assert_required_reading(required_reading)
         memories_by_sleeve = reading.memories_by_sleeve
         sleeves = SLEEVES if not sleeve_ids else tuple(s for s in SLEEVES if s.id in sleeve_ids)
-        bars_by_sleeve = {
-            sleeve.id: markets.get(sleeve.market_id).candles(sleeve.symbol, limit=800) for sleeve in sleeves
-        }
+        feed = snapshot_ids if snapshot_ids is not None else {}
+        conclusion_id = snapshot_conclusion_id or (f"run_{run_id}" if run_id else None)
+        bars_by_sleeve: dict[str, list[Any]] = {}
+        snap_by_sleeve: dict[str, str | None] = {}
+        tape_by_sleeve: dict[str, str] = {}
+        for sleeve in sleeves:
+            bars, snap, tape = _bars_from_snapshot(
+                markets,
+                sleeve,
+                sleeve.symbol,
+                feed,
+                conclusion_id,
+            )
+            bars_by_sleeve[sleeve.id] = bars
+            snap_by_sleeve[sleeve.id] = snap
+            tape_by_sleeve[sleeve.id] = tape
         records: list[PromotionRecord] = []
         reports_by_factor: dict[str, dict[str, GateReport]] = {}
         upserted: set[str] = set()
@@ -83,7 +99,10 @@ class PromotionMachine:
                     continue
                 report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
                 market = markets.get(sleeve.market_id)
-                report.metrics["tape"] = getattr(market, "tape_source", "synthetic")
+                report.metrics["tape"] = tape_by_sleeve[sleeve.id] or getattr(
+                    market, "tape_source", "synthetic"
+                )
+                report.metrics["snapshot_id"] = snap_by_sleeve[sleeve.id]
                 report.metrics["sentiment_used"] = False
                 report.metrics["run_id"] = run_id
                 report.metrics["role"] = "primary"
@@ -97,7 +116,16 @@ class PromotionMachine:
                     report.passed,
                     run_id=run_id,
                 )
-                self._scan_watchlist(spec, sleeve, market, baseline, run_id)
+                self._scan_watchlist(
+                    spec,
+                    sleeve,
+                    market,
+                    baseline,
+                    run_id,
+                    markets=markets,
+                    snapshot_ids=feed,
+                    conclusion_id=conclusion_id,
+                )
                 rec = self._dispose_sleeve(spec, sleeve, report, live_enabled)
                 if rec.state == "rejected":
                     memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": rec.reason})
@@ -110,7 +138,18 @@ class PromotionMachine:
             )
         return records
 
-    def _scan_watchlist(self, spec: FactorSpec, sleeve: Sleeve, market: Any, baseline: FactorSpec, run_id: str | None) -> None:
+    def _scan_watchlist(
+        self,
+        spec: FactorSpec,
+        sleeve: Sleeve,
+        market: Any,
+        baseline: FactorSpec,
+        run_id: str | None,
+        *,
+        markets: MarketRegistry,
+        snapshot_ids: dict[str, str],
+        conclusion_id: str | None,
+    ) -> None:
         """Record the same factor on the sleeve watchlist. Promotion still uses the primary symbol only."""
         if spec.kind == "noise":
             return
@@ -118,11 +157,18 @@ class PromotionMachine:
         for symbol in watchlist_for(sleeve.id, extras):
             if symbol == sleeve.symbol:
                 continue
-            bars = market.candles(symbol, limit=800)
+            bars, snap, tape = _bars_from_snapshot(
+                markets,
+                sleeve,
+                symbol,
+                snapshot_ids,
+                conclusion_id,
+            )
             if len(bars) < 200:
                 continue
             report = evaluate_factor(spec, bars, sleeve.fee_bps, baseline)
-            report.metrics["tape"] = getattr(market, "tape_source", "synthetic")
+            report.metrics["tape"] = tape or getattr(market, "tape_source", "synthetic")
+            report.metrics["snapshot_id"] = snap
             report.metrics["sentiment_used"] = False
             report.metrics["run_id"] = run_id
             report.metrics["role"] = "scan"
@@ -253,6 +299,27 @@ class PromotionMachine:
             reason += ";live_opt_in_requires_operator"
         self.db.set_promotion(spec.id, sleeve.id, "paper", reason)
         return PromotionRecord(spec, sleeve.id, "paper", reason, report)
+
+
+def _bars_from_snapshot(
+    markets: MarketRegistry,
+    sleeve: Sleeve,
+    symbol: str,
+    snapshot_ids: dict[str, str],
+    conclusion_id: str | None,
+) -> tuple[list[Any], str | None, str]:
+    market = markets.get(sleeve.market_id)
+    packed = load_research_bars(
+        getattr(markets, "data_dir", None),
+        market,
+        symbol,
+        sleeve_id=sleeve.id,
+        snapshot_ids=snapshot_ids,
+        conclusion_id=conclusion_id,
+    )
+    sid = packed.get("snapshot_id")
+    tape = str(packed.get("tape") or getattr(market, "tape_source", "synthetic"))
+    return list(packed.get("bars") or []), (str(sid) if sid else None), tape
 
 
 def _harness_for(

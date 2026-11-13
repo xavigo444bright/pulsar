@@ -91,7 +91,7 @@ from pulsar.db import Database
 from pulsar.decision.factory import get_decision_port
 from pulsar.backtest.engine import downsample_equity
 from pulsar.backtest.planet import attach_packet, evaluate_planet, universe_row
-from pulsar.backtest.window import fetch_limit, public_window, resolve_window, slice_bars, window_choices
+from pulsar.backtest.window import public_window, resolve_window, window_choices
 from pulsar.llm import chat_ready, resolve_llm, with_model
 from pulsar.llm_config import apply_llm_file
 from pulsar.llm_config import list_models as list_llm_models
@@ -100,6 +100,7 @@ from pulsar.llm_config import save_llm as save_llm_file
 from pulsar.markets.fx import fetch_usd_cny
 from pulsar.markets.sentiment import compact_notes, fetch_sentiment
 from pulsar.markets.registry import MarketRegistry
+from pulsar.markets.research_snapshot import load_research_bars, snapshot_feed_key
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
@@ -614,6 +615,8 @@ class Runtime:
         harness: HarnessSpec | None = None,
         asteroid_id: str | None = None,
         factor_ids: tuple[str, ...] | None = None,
+        snapshot_ids: dict[str, str] | None = None,
+        snapshot_conclusion_id: str | None = None,
     ) -> list[dict[str, Any]]:
         self.ensure_seed_asteroids()
         if asteroid_id:
@@ -640,6 +643,7 @@ class Runtime:
             focus_ids = list(factor_ids) if factor_ids else None
             reading = load_required_reading(self.db, target_ids, by_sleeve, focus_ids)
             memories_by_sleeve = reading.memories_by_sleeve
+            feed = snapshot_ids if snapshot_ids is not None else {}
             records = self.validator.run_gauntlet(
                 self.markets,
                 live_enabled=self.settings.live_enabled(),
@@ -648,6 +652,8 @@ class Runtime:
                 memories_by_sleeve=memories_by_sleeve,
                 run_id=run_id,
                 factor_ids=factor_ids,
+                snapshot_ids=feed,
+                snapshot_conclusion_id=snapshot_conclusion_id or f"run_{run_id}",
                 required_reading=reading,
             )
             journals = self._write_mining_journals(records, memories_by_sleeve)
@@ -700,6 +706,7 @@ class Runtime:
                 "tape": tape,
                 "data_gaps": data_gaps(tape, sentiment_ready=sentiment_ready),
                 "run_id": run_id,
+                "snapshot_ids": dict(feed),
                 "asteroid_id": asteroid_id,
                 "factor_ids": list(factor_ids) if factor_ids else None,
                 "mining": [
@@ -735,6 +742,8 @@ class Runtime:
         fills: list[dict[str, Any]] = []
         champions: dict[str, str] = {}
         season_id = uuid.uuid4().hex[:12]
+        snapshot_ids: dict[str, str] = {}
+        conclusion_id = f"season_{season_id}"
         for sid in targets:
             if sid not in SLEEVE_BY_ID:
                 continue
@@ -771,6 +780,8 @@ class Runtime:
                     sleeve_ids=(sid,),
                     factor_ids=(spec.id,),
                     place_fills=fills_ok and spec.kind != "noise",
+                    snapshot_ids=snapshot_ids,
+                    snapshot_conclusion_id=conclusion_id,
                 )
                 research_rows.extend(rows)
                 detail = (rows[0].get("detail") if rows else None) or {}
@@ -816,6 +827,7 @@ class Runtime:
         sentiment_ready = bool((self.db.latest_sentiment() or {}).get("ok"))
         summary = {
             "season_id": season_id,
+            "snapshot_ids": dict(snapshot_ids),
             "champions": champions,
             "matches": matches,
             "paper": paper,
@@ -1339,6 +1351,12 @@ class Runtime:
         held = net_qty_by_symbol(orders)
         book = self.markets.book_for(sleeve.market_id)
         out: list[dict[str, Any]] = []
+        next_pending: dict[str, Any] = dict(pending_all)
+        last_replay = freeze.get("last_replay_ts")
+        spec_payload = freeze.get("spec") if isinstance(freeze.get("spec"), dict) else {}
+        replay_ids = spec_payload.get("replay_snapshot_ids")
+        if not isinstance(replay_ids, dict):
+            replay_ids = None
         for symbol in names:
             try:
                 bars = market.candles(symbol, limit=800)
@@ -2465,6 +2483,8 @@ class Runtime:
         style: str | None = None,
         stop_loss_pct: float | None = None,
         take_profit_pct: float | None = None,
+        snapshot_id: str | None = None,
+        snapshot_ids: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         self.ensure_seed_asteroids()
         row = self.db.get_asteroid(asteroid_id)
@@ -2483,15 +2503,34 @@ class Runtime:
         market = self.markets.get(sleeve.market_id)
         tf = quote_timeframe(sleeve.id)
         guessed = resolve_window(timeframe=tf, bars=[], window=window, start=start, end=end)
-        limit = fetch_limit(tf, guessed)
-        try:
-            bars = market.candles(sleeve.symbol, timeframe=tf, limit=limit)
-        except Exception:  # noqa: BLE001
-            bars = []
-        resolved = resolve_window(timeframe=tf, bars=bars, window=window, start=start, end=end)
-        if resolved.get("id") != "max":
-            bars = slice_bars(bars, resolved["start"], resolved["end"])
-        tape = getattr(market, "_last_tape", None) or getattr(market, "tape_source", "synthetic")
+        conclusion_id = f"backtest_{asteroid_id}"
+        data_dir = self.settings.pulsar_data_dir
+        feed: dict[str, str] = dict(snapshot_ids) if snapshot_ids is not None else {}
+        primary_key = snapshot_feed_key(sleeve.market_id, sleeve.symbol, tf)
+        if snapshot_id:
+            feed[primary_key] = str(snapshot_id)
+        replay_only = snapshot_id is not None or snapshot_ids is not None
+        packed = load_research_bars(
+            data_dir,
+            market,
+            sleeve.symbol,
+            sleeve_id=sleeve.id,
+            snapshot_ids=feed,
+            conclusion_id=conclusion_id,
+            window=None if primary_key in feed and replay_only else guessed,
+            start=None if replay_only else start,
+            end=None if replay_only else end,
+        )
+        bars = list(packed.get("bars") or [])
+        snapshot_id = packed.get("snapshot_id")
+        tape = packed.get("tape") or getattr(market, "tape_source", "synthetic")
+        resolved = resolve_window(
+            timeframe=tf,
+            bars=bars,
+            window="max" if replay_only else window,
+            start=None if replay_only else start,
+            end=None if replay_only else end,
+        )
         before = self.db.fetchone("SELECT COUNT(*) AS n FROM orders") or {"n": 0}
         bench = self._sleeve_benchmark(sleeve.id)
         report = evaluate_planet(
@@ -2532,17 +2571,27 @@ class Runtime:
                 leg["actual_end"] = report.metrics.get("actual_end")
                 leg["window_truncated"] = report.metrics.get("window_truncated")
         extras: list[dict[str, Any]] = [universe_row(report)]
+        extras[0]["snapshot_id"] = snapshot_id
         universe_names = self._backtest_universe(sleeve.id, legs)
         for symbol in universe_names:
             if symbol == sleeve.symbol:
                 continue
-            try:
-                other = market.candles(symbol, timeframe=tf, limit=limit)
-            except Exception:  # noqa: BLE001
-                other = []
-            if resolved.get("id") != "max":
-                other = slice_bars(other, resolved["start"], resolved["end"])
-            other_tape = getattr(market, "_last_tape", None) or getattr(market, "tape_source", tape)
+            extra_key = snapshot_feed_key(sleeve.market_id, symbol, tf)
+            if replay_only and extra_key not in feed:
+                continue
+            other_packed = load_research_bars(
+                data_dir,
+                market,
+                symbol,
+                sleeve_id=sleeve.id,
+                snapshot_ids=feed,
+                conclusion_id=conclusion_id,
+                window=None if extra_key in feed and replay_only else guessed,
+                start=None if replay_only else start,
+                end=None if replay_only else end,
+            )
+            other = list(other_packed.get("bars") or [])
+            other_tape = other_packed.get("tape") or tape
             extra = evaluate_planet(
                 legs,
                 other,
@@ -2558,9 +2607,14 @@ class Runtime:
                 include_legs=False,
                 benchmark_spec=bench,
             )
+            extra.metrics["snapshot_id"] = other_packed.get("snapshot_id")
             need = 80 if tf.startswith("1d") else 200
             if int((extra.metrics or {}).get("bar_count") or 0) >= need:
-                extras.append(universe_row(extra))
+                extra_row = universe_row(extra)
+                extra_row["snapshot_id"] = other_packed.get("snapshot_id")
+                extras.append(extra_row)
+        report.metrics["snapshot_id"] = snapshot_id
+        report.metrics["snapshot_ids"] = dict(feed)
         report.metrics["universe"] = extras
         report.metrics["asteroid_id"] = asteroid_id
         if report.metrics.get("packet") is not None or report.metrics.get("primary"):
