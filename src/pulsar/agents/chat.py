@@ -21,7 +21,7 @@ ROUTE_THOUGHT_ZH = {
     "grant_horse": "这句话准许一匹已报备的马进入目录赛季。",
     "risk_status": "这句话在问停机和限额有没有触发。",
     "kill": "这句话在要求停机。",
-    "paper_trade": "聊天里没有下单席，赢过现在最好的之后才记模拟成交。",
+    "paper_trade": "第二沙箱买卖实测：冻住策略，按新K线记延迟、滑点和佣金。第一沙箱只拉行情。",
     "start_improve": "这句话要动递归自我改进，只改研究说明书。",
     "propose_self_improve": "这句话要唤醒递归自我改进：先报备资源与权限，未准许不开工。",
     "grant_self_improve": "这句话是准许开工。门禁仍在：不停机、不改限额、不挪用资金、不私自开主网。",
@@ -48,7 +48,7 @@ CHAT_TOOLS = {
     "grant_horse": "Grant a proposed catalog horse after the user 准许.",
     "risk_status": "Show kill switch and books",
     "kill": "Trip the kill switch",
-    "paper_trade": "Place a tiny paper order for a promoted factor",
+    "paper_trade": "Advance the second sandbox: frozen strategy trades new real bars with delay, slippage, commission. No venue orders.",
     "start_improve": "Run one Recursive Self-Improvement step on the research harness",
     "propose_self_improve": "Wake Recursive Self-Improvement: inventory, resource quote, one-shot permission request. Does not start until granted.",
     "grant_self_improve": "Grant a proposed Recursive Self-Improvement stage and run it. Cannot disable kill, raise limits, divert funds, or enable live.",
@@ -616,7 +616,7 @@ def format_backtest(payload: dict[str, Any]) -> str:
         gap_txt += "诚实清单：" + "；".join(honesty_gaps[:6])
     return (
         f"回测结束，没有记模拟成交。{head}。{nav_txt}{passed}。{ret_txt}{rsi_txt}{bh_txt}现金 0%。{extra}{trade_line}{fold_txt}{oos_txt}{leg_txt}{note}"
-        "回测按信号后下一根收盘成交，纸面用当根最新收盘。这是小行星自己的走步，不打开主网。"
+        "回测按信号后下一根收盘成交。模拟实盘走第二沙箱：信号后下一根开盘，含滑点与佣金。第一沙箱只拉行情。不打开主网。"
         f"{gap_txt}"
     )
 

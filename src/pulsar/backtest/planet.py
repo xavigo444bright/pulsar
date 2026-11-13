@@ -259,15 +259,15 @@ def evaluate_planet(
         "execution_clock": {
             "backtest": "next_bar_close",
             "backtest_label": "信号后下一根收盘",
-            "paper": "last_close_same_bar",
-            "paper_label": "当根最新收盘",
+            "paper": "next_bar_open_plus_costs",
+            "paper_label": "第二沙箱：信号后下一根开盘，含滑点与佣金",
             "look_ahead": False,
             "signal_causal": True,
             "next_bar": True,
         },
         "fill_clock": {
             "backtest": "next_bar_close",
-            "paper": "same_bar_last_close",
+            "paper": "next_bar_open_plus_costs",
         },
         "monthly_returns": months,
         "monthly_net": [
@@ -525,7 +525,7 @@ def public_packet(metrics: dict, *, passed: bool, reasons: list[str]) -> dict:
         "execution_clock": clock,
         "fill_clock": metrics.get("fill_clock") or {
             "backtest": "next_bar_close",
-            "paper": "same_bar_last_close",
+            "paper": "next_bar_open_plus_costs",
         },
         "wf_kind": metrics.get("wf_kind"),
         "wf_label": metrics.get("wf_label"),

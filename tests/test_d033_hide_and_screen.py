@@ -1,8 +1,10 @@
+from datetime import datetime, timezone
 from pathlib import Path
 
 from pulsar.config import Settings
 from pulsar.research.failures import record_failure
 from pulsar.research.rsi.miner import candidate_universe, spec_by_id
+from pulsar.research.second_sandbox import dump_spec
 from pulsar.runtime import build_runtime
 from pulsar.sleeves import screen_for
 
@@ -92,6 +94,15 @@ def test_paper_fill_can_use_a_picked_name(tmp_path: Path, monkeypatch):
     rt = _runtime(tmp_path)
     rt.ensure_seed_asteroids()
     rt.db.set_promotion("rsi14_mr", "crypto_spot", "paper", "passed_sleeve_gates")
+    spec = spec_by_id("rsi14_mr")
+    assert spec is not None
+    rt.db.upsert_sandbox_freeze(
+        "ast_rsi14_mr_crypto_spot",
+        "rsi14_mr",
+        "crypto_spot",
+        {"legs": [dump_spec(spec)]},
+        datetime(2020, 1, 1, tzinfo=timezone.utc).isoformat(),
+    )
     monkeypatch.setattr("pulsar.runtime.latest_raw_signal", lambda spec, bars: 1.0)
     monkeypatch.setattr("pulsar.runtime.combine_raw", lambda signs, style: 1.0)
     monkeypatch.setattr(rt, "_paper_symbols", lambda sleeve_id, legs: ["ETHUSDT"])

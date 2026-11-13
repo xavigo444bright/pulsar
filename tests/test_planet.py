@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from pulsar.api.app import create_app
@@ -9,6 +10,7 @@ from pulsar.config import Settings
 from pulsar.markets.candles import cached_bars
 from pulsar.markets.registry import MarketRegistry
 from pulsar.markets.synthetic import generate_bars
+from pulsar.markets.sandbox import FirstSandboxReadOnly
 from pulsar.ports.market import Bar, Order
 from pulsar.research.planet import (
     book_is_synthetic,
@@ -173,9 +175,9 @@ def test_binance_adapter_refetches_when_remote_tape_on(tmp_path: Path, monkeypat
     bars = spot.candles("BTCUSDT", limit=50)
     assert spot.tape_source == "binance_public"
     assert bars[-1].close == 81340.7
-    fill = spot.place_order(Order(symbol="BTCUSDT", side="buy", quantity=0.01))
-    assert fill.price == 81340.7
-    assert fill.tape == "binance_public"
+    with pytest.raises(FirstSandboxReadOnly):
+        spot.place_order(Order(symbol="BTCUSDT", side="buy", quantity=0.01))
+    assert spot.tape_source == "binance_public"
 
 
 def test_compose_mix_planet_and_seed_legs_stay_locked(tmp_path: Path):
@@ -264,7 +266,10 @@ def test_stops_skip_synthetic_and_flatten_real_tape(tmp_path: Path):
         ("rsi7_mr", "crypto_spot", "paper", "test", "2026-10-24T00:00:00+00:00"),
     )
     rt.db._conn.commit()
-    spot.candles = lambda symbol, timeframe="1h", limit=500: [SimpleNamespace(close=80000.0)]
+    spot.candles = lambda symbol, timeframe="1h", limit=500: [
+        SimpleNamespace(ts=datetime(2026, 10, 22, tzinfo=timezone.utc), open=80000.0, high=80000.0, low=80000.0, close=80000.0, volume=1000.0),
+        SimpleNamespace(ts=datetime(2026, 10, 22, 1, tzinfo=timezone.utc), open=80000.0, high=80000.0, low=80000.0, close=80000.0, volume=1000.0),
+    ]
     placed = rt.operator.place(
         "binance_spot",
         Order(
@@ -278,7 +283,12 @@ def test_stops_skip_synthetic_and_flatten_real_tape(tmp_path: Path):
     )
     assert placed["ok"] is True
     assert placed["fill"]["tape"] == "binance_public"
-    spot.candles = lambda symbol, timeframe="1h", limit=500: [SimpleNamespace(close=76000.0)]
+    assert placed["fill"]["price"] > 80000.0
+    assert placed["sandbox"] == "second"
+    spot.candles = lambda symbol, timeframe="1h", limit=500: [
+        SimpleNamespace(ts=datetime(2026, 10, 22, 2, tzinfo=timezone.utc), open=76000.0, high=76000.0, low=76000.0, close=76000.0, volume=1000.0),
+        SimpleNamespace(ts=datetime(2026, 10, 22, 3, tzinfo=timezone.utc), open=76000.0, high=76000.0, low=76000.0, close=76000.0, volume=1000.0),
+    ]
     fills = rt._apply_stops({"crypto_spot"})
     assert fills
     assert fills[0]["asteroid_id"] == live_id
@@ -308,8 +318,12 @@ def test_operator_stamps_remote_tape_on_fill(tmp_path: Path, monkeypatch):
         live_enabled=False,
     )
     assert placed["ok"] is True
-    assert placed["fill"]["price"] == 81340.7
+    assert placed["fill"]["price"] > 81340.7
     assert placed["fill"]["tape"] == "binance_public"
-    row = rt.db.fetchone("SELECT tape, price FROM orders WHERE id = ?", (placed["fill"]["order_id"],))
+    assert placed["sandbox"] == "second"
+    assert placed["venue_touched"] is False
+    row = rt.db.fetchone("SELECT tape, price, sandbox, venue_touched FROM orders WHERE id = ?", (placed["fill"]["order_id"],))
     assert row["tape"] == "binance_public"
-    assert row["price"] == 81340.7
+    assert row["price"] > 81340.7
+    assert row["sandbox"] == "second"
+    assert int(row["venue_touched"] or 0) == 0

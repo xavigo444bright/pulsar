@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from pulsar.db import Database
-from pulsar.markets.paper import last_close
 from pulsar.markets.registry import MarketRegistry
+from pulsar.markets.sandbox import SandboxQuote, costs_for, quote_from_bars
 from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.ports.market import Order
 from pulsar.research.fills import net_qty
+from pulsar.research.second_sandbox import parse_ts
 from pulsar.sleeves import SLEEVE_BY_MARKET
 
 
 class Operator:
-    """Places paper/testnet orders for promoted factors. Cannot promote."""
+    """Places second-sandbox fills for promoted factors. Never sends the first sandbox (venue) an order."""
 
     name = "operator"
     tools = ("place_paper_order",)
@@ -26,13 +29,27 @@ class Operator:
         order: Order,
         live_enabled: bool,
         grokbot_scope: str = "local",
+        quote: SandboxQuote | None = None,
+        urgent: bool = False,
     ) -> dict:
+        _ = live_enabled
         market = self.markets.get(market_id)
         book = self.markets.book_for(market_id)
-        bars = market.candles(order.symbol, limit=800)
-        price = last_close(bars)
-        promoted = False
         sleeve = SLEEVE_BY_MARKET.get(market_id)
+        costs = costs_for(sleeve) if sleeve else None
+        bars = market.candles(order.symbol, limit=800)
+        try:
+            used = quote or (
+                quote_from_bars(order.side, bars, order.quantity, costs, urgent=urgent)
+                if costs is not None
+                else None
+            )
+        except ValueError as exc:
+            return {"ok": False, "reason": str(exc), "sandbox": "second"}
+        if used is None:
+            return {"ok": False, "reason": "no_sandbox_quote", "sandbox": "second"}
+        price = used.price
+        promoted = False
         if order.factor_id:
             if sleeve is None:
                 return {"ok": False, "reason": "unknown_sleeve"}
@@ -44,16 +61,20 @@ class Operator:
             reducing = order.reduce_only and self._reduces_book(order, sleeve.id if sleeve else None)
             if not promoted and not reducing:
                 return {"ok": False, "reason": "not_promoted_on_sleeve"}
-        if live_enabled and market_id != "binance_spot":
-            return {"ok": False, "reason": "ibkr_live_not_enabled"}
         allowed, reason = self.risk.allow_order(
-            market_id, order, book, price, live_enabled, promoted or bool(order.reduce_only), grokbot_scope
+            market_id, order, book, price, False, promoted or bool(order.reduce_only), grokbot_scope
         )
         if not allowed:
             self.db.audit(self.name, "order_denied", {"reason": reason, "order": order.model_dump()})
-            return {"ok": False, "reason": reason}
-        fill = market.place_order(order)
+            return {"ok": False, "reason": reason, "sandbox": "second"}
+        fill_ts = parse_ts(used.fill_ts) or datetime.now(timezone.utc)
+        fill = book.fill(order, price, getattr(market, "asset_class", "crypto_spot"), ts=fill_ts)
+        fill.mode = "sim"  # type: ignore[assignment]
         tape = getattr(market, "tape_source", None) or fill.tape
+        dumped = fill.model_dump()
+        dumped["tape"] = tape
+        dumped["asteroid_id"] = order.asteroid_id
+        dumped.update(used.as_order_fields())
         self.db.add_order(
             {
                 "id": fill.order_id,
@@ -63,20 +84,18 @@ class Operator:
                 "quantity": fill.quantity,
                 "price": fill.price,
                 "fee": fill.fee,
-                "mode": fill.mode,
+                "mode": "sim",
                 "factor_id": order.factor_id,
                 "sleeve_id": sleeve.id if sleeve else None,
                 "asteroid_id": order.asteroid_id,
                 "tape": tape,
                 "ts": fill.ts.isoformat(),
+                **used.as_order_fields(),
             }
         )
-        dumped = fill.model_dump()
-        dumped["tape"] = tape
-        dumped["asteroid_id"] = order.asteroid_id
         self.db.audit(self.name, "order_filled", dumped)
         self.risk.review_book(market_id, book)
-        return {"ok": True, "fill": dumped}
+        return {"ok": True, "fill": dumped, "sandbox": "second", "venue_touched": False}
 
     def _reduces_book(self, order: Order, sleeve_id: str | None) -> bool:
         if sleeve_id is None:

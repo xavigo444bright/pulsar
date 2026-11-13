@@ -3,7 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from pulsar.markets.candles import cached_bars, commit_tape
-from pulsar.markets.paper import PaperBook, last_close
+from pulsar.markets.paper import PaperBook
+from pulsar.markets.sandbox import FirstSandboxReadOnly
 from pulsar.markets.remote import fetch_ibkr_bars, ping_ibkr
 from pulsar.markets.synthetic import generate_bars
 from pulsar.markets.tapes import STORED_TAPES, TapeStore
@@ -76,10 +77,7 @@ class IBKREquityAdapter:
         return self.book.positions()
 
     def place_order(self, order: Order) -> Fill:
-        bars = self.candles(order.symbol)
-        fill = self.book.fill(order, last_close(bars), self.asset_class)
-        fill.tape = self.tape_source
-        return fill
+        raise FirstSandboxReadOnly("第一沙箱只拉行情，成交走第二沙箱")
 
     def supports_live(self) -> bool:
         return False

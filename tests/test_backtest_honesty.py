@@ -70,7 +70,7 @@ def test_evaluate_planet_stamps_honesty_and_packet():
     assert m["wf_kind"] == "slice_diagnostics"
     assert m["holdout_kind"] == "later_period"
     assert m["execution_clock"]["backtest"] == "next_bar_close"
-    assert m["execution_clock"]["paper"] == "last_close_same_bar"
+    assert m["execution_clock"]["paper"] == "next_bar_open_plus_costs"
     assert m["look_ahead"] is False
     assert m["signal_causal"] is True
     assert m["purge_bars"] == 14

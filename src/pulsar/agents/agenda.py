@@ -17,6 +17,7 @@ AGENDA_TOOLS = (
     "list_asteroids",
     "backtest_asteroid",
     "start_research",
+    "advance_second_sandbox",
     "run_family_season",
     "list_catalog",
     "propose_horse",

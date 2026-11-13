@@ -3,7 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from pulsar.markets.candles import cached_bars, commit_tape
-from pulsar.markets.paper import PaperBook, last_close
+from pulsar.markets.paper import PaperBook
+from pulsar.markets.sandbox import FirstSandboxReadOnly
 from pulsar.markets.remote import fetch_binance_klines, fetch_binance_testnet_account
 from pulsar.markets.synthetic import generate_bars
 from pulsar.markets.tapes import TapeStore
@@ -68,14 +69,7 @@ class BinanceSpotAdapter:
         return self.book.positions()
 
     def place_order(self, order: Order) -> Fill:
-        bars = self.candles(order.symbol)
-        price = last_close(bars)
-        if order.type == "limit" and order.limit_price:
-            price = order.limit_price
-        fill = self.book.fill(order, price, self.asset_class)
-        fill.mode = self.mode  # type: ignore[assignment]
-        fill.tape = self.tape_source
-        return fill
+        raise FirstSandboxReadOnly("第一沙箱只拉行情，成交走第二沙箱")
 
     def supports_live(self) -> bool:
         return True

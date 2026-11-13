@@ -68,7 +68,7 @@ class PaperBook:
         loss = max(0.0, -self.day_realized)
         return loss / self.starting_cash
 
-    def fill(self, order: Order, price: float, asset_class: str) -> Fill:
+    def fill(self, order: Order, price: float, asset_class: str, ts: datetime | None = None) -> Fill:
         notional = order.quantity * price
         fee = notional * self.fee_bps / 10_000
         signed = order.quantity if order.side == "buy" else -order.quantity
@@ -105,7 +105,7 @@ class PaperBook:
             quantity=order.quantity,
             price=price,
             fee=fee,
-            ts=datetime.now(timezone.utc),
+            ts=ts or datetime.now(timezone.utc),
             mode=self.mode,  # type: ignore[arg-type]
             market_id=self.market_id,
         )

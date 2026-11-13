@@ -2,8 +2,10 @@ from datetime import timezone
 from pathlib import Path
 
 import httpx
+import pytest
 
 from pulsar.config import Settings
+from pulsar.markets.sandbox import FirstSandboxReadOnly
 from pulsar.markets.remote import fetch_binance_testnet_account, parse_binance_klines, sign_binance_query
 from pulsar.db import Database
 from pulsar.decision.rules import RuleDecisionPort
@@ -106,9 +108,9 @@ def test_binance_keys_reach_adapter(tmp_path: Path, monkeypatch):
     assert status["testnet_usdt"] == 10.0
     assert status["tape"] == "synthetic"
     assert "api_secret" not in status
-    fill = spot.place_order(Order(symbol="BTCUSDT", side="buy", quantity=0.01))
-    assert fill.mode == "testnet"
-    assert fill.market_id == "binance_spot"
+    with pytest.raises(FirstSandboxReadOnly):
+        spot.place_order(Order(symbol="BTCUSDT", side="buy", quantity=0.01))
+    assert spot.mode == "testnet"
 
 
 def test_remote_tape_off_keeps_synthetic(tmp_path: Path):
@@ -132,8 +134,9 @@ def test_binance_and_ibkr_paper_isolated(tmp_path: Path):
     mes = markets.get("ibkr_futures").candles("MES", limit=10)
     assert btc and spy and mes
     assert btc[-1].close != spy[-1].close
-    fill = markets.get("binance_spot").place_order(Order(symbol="BTCUSDT", side="buy", quantity=0.01))
-    assert fill.market_id == "binance_spot"
+    with pytest.raises(FirstSandboxReadOnly):
+        markets.get("binance_spot").place_order(Order(symbol="BTCUSDT", side="buy", quantity=0.01))
+    markets.spot_book.fill(Order(symbol="BTCUSDT", side="buy", quantity=0.01), btc[-1].close, "crypto_spot")
     assert markets.spot_book.equity() != markets.equity_book.equity() or markets.spot_book.cash != settings.starting_cash
     assert not markets.get("ibkr_equity").positions()
     assert not markets.get("ibkr_futures").supports_live()

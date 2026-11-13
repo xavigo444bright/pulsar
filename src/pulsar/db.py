@@ -365,6 +365,25 @@ def _job_public(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _freeze_row(row: dict[str, Any] | None) -> dict[str, Any]:
+    out = dict(row or {})
+    spec = out.get("spec")
+    if isinstance(spec, str):
+        try:
+            out["spec"] = json.loads(spec)
+        except json.JSONDecodeError:
+            out["spec"] = {}
+    pending = out.get("pending")
+    if isinstance(pending, str) and pending:
+        try:
+            out["pending"] = json.loads(pending)
+        except json.JSONDecodeError:
+            out["pending"] = None
+    elif not pending:
+        out["pending"] = None
+    return out
+
+
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -725,6 +744,29 @@ class Database:
                   updated TEXT NOT NULL
                 )"""
             )
+        if "sandbox_freezes" not in tables:
+            self._conn.execute(
+                """CREATE TABLE sandbox_freezes (
+                  asteroid_id TEXT PRIMARY KEY,
+                  factor_id TEXT NOT NULL,
+                  sleeve_id TEXT NOT NULL,
+                  spec TEXT NOT NULL,
+                  cutoff_ts TEXT NOT NULL,
+                  frozen_at TEXT NOT NULL,
+                  last_replay_ts TEXT,
+                  pending TEXT
+                )"""
+            )
+        order_extra = self._columns("orders")
+        self._add_column("orders", "sandbox", "sandbox TEXT", order_extra)
+        self._add_column("orders", "delay_bars", "delay_bars INTEGER", order_extra)
+        self._add_column("orders", "slippage_bps", "slippage_bps REAL", order_extra)
+        self._add_column("orders", "spread_bps", "spread_bps REAL", order_extra)
+        self._add_column("orders", "impact_bps", "impact_bps REAL", order_extra)
+        self._add_column("orders", "commission_bps", "commission_bps REAL", order_extra)
+        self._add_column("orders", "mid_price", "mid_price REAL", order_extra)
+        self._add_column("orders", "signal_ts", "signal_ts TEXT", order_extra)
+        self._add_column("orders", "venue_touched", "venue_touched INTEGER NOT NULL DEFAULT 0", order_extra)
         session_cols = self._columns("chat_sessions")
         if "summary" not in session_cols:
             self._conn.execute("ALTER TABLE chat_sessions ADD COLUMN summary TEXT")
@@ -881,7 +923,12 @@ class Database:
         family: str | None = None,
         params: str | None = None,
         why: str | None = None,
+        market_state: str | None = None,
+        conditions: dict[str, Any] | str | None = None,
     ) -> None:
+        packed = conditions
+        if isinstance(conditions, dict):
+            packed = json.dumps(conditions, ensure_ascii=False)
         self._conn.execute(
             """INSERT INTO memories (factor_id, sleeve_id, title, reason, kind, family, params, why, created)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -923,9 +970,11 @@ class Database:
         self._conn.execute(
             """INSERT INTO orders (
                  id, market_id, symbol, side, quantity, price, fee, mode,
-                 factor_id, sleeve_id, asteroid_id, tape, ts
+                 factor_id, sleeve_id, asteroid_id, tape, ts,
+                 sandbox, delay_bars, slippage_bps, spread_bps, impact_bps,
+                 commission_bps, mid_price, signal_ts, venue_touched
                )
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 fill["id"],
                 fill["market_id"],
@@ -940,6 +989,66 @@ class Database:
                 fill.get("asteroid_id"),
                 fill.get("tape"),
                 fill["ts"],
+                fill.get("sandbox") or "second",
+                fill.get("delay_bars"),
+                fill.get("slippage_bps"),
+                fill.get("spread_bps"),
+                fill.get("impact_bps"),
+                fill.get("commission_bps"),
+                fill.get("mid_price"),
+                fill.get("signal_ts"),
+                1 if fill.get("venue_touched") else 0,
+            ),
+        )
+        self._conn.commit()
+
+    def upsert_sandbox_freeze(
+        self,
+        asteroid_id: str,
+        factor_id: str,
+        sleeve_id: str,
+        spec: dict[str, Any],
+        cutoff_ts: str,
+    ) -> dict[str, Any]:
+        row = self.get_sandbox_freeze(asteroid_id)
+        if row:
+            return row
+        self._conn.execute(
+            """INSERT INTO sandbox_freezes (
+                 asteroid_id, factor_id, sleeve_id, spec, cutoff_ts, frozen_at, last_replay_ts, pending
+               ) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL)""",
+            (asteroid_id, factor_id, sleeve_id, json.dumps(spec, default=str), cutoff_ts, utcnow()),
+        )
+        self._conn.commit()
+        return self.get_sandbox_freeze(asteroid_id) or {}
+
+    def get_sandbox_freeze(self, asteroid_id: str) -> dict[str, Any] | None:
+        row = self.fetchone(
+            """SELECT asteroid_id, factor_id, sleeve_id, spec, cutoff_ts, frozen_at, last_replay_ts, pending
+               FROM sandbox_freezes WHERE asteroid_id = ?""",
+            (asteroid_id,),
+        )
+        return _freeze_row(row) if row else None
+
+    def list_sandbox_freezes(self) -> list[dict[str, Any]]:
+        rows = self.fetchall(
+            """SELECT asteroid_id, factor_id, sleeve_id, spec, cutoff_ts, frozen_at, last_replay_ts, pending
+               FROM sandbox_freezes ORDER BY frozen_at DESC"""
+        )
+        return [_freeze_row(row) for row in rows]
+
+    def update_sandbox_replay(
+        self,
+        asteroid_id: str,
+        last_replay_ts: str | None,
+        pending: dict[str, Any] | None,
+    ) -> None:
+        self._conn.execute(
+            """UPDATE sandbox_freezes SET last_replay_ts = ?, pending = ? WHERE asteroid_id = ?""",
+            (
+                last_replay_ts,
+                json.dumps(pending, default=str) if pending else None,
+                asteroid_id,
             ),
         )
         self._conn.commit()
