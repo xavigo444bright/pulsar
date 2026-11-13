@@ -120,6 +120,31 @@ def rank_watch_symbols(
     return fallback
 
 
+def _rsi_drawdown_input(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Drawdown reports as Recursive Self-Improvement input. Never a hard stop."""
+
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        verdict = row.get("rsi_verdict") or row.get("verdict")
+        label = row.get("rsi_label") or row.get("label")
+        if isinstance(verdict, dict):
+            label = verdict.get("label") or label
+            verdict = verdict.get("verdict")
+        name = str(verdict or "")
+        if name not in {"parameter_aging", "factor_failure", "stop"}:
+            continue
+        out.append(
+            {
+                "strategy_id": row.get("strategy_id"),
+                "verdict": name,
+                "label": label or name,
+                "drawdown": row.get("drawdown"),
+                "hard_stop": False,
+            }
+        )
+    return out
+
+
 def diagnose(
     *,
     sleeves: tuple[str, ...] | list[str],
@@ -135,6 +160,7 @@ def diagnose(
     harness_notes: dict[str, str] | None = None,
     watch_rows: list[dict[str, Any]] | None = None,
     sentiment_ready: bool = False,
+    drawdown_reports: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Pick one bottleneck toward simulated / granted-fill profit."""
     tapes = sleeve_tapes or {}
@@ -191,6 +217,11 @@ def diagnose(
         (sid, sym) for sid, sym in parse_focus(lessons) if symbol_fits_sleeve(sid, sym)
     ]
     ranked = rank_watch_symbols(watch_rows, focus, preferred)
+    rsi_drawdown = _rsi_drawdown_input(drawdown_reports or [])
+    for item in rsi_drawdown:
+        next_human.append(
+            f"{item.get('strategy_id') or '该策略'}：{item.get('label')}。回撤已写入报告并报备，须人准许。"
+        )
     return {
         "goal": GOAL,
         "bottleneck": bottleneck,
@@ -205,6 +236,7 @@ def diagnose(
         "preferred_focus": [{"sleeve_id": sid, "symbol": sym} for sid, sym in preferred],
         "did_ids": sorted(extract_did(lessons)),
         "sentiment_ready": bool(sentiment_ready),
+        "rsi_drawdown": rsi_drawdown,
     }
 
 

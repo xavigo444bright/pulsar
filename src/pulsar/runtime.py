@@ -122,6 +122,7 @@ from pulsar.research.required_reading import (
     load_required_reading,
 )
 from pulsar.research.honesty import audit_metrics, audit_season
+from pulsar.research.report import ReportStore, file_from_metrics
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl, replay_notes, symbol_reads
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
@@ -715,6 +716,8 @@ class Runtime:
                 ],
             }
             self._sync_asteroids(records, journals)
+            filed = self._file_research_reports(records)
+            summary["reports"] = [_public_result_report(row) for row in filed]
             self.db.add_research_run(run_id, {k: v for k, v in summary.items() if k != "prompt"})
             return summary
 
@@ -2474,6 +2477,50 @@ class Runtime:
                     names.append(symbol)
         return names[:12]
 
+    def _file_result_report(
+        self,
+        metrics: dict[str, Any],
+        *,
+        strategy_id: str,
+        sleeve_id: str,
+        reasons: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        return file_from_metrics(
+            self.settings.pulsar_data_dir,
+            self.db,
+            metrics,
+            strategy_id=strategy_id,
+            sleeve_id=sleeve_id,
+            reasons=reasons,
+            settings=self.settings,
+        )
+
+    def _file_research_reports(self, records: list[Any]) -> list[dict[str, Any]]:
+        filed: list[dict[str, Any]] = []
+        for rec in records:
+            report = getattr(rec, "report", None)
+            factor = getattr(rec, "factor", None)
+            if report is None or factor is None or getattr(factor, "kind", "") == "noise":
+                continue
+            row = self._file_result_report(
+                report.metrics or {},
+                strategy_id=str(factor.id),
+                sleeve_id=str(rec.sleeve_id),
+                reasons=list(report.reasons or []),
+            )
+            if row:
+                filed.append(row)
+        return filed
+
+    def _drawdown_reports(self) -> list[dict[str, Any]]:
+        data_dir = self.settings.pulsar_data_dir
+        if data_dir is None:
+            return []
+        try:
+            return list((ReportStore(data_dir).search().get("rows") or []))
+        except OSError:
+            return []
+
     def backtest_asteroid(
         self,
         asteroid_id: str,
@@ -2637,12 +2684,19 @@ class Runtime:
             "backtest",
             {"asteroid_id": asteroid_id, "passed": report.passed, "placed_fills": False, "honesty_ok": honesty["ok"]},
         )
+        filed = self._file_result_report(
+            report.metrics,
+            strategy_id=asteroid_id,
+            sleeve_id=sleeve.id,
+            reasons=list(report.reasons or []),
+        )
         return {
             "ok": True,
             "placed_fills": False,
             "orders_unchanged": int(before.get("n") or 0) == int(after.get("n") or 0),
             "backtest": stored,
             "honesty": honesty,
+            "report": _public_result_report(filed),
         }
 
     def queue_grokbot(self, kind: str, asteroid_id: str | None = None, mode: str = "thrifty") -> dict[str, Any]:
@@ -3588,6 +3642,7 @@ class Runtime:
             "harness_notes": {sid: self.get_harness(sid).notes for sid in sleeves},
             "watch_rows": watch_rows,
             "sentiment_ready": bool((self.db.latest_sentiment() or {}).get("ok")),
+            "drawdown_reports": self._drawdown_reports(),
         }
 
     def _self_improve_write_plan(
@@ -4598,6 +4653,18 @@ def _pulse_failure(exc: Exception) -> str:
     if status:
         return f"对话接口返回 HTTP {status}。"
     return "模型没连上。"
+
+
+def _public_result_report(report: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not report:
+        return None
+    return {
+        "report_id": report.get("report_id"),
+        "summary": report.get("summary"),
+        "rsi_verdict": report.get("rsi_verdict"),
+        "proposal": report.get("proposal"),
+        "triggers": report.get("triggers"),
+    }
 
 
 def build_runtime(settings: Settings | None = None, db_path=None) -> Runtime:

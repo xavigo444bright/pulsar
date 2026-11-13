@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from pulsar.config import Settings
 from pulsar.db import Database
 from pulsar.research.report import (
     ReportStore,
@@ -9,6 +10,8 @@ from pulsar.research.report import (
     ResearcherReadOnlyError,
     report_from_backtest_metrics,
 )
+from pulsar.recursive_self_improvement.evolve import diagnose
+from pulsar.runtime import build_runtime
 
 
 def _draft(**overrides):
@@ -151,3 +154,87 @@ def test_review_filters_strategy_time_and_market_state(tmp_path: Path):
     assert draft["equity_curve"] == [1.0, 1.05]
     assert draft["failure_codes"] == ["walk_forward_majority_failed"]
     assert draft["snapshot_id"] == "snap_bt"
+
+
+def _runtime(tmp_path: Path):
+    settings = Settings(
+        pulsar_db_path=tmp_path / "p.db",
+        pulsar_data_dir=tmp_path,
+        pulsar_chat_backend="rules",
+        pulsar_remote_tape=False,
+        pulsar_sentiment=False,
+        ibkr_enabled=False,
+        pulsar_improve_max_rounds=1,
+    )
+    return build_runtime(settings, db_path=settings.pulsar_db_path)
+
+
+def test_backtest_path_writes_drawdown_report(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    rt.ensure_seed_asteroids()
+    out = rt.backtest_asteroid("ast_rsi14_mr_crypto_spot")
+    assert out["ok"] is True
+    card = out["report"]
+    assert card
+    assert str(card["report_id"]).startswith("rpt_")
+    loaded = ReportStore(tmp_path).read(card["report_id"])
+    assert "回撤" in loaded["summary"]["text"]
+    assert loaded["summary"]["drawdown"] == pytest.approx(
+        float((out["backtest"]["metrics"] or {}).get("max_drawdown") or 0.0)
+    )
+    assert loaded["rsi_verdict"]["hard_stop"] is False
+    assert loaded["proposal"]["status"] == "proposed"
+    assert loaded["proposal"]["requires_human"] is True
+    assert not loaded["proposal"]["granted_scopes"]
+    assert rt.kill.tripped is False
+    reader = ResearcherReadOnly(ReportStore(tmp_path))
+    done = reader.read_at("experiment_complete", card["report_id"])
+    assert done["ok"] is True
+    assert done["writable"] is False
+
+
+def test_research_path_writes_drawdown_report(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    rows = rt.research(
+        sleeve_ids=("crypto_spot",),
+        factor_ids=("rsi14_mr",),
+        place_fills=False,
+    )
+    detail = rows[0]["detail"]
+    reports = detail.get("reports") or []
+    assert reports
+    store = ReportStore(tmp_path)
+    loaded = store.read(reports[0]["report_id"])
+    assert loaded["sleeve_id"] == "crypto_spot"
+    assert "drawdown" in loaded["summary"]
+    assert loaded["rsi_verdict"]["hard_stop"] is False
+    assert loaded["proposal"]["status"] == "proposed"
+    found = store.search(strategy_id="rsi14_mr")
+    assert any(row["source"] == "report" for row in found["rows"])
+
+
+def test_drawdown_report_feeds_rsi_proposal_without_hard_stop(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    store = ReportStore(tmp_path)
+    loud = store.write(
+        _draft(strategy_id="rsi14_mr", sleeve_id="crypto_spot", drawdown=0.12),
+        db=rt.db,
+    )
+    assert loud["rsi_verdict"]["verdict"] == "factor_failure"
+    diag = diagnose(
+        sleeves=("crypto_spot",),
+        sleeve_tapes={"crypto_spot": "synthetic"},
+        drawdown_reports=store.search()["rows"],
+    )
+    assert diag["rsi_drawdown"]
+    assert diag["rsi_drawdown"][0]["verdict"] == "factor_failure"
+    assert diag["rsi_drawdown"][0]["hard_stop"] is False
+    assert any("须人准许" in note for note in diag["next_human"])
+    proposed = rt.propose_self_improve(mode="thrifty", sleeve_id="crypto_spot")
+    assert proposed["ok"] is True
+    inventory = proposed["stage"]["inventory"]
+    assert inventory["rsi_drawdown"][0]["verdict"] == "factor_failure"
+    assert inventory["requires_human"] is True
+    assert proposed["stage"]["status"] == "proposed"
+    assert not proposed["stage"].get("granted_scopes")
+    assert rt.kill.tripped is False

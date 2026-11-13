@@ -42,7 +42,7 @@ class ReportStore:
             limit=float(draft.get("drawdown_limit") or 0.08),
             sharpe=_optional_float(draft.get("sharpe")),
             excess_sharpe=_optional_float(draft.get("excess_sharpe")),
-            win_rate=_optional_float(report["summary"]["win_rate"]),
+            win_rate=_optional_float(draft.get("win_rate")),
         )
         hypothesis = str(
             draft.get("next_hypothesis") or hypothesis_for(judgment, report["strategy_id"])
@@ -206,6 +206,72 @@ def build_report(draft: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def market_state_from_metrics(metrics: dict[str, Any]) -> str:
+    labeled = str(metrics.get("market_state") or "").strip()
+    if labeled:
+        return labeled
+    total_return = float(metrics.get("total_return") or 0.0)
+    drawdown = float(metrics.get("max_drawdown") or metrics.get("drawdown") or 0.0)
+    if drawdown >= 0.2 and total_return <= 0:
+        return "stress"
+    if total_return >= 0.08 and drawdown < 0.12:
+        return "trend"
+    if abs(total_return) < 0.04:
+        return "range"
+    return "mixed"
+
+
+def drawdown_limit_for_sleeve(sleeve_id: str, settings: Any | None = None) -> float:
+    from pulsar.sleeves import SLEEVE_BY_ID
+
+    sleeve = SLEEVE_BY_ID.get(sleeve_id)
+    if settings is not None:
+        if sleeve and sleeve.asset_class == "us_future":
+            return float(settings.pulsar_futures_max_drawdown_pct)
+        return float(settings.pulsar_spot_max_drawdown_pct)
+    if sleeve and sleeve.asset_class == "us_future":
+        return 0.05
+    return 0.08
+
+
+def file_from_metrics(
+    data_dir: Path | None,
+    db: Any,
+    metrics: dict[str, Any],
+    *,
+    strategy_id: str,
+    sleeve_id: str,
+    reasons: list[str] | None = None,
+    settings: Any | None = None,
+) -> dict[str, Any] | None:
+    """Write a report from a real research or backtest metric dict.
+
+    Recursive Self-Improvement reads the drawdown and files a proposal.
+    This does not halt the backtest, sandbox, or paper walk.
+    """
+
+    if data_dir is None:
+        return None
+    packed = dict(metrics or {})
+    if reasons:
+        packed["reasons"] = list(reasons)
+    draft = report_from_backtest_metrics(
+        packed,
+        strategy_id=strategy_id,
+        sleeve_id=sleeve_id,
+        market_state=market_state_from_metrics(packed),
+        snapshot_id=packed.get("snapshot_id"),
+    )
+    draft["drawdown_limit"] = drawdown_limit_for_sleeve(sleeve_id, settings)
+    if packed.get("sharpe") is not None:
+        draft["sharpe"] = packed.get("sharpe")
+    if packed.get("excess_sharpe") is not None:
+        draft["excess_sharpe"] = packed.get("excess_sharpe")
+    if packed.get("win_rate") is not None:
+        draft["win_rate"] = packed.get("win_rate")
+    return ReportStore(Path(data_dir)).write(draft, db=db)
+
+
 def report_from_backtest_metrics(
     metrics: dict[str, Any],
     *,
@@ -238,7 +304,7 @@ def report_from_backtest_metrics(
         "market_state": market_state,
         "total_return": metrics.get("total_return") or 0.0,
         "drawdown": metrics.get("max_drawdown") or 0.0,
-        "win_rate": metrics.get("win_rate") or 0.0,
+        "win_rate": metrics.get("win_rate"),
         "sharpe": metrics.get("sharpe"),
         "excess_sharpe": metrics.get("excess_sharpe"),
         "equity_curve": list(equity),
@@ -270,6 +336,8 @@ def _review_row(report: dict[str, Any]) -> dict[str, Any]:
         "drawdown": summary.get("drawdown"),
         "win_rate": summary.get("win_rate"),
         "failure_codes": list(agent.get("failure_codes") or []),
+        "rsi_verdict": (report.get("rsi_verdict") or {}).get("verdict"),
+        "rsi_label": (report.get("rsi_verdict") or {}).get("label"),
     }
 
 

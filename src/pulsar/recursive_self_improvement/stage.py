@@ -235,6 +235,10 @@ def build_inventory(
         inventory["next_agent"] = diagnosis.get("next_agent") or []
         inventory["next_human"] = diagnosis.get("next_human") or []
         inventory["lessons_n"] = diagnosis.get("read_lessons") or 0
+        rsi_drawdown = list(diagnosis.get("rsi_drawdown") or [])
+        if rsi_drawdown:
+            inventory["rsi_drawdown"] = rsi_drawdown
+            inventory["requires_human"] = True
     return inventory
 
 
