@@ -449,6 +449,8 @@ class Database:
         self._add_column("memories", "family", "family TEXT", mem_cols)
         self._add_column("memories", "params", "params TEXT", mem_cols)
         self._add_column("memories", "why", "why TEXT", mem_cols)
+        self._add_column("memories", "market_state", "market_state TEXT", mem_cols)
+        self._add_column("memories", "conditions", "conditions TEXT", mem_cols)
         if "asteroids" not in {row[0] for row in self._conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}:
             self._conn.executescript(
                 """
@@ -930,9 +932,24 @@ class Database:
         if isinstance(conditions, dict):
             packed = json.dumps(conditions, ensure_ascii=False)
         self._conn.execute(
-            """INSERT INTO memories (factor_id, sleeve_id, title, reason, kind, family, params, why, created)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (factor_id, sleeve_id, title, reason, kind, family, params, why, utcnow()),
+            """INSERT INTO memories (
+                 factor_id, sleeve_id, title, reason, kind, family, params, why,
+                 market_state, conditions, created
+               )
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                factor_id,
+                sleeve_id,
+                title,
+                reason,
+                kind,
+                family,
+                params,
+                why,
+                market_state,
+                packed,
+                utcnow(),
+            ),
         )
         self._conn.commit()
 
@@ -941,7 +958,8 @@ class Database:
         if limit == 0:
             return []
         return self.fetchall(
-            """SELECT id, factor_id, sleeve_id, title, reason, kind, family, params, why, created FROM memories
+            """SELECT id, factor_id, sleeve_id, title, reason, kind, family, params, why,
+                      market_state, conditions, created FROM memories
                WHERE sleeve_id = ? OR sleeve_id IS NULL
                ORDER BY id DESC LIMIT ?""",
             (sleeve_id, limit),
@@ -954,7 +972,10 @@ class Database:
         factor_ids: list[str] | None = None,
         limit: int = 40,
     ) -> list[dict[str, Any]]:
-        sql = "SELECT id, factor_id, sleeve_id, title, reason, kind, family, params, why, created FROM memories WHERE 1=1"
+        sql = (
+            "SELECT id, factor_id, sleeve_id, title, reason, kind, family, params, why, "
+            "market_state, conditions, created FROM memories WHERE 1=1"
+        )
         params: list[Any] = []
         if sleeve_id:
             sql += " AND (sleeve_id = ? OR sleeve_id IS NULL)"

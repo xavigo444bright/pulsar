@@ -182,6 +182,14 @@ def walk_card(row: dict[str, Any] | None) -> dict[str, Any]:
 def failure_card(row: dict[str, Any]) -> dict[str, Any]:
     reason = str(row.get("reason") or "")
     why = str(row.get("why") or "") or reason_label(reason)
+    conditions = row.get("conditions")
+    if isinstance(conditions, str) and conditions:
+        try:
+            conditions = json.loads(conditions)
+        except json.JSONDecodeError:
+            conditions = {}
+    if not isinstance(conditions, dict):
+        conditions = {}
     return {
         "id": row.get("id"),
         "factor_id": row.get("factor_id"),
@@ -192,6 +200,8 @@ def failure_card(row: dict[str, Any]) -> dict[str, Any]:
         "family": row.get("family"),
         "params": row.get("params"),
         "why": why,
+        "market_state": row.get("market_state") or conditions.get("market_state") or "unknown",
+        "applicability": conditions,
         "reasons_zh": [part for part in (why or reason_label(reason)).split("。") if part],
         "created": row.get("created"),
     }
@@ -296,6 +306,8 @@ def query_archive(
         "notes": notes,
         "coaching": coaching,
         "sessions": sessions,
+        "experiments": [],
+        "reports": [],
     }
 
 
@@ -434,6 +446,8 @@ def _empty(reason: str) -> dict[str, Any]:
         "notes": [],
         "coaching": [],
         "sessions": [],
+        "experiments": [],
+        "reports": [],
     }
 
 

@@ -8,7 +8,9 @@ from pulsar.db import Database
 from pulsar.markets.registry import MarketRegistry
 from pulsar.markets.research_snapshot import load_research_bars
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
-from pulsar.research.failures import kin_of_failures, record_failure
+from pulsar.research.experiments import archive_failure
+from pulsar.research.failures import kin_of_failures
+from pulsar.research.report import market_state_from_metrics
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.required_reading import RequiredReading, assert_required_reading
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
@@ -28,9 +30,10 @@ class PromotionRecord:
 
 
 class PromotionMachine:
-    def __init__(self, db: Database, decision: DecisionPort) -> None:
+    def __init__(self, db: Database, decision: DecisionPort, data_dir=None) -> None:
         self.db = db
         self.decision = decision
+        self.data_dir = data_dir
 
     def run_cycle(
         self,
@@ -85,7 +88,13 @@ class PromotionMachine:
                 family_ok, family_reason = self._family_gate(spec, memories)
                 if not family_ok:
                     self.db.set_promotion(spec.id, sleeve.id, "rejected", family_reason)
-                    record_failure(self.db, spec, sleeve.id, family_reason)
+                    self._archive_failure(
+                        spec,
+                        sleeve,
+                        family_reason,
+                        {"snapshot_id": snap_by_sleeve[sleeve.id], "tape": tape_by_sleeve[sleeve.id]},
+                        market_state="unknown",
+                    )
                     memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": family_reason})
                     records.append(PromotionRecord(spec, sleeve.id, "rejected", family_reason, None))
                     continue
@@ -94,7 +103,13 @@ class PromotionMachine:
                 if kin is not None:
                     reason = "kin_of_failed_horse"
                     self.db.set_promotion(spec.id, sleeve.id, "rejected", reason)
-                    record_failure(self.db, spec, sleeve.id, reason)
+                    self._archive_failure(
+                        spec,
+                        sleeve,
+                        reason,
+                        {"snapshot_id": snap_by_sleeve[sleeve.id], "tape": tape_by_sleeve[sleeve.id]},
+                        market_state="unknown",
+                    )
                     records.append(PromotionRecord(spec, sleeve.id, "rejected", reason, None))
                     continue
                 report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
@@ -245,6 +260,38 @@ class PromotionMachine:
             raise RuntimeError("missing_seed_champion")
         return seed
 
+    def _archive_failure(
+        self,
+        spec: FactorSpec,
+        sleeve: Sleeve,
+        reason: str,
+        metrics: dict[str, Any] | None = None,
+        *,
+        market_state: str | None = None,
+    ) -> None:
+        payload = dict(metrics or {})
+        state = market_state or (
+            market_state_from_metrics(payload) if payload else "unknown"
+        )
+        conditions: dict[str, Any] = {
+            "sleeve_id": sleeve.id,
+            "symbol": sleeve.symbol,
+            "note": "这一段行情上的失败记录，不是把参数写死。",
+        }
+        if payload.get("snapshot_id"):
+            conditions["snapshot_id"] = payload.get("snapshot_id")
+        if payload.get("tape"):
+            conditions["tape"] = payload.get("tape")
+        archive_failure(
+            self.db,
+            spec,
+            sleeve.id,
+            reason,
+            market_state=state,
+            conditions=conditions,
+            data_dir=self.data_dir,
+        )
+
     def _dispose_sleeve(
         self,
         spec: FactorSpec,
@@ -287,7 +334,7 @@ class PromotionMachine:
         if not report.passed:
             reason = ",".join(report.reasons) or "gates_failed"
             self.db.set_promotion(spec.id, sleeve.id, "rejected", reason)
-            record_failure(self.db, spec, sleeve.id, reason)
+            self._archive_failure(spec, sleeve, reason, report.metrics)
             return PromotionRecord(spec, sleeve.id, "rejected", reason, report)
         incumbent_id = self.incumbent_spec(sleeve.id).id
         if spec.id == incumbent_id:

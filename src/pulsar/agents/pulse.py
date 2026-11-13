@@ -121,6 +121,14 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "monitor_decay",
+            "description": "Independent decay monitor for frozen paper horses on BTCUSDT, SPY, and MES. Re-runs the frozen formula on new bars. Default every two weeks; weekly only if pre-marked short-period microstructure. Skip if not due. Alerts only after the confirmation window. Does not drop, retrain, or change a formula.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "run_family_season",
             "description": "Run the family horse race: registered catalog horses challenge the sleeve champion. RSI(14) is the seed champion and can lose. Does not invent operators or open live.",
             "parameters": {
@@ -978,7 +986,7 @@ class PulseAgent:
             "定时须人打开，并看清资源预估。没有常驻权限时到点只报备。不打开主网。\n"
             "外环目标只有一个：优化量化策略，在模拟实盘里得到收益。"
             "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
-            "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。\n"
+            "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。衰减监控走 monitor_decay，默认两周，到期才跑，只告警。\n"
             "不要把拧 memory_topk 当成进化。只有用户明确说停机时才调用 trip_kill。\n"
             f"{capacity_text}"
             f"{summary_text}"

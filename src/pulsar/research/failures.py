@@ -24,7 +24,20 @@ def failure_why(spec: FactorSpec, reason: str) -> str:
     return f"{kind}。参数 {params_text(spec)}。{label}。同类不要再试。"
 
 
-def record_failure(db: Any, spec: FactorSpec, sleeve_id: str, reason: str) -> None:
+def record_failure(
+    db: Any,
+    spec: FactorSpec,
+    sleeve_id: str,
+    reason: str,
+    *,
+    market_state: str | None = None,
+    conditions: dict[str, Any] | None = None,
+) -> None:
+    applicability = dict(conditions or {})
+    if market_state:
+        applicability.setdefault("market_state", market_state)
+    applicability.setdefault("sleeve_id", sleeve_id)
+    applicability.setdefault("note", "这一段行情上的失败记录，不是把参数写死。")
     db.remember_failure(
         spec.name,
         reason,
@@ -34,6 +47,8 @@ def record_failure(db: Any, spec: FactorSpec, sleeve_id: str, reason: str) -> No
         family=spec.family,
         params=json.dumps(spec.params or {}, ensure_ascii=False),
         why=failure_why(spec, reason),
+        market_state=market_state,
+        conditions=applicability,
     )
 
 

@@ -106,7 +106,8 @@ from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
 from pulsar.ports.market import Order
 from pulsar.promotion.machine import PromotionMachine
-from pulsar.research.failures import kin_of_failures, record_failure
+from pulsar.research.experiments import archive_failure
+from pulsar.research.failures import kin_of_failures
 from pulsar.research.fills import (
     SLICE_PCT,
     latest_raw_signal,
@@ -773,7 +774,19 @@ class Runtime:
                 mems = self.db.recent_memories(sid, 40)
                 kin = kin_of_failures(spec, mems, champion_id=incumbent)
                 if kin is not None:
-                    record_failure(self.db, spec, sid, "kin_of_failed_horse")
+                    archive_failure(
+                        self.db,
+                        spec,
+                        sid,
+                        "kin_of_failed_horse",
+                        market_state="unknown",
+                        conditions={
+                            "sleeve_id": sid,
+                            "symbol": SLEEVE_BY_ID[sid].symbol,
+                            "note": "这一段行情上的失败记录，不是把参数写死。",
+                        },
+                        data_dir=self.settings.pulsar_data_dir,
+                    )
                     self.db.set_promotion(spec.id, sid, "rejected", "kin_of_failed_horse")
                     self.db.set_asteroid_pinned(asteroid_id(spec.id, sid), False)
                     rejected.append({"factor_id": spec.id, "sleeve_id": sid, "reason": "kin_of_failed_horse"})
@@ -1966,6 +1979,8 @@ class Runtime:
                 asteroid_id=target or None,
                 sleeve_ids=(str(args.get("sleeve_id")),) if str(args.get("sleeve_id") or "") in SLEEVE_BY_ID else None,
             )
+        if name == "monitor_decay":
+            return self.monitor_decay()
         if name == "run_family_season":
             sid = str(args.get("sleeve_id") or "").strip()
             sleeves = (sid,) if sid in SLEEVE_BY_ID else None
@@ -2639,6 +2654,47 @@ class Runtime:
             backtest_id=backtest_id,
             q=q,
         )
+        data_dir = self.settings.pulsar_data_dir
+        if data_dir is None:
+            return found
+        from pulsar.research.experiments import search_records
+
+        ledger = search_records(data_dir, self.db, strategy_id=factor_id)
+        rows = list(ledger.get("rows") or [])
+        needle = " ".join(str(q or "").split())
+        if needle:
+            rows = [
+                row
+                for row in rows
+                if needle in json.dumps(row, ensure_ascii=False, default=str)
+            ]
+        found["experiments"] = rows
+        found["reports"] = [row for row in rows if row.get("source") == "report"]
+        return found
+
+    def search_experiments(
+        self,
+        strategy_id: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        market_state: str | None = None,
+    ) -> dict[str, Any]:
+        from pulsar.research.experiments import search_records
+
+        return search_records(
+            self.settings.pulsar_data_dir,
+            self.db,
+            strategy_id=strategy_id,
+            start=start,
+            end=end,
+            market_state=market_state,
+        )
+
+    def monitor_decay(self, *, now=None, force: bool = False) -> dict[str, Any]:
+        """Independent decay entry. Default every two weeks; skip if not due."""
+        from pulsar.research.decay import run_decay_monitor
+
+        return run_decay_monitor(self, now=now, force=force)
 
     def forget(self, memory_id: Any) -> dict[str, Any]:
         try:
@@ -3181,8 +3237,23 @@ class Runtime:
             payload = self.trip("chat_kill")
             reply = "已停机。后续下单将被拒绝。不能从对话打开主网。"
         elif tool == "paper_trade":
-            payload = {"ok": False, "reason": "use_start_research_to_paper_fill_promoted"}
-            reply = "赢过现在最好的之后，按最新信号记模拟成交。信号和仓位没变就不再加仓。聊天里没有下单席。"
+            payload = self.advance_second_sandbox(asteroid_id=asteroid_id)
+            n = len(payload.get("fills") or [])
+            reply = (
+                f"第二沙箱走了 {n} 笔模拟成交。第一沙箱只拉行情，不会把单送到币安或盈透。"
+                if n
+                else "策略已冻住。第二段样本还没有新K线，或信号没变。第一沙箱只拉行情，聊天里没有真实下单席。"
+            )
+        elif tool == "monitor_decay":
+            payload = self.monitor_decay()
+            n_watch = len(payload.get("watched") or [])
+            n_pending = len(payload.get("pending") or [])
+            n_alert = len(payload.get("alerts") or [])
+            reply = (
+                f"衰减监控看了 {n_watch} 条冻住的纸面策略。"
+                f"待确认 {n_pending} 条，报备 {n_alert} 条。"
+                "只告警，不自动淘汰、不改公式。"
+            )
         elif tool == "list_factors":
             payload = self.overview()["board"]
             ast_row = self.db.get_asteroid(asteroid_id) if asteroid_id else None
@@ -4358,6 +4429,7 @@ class Runtime:
             )
             if place_fills:
                 did.append(f"第二沙箱模拟成交 {fills_delta} 笔")
+            decay_out = self.monitor_decay()
             this_bn = diagnosis.get("bottleneck") or {}
             this_id = str(this_bn.get("id") or "")
             lesson_rows: list[tuple[str, dict[str, Any]]] = []
@@ -4522,6 +4594,7 @@ class Runtime:
                     "continued": bool(continuation["continued"]),
                     "continuation": continuation,
                     "data_gaps": fresh_gaps,
+                    "decay": decay_out,
                 }
             )
             finished = self.db.patch_self_improve_stage(
@@ -4933,7 +5006,7 @@ def build_runtime(settings: Settings | None = None, db_path=None) -> Runtime:
     decision = get_decision_port(settings)
     kill = KillSwitch()
     risk = RiskOfficer(db, decision, kill, limits_from_settings(settings))
-    machine = PromotionMachine(db, decision)
+    machine = PromotionMachine(db, decision, data_dir=settings.pulsar_data_dir)
     return Runtime(
         settings=settings,
         db=db,

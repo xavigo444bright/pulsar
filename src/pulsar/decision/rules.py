@@ -185,6 +185,8 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("start_research", "list_factors"))
             elif any(w in intent for w in ("小行星", "asteroid", "策略包")):
                 picked = _prefer(keys, ("list_asteroids", "list_factors"))
+            elif any(w in intent for w in ("衰减监控", "monitor_decay", "日历监控", "参数老化")):
+                picked = _prefer(keys, ("monitor_decay", "search_archive"))
             elif any(w in intent for w in ("risk", "风控", "回撤")):
                 picked = _prefer(keys, ("risk_status",))
             else:
