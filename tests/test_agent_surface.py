@@ -159,6 +159,9 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert 'id="pulse-memory-filters"' not in home.text
     assert 'id="pulse-session-search"' in home.text
     assert 'id="mod-tape"' in home.text
+    assert 'id="mod-mining-universe"' in home.text
+    assert "选股宇宙" in home.text
+    assert "挖因子宇宙" in home.text
     assert 'id="sec-backtest"' in home.text
     assert 'id="asteroid-backtest"' in home.text
     assert 'id="backtest-meta"' in home.text

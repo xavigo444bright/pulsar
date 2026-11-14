@@ -502,6 +502,15 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         rt.screen_quotes()
         return rt.tape_board()
 
+    @app.get("/v1/universe")
+    def universe(as_of: str | None = None, sleeve_id: str = "us_equity") -> dict[str, Any]:
+        """Read-only mining vs selection universes at an exact as_of. No RAG."""
+
+        try:
+            return get_runtime().universe_display(sleeve_id, as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.get("/v1/sentiment")
     def sentiment() -> dict[str, Any]:
         return get_runtime().sentiment_board()

@@ -581,6 +581,7 @@
         "asteroids asteroids"
         "factors assets"
         "tape tape"
+        "mining mining"
         "paper pulse";
       gap: var(--space-lg);
       padding: 4px 20px 24px;
@@ -609,7 +610,7 @@
       overflow: visible;
       align-self: start;
       width: 100%;
-      grid-template-rows: auto auto auto auto;
+      grid-template-rows: auto auto auto auto auto;
       padding-bottom: 48px;
     }
 
@@ -627,7 +628,139 @@
     .mod-assets { grid-area: assets; }
     .mod-sleeves { grid-area: tape; overflow: visible; }
     .mod-tape { grid-area: tape; overflow: visible; }
+    .mod-mining { grid-area: mining; min-width: 0; }
     .mod-paper { grid-area: paper; min-height: 200px; }
+    .universe-kicker {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--color-muted-foreground);
+      margin-right: 8px;
+    }
+    .mining-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-sm) var(--space-lg);
+      margin: 0 0 var(--space-md);
+    }
+    .mining-meta dt {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--color-muted-foreground);
+    }
+    .mining-meta dd {
+      margin: 2px 0 0;
+      font-size: 15px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      color: var(--color-foreground);
+    }
+    .mining-relation {
+      margin: 0 0 var(--space-md);
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--color-muted-foreground);
+    }
+    .mining-channels {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 var(--space-md);
+    }
+    .mining-channel {
+      min-height: var(--hit);
+      padding: 0 14px;
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      background: color-mix(in srgb, var(--white-100) 70%, transparent);
+      color: var(--color-foreground);
+      font: 600 13px/1 var(--font-sans);
+    }
+    .mining-channel b {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      margin-left: 6px;
+    }
+    .mining-channel[aria-pressed="true"] {
+      border-color: var(--creek-500);
+      background: color-mix(in srgb, var(--creek-400) 22%, white);
+    }
+    .mining-channel[data-channel="exclude"] { color: var(--creek-800); }
+    .mining-gaps {
+      margin: 0 0 var(--space-md);
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 78%, transparent);
+      border: 1px solid color-mix(in srgb, var(--creek-200) 55%, white);
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--color-muted-foreground);
+    }
+    .mining-gaps p { margin: 0 0 6px; }
+    .mining-gaps p:last-child { margin-bottom: 0; }
+    .mining-gaps .is-fail { color: var(--color-destructive-text); }
+    .mining-toolbar { margin: 0 0 8px; }
+    #mining-filter {
+      width: 100%;
+      min-height: var(--hit);
+      padding: 0 14px;
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      background: var(--input-bg);
+      font: 500 14px/1 var(--font-sans);
+      color: var(--color-foreground);
+    }
+    #mining-members {
+      max-height: min(42vh, 480px);
+      overflow: auto;
+      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding-right: 2px;
+    }
+    .mining-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-height: var(--hit);
+      padding: 0 10px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      text-align: left;
+      font: inherit;
+    }
+    .mining-row:hover,
+    .mining-row:focus-visible {
+      background: color-mix(in srgb, var(--creek-200) 28%, white);
+    }
+    .mining-sym {
+      font-size: 14px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .mining-chan {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--creek-800);
+    }
+    .mining-detail {
+      margin: 0 10px 6px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--color-muted-foreground);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      .mining-gaps,
+      .mining-channel {
+        background: var(--color-surface);
+        backdrop-filter: none;
+      }
+    }
     #factors-body {
       max-height: min(42vh, 480px);
       overflow: auto;
@@ -1669,6 +1802,41 @@
       color: var(--color-muted-foreground);
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1;
+    }
+    .paper-summary {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+      position: relative;
+      padding-right: 28px;
+    }
+    .paper-summary::after {
+      position: absolute;
+      right: 12px;
+      top: 18px;
+      margin: 0;
+    }
+    .paper-summary .market-oneliner { white-space: normal; }
+    .sandbox-block { margin: 0 0 14px; }
+    .sandbox-kicker {
+      margin: 8px 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--creek-700);
+    }
+    .sandbox-note {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--color-muted-foreground);
+      line-height: 1.45;
+    }
+    .fill-meta {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--color-muted-foreground);
     }
     .draft-tag {
       font-size: 12px;
@@ -3269,6 +3437,7 @@
           "asteroids"
           "factors"
           "tape"
+          "mining"
           "assets"
           "paper"
           "pulse";
@@ -3485,14 +3654,46 @@
 
       <article class="module mod-tape" id="mod-tape">
         <div class="module-head">
-          <h2>行情</h2>
+          <h2>选股宇宙</h2>
+          <span class="universe-kicker">关注 · 出票</span>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">选股按因子各自出票，不是一份共用名单。美股/期货用日K对昨收；合成盘口会标明，不当成真价。公共舆情只作笔记，不是可晋升因子。BTC / SPY / QQQ / MES 不是一份合成组合。本页 RSI 仅指相对强弱指标。</p>
+        <p class="module-note">这是关注名单和按因子出的票，用来盯盘、出票。不是挖因子用的宽样本。美股默认关注仍是 SPY / QQQ / AAPL / NVDA / MSFT / TSLA，可加入。按因子各自出票，不是一份共用名单。BTC / SPY / QQQ / MES 不是一份合成组合。公共舆情只作笔记，不能拿来比谁赢。本页 RSI 只指相对强弱指标。</p>
         <div class="tape-markets" id="tape-markets" role="list" aria-label="市场"></div>
         <div class="tape-sentiment" id="tape-sentiment" aria-label="舆情"></div>
-        <div class="tape-watchlist" id="tape-watchlist" aria-label="选股"><div class="tape-empty">行情拉取中，真K线第一次会慢一些。</div></div>
+        <div class="tape-watchlist" id="tape-watchlist" aria-label="选股宇宙"><div class="tape-empty">行情拉取中，真K线第一次会慢一些。</div></div>
         <div class="tape-movers" id="tape-movers" aria-label="热点"></div>
+      </article>
+
+      <article class="module mod-mining" id="mod-mining-universe">
+        <div class="module-head">
+          <h2>挖因子宇宙</h2>
+          <span class="universe-kicker">宽样本 · 只读</span>
+          <span class="draft">草案</span>
+        </div>
+        <p class="module-note">这是挖因子用的宽样本股票池，按日历上的那一天点名。和上面的选股宇宙分开：这里不能加入关注、不能出票、也不能拿来比谁赢。缺 K 线就写缺口，不编。本页 RSI 只指相对强弱指标。</p>
+        <dl class="mining-meta">
+          <div>
+            <dt>时点</dt>
+            <dd id="mining-as-of">—</dd>
+          </div>
+          <div>
+            <dt>成员</dt>
+            <dd id="mining-n">—</dd>
+          </div>
+        </dl>
+        <p class="mining-relation" id="mining-relation">宽样本只给挖因子用。选股宇宙仍是关注名单（美股默认 SPY / QQQ / AAPL / NVDA / MSFT / TSLA）。BTC 现货、美股期货不进这一池。</p>
+        <div class="mining-channels" id="mining-channels" role="group" aria-label="历史分档摘要">
+          <div class="tape-empty">分档摘要未到。不猜档。</div>
+        </div>
+        <div class="mining-gaps" id="mining-gaps" aria-label="缺口摘要">股票池还没到。没有已存名单就不编成员。</div>
+        <div class="mining-toolbar">
+          <label class="sr-only" for="mining-filter">按代码筛选成员</label>
+          <input id="mining-filter" type="search" placeholder="按代码筛选" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="mining-members" id="mining-members" aria-label="宽样本成员">
+          <div class="tape-empty" id="mining-empty">股票池还没到。没有已存名单就不编成员。</div>
+        </div>
       </article>
 
       <article class="module mod-paper">
@@ -3500,7 +3701,7 @@
           <h2>模拟实盘与复盘自进化</h2>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">赢过现在最好的之后，自动记模拟成交。回滚研究说明书不会回滚已经记下的成交。监控不是下单席。</p>
+        <p class="module-note">两个沙箱。第一沙箱接币安公开 K 线 / 盈透 TWS，只拉真 K 线，不在这里下单。赢过现在最好的之后冻住策略，新落下的真 K 线进第二沙箱，代理只在那里按延迟、滑点、佣金买卖实测。不打开主网。聊天里没有下单席。回滚研究说明书不会回滚已经记下的成交。</p>
         <div id="paper-body"></div>
       </article>
 
@@ -3852,7 +4053,7 @@
     const MODES = ["pulse", "spinning"];
     const DEFAULT_WATCH = {
       crypto_spot: ["BTCUSDT"],
-      us_equity: ["SPY", "QQQ"],
+      us_equity: ["SPY", "QQQ", "AAPL", "NVDA", "MSFT", "TSLA"],
       us_future: ["MES"],
     };
     const TAPE_STRIP = [
@@ -3924,6 +4125,9 @@
     let currentMode = "pulse";
     let currentCurrency = "USD";
     let lastOverview = null;
+    let lastUniverse = null;
+    let miningFilter = "";
+    let miningChannel = "all";
     let selfImproveStage = null;
     let selfImprovePoll = 0;
     const expandedFactors = new Set();
@@ -4678,7 +4882,7 @@
         ["起始净值", navTxt],
         ["年化", esc(sharpeBasisNote(m))],
         ["回测成交", esc(clock.backtest_label || "信号后下一根收盘")],
-        ["纸面成交", esc(clock.paper_label || "当根最新收盘")],
+        ["纸面成交", esc(clock.paper_label || "第二沙箱：信号后下一根开盘，含滑点与佣金")],
       ];
       if (oos) metaRows.push([m.holdout_label || "时段留出", esc(oos)]);
       metaRows.push(["范围", "未开主网 · 非模拟实盘成交"]);
@@ -5460,7 +5664,12 @@
         const synth = groups.some((g) => (g.items || []).some((i) => i.tape === "synthetic"));
         const tag = (synth ? ` <span class="draft-tag">合成盘口</span>` : "")
           + (sleeve.id === "us_equity" || sleeve.id === "us_future" ? ` <span class="draft-tag">日K·昨收</span>` : "");
-        const rows = groups.length
+        const wl = watchlistFor(ov, sleeve);
+        const watchRows = wl.items.length
+          ? `<div role="list">${wl.items.map((item) => tapeRow(item, ov)).join("")}</div>`
+          : `<div class="tape-empty">默认关注未到。缺行情时不编价格。</div>`;
+        const draft = wl.draft ? ` <span class="draft-tag">默认关注</span>` : "";
+        const picks = groups.length
           ? `<div role="list">${groups.map(factorPickRow).join("")}</div>`
           : `<div class="tape-empty">还没有按因子选出的票。</div>`;
         const add = `<form class="tape-add" data-sleeve="${esc(sleeve.id)}">
@@ -5468,7 +5677,7 @@
           <input id="tape-add-${esc(sleeve.id)}" name="symbol" autocomplete="off" spellcheck="false" aria-label="${esc(sleeve.label)} 加入选股宇宙" />
           <button type="submit" class="btn-ghost">加入</button>
         </form>`;
-        return `<div class="tape-group" data-sleeve="${esc(sleeve.id)}"><span class="dot" aria-hidden="true"></span>${esc(sleeve.label)} · 选股${tag}</div>${rows}${add}`;
+        return `<div class="tape-group" data-sleeve="${esc(sleeve.id)}"><span class="dot" aria-hidden="true"></span>${esc(sleeve.label)} · 关注${draft}${tag}</div>${watchRows}<div class="tape-group" data-sleeve="${esc(sleeve.id)}">${esc(sleeve.label)} · 按因子出票</div>${picks}${add}`;
       }).join("");
       const moverBlocks = catalog.map((sleeve) => {
         const wl = watchlistFor(ov, sleeve);
@@ -5511,6 +5720,132 @@
         </div>`;
       }).join("");
       el.innerHTML = `<div class="tape-group">舆情 · 笔记，不是因子</div><div class="tape-sentiment-row" role="list">${chips}</div>`;
+    }
+    const MINING_CHANNEL_ZH = {
+      five_year: "五年",
+      short_paper: "隔离纸面",
+      observe: "观察",
+      exclude: "排除",
+      no_local_tape: "本机无日线",
+      tws_gap: "退市缺口",
+      tws_qualify_abandoned: "TWS 资格已废弃",
+      tws_history_unavailable: "TWS 历史不可用",
+      tws_wrong_contract: "TWS 合同不对",
+    };
+    function miningChannelZh(key) {
+      return MINING_CHANNEL_ZH[key] || key || "未分档";
+    }
+    function paintMiningUniverse(board) {
+      lastUniverse = board || lastUniverse;
+      const asOfEl = document.getElementById("mining-as-of");
+      const nEl = document.getElementById("mining-n");
+      const relEl = document.getElementById("mining-relation");
+      const chEl = document.getElementById("mining-channels");
+      const gapEl = document.getElementById("mining-gaps");
+      if (!asOfEl || !nEl || !chEl || !gapEl) return;
+      if (!lastUniverse || !lastUniverse.mining) {
+        asOfEl.textContent = "—";
+        nEl.textContent = "—";
+        chEl.innerHTML = `<div class="tape-empty">分档摘要未到。不猜档。</div>`;
+        gapEl.textContent = "股票池还没到。没有已存名单就不编成员。";
+        paintMiningMembers(null);
+        return;
+      }
+      const mining = lastUniverse.mining;
+      asOfEl.textContent = mining.as_of || lastUniverse.as_of || "—";
+      if (mining.n != null) {
+        const limit = Number(mining.display_limit || 200);
+        const shown = Math.min(limit, Number(mining.n));
+        nEl.textContent = Number(mining.n) > shown
+          ? `${mining.n}（展示 ${shown}）`
+          : String(mining.n);
+      } else {
+        nEl.textContent = "—";
+      }
+      if (relEl) {
+        relEl.textContent = (mining.note || "")
+          + " 选股宇宙仍是关注名单（美股默认 SPY / QQQ / AAPL / NVDA / MSFT / TSLA）。BTC 现货、美股期货不进这一池。";
+      }
+      const channels = mining.channels || {};
+      const keys = ["five_year", "short_paper", "observe", "exclude", "no_local_tape", "tws_gap", "tws_qualify_abandoned", "tws_history_unavailable", "tws_wrong_contract"]
+        .filter((key) => Number(channels[key] || 0) > 0 || ["five_year", "short_paper", "observe", "exclude"].includes(key));
+      const hasBins = Object.keys(channels).length > 0;
+      if (!hasBins) {
+        chEl.innerHTML = `<div class="tape-empty">分档摘要未到。不猜档。</div>`;
+      } else {
+        const allN = Number(mining.n || 0);
+        const btns = [`<button type="button" class="mining-channel" data-channel="all" aria-pressed="${miningChannel === "all" ? "true" : "false"}">全部 <b>${allN}</b></button>`]
+          .concat(keys.map((key) => {
+            const n = Number(channels[key] || 0);
+            const on = miningChannel === key ? "true" : "false";
+            return `<button type="button" class="mining-channel" data-channel="${esc(key)}" aria-pressed="${on}">${esc(miningChannelZh(key))} <b>${n}</b></button>`;
+          }));
+        chEl.innerHTML = btns.join("");
+      }
+      const gapsN = Number((lastUniverse.gaps && lastUniverse.gaps.n) || 0);
+      const failN = Number((lastUniverse.backfill_failed && lastUniverse.backfill_failed.n) || 0);
+      const incomplete = lastUniverse.incomplete || {};
+      if (!gapsN && !failN) {
+        gapEl.innerHTML = `<p>没有记下的退市缺口或回补失败。</p><p>${esc(incomplete.note || "")}</p>`;
+      } else {
+        gapEl.innerHTML = `<p>退市缺口 ${gapsN} · 退市后历史不全，名字还留在档案里，不编 K 线。</p>
+          <p><span class="is-fail">回补失败 ${failN}</span> · 没拉到日线，这一时点先空着。</p>
+          <p>${esc(incomplete.note || "")}</p>`;
+      }
+      paintMiningMembers(lastUniverse);
+    }
+    function paintMiningMembers(board) {
+      const el = document.getElementById("mining-members");
+      if (!el) return;
+      const mining = board && board.mining;
+      const members = (mining && mining.members) || [];
+      if (!mining) {
+        el.innerHTML = `<div class="tape-empty" id="mining-empty">股票池还没到。没有已存名单就不编成员。</div>`;
+        return;
+      }
+      if (!members.length) {
+        el.innerHTML = `<div class="tape-empty" id="mining-empty">这一天没有成员。不编名单。</div>`;
+        return;
+      }
+      const q = (miningFilter || "").trim().toUpperCase();
+      const filtered = members.filter((row) => {
+        const symbol = String(row.symbol || "").toUpperCase();
+        const channel = String(row.history_channel || "");
+        if (q && !symbol.includes(q)) return false;
+        if (miningChannel !== "all" && channel !== miningChannel) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        el.innerHTML = `<div class="tape-empty" id="mining-empty">没有匹配的代码。</div>`;
+        return;
+      }
+      const limit = Math.max(0, Number(mining.display_limit || 200));
+      const shown = filtered.slice(0, limit);
+      const note = filtered.length > shown.length
+        ? `<div class="tape-empty" id="mining-display-cap">名单一共 ${filtered.length} 个，这里只画出前 ${shown.length} 个按钮。真正的挖因子名单没有缩小。</div>`
+        : "";
+      el.innerHTML = note + shown.map((row) => {
+        const symbol = String(row.symbol || "");
+        const channel = String(row.history_channel || "");
+        const listed = row.listed_from ? `上市 ${row.listed_from}` : "";
+        const delisted = row.delisted_at ? `退市 ${row.delisted_at}` : "";
+        const status = String(row.tws_history || "");
+        const gap = status === "gap"
+          ? "TWS 历史不全，不编 K 线。"
+          : (status === "tws_wrong_contract"
+            ? "TWS 合同不对，不用来回补。"
+            : (status === "tws_history_unavailable"
+              ? "TWS 历史不可用，不把 PINK 当成纳斯达克历史。"
+              : (status === "tws_qualify_abandoned"
+                ? "TWS 资格已废弃，不再反复 qualify。"
+                : "")));
+        const detail = [listed, delisted, gap].filter(Boolean).join(" · ") || "没有更多档案句。";
+        return `<button type="button" class="mining-row" data-symbol="${esc(symbol)}" data-channel="${esc(channel)}" aria-expanded="false">
+          <span class="mining-sym">${esc(symbol)}</span>
+          <span class="mining-chan">${esc(miningChannelZh(channel))}</span>
+        </button>
+        <p class="mining-detail" hidden>${esc(detail)}</p>`;
+      }).join("");
     }
     function watchlistFor(ov, sleeve) {
       const tapeRows = ov && ov.tape && Array.isArray(ov.tape.watchlist)
@@ -5623,6 +5958,14 @@
       localStorage.setItem(MODE_KEY, mode);
       syncModeButtons();
       requestAnimationFrame(syncChromeOffset);
+      if (mode === "spinning") {
+        if (lastOverview) renderSpinning(lastOverview);
+        fetch(API + "/v1/universe?sleeve_id=us_equity").then((r) => r.json()).then((board) => {
+          if (!board || board.kind !== "universe_display") return;
+          lastUniverse = board;
+          paintMiningUniverse(board);
+        }).catch(() => {});
+      }
       if (mode === "spinning" && pendingAsteroidSheet) {
         const id = pendingAsteroidSheet;
         pendingAsteroidSheet = "";
@@ -6417,14 +6760,112 @@
         : "";
     }
 
-    function fillLines(fills, ov) {
+    const PAPER_EMPTY_OLD = "还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。";
+    const PAPER_EMPTY_SECOND = "还没有第二沙箱成交。赢过现在最好的之后才冻住策略，在新落下的真 K 线上买卖实测。聊天里没有下单席。";
+    const PAPER_FIRST_NOTE = "币安公开 K 线 / 盈透 TWS。只拉真 K 线，不在这里下单。";
+    const PAPER_SECOND_NOTE = "策略冻住之后，新落下的真 K 线才是第二段样本。代理只在这里按延迟（信号后下一根成交）、滑点、佣金买卖实测。不打开主网。";
+
+    function paperSandbox(ov) {
+      const box = ov && ov.sandbox;
+      if (!box || typeof box !== "object" || Array.isArray(box)) return null;
+      return box;
+    }
+    function fillSandboxKey(f) {
+      const s = String((f && f.sandbox) || "").toLowerCase();
+      if (s === "first" || s === "1") return "first";
+      if (s === "second" || s === "2") return "second";
+      return "";
+    }
+    function fillSideZh(side) {
+      const s = String(side || "").toLowerCase();
+      if (s === "buy" || s === "long") return "买";
+      if (s === "sell" || s === "short") return "卖";
+      return side || "";
+    }
+    function fmtBp(n) {
+      const x = Number(n);
+      if (!Number.isFinite(x)) return "";
+      const txt = Number.isInteger(x) ? String(x) : x.toFixed(1).replace(/\.0$/, "");
+      return txt + "bp";
+    }
+    function sandboxExtraNote(value) {
+      if (value == null || value === false) return "";
+      if (typeof value === "string") return value.trim();
+      if (typeof value !== "object") return "";
+      const parts = [];
+      const note = value.note || value.label_zh || value.label || value.summary;
+      if (note) parts.push(String(note));
+      const venues = value.venues;
+      if (Array.isArray(venues) && venues.length) {
+        const names = venues.map((v) => {
+          if (v == null) return "";
+          if (typeof v === "string") return venueSandboxZh(v);
+          return venueSandboxZh(v.label_zh || v.label || v.name || v.venue || v.id || "");
+        }).filter(Boolean);
+        if (names.length) parts.push(names.join(" / "));
+      }
+      return parts.filter(Boolean).join(" · ");
+    }
+    function venueSandboxZh(raw) {
+      const s = String(raw || "").toLowerCase();
+      if (!s) return "";
+      if (s.includes("binance") || s.includes("币安")) return "币安公开 K 线";
+      if (s.includes("tws") || s.includes("ibkr") || s.includes("interactive") || s.includes("盈透")) return "盈透 TWS";
+      return String(raw);
+    }
+    function fillMetaBits(f, ov) {
+      const bits = [];
+      const key = fillSandboxKey(f);
+      if (key === "first") bits.push("第一沙箱");
+      if (key === "second") bits.push("第二沙箱");
+      if (f.delay_bars != null && f.delay_bars !== "") {
+        const d = Number(f.delay_bars);
+        if (Number.isFinite(d)) bits.push(d <= 0 ? "当根成交" : ("延迟 " + d + " 根"));
+      }
+      if (f.slippage_bps != null && f.slippage_bps !== "") {
+        const sl = fmtBp(f.slippage_bps);
+        if (sl) bits.push("滑点 " + sl);
+      }
+      const fee = f.fee != null ? Number(f.fee) : NaN;
+      if (Number.isFinite(fee)) bits.push("佣金 " + fmtMoney(fee, ov));
+      else if (f.commission_bps != null && f.commission_bps !== "") {
+        const cb = fmtBp(f.commission_bps);
+        if (cb) bits.push("佣金 " + cb);
+      }
+      if (f.mid_price != null && f.mid_price !== "") {
+        const mid = Number(f.mid_price);
+        if (Number.isFinite(mid)) bits.push("中间价 " + fmtMoney(mid, ov));
+      }
+      return bits;
+    }
+    function fillLines(fills, ov, emptyCopy) {
+      const empty = emptyCopy || PAPER_EMPTY_OLD;
       if (!fills.length) {
-        return `<div class="empty">还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。</div>`;
+        return `<div class="empty">${esc(empty)}</div>`;
       }
       return fills.slice(0, 8).map((f) => {
         const px = f.price != null ? fmtMoney(f.price, ov) : "";
-        return `<div class="pos-line">${esc(f.symbol || "")} ${esc(f.side || "")} ${fmtQty(f.quantity)}${px ? " · " + px : ""}</div>`;
+        const bits = fillMetaBits(f, ov);
+        const meta = bits.length ? `<div class="fill-meta">${esc(bits.join(" · "))}</div>` : "";
+        return `<div class="pos-line">${esc(f.symbol || "")} ${esc(fillSideZh(f.side))} ${fmtQty(f.quantity)}${px ? " · " + px : ""}${meta}</div>`;
       }).join("");
+    }
+    function freezeLines(freezes, catalog) {
+      if (!Array.isArray(freezes) || !freezes.length) {
+        return `<div class="muted">还没有冻住的策略。赢过现在最好的之后才会冻住，再进第二沙箱。</div>`;
+      }
+      return freezes.slice(0, 8).map((fz) => {
+        const sleeve = sleeveOf(fz, catalog);
+        const name = fz.name || fz.asteroid_name || fz.asteroid_id || fz.factor_id || "策略";
+        const cut = fz.cutoff_ts || fz.frozen_at || "";
+        const cutLine = cut ? "冻住后的新 K 线才算第二段 · " + String(cut) : "冻住后的新 K 线才算第二段";
+        return `<div class="pos-line">${esc(String(name))}${sleeve ? " · " + esc(sleeve.label) : ""}
+          <div class="muted">${esc(cutLine)}</div></div>`;
+      }).join("");
+    }
+    function paperCount(v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
     }
 
     function watchLines(wl, ov) {
@@ -6496,6 +6937,7 @@
       const evals = ov.evaluations || [];
 
       paintTapeBoard(ov, catalog, accounts);
+      if (lastUniverse) paintMiningUniverse(lastUniverse);
 
       const assetCards = catalog.map((sleeve) => {
         const acct = accounts.find((a) => sleeveOf(a, catalog)?.id === sleeve.id)
@@ -6559,10 +7001,13 @@
       document.getElementById("factors-body").innerHTML = facHtml + memHtml + harnessHtml + unmappedHtml;
       paintSelfImproveStatus(ov);
 
-      const allFills = ov.orders || ov.fills || ((ov.replay && ov.replay.fills) || []);
+      const rawFills = ov.orders || ov.fills || ((ov.replay && ov.replay.fills) || []);
+      const allFills = Array.isArray(rawFills) ? rawFills : [];
       const posCount = positions.length;
       const fillCount = allFills.length;
       const paperOpen = paperExpanded;
+      const box = paperSandbox(ov);
+      const posEmpty = box ? "空仓。代理只在第二沙箱买卖实测。" : "空仓";
       const posHtml = catalog.map((sleeve) => {
         const pos = positions.filter((p) => sleeveOf(p, catalog)?.id === sleeve.id);
         const inner = pos.length
@@ -6574,25 +7019,64 @@
               return `<div class="pos-line">${esc(p.symbol)} ${fmtQty(p.quantity)} @ ${fmt(p.avg_price, 4)}
                 <span class="${pnlCls} money">${pnlTxt}</span></div>`;
             }).join("")
-          : `<div class="muted">空仓</div>`;
+          : `<div class="muted">${esc(posEmpty)}</div>`;
         return `<div style="margin-bottom:10px"><div class="sleeve-name"><span class="dot" aria-hidden="true"></span>${esc(sleeve.label)}</div>${inner}</div>`;
       }).join("");
-      const fillHtml = fillLines(allFills, ov);
+      const firstFills = box ? allFills.filter((f) => fillSandboxKey(f) === "first") : [];
+      const secondFills = box ? allFills.filter((f) => fillSandboxKey(f) !== "first") : allFills;
+      const fillHtml = fillLines(box ? secondFills : allFills, ov, box ? PAPER_EMPTY_SECOND : PAPER_EMPTY_OLD);
       const audit = ov.audit || [];
       const auditHtml = audit.length
         ? audit.slice(0, 8).map((r) => `<div><span class="muted">${esc(r.ts)}</span> ${esc(r.actor)} ${esc(r.action)}</div>`).join("")
         : `<div class="muted">暂无审计事件。</div>`;
-      document.getElementById("paper-body").innerHTML = `
-        <button type="button" class="paper-summary" data-paper-toggle aria-expanded="${paperOpen}">
-          <span class="factor-name">模拟实盘</span>
-          <span class="market-oneliner">成交 ${fillCount} 笔 · 持仓 ${posCount} · 三条资产线分账</span>
-        </button>
-        <div class="paper-detail" ${paperOpen ? "" : "hidden"}>
+      let paperOneliner = `成交 ${fillCount} 笔 · 持仓 ${posCount} · 三条资产线分账`;
+      let paperDetail = `
           ${posHtml}
           <div class="muted" style="margin:12px 0 4px">成交复盘</div>
           ${fillHtml}
           <div class="muted" style="margin:12px 0 4px">审计</div>
-          <div class="audit">${auditHtml}</div>
+          <div class="audit">${auditHtml}</div>`;
+      if (box) {
+        const freezeN = Array.isArray(box.freezes) ? box.freezes.length : 0;
+        const pendingN = paperCount(box.pending_n);
+        const sampleN = paperCount(box.second_sample_n);
+        const bits = ["第一只拉K线", "第二实测 " + secondFills.length + " 笔"];
+        if (freezeN) bits.push("冻住 " + freezeN);
+        if (pendingN) bits.push("待下一根 " + pendingN);
+        if (sampleN) bits.push("第二段样本 " + sampleN + " 根");
+        bits.push("未开主网");
+        paperOneliner = bits.join(" · ");
+        const firstExtra = sandboxExtraNote(box.first);
+        const secondExtra = sandboxExtraNote(box.second);
+        const firstFillsHtml = firstFills.length ? fillLines(firstFills, ov, PAPER_EMPTY_OLD) : "";
+        paperDetail = `
+          <div class="sandbox-block">
+            <div class="sandbox-kicker">第一沙箱</div>
+            <p class="sandbox-note">${esc(PAPER_FIRST_NOTE)}</p>
+            ${firstExtra && firstExtra !== PAPER_FIRST_NOTE ? `<p class="sandbox-note">${esc(firstExtra)}</p>` : ""}
+            ${firstFillsHtml}
+          </div>
+          <div class="sandbox-block">
+            <div class="sandbox-kicker">第二沙箱</div>
+            <p class="sandbox-note">${esc(PAPER_SECOND_NOTE)}</p>
+            ${secondExtra && secondExtra !== PAPER_SECOND_NOTE ? `<p class="sandbox-note">${esc(secondExtra)}</p>` : ""}
+            <div class="muted" style="margin:8px 0 4px">冻住的策略</div>
+            ${freezeLines(box.freezes, catalog)}
+            <div class="muted" style="margin:12px 0 4px">持仓</div>
+            ${posHtml}
+            <div class="muted" style="margin:12px 0 4px">成交复盘</div>
+            ${fillHtml}
+          </div>
+          <div class="muted" style="margin:12px 0 4px">审计</div>
+          <div class="audit">${auditHtml}</div>`;
+      }
+      document.getElementById("paper-body").innerHTML = `
+        <button type="button" class="paper-summary" data-paper-toggle aria-expanded="${paperOpen}">
+          <span class="factor-name">模拟实盘</span>
+          <span class="market-oneliner">${esc(paperOneliner)}</span>
+        </button>
+        <div class="paper-detail" ${paperOpen ? "" : "hidden"}>
+          ${paperDetail}
         </div>`;
       const note = document.getElementById("fx-note");
       note.hidden = !(currentCurrency === "CNY" && fxInfo(ov).draft);
@@ -6635,6 +7119,13 @@
             lastOverview.tape = tape;
             if (currentMode === "spinning") renderSpinning(lastOverview);
           }).catch(() => {}).finally(() => { tapeBusy = false; });
+        }
+        if (currentMode === "spinning") {
+          fetch(API + "/v1/universe?sleeve_id=us_equity").then((r) => r.json()).then((board) => {
+            if (!board || board.kind !== "universe_display") return;
+            lastUniverse = board;
+            paintMiningUniverse(board);
+          }).catch(() => {});
         }
         if (pendingAsteroidSheet && currentMode === "spinning") {
           const openId = pendingAsteroidSheet;
@@ -6790,6 +7281,29 @@
       sessionSearch.addEventListener("input", () => {
         pulseSessionQuery = sessionSearch.value || "";
         paintSessions();
+      });
+    }
+    const miningRoot = document.getElementById("mod-mining-universe");
+    if (miningRoot) {
+      miningRoot.addEventListener("input", (e) => {
+        if (e.target && e.target.id === "mining-filter") {
+          miningFilter = e.target.value || "";
+          paintMiningMembers(lastUniverse);
+        }
+      });
+      miningRoot.addEventListener("click", (e) => {
+        const ch = e.target.closest(".mining-channel");
+        if (ch) {
+          miningChannel = ch.getAttribute("data-channel") || "all";
+          paintMiningUniverse(lastUniverse);
+          return;
+        }
+        const row = e.target.closest(".mining-row");
+        if (!row) return;
+        const open = row.getAttribute("aria-expanded") === "true";
+        row.setAttribute("aria-expanded", String(!open));
+        const detail = row.nextElementSibling;
+        if (detail && detail.classList.contains("mining-detail")) detail.hidden = open;
       });
     }
     document.getElementById("mod-tape").addEventListener("submit", async (e) => {
@@ -7081,9 +7595,9 @@
       }
       const paper = e.target.closest("[data-paper-toggle]");
       if (paper) {
-        paperExpanded = !paperExpanded;
+        paperExpanded = paper.getAttribute("aria-expanded") !== "true";
         paper.setAttribute("aria-expanded", String(paperExpanded));
-        const detail = document.querySelector(".paper-detail");
+        const detail = paper.parentElement.querySelector(".paper-detail");
         if (detail) {
           detail.hidden = !paperExpanded;
           if (paperExpanded) detail.scrollIntoView({ block: "nearest", inline: "nearest" });
