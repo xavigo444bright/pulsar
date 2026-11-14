@@ -100,13 +100,25 @@ from pulsar.llm_config import save_llm as save_llm_file
 from pulsar.markets.fx import fetch_usd_cny
 from pulsar.markets.sentiment import compact_notes, fetch_sentiment
 from pulsar.markets.registry import MarketRegistry
-from pulsar.markets.research_snapshot import load_research_bars, snapshot_feed_key
+from pulsar.markets.research_snapshot import load_research_bars, research_bar_limit, snapshot_feed_key
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
 from pulsar.ports.market import Order
 from pulsar.promotion.machine import PromotionMachine
 from pulsar.research.experiments import archive_failure
+from pulsar.research.history_gate import allows_paper_fill, bar_day, classify_history, stamp_history
+from pulsar.research.mining_eval import (
+    estimate_factor_on_mining,
+    research_mining_names,
+    stamp_mining_fetch,
+    universe_display,
+    window_as_of,
+)
+from pulsar.research.universe.store import (
+    listed_from_for_symbol,
+    mining_universe_as_of as load_mining_universe,
+)
 from pulsar.research.failures import kin_of_failures
 from pulsar.research.fills import (
     SLICE_PCT,
@@ -175,12 +187,15 @@ from pulsar.risk.killswitch import KillSwitch
 from pulsar.risk.limits import limits_from_settings
 from pulsar.sleeves import (
     MARKETS_STRIP,
+    SHORT_EQUITY_SLEEVE_ID,
     SLEEVE_BY_ID,
     SLEEVE_BY_MARKET,
     SLEEVES,
     infer_sleeve,
     quote_timeframe,
+    resolve_sleeve,
     screen_for,
+    selection_universe,
     sleeve_ids,
     symbol_fits_sleeve,
     watchlist_for,
@@ -815,13 +830,22 @@ class Runtime:
                 detail = (rows[0].get("detail") if rows else None) or {}
                 rec_state = "rejected"
                 rec_reason = ""
-                if any(row.get("factor_id") == spec.id for row in (detail.get("paper") or [])):
+                if any(
+                    row.get("factor_id") == spec.id and row.get("sleeve_id") == sid
+                    for row in (detail.get("paper") or [])
+                ):
                     rec_state = "paper"
                     rec_reason = "passed_sleeve_gates"
-                elif any(row.get("factor_id") == spec.id for row in (detail.get("candidate") or [])):
+                elif any(
+                    row.get("factor_id") == spec.id and row.get("sleeve_id") == sid
+                    for row in (detail.get("candidate") or [])
+                ):
                     rec_state = "candidate"
                     rec_reason = "champion_reference" if spec.id == prior else "candidate"
-                elif any(row.get("factor_id") == spec.id for row in (detail.get("rejected") or [])):
+                elif any(
+                    row.get("factor_id") == spec.id and row.get("sleeve_id") == sid
+                    for row in (detail.get("rejected") or [])
+                ):
                     rec_state = "rejected"
                     rec_reason = "gates_failed"
                 belt_changed = False
@@ -1379,6 +1403,8 @@ class Runtime:
         fills: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
         wanted = {s.id for s in SLEEVES} if not sleeve_ids else set(sleeve_ids)
+        if "us_equity" in wanted:
+            wanted.add(SHORT_EQUITY_SLEEVE_ID)
         for ast in self.db.list_asteroids():
             if asteroid_id and ast["id"] != asteroid_id:
                 continue
@@ -1409,14 +1435,14 @@ class Runtime:
         specs: dict[str, Any],
         board: dict[tuple[str, str], str],
     ) -> list[dict[str, Any]]:
-        sleeve = SLEEVE_BY_ID.get(ast["sleeve_id"])
+        sleeve = resolve_sleeve(ast["sleeve_id"])
         if sleeve is None:
             return []
         legs = parse_legs(ast)
         if not legs:
             return []
         style = normalize_style(ast.get("style"))
-        paper_legs = [fid for fid in legs if board.get((fid, sleeve.id)) == "paper"]
+        paper_legs = [fid for fid in legs if board.get((fid, ast["sleeve_id"])) == "paper"]
         if not paper_legs:
             return []
         if style == "conservative" and len(paper_legs) != len(legs):
@@ -1434,7 +1460,8 @@ class Runtime:
         pending_all = freeze.get("pending") if isinstance(freeze.get("pending"), dict) else {}
         orders = self._asteroid_orders(ast)
         held = net_qty_by_symbol(orders)
-        book = self.markets.book_for(sleeve.market_id)
+        history_channel = "short_paper" if ast["sleeve_id"] == SHORT_EQUITY_SLEEVE_ID else None
+        book = self.markets.book_for(sleeve.market_id, history_channel=history_channel)
         costs = costs_for(sleeve)
         out: list[dict[str, Any]] = []
         next_pending: dict[str, Any] = dict(pending_all)
@@ -1453,6 +1480,9 @@ class Runtime:
             )
             bars = list(packed.get("bars") or [])
             if not bars or bars[-1].close <= 0:
+                continue
+            fill_verdict = self._classify_symbol(sleeve.id, symbol)
+            if not allows_paper_fill(ast["sleeve_id"], fill_verdict):
                 continue
             unit = max(
                 sleeve.min_qty,
@@ -1495,6 +1525,7 @@ class Runtime:
                         live_enabled=False,
                         grokbot_scope="local",
                         quote=intent.quote,
+                        history_channel=history_channel,
                     )
                     if not placed.get("ok"):
                         break
@@ -1502,7 +1533,7 @@ class Runtime:
                     out.append(
                         {
                             "factor_id": factor_id,
-                            "sleeve_id": sleeve.id,
+                            "sleeve_id": ast["sleeve_id"],
                             "asteroid_id": ast["id"],
                             "symbol": symbol,
                             "side": intent.side,
@@ -1694,23 +1725,53 @@ class Runtime:
         }
 
     def _paper_symbols(self, sleeve_id: str, legs: list[str]) -> list[str]:
-        sleeve = SLEEVE_BY_ID.get(sleeve_id)
+        sleeve = resolve_sleeve(sleeve_id) or SLEEVE_BY_ID.get(sleeve_id)
         names: list[str] = []
         if sleeve:
             names.append(sleeve.symbol)
-        for symbol in self._backtest_universe(sleeve_id, legs):
+        universe_id = sleeve.id if sleeve else sleeve_id
+        for symbol in self._backtest_universe(universe_id, legs):
             if symbol not in names:
                 names.append(symbol)
             if len(names) >= 4:
                 break
         return names
 
+    def _classify_symbol(self, sleeve_id: str, symbol: str, bars: list[Any] | None = None, tape: str | None = None):
+        sleeve = resolve_sleeve(sleeve_id) or SLEEVE_BY_ID.get(sleeve_id)
+        sid = sleeve.id if sleeve else sleeve_id
+        limit = research_bar_limit(sid)
+        use = list(bars or [])
+        used_tape = str(tape or "")
+        if sleeve is not None:
+            try:
+                market = self.markets.get(sleeve.market_id)
+                fetched = list(
+                    market.candles(symbol, timeframe=quote_timeframe(sid), limit=limit) or []
+                )
+                if fetched:
+                    use = fetched
+                    used_tape = str(getattr(market, "tape_source", used_tape) or used_tape)
+            except Exception:  # noqa: BLE001
+                pass
+        listed = listed_from_for_symbol(symbol, data_dir=self.settings.pulsar_data_dir) if sid == "us_equity" else None
+        as_of = bar_day(use[-1]) if use else None
+        return classify_history(
+            sid,
+            symbol,
+            use,
+            tape=used_tape,
+            pull_limit=limit,
+            listed_from=listed,
+            as_of=as_of,
+        )
+
     def _apply_stops(self, sleeves: set[str]) -> list[dict[str, Any]]:
         fills: list[dict[str, Any]] = []
         for ast in self.db.list_asteroids():
             if ast["sleeve_id"] not in sleeves:
                 continue
-            sleeve = SLEEVE_BY_ID.get(ast["sleeve_id"])
+            sleeve = resolve_sleeve(ast["sleeve_id"])
             if sleeve is None:
                 continue
             orders = self._asteroid_orders(ast)
@@ -1719,6 +1780,7 @@ class Runtime:
             sl, tp = resolve_stops(ast.get("style"), ast.get("stop_loss_pct"), ast.get("take_profit_pct"))
             legs = parse_legs(ast)
             factor_id = legs[0] if legs else ast["factor_id"]
+            history_channel = "short_paper" if ast["sleeve_id"] == SHORT_EQUITY_SLEEVE_ID else None
             by_symbol: dict[str, list[dict[str, Any]]] = {}
             for row in orders:
                 symbol = str(row.get("symbol") or sleeve.symbol)
@@ -1735,7 +1797,14 @@ class Runtime:
                 if hit_stop(avg, float(mark), qty, sl, tp) is None:
                     continue
                 price = float(mark)
-                unit = max(sleeve.min_qty, (self.markets.book_for(sleeve.market_id).equity() * SLICE_PCT) / price)
+                unit = max(
+                    sleeve.min_qty,
+                    (
+                        self.markets.book_for(sleeve.market_id, history_channel=history_channel).equity()
+                        * SLICE_PCT
+                    )
+                    / price,
+                )
                 planned = plan_fill(0, qty, unit)
                 if planned is None:
                     continue
@@ -1754,6 +1823,7 @@ class Runtime:
                         live_enabled=False,
                         grokbot_scope="local",
                         urgent=True,
+                        history_channel=history_channel,
                     )
                     if not placed.get("ok"):
                         break
@@ -1761,7 +1831,7 @@ class Runtime:
                     fills.append(
                         {
                             "factor_id": factor_id,
-                            "sleeve_id": sleeve.id,
+                            "sleeve_id": ast["sleeve_id"],
                             "asteroid_id": ast["id"],
                             "symbol": symbol,
                             "side": side,
@@ -2737,30 +2807,37 @@ class Runtime:
         return {"ok": True, "symbol": name, "sleeve_id": sleeve_id, "tape": self.tape_board(force=True)}
 
     def _backtest_universe(self, sleeve_id: str, legs: list[str]) -> list[str]:
-        if not self._screen_rows:
-            self.screen_quotes()
-        group = next((row for row in self._screen_rows if row.get("sleeve_id") == sleeve_id), None)
-        quotes = list((group or {}).get("symbols") or [])
-        bars_map = {
-            str(item.get("symbol") or ""): self._bars_by_key.get((sleeve_id, str(item.get("symbol") or "")), [])
-            for item in quotes
-        }
         names: list[str] = []
-        sleeve = SLEEVE_BY_ID.get(sleeve_id)
+        sleeve = resolve_sleeve(sleeve_id) or SLEEVE_BY_ID.get(sleeve_id)
+        sid = sleeve.id if sleeve else sleeve_id
         if sleeve:
             names.append(sleeve.symbol)
-        extras = [str(row.get("symbol") or "") for row in self.db.list_tape_watch(sleeve_id)]
+        extras = [str(row.get("symbol") or "") for row in self.db.list_tape_watch(sid)]
         for symbol in extras:
             name = str(symbol or "").strip().upper()
-            if name and name not in names and symbol_fits_sleeve(sleeve_id, name):
+            if name and name not in names and symbol_fits_sleeve(sid, name):
                 names.append(name)
+        if sid == "us_equity":
+            # 选股宇宙。挖因子宽样本走 mining_universe_as_of，不进晋升/纸面名单。
+            for symbol in selection_universe(sid, extras):
+                if symbol not in names:
+                    names.append(symbol)
+            return names[:12]
+        if not self._screen_rows:
+            self.screen_quotes()
+        group = next((row for row in self._screen_rows if row.get("sleeve_id") == sid), None)
+        quotes = list((group or {}).get("symbols") or [])
+        bars_map = {
+            str(item.get("symbol") or ""): self._bars_by_key.get((sid, str(item.get("symbol") or "")), [])
+            for item in quotes
+        }
         specs = {spec.id: spec for spec in screening_specs()}
         chosen = next((fid for fid in legs if fid in specs), None)
         picked = pick_symbols(specs[chosen], quotes, bars_map) if chosen else []
         for symbol in picked:
             if symbol not in names:
                 names.append(symbol)
-        for symbol in watchlist_for(sleeve_id, extras):
+        for symbol in watchlist_for(sid, extras):
             if symbol not in names:
                 names.append(symbol)
         return names[:12]
@@ -2825,7 +2902,7 @@ class Runtime:
         row = self.db.get_asteroid(asteroid_id)
         if row is None:
             return {"ok": False, "reason": "unknown_asteroid"}
-        sleeve = SLEEVE_BY_ID.get(row["sleeve_id"])
+        sleeve = resolve_sleeve(row["sleeve_id"])
         if sleeve is None:
             return {"ok": False, "reason": "unknown_sleeve"}
         legs = parse_legs(row)
@@ -2859,6 +2936,27 @@ class Runtime:
         bars = list(packed.get("bars") or [])
         snapshot_id = packed.get("snapshot_id")
         tape = packed.get("tape") or getattr(market, "tape_source", "synthetic")
+        if replay_only:
+            history = classify_history(
+                sleeve.id,
+                sleeve.symbol,
+                bars,
+                tape=tape,
+                pull_limit=research_bar_limit(sleeve.id),
+                listed_from=listed_from_for_symbol(sleeve.symbol, data_dir=data_dir)
+                if sleeve.id == "us_equity"
+                else None,
+                as_of=window_as_of(bars, end),
+            )
+        else:
+            history = self._classify_symbol(sleeve.id, sleeve.symbol, bars=bars, tape=tape)
+            if not history.admit_eval:
+                return {
+                    "ok": False,
+                    "reason": history.reason,
+                    "history": history.as_dict(),
+                    "placed_fills": False,
+                }
         resolved = resolve_window(
             timeframe=tf,
             bars=bars,
@@ -2894,6 +2992,7 @@ class Runtime:
         report.metrics["style"] = style
         report.metrics["stop_loss_pct"] = sl
         report.metrics["take_profit_pct"] = tp
+        stamp_history(report.metrics, history)
         for leg in report.metrics.get("factor_legs") or []:
             if not isinstance(leg, dict):
                 continue
@@ -2927,6 +3026,23 @@ class Runtime:
             )
             other = list(other_packed.get("bars") or [])
             other_tape = other_packed.get("tape") or tape
+            extra_history = (
+                classify_history(
+                    sleeve.id,
+                    symbol,
+                    other,
+                    tape=other_tape,
+                    pull_limit=research_bar_limit(sleeve.id),
+                    listed_from=listed_from_for_symbol(symbol, data_dir=data_dir)
+                    if sleeve.id == "us_equity"
+                    else None,
+                    as_of=window_as_of(other, end),
+                )
+                if replay_only
+                else self._classify_symbol(sleeve.id, symbol, bars=other, tape=other_tape)
+            )
+            if not extra_history.admit_eval:
+                continue
             extra = evaluate_planet(
                 legs,
                 other,
@@ -2943,6 +3059,7 @@ class Runtime:
                 benchmark_spec=bench,
             )
             extra.metrics["snapshot_id"] = other_packed.get("snapshot_id")
+            stamp_history(extra.metrics, extra_history)
             need = 80 if tf.startswith("1d") else 200
             if int((extra.metrics or {}).get("bar_count") or 0) >= need:
                 extra_row = universe_row(extra)
@@ -2952,6 +3069,25 @@ class Runtime:
         report.metrics["snapshot_ids"] = dict(feed)
         report.metrics["universe"] = extras
         report.metrics["asteroid_id"] = asteroid_id
+        mining_day = window_as_of(bars, end)
+        mining_estimate = None
+        if sleeve.id == "us_equity":
+            mining_estimate = estimate_factor_on_mining(
+                legs,
+                sleeve_id=sleeve.id,
+                as_of=mining_day,
+                data_dir=self.settings.pulsar_data_dir,
+                fee_bps=sleeve.fee_bps,
+                style=style,
+                evaluate=True,
+            )
+        stamp_mining_fetch(
+            report.metrics,
+            sleeve_id=sleeve.id,
+            as_of=mining_day,
+            data_dir=self.settings.pulsar_data_dir,
+            estimate=mining_estimate,
+        )
         if report.metrics.get("packet") is not None or report.metrics.get("primary"):
             attach_packet(report)
         honesty = audit_metrics(report.metrics, sleeve_id=sleeve.id, symbol=sleeve.symbol)
@@ -2985,7 +3121,64 @@ class Runtime:
             "backtest": stored,
             "honesty": honesty,
             "report": _public_result_report(filed),
+            "history": history.as_dict(),
         }
+
+    def mining_universe_as_of(self, sleeve_id: str, as_of: str | None = None) -> dict[str, Any]:
+        """Exact-time mining universe. Selection/watchlist is not replaced."""
+
+        return load_mining_universe(
+            sleeve_id,
+            as_of,
+            data_dir=self.settings.pulsar_data_dir,
+        )
+
+    def research_mining_names(self, sleeve_id: str, as_of: str | None = None) -> list[dict[str, Any]]:
+        """US equity research name-fetch at an exact as_of. Not SCREEN, not the watchlist."""
+
+        return research_mining_names(
+            sleeve_id,
+            as_of,
+            data_dir=self.settings.pulsar_data_dir,
+        )
+
+    def universe_display(self, sleeve_id: str = "us_equity", as_of: str | None = None) -> dict[str, Any]:
+        """Read-only mining vs selection payload for Spinning. No RAG, no live pull."""
+
+        return universe_display(
+            sleeve_id,
+            as_of,
+            data_dir=self.settings.pulsar_data_dir,
+        )
+
+    def backfill_mining_universe(self, *, limit: int | None = None) -> dict[str, Any]:
+        """Batch-backfill currently tradable mining names. History only."""
+
+        from pulsar.markets.mining_backfill import run_mining_universe_backfill
+
+        equity = self.markets.get("ibkr_equity")
+        return run_mining_universe_backfill(
+            self.settings.pulsar_data_dir,
+            host=str(getattr(equity, "host", self.settings.ibkr_host)),
+            port=int(getattr(equity, "port", self.settings.ibkr_port)),
+            client_id=int(getattr(equity, "client_id", self.settings.ibkr_client_id)),
+            limit=limit,
+        )
+
+    def backfill_offline_daily(self) -> dict[str, Any]:
+        """Lengthen existing local US equity daily and MES daily archives. No orders."""
+
+        from pulsar.markets.offline_daily import run_offline_daily_backfill
+
+        equity = self.markets.get("ibkr_equity")
+        futures = self.markets.get("ibkr_futures")
+        return run_offline_daily_backfill(
+            self.settings.pulsar_data_dir,
+            host=str(getattr(equity, "host", self.settings.ibkr_host)),
+            port=int(getattr(equity, "port", self.settings.ibkr_port)),
+            client_id=int(getattr(equity, "client_id", self.settings.ibkr_client_id)),
+            futures_client_id=int(getattr(futures, "client_id", self.settings.ibkr_client_id + 1)),
+        )
 
     def queue_grokbot(self, kind: str, asteroid_id: str | None = None, mode: str = "thrifty") -> dict[str, Any]:
         allowed = {"research", "improve", "validate"}

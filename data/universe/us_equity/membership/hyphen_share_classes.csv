@@ -1,0 +1,55 @@
+symbol,hyphen_suffix,class,mining_action,ibkr_symbol,notes
+AKO-A,A,common_share_class,include,AKO A,Andina Bottling class A
+BF-B,B,common_share_class,include,BF B,Brown-Forman class B
+BRK-A,A,common_share_class,include,BRK A,Berkshire Hathaway class A
+BRK-B,B,common_share_class,include,BRK B,Berkshire Hathaway class B
+BWL-A,A,common_share_class,include,BWL A,"class A common; short local tape, still a share class not a warrant or unit"
+CIG-C,C,common_share_class,include,CIG C,CEMIG class C
+CRD-A,A,common_share_class,include,CRD A,Crawford class A
+EBR-B,B,common_share_class,include,EBR B,Eletrobras class B
+LGF-B,B,common_share_class,include,LGF B,Lionsgate class B
+MKC-V,V,common_share_class,include,MKC V,McCormick non-voting common
+MOG-A,A,common_share_class,include,MOG A,Moog class A
+OIBR-C,C,common_share_class,include,OIBR C,"class C common; short local tape, still a share class not a warrant or unit"
+RDS-B,B,common_share_class,include,RDS B,Royal Dutch Shell class B; offline last bar 2022-01-28 around share unification
+PBR-A,A,preferred_adr,exclude,PBR A,"Petrobras preferred ADS, not common stock. Exclude with other preferreds, not with warrants or units."
+AAC-UN,UN,unit,exclude,AAC UN,unit
+BIII-UN,UN,unit,exclude,BIII UN,unit
+FUSE-UN,UN,unit,exclude,FUSE UN,unit
+GNPK-UN,UN,unit,exclude,GNPK UN,unit
+GRP-UN,UN,unit,exclude,GRP UN,unit
+KCA-UN,UN,unit,exclude,KCA UN,unit
+KCAC-UN,UN,unit,exclude,KCAC UN,unit
+CLIM-WT,WT,warrant,exclude,CLIM WT,warrant
+FREY-WT,WT,warrant,exclude,FREY WT,warrant
+KCAC-WT,WT,warrant,exclude,KCAC WT,warrant
+NBA-WT,WT,warrant,exclude,NBA WT,warrant
+PEW-WT,WT,warrant,exclude,PEW WT,warrant
+TDW-WTA,WTA,warrant,exclude,TDW WTA,warrant class A
+TDW-WTB,WTB,warrant,exclude,TDW WTB,warrant class B
+AHL-PE,PE,preferred,exclude,AHL PE,preferred series
+ATH-PA,PA,preferred,exclude,ATH PA,preferred series
+CDR-PB,PB,preferred,exclude,CDR PB,preferred series
+CDR-PC,PC,preferred,exclude,CDR PC,preferred series
+CMS-PB,PB,preferred,exclude,CMS PB,preferred series
+CTA-PA,PA,preferred,exclude,CTA PA,preferred series
+CTA-PB,PB,preferred,exclude,CTA PB,preferred series
+DBRG-PH,PH,preferred,exclude,DBRG PH,preferred series
+DTLA-P,P,preferred,exclude,DTLA P,notes flag preferred
+EP-PC,PC,preferred,exclude,EP PC,preferred series
+ETI-P,P,preferred,exclude,ETI P,notes flag preferred
+FITB-PA,PA,preferred,exclude,FITB PA,preferred series
+GLOG-PA,PA,preferred,exclude,GLOG PA,preferred series
+GLOP-PA,PA,preferred,exclude,GLOP PA,preferred series
+ICR-PA,PA,preferred,exclude,ICR PA,preferred series
+MER-PK,PK,preferred,exclude,MER PK,preferred series
+MNR-PC,PC,preferred,exclude,MNR PC,preferred series
+OAK-PA,PA,preferred,exclude,OAK PA,preferred series
+OAK-PB,PB,preferred,exclude,OAK PB,preferred series
+PRIF-PD,PD,preferred,exclude,PRIF PD,preferred series
+SCE-PG,PG,preferred,exclude,SCE PG,preferred series
+SCE-PM,PM,preferred,exclude,SCE PM,preferred series
+SCE-PN,PN,preferred,exclude,SCE PN,preferred series
+SEAL-PB,PB,preferred,exclude,SEAL PB,preferred series
+TRTN-PC,PC,preferred,exclude,TRTN PC,preferred series
+CELG-RI,RI,rights,exclude,CELG RI,"rights / contingent instrument, not common stock"

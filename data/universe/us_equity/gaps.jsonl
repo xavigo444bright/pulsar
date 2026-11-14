@@ -1,0 +1,12 @@
+{"instrument_id": "us.atvi", "symbol": "ATVI", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}
+{"instrument_id": "us.bbby", "symbol": "BBBY", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}
+{"instrument_id": "us.ctra", "symbol": "CTRA", "reason": "tws_qualify_abandoned", "detail": "当前代码 CTRA 无法 qualify。COG→CTRA 的时点映射仍有效。不再反复 qualify，不编价格。", "as_of": "2026-11-14"}
+{"instrument_id": "us.frc", "symbol": "FRC", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}
+{"instrument_id": "us.jcp", "symbol": "JCP", "reason": "tws_qualify_abandoned", "detail": "JCP 的 TWS 回补已废弃。成员档案仍保留，不编价格。", "as_of": "2026-11-14"}
+{"instrument_id": "us.rad", "symbol": "RAD", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}
+{"instrument_id": "us.sbny", "symbol": "SBNY", "reason": "tws_history_unavailable", "detail": "SBNY 在 PINK 上的 qualify 不能当成纳斯达克历史已经补到。TWS 历史不可用。成员档案仍保留。", "as_of": "2026-11-14"}
+{"instrument_id": "us.shld", "symbol": "SHLD", "reason": "tws_wrong_contract", "detail": "SHLD 在 ARCA 上的合同 con_id 653579427 不是 2018 年退市的 Sears。不得拿去 qualify 或回补。", "as_of": "2026-11-14"}
+{"instrument_id": "us.sivb", "symbol": "SIVB", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}
+{"instrument_id": "us.twtr", "symbol": "TWTR", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}
+{"instrument_id": "us.wbd", "symbol": "WBD", "reason": "tws_qualify_abandoned", "detail": "当前代码 WBD 无法 qualify。DISCA→WBD 的时点映射仍有效。不再反复 qualify，不编价格。", "as_of": "2026-11-14"}
+{"instrument_id": "us.xlnx", "symbol": "XLNX", "reason": "tws_delisted_history_incomplete", "detail": "TWS 对已退市股票的历史往往不完整。名单仍保留，不编 K 线。", "as_of": "2026-11-13"}

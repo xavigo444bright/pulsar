@@ -6,12 +6,15 @@ from typing import Any
 from pulsar.backtest.gates import GateReport, evaluate_factor, fragility_diagnostic
 from pulsar.db import Database
 from pulsar.markets.registry import MarketRegistry
-from pulsar.markets.research_snapshot import load_research_bars
+from pulsar.markets.research_snapshot import load_research_bars, research_bar_limit
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
 from pulsar.research.experiments import archive_failure
 from pulsar.research.failures import kin_of_failures
 from pulsar.research.report import market_state_from_metrics
 from pulsar.research.harness import HarnessSpec
+from pulsar.research.history_gate import classify_history, stamp_history
+from pulsar.research.mining_eval import research_mining_names, stamp_mining_fetch, window_as_of
+from pulsar.research.universe.store import listed_from_for_symbol
 from pulsar.research.required_reading import RequiredReading, assert_required_reading
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
 from pulsar.research.rsi.miner import candidate_universe, spec_by_id
@@ -57,6 +60,7 @@ class PromotionMachine:
         bars_by_sleeve: dict[str, list[Any]] = {}
         snap_by_sleeve: dict[str, str | None] = {}
         tape_by_sleeve: dict[str, str] = {}
+        history_by_sleeve: dict[str, Any] = {}
         for sleeve in sleeves:
             bars, snap, tape = _bars_from_snapshot(
                 markets,
@@ -68,12 +72,35 @@ class PromotionMachine:
             bars_by_sleeve[sleeve.id] = bars
             snap_by_sleeve[sleeve.id] = snap
             tape_by_sleeve[sleeve.id] = tape
+            history_by_sleeve[sleeve.id] = classify_history(
+                sleeve.id,
+                sleeve.symbol,
+                bars,
+                tape=tape,
+                pull_limit=research_bar_limit(sleeve.id),
+                listed_from=listed_from_for_symbol(sleeve.symbol, data_dir=self.data_dir)
+                if sleeve.id == "us_equity"
+                else None,
+                as_of=window_as_of(bars),
+            )
         records: list[PromotionRecord] = []
         reports_by_factor: dict[str, dict[str, GateReport]] = {}
         upserted: set[str] = set()
         for sleeve in sleeves:
+            verdict = history_by_sleeve[sleeve.id]
             bound = _harness_for(sleeve.id, harness, harness_by_sleeve, len(sleeves))
             baseline = self.incumbent_spec(sleeve.id)
+            if not verdict.admit_eval:
+                records.append(
+                    PromotionRecord(baseline, sleeve.id, "rejected", verdict.reason, None)
+                )
+                continue
+            mining_as_of = window_as_of(bars_by_sleeve[sleeve.id])
+            mining_members = (
+                research_mining_names(sleeve.id, mining_as_of, data_dir=self.data_dir)
+                if sleeve.id == "us_equity"
+                else None
+            )
             if factor_ids:
                 allow = set(factor_ids) | {baseline.id}
                 universe = [spec for spec in candidate_universe() if spec.id in allow or spec.kind == "noise"]
@@ -121,6 +148,14 @@ class PromotionMachine:
                 report.metrics["sentiment_used"] = False
                 report.metrics["run_id"] = run_id
                 report.metrics["role"] = "primary"
+                stamp_history(report.metrics, verdict)
+                stamp_mining_fetch(
+                    report.metrics,
+                    sleeve_id=sleeve.id,
+                    as_of=mining_as_of,
+                    data_dir=self.data_dir,
+                    members=mining_members,
+                )
                 reports_by_factor.setdefault(spec.id, {})[sleeve.id] = report
                 self.db.add_evaluation(
                     spec.id,
@@ -141,7 +176,7 @@ class PromotionMachine:
                     snapshot_ids=feed,
                     conclusion_id=conclusion_id,
                 )
-                rec = self._dispose_sleeve(spec, sleeve, report, live_enabled)
+                rec = self._dispose_sleeve(spec, sleeve, report, live_enabled, verdict=verdict)
                 if rec.state == "rejected":
                     memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": rec.reason})
                 records.append(rec)
@@ -179,6 +214,19 @@ class PromotionMachine:
                 snapshot_ids,
                 conclusion_id,
             )
+            scan_verdict = classify_history(
+                sleeve.id,
+                symbol,
+                bars,
+                tape=tape,
+                pull_limit=research_bar_limit(sleeve.id),
+                listed_from=listed_from_for_symbol(symbol, data_dir=self.data_dir)
+                if sleeve.id == "us_equity"
+                else None,
+                as_of=window_as_of(bars),
+            )
+            if not scan_verdict.admit_eval:
+                continue
             if len(bars) < 200:
                 continue
             report = evaluate_factor(spec, bars, sleeve.fee_bps, baseline)
@@ -187,6 +235,7 @@ class PromotionMachine:
             report.metrics["sentiment_used"] = False
             report.metrics["run_id"] = run_id
             report.metrics["role"] = "scan"
+            stamp_history(report.metrics, scan_verdict)
             self.db.add_evaluation(
                 spec.id,
                 sleeve.id,
@@ -298,7 +347,12 @@ class PromotionMachine:
         sleeve: Sleeve,
         report: GateReport,
         live_enabled: bool,
+        verdict: Any | None = None,
     ) -> PromotionRecord:
+        promo_id = str(getattr(verdict, "promotion_sleeve_id", None) or sleeve.id)
+        if verdict is not None and getattr(verdict, "channel", "") == "observe":
+            self.db.set_promotion(spec.id, promo_id, "candidate", "observe_only_short_history")
+            return PromotionRecord(spec, promo_id, "candidate", "observe_only_short_history", report)
         disp = self.decision.decide(
             DecisionRequest(
                 state={
@@ -341,11 +395,16 @@ class PromotionMachine:
             reason = "baseline_reference" if incumbent_id == BASELINE_ID else "champion_reference"
             self.db.set_promotion(spec.id, sleeve.id, "candidate", reason)
             return PromotionRecord(spec, sleeve.id, "candidate", reason, report)
-        reason = f"passed_sleeve_gates:{sleeve.id}"
+        if verdict is not None and not getattr(verdict, "admit_paper", True):
+            self.db.set_promotion(spec.id, promo_id, "candidate", getattr(verdict, "reason", "observe_only"))
+            return PromotionRecord(spec, promo_id, "candidate", getattr(verdict, "reason", "observe_only"), report)
+        reason = f"passed_sleeve_gates:{promo_id}"
+        if promo_id != sleeve.id:
+            reason = "isolated_short_paper"
         if live_enabled:
             reason += ";live_opt_in_requires_operator"
-        self.db.set_promotion(spec.id, sleeve.id, "paper", reason)
-        return PromotionRecord(spec, sleeve.id, "paper", reason, report)
+        self.db.set_promotion(spec.id, promo_id, "paper", reason)
+        return PromotionRecord(spec, promo_id, "paper", reason, report)
 
 
 def _bars_from_snapshot(

@@ -1,0 +1,366 @@
+{
+  "kind": "identity_tws_audit",
+  "as_of": "2026-11-14",
+  "ping": {
+    "ok": true,
+    "accounts": [
+      "DUQ362164"
+    ],
+    "host": "127.0.0.1"
+  },
+  "wrote_overlay": false,
+  "wrote_gaps_jsonl": false,
+  "wrote_backfill_progress": false,
+  "wrote_offline_prices_into_tws": false,
+  "rows": [
+    {
+      "symbol": "FI",
+      "instrument_id": "us.fi",
+      "qualify_only": false,
+      "kept_in_archive": true,
+      "listed_from": "1996-01-02",
+      "delisted_at": null,
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "FI",
+          "exchange": "NYSE"
+        },
+        {
+          "ibkr_symbol": "FISV",
+          "exchange": "NASDAQ"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": true,
+      "qualify": {
+        "ok": true,
+        "ibkr_symbol": "FISV",
+        "exchange": "NASDAQ",
+        "con_id": 269315,
+        "tried": [
+          "FI/NYSE",
+          "FI",
+          "FISV/NASDAQ"
+        ],
+        "reason": null,
+        "error": null
+      },
+      "history": {
+        "n": 2000,
+        "first": "2018-11-28",
+        "last": "2026-11-13",
+        "history_channel": "short_cache",
+        "listed_from": "1996-01-02",
+        "tape_kind": "short_cache",
+        "note": "2000 根短缓存，不是五年通道。listed_from 不是 2018-11-29。"
+      }
+    },
+    {
+      "symbol": "XYZ",
+      "instrument_id": "us.sq",
+      "qualify_only": false,
+      "kept_in_archive": true,
+      "listed_from": "2015-11-19",
+      "delisted_at": null,
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "XYZ",
+          "exchange": "NYSE"
+        },
+        {
+          "ibkr_symbol": "SQ",
+          "exchange": "NYSE"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": true,
+      "qualify": {
+        "ok": true,
+        "ibkr_symbol": "XYZ",
+        "exchange": "NYSE",
+        "con_id": 212671971,
+        "tried": [
+          "XYZ/NYSE"
+        ],
+        "reason": null,
+        "error": null
+      },
+      "history": {
+        "n": 2000,
+        "first": "2018-11-29",
+        "last": "2026-11-13",
+        "history_channel": "short_cache",
+        "listed_from": "2015-11-19",
+        "tape_kind": "short_cache",
+        "note": "2000 根短缓存，不是五年通道。listed_from 不是 2018-11-29。"
+      }
+    },
+    {
+      "symbol": "CTRA",
+      "instrument_id": "us.ctra",
+      "qualify_only": false,
+      "kept_in_archive": true,
+      "listed_from": "1996-01-02",
+      "delisted_at": null,
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "CTRA",
+          "exchange": "NYSE"
+        },
+        {
+          "ibkr_symbol": "COG",
+          "exchange": "NYSE"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": false,
+      "qualify": {
+        "ok": false,
+        "ibkr_symbol": null,
+        "exchange": null,
+        "con_id": null,
+        "tried": [
+          "CTRA/NYSE",
+          "CTRA",
+          "COG/NYSE",
+          "COG"
+        ],
+        "reason": "tws_qualify_abandoned",
+        "error": null
+      },
+      "history": null,
+      "gap": {
+        "reason": "tws_qualify_abandoned",
+        "detail": "当前代码 CTRA 无法 qualify。COG→CTRA 的时点映射仍有效。不再反复 qualify，不编价格。"
+      },
+      "tws_qualify_blocked": true,
+      "used_for_backfill": false,
+      "history_complete": false
+    },
+    {
+      "symbol": "WBD",
+      "instrument_id": "us.wbd",
+      "qualify_only": false,
+      "kept_in_archive": true,
+      "listed_from": "2005-07-06",
+      "delisted_at": null,
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "WBD",
+          "exchange": "NASDAQ"
+        },
+        {
+          "ibkr_symbol": "DISCA",
+          "exchange": "NASDAQ"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": false,
+      "qualify": {
+        "ok": false,
+        "ibkr_symbol": null,
+        "exchange": null,
+        "con_id": null,
+        "tried": [
+          "WBD/NASDAQ",
+          "WBD",
+          "DISCA/NASDAQ",
+          "DISCA"
+        ],
+        "reason": "tws_qualify_abandoned",
+        "error": null
+      },
+      "history": null,
+      "gap": {
+        "reason": "tws_qualify_abandoned",
+        "detail": "当前代码 WBD 无法 qualify。DISCA→WBD 的时点映射仍有效。不再反复 qualify，不编价格。"
+      },
+      "tws_qualify_blocked": true,
+      "used_for_backfill": false,
+      "history_complete": false
+    },
+    {
+      "symbol": "BRK-A",
+      "instrument_id": "us.brk-a",
+      "qualify_only": false,
+      "kept_in_archive": true,
+      "listed_from": "1996-01-02",
+      "delisted_at": null,
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "BRK A",
+          "exchange": null
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": true,
+      "qualify": {
+        "ok": true,
+        "ibkr_symbol": "BRK A",
+        "exchange": "NYSE",
+        "con_id": 5222,
+        "tried": [
+          "BRK A"
+        ],
+        "reason": null,
+        "error": null
+      },
+      "history": {
+        "n": 2000,
+        "first": "2018-11-29",
+        "last": "2026-11-13",
+        "history_channel": "short_cache",
+        "listed_from": "1996-01-02",
+        "tape_kind": "short_cache",
+        "note": "2000 根短缓存，不是五年通道。listed_from 不是 2018-11-29。"
+      }
+    },
+    {
+      "symbol": "BRK-B",
+      "instrument_id": "us.brk-b",
+      "qualify_only": false,
+      "kept_in_archive": true,
+      "listed_from": "1996-05-09",
+      "delisted_at": null,
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "BRK B",
+          "exchange": null
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": true,
+      "qualify": {
+        "ok": true,
+        "ibkr_symbol": "BRK B",
+        "exchange": "NYSE",
+        "con_id": 72063691,
+        "tried": [
+          "BRK B"
+        ],
+        "reason": null,
+        "error": null
+      },
+      "history": {
+        "n": 2000,
+        "first": "2018-11-29",
+        "last": "2026-11-13",
+        "history_channel": "short_cache",
+        "listed_from": "1996-05-09",
+        "tape_kind": "short_cache",
+        "note": "2000 根短缓存，不是五年通道。listed_from 不是 2018-11-29。"
+      }
+    },
+    {
+      "symbol": "SBNY",
+      "instrument_id": "us.sbny",
+      "qualify_only": true,
+      "kept_in_archive": true,
+      "listed_from": "2004-03-23",
+      "delisted_at": "2023-03-13",
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "SBNY",
+          "exchange": "NASDAQ"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": false,
+      "qualify": {
+        "ok": false,
+        "ibkr_symbol": "SBNY",
+        "exchange": "PINK",
+        "con_id": 28488706,
+        "tried": [
+          "SBNY/NASDAQ"
+        ],
+        "reason": "tws_history_unavailable",
+        "error": null,
+        "nasdaq_history_complete": false
+      },
+      "history": null,
+      "tws_qualify_blocked": true,
+      "used_for_backfill": false,
+      "history_complete": false,
+      "pink_treated_as_nasdaq_history": false,
+      "gap": {
+        "reason": "tws_history_unavailable",
+        "detail": "SBNY 在 PINK 上的 qualify 不能当成纳斯达克历史已经补到。TWS 历史不可用。成员档案仍保留。"
+      }
+    },
+    {
+      "symbol": "SHLD",
+      "instrument_id": "us.shld",
+      "qualify_only": true,
+      "kept_in_archive": true,
+      "listed_from": "2005-03-28",
+      "delisted_at": "2018-10-24",
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "SHLD",
+          "exchange": "NASDAQ"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": false,
+      "qualify": {
+        "ok": false,
+        "ibkr_symbol": "SHLD",
+        "exchange": "ARCA",
+        "con_id": 653579427,
+        "tried": [
+          "SHLD/NASDAQ"
+        ],
+        "reason": "tws_wrong_contract",
+        "error": null
+      },
+      "history": null,
+      "tws_qualify_blocked": true,
+      "used_for_backfill": false,
+      "history_complete": false,
+      "refused_con_id": 653579427,
+      "gap": {
+        "reason": "tws_wrong_contract",
+        "detail": "SHLD 在 ARCA 上的合同 con_id 653579427 不是 2018 年退市的 Sears。不得拿去 qualify 或回补。"
+      }
+    },
+    {
+      "symbol": "JCP",
+      "instrument_id": "us.jcp",
+      "qualify_only": true,
+      "kept_in_archive": true,
+      "listed_from": "1996-01-02",
+      "delisted_at": "2020-05-18",
+      "ibkr_plan": [
+        {
+          "ibkr_symbol": "JCP",
+          "exchange": "NYSE"
+        }
+      ],
+      "cache_start_used_as_listed_from": false,
+      "qualified": false,
+      "qualify": {
+        "ok": false,
+        "ibkr_symbol": null,
+        "exchange": null,
+        "con_id": null,
+        "tried": [
+          "JCP/NYSE",
+          "JCP"
+        ],
+        "reason": "tws_qualify_abandoned",
+        "error": null
+      },
+      "history": null,
+      "gap": {
+        "reason": "tws_qualify_abandoned",
+        "detail": "JCP 的 TWS 回补已废弃。成员档案仍保留，不编价格。"
+      },
+      "tws_qualify_blocked": true,
+      "used_for_backfill": false,
+      "history_complete": false
+    }
+  ],
+  "updated": "2026-11-14T14:40:23.960175+00:00",
+  "abandonment_applied": true
+}
