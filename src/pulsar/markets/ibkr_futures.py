@@ -5,7 +5,7 @@ from pathlib import Path
 from pulsar.markets.candles import cached_bars, commit_tape
 from pulsar.markets.paper import PaperBook
 from pulsar.markets.sandbox import FirstSandboxReadOnly
-from pulsar.markets.remote import fetch_ibkr_bars, ping_ibkr
+from pulsar.markets.remote import fetch_ibkr_bars, ibkr_pull_timeout, ping_ibkr
 from pulsar.markets.synthetic import generate_bars
 from pulsar.markets.tapes import STORED_TAPES, TapeStore
 from pulsar.ports.market import Account, Bar, Fill, Order, Position
@@ -56,7 +56,7 @@ class IBKRFuturesAdapter:
                 self.client_id,
                 timeframe=tf,
                 limit=n,
-                timeout=5.0 if n < 200 else 10.0,
+                timeout=ibkr_pull_timeout(n),
             ),
             load_synth=lambda sym, tf, n: generate_bars(sym, n=max(n, 200), timeframe=tf),
             load_store=self._store.load,

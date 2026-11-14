@@ -5,10 +5,10 @@ bars that were saved from a previous live fetch. Those are still real
 OHLCV, labeled stale. Last-screen quotes are not a tape. Synthetic is
 never saved, never relabeled as real.
 
-This directory is the short tape cache. A short pull may replace
-``symbol_timeframe.json``. It must not replace a research snapshot.
-Frozen research snapshots live under ``research_snapshots/`` and are
-addressed by snapshot id.
+This directory is the short tape cache. Saves merge by timestamp and
+only append. A short pull must not replace a longer archive, and it
+must not replace a research snapshot. Frozen research snapshots live
+under ``research_snapshots/`` and are addressed by snapshot id.
 """
 
 from __future__ import annotations
@@ -70,27 +70,35 @@ class TapeStore:
         self.root = (Path(root) / "tapes" / venue) if root else None
         self.venue = venue
 
-    def save(self, symbol: str, timeframe: str, bars: list[Bar], tape: str) -> None:
+    def save(self, symbol: str, timeframe: str, bars: list[Bar], tape: str) -> list[Bar] | None:
         if self.root is None or not bars or not is_live_tape(tape):
-            return
+            return None
         self.root.mkdir(parents=True, exist_ok=True)
         path = self._path(symbol, timeframe)
         if _is_research_snapshot(path):
-            return
+            return None
+        existing: list[Bar] = []
+        loaded = self.load(symbol, timeframe)
+        if loaded:
+            existing = list(loaded.get("bars") or [])
+        merged = merge_bars(existing, bars)
+        if not merged:
+            return None
         payload = {
             "kind": SHORT_CACHE_KIND,
             "tape": tape,
             "stored_tape": stored_label(tape),
             "symbol": symbol,
             "timeframe": timeframe,
-            "as_of": _iso(bars[-1].ts),
-            "first_ts": _iso(bars[0].ts),
-            "n": len(bars),
-            "bars": [row.model_dump(mode="json") for row in bars],
+            "as_of": _iso(merged[-1].ts),
+            "first_ts": _iso(merged[0].ts),
+            "n": len(merged),
+            "bars": [row.model_dump(mode="json") for row in merged],
         }
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
+        return merged
 
     def load(self, symbol: str, timeframe: str) -> dict[str, Any] | None:
         if self.root is None:
@@ -120,6 +128,19 @@ class TapeStore:
         assert self.root is not None
         safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in f"{symbol}_{timeframe}")
         return self.root / f"{safe}.json"
+
+
+def merge_bars(existing: list[Bar], incoming: list[Bar]) -> list[Bar]:
+    """Keep the longer archive. Same timestamp keeps the bar already on disk."""
+
+    by_ts: dict[str, Bar] = {}
+    for bar in existing or []:
+        by_ts[_iso(bar.ts)] = bar
+    for bar in incoming or []:
+        key = _iso(bar.ts)
+        if key not in by_ts:
+            by_ts[key] = bar
+    return [by_ts[key] for key in sorted(by_ts)]
 
 
 def _iso(value: object) -> str:

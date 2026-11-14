@@ -5,7 +5,7 @@ from pathlib import Path
 from pulsar.markets.candles import cached_bars, commit_tape
 from pulsar.markets.paper import PaperBook
 from pulsar.markets.sandbox import FirstSandboxReadOnly
-from pulsar.markets.remote import fetch_ibkr_bars, ping_ibkr
+from pulsar.markets.remote import fetch_ibkr_bars, ibkr_pull_timeout, ping_ibkr
 from pulsar.markets.synthetic import generate_bars
 from pulsar.markets.tapes import STORED_TAPES, TapeStore
 from pulsar.ports.market import Account, Bar, Fill, Order, Position
@@ -33,6 +33,7 @@ class IBKREquityAdapter:
         self.client_id = client_id
         self._cache: dict[str, list[Bar]] = {}
         self._store = TapeStore(data_dir, self.market_id)
+        self._data_dir = data_dir
         self.tape_source = "synthetic"
         self._tape_error: str | None = None
         self._broker_ok = False
@@ -56,7 +57,8 @@ class IBKREquityAdapter:
                 self.client_id,
                 timeframe=tf,
                 limit=n,
-                timeout=5.0 if n < 200 else 10.0,
+                timeout=ibkr_pull_timeout(n),
+                data_dir=self._data_dir,
             ),
             load_synth=lambda sym, tf, n: generate_bars(sym, n=max(n, 200), timeframe=tf),
             load_store=self._store.load,

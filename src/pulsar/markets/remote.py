@@ -325,6 +325,162 @@ def _open_ibkr(host: str, port: int, client_id: int, timeout: float):
     raise last or ConnectionError("ibkr unreachable")
 
 
+def ibkr_history_roots(symbol: str, asset: str) -> tuple[str, ...]:
+    """History comes from the requested root only. MES never splices ES."""
+
+    _ = asset
+    name = str(symbol or "").strip().upper()
+    return (name,) if name else tuple()
+
+
+def ibkr_equity_qualify_plan(
+    symbol: str,
+    qualify_specs: list[dict] | None = None,
+    *,
+    data_dir: Path | None = None,
+    as_of: date | datetime | str | None = None,
+) -> list[tuple[str, str | None]]:
+    """Ordered (ibkr_symbol, primary_exchange) attempts for one instrument.
+
+    Tries the ticker valid at as_of first, then other codes of the same
+    name. Does not splice a different root (MES never becomes ES).
+    """
+
+    specs = list(qualify_specs or [])
+    if not specs:
+        from pulsar.research.universe.store import equity_quote_specs
+
+        specs = equity_quote_specs(symbol, as_of=as_of, data_dir=data_dir)
+    plan: list[tuple[str, str | None]] = []
+    seen: set[tuple[str, str | None]] = set()
+    for spec in specs:
+        ibkr = str(spec.get("ibkr_symbol") or spec.get("symbol") or "").strip()
+        if not ibkr:
+            continue
+        exchange = str(spec.get("exchange") or "").strip().upper() or None
+        for item in ((ibkr, exchange), (ibkr, None)):
+            if item in seen:
+                continue
+            seen.add(item)
+            plan.append(item)
+    if not plan:
+        name = str(symbol or "").strip()
+        if name:
+            plan.append((name, None))
+    return plan
+
+
+def qualify_ibkr_equity(
+    symbol: str,
+    host: str,
+    port: int,
+    client_id: int,
+    *,
+    timeout: float = 15.0,
+    qualify_specs: list[dict] | None = None,
+    data_dir: Path | None = None,
+    as_of: date | datetime | str | None = None,
+) -> dict:
+    """Try TWS qualify only. Does not pull bars or invent prices."""
+
+    from pulsar.research.universe.tws_status import reject_qualified_contract, tws_qualify_blocked
+
+    blocked = tws_qualify_blocked(None, symbol)
+    if not blocked and qualify_specs:
+        for spec in qualify_specs:
+            blocked = tws_qualify_blocked(spec.get("instrument_id"), spec.get("symbol") or symbol)
+            if blocked:
+                break
+    if blocked:
+        return {
+            "ok": False,
+            "symbol": str(symbol or "").strip().upper(),
+            "reason": blocked["reason"],
+            "detail": blocked["detail"],
+            "tried": [],
+            "history_complete": False,
+        }
+
+    def _go() -> dict:
+        from ib_insync import Stock
+
+        ib, used = _open_ibkr(host, port, client_id, timeout)
+        tried: list[str] = []
+        try:
+            for ibkr_symbol, exchange in ibkr_equity_qualify_plan(
+                symbol,
+                qualify_specs,
+                data_dir=data_dir,
+                as_of=as_of,
+            ):
+                label = f"{ibkr_symbol}/{exchange}" if exchange else ibkr_symbol
+                tried.append(label)
+                kwargs = {}
+                if exchange:
+                    kwargs["primaryExchange"] = exchange
+                found = ib.qualifyContracts(Stock(ibkr_symbol, "SMART", "USD", **kwargs))
+                if found:
+                    contract = found[0]
+                    payload = {
+                        "ok": True,
+                        "symbol": str(symbol or "").strip().upper(),
+                        "ibkr_symbol": ibkr_symbol,
+                        "exchange": exchange,
+                        "qualified_symbol": getattr(contract, "symbol", ibkr_symbol),
+                        "primary_exchange": getattr(contract, "primaryExchange", None) or exchange,
+                        "con_id": getattr(contract, "conId", None),
+                        "tried": tried,
+                        "host": used,
+                    }
+                    return reject_qualified_contract(payload)
+            return {
+                "ok": False,
+                "symbol": str(symbol or "").strip().upper(),
+                "reason": "cannot_qualify",
+                "tried": tried,
+                "host": used,
+            }
+        finally:
+            ib.disconnect()
+
+    try:
+        return _run_ibkr(_go, timeout)
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "ok": False,
+            "symbol": str(symbol or "").strip().upper(),
+            "reason": "tws_unavailable",
+            "error": str(exc)[:180],
+            "tried": [],
+        }
+
+
+def ibkr_pull_timeout(limit: int) -> float:
+    n = int(limit)
+    if n < 200:
+        return 5.0
+    if n >= 500:
+        return 60.0
+    return 10.0
+
+
+def ibkr_daily_duration(limit: int) -> str:
+    n = int(limit)
+    if n <= 20:
+        return "15 D"
+    if n <= 70:
+        return "3 M"
+    if n <= 140:
+        return "6 M"
+    if n <= 280:
+        return "1 Y"
+    if n <= 520:
+        return "2 Y"
+    if n <= 1400:
+        return "5 Y"
+    return "10 Y"
+
+
 def ping_ibkr(host: str, port: int, client_id: int, timeout: float = 6.0) -> dict:
     def _go() -> dict:
         ib, used = _open_ibkr(host, port, client_id, timeout)
@@ -346,39 +502,75 @@ def fetch_ibkr_bars(
     timeframe: str = "1h",
     limit: int = 500,
     timeout: float = 8.0,
+    qualify_specs: list[dict] | None = None,
+    data_dir: Path | None = None,
+    as_of: date | datetime | str | None = None,
 ) -> list[Bar]:
     def _go() -> list[Bar]:
         from ib_insync import ContFuture, Future, Stock, util
 
+        from pulsar.research.universe.tws_status import reject_qualified_contract, tws_qualify_blocked
+
+        if asset == "us_equity":
+            blocked = tws_qualify_blocked(None, symbol)
+            if not blocked:
+                for spec in qualify_specs or []:
+                    blocked = tws_qualify_blocked(spec.get("instrument_id"), spec.get("symbol") or symbol)
+                    if blocked:
+                        break
+            if blocked:
+                raise ValueError(f"ibkr: {blocked['reason']} {symbol}")
+
         ib, _used = _open_ibkr(host, port, client_id, timeout)
         try:
-            if asset == "us_equity":
-                candidates = [Stock(symbol, "SMART", "USD")]
-            else:
-                candidates = [ContFuture(symbol, "CME"), Future(symbol, "CME")]
+            roots = ibkr_history_roots(symbol, asset)
+            root = roots[0] if roots else str(symbol)
+            tried: list[str] = []
             qualified = None
-            for contract in candidates:
-                found = ib.qualifyContracts(contract)
-                if found:
-                    qualified = found
-                    break
+            if asset == "us_equity":
+                for ibkr_symbol, exchange in ibkr_equity_qualify_plan(
+                    symbol,
+                    qualify_specs,
+                    data_dir=data_dir,
+                    as_of=as_of,
+                ):
+                    label = f"{ibkr_symbol}/{exchange}" if exchange else ibkr_symbol
+                    tried.append(label)
+                    kwargs = {}
+                    if exchange:
+                        kwargs["primaryExchange"] = exchange
+                    found = ib.qualifyContracts(Stock(ibkr_symbol, "SMART", "USD", **kwargs))
+                    if found:
+                        contract = found[0]
+                        checked = reject_qualified_contract(
+                            {
+                                "ok": True,
+                                "symbol": str(symbol or "").strip().upper(),
+                                "ibkr_symbol": ibkr_symbol,
+                                "exchange": exchange,
+                                "qualified_symbol": getattr(contract, "symbol", ibkr_symbol),
+                                "primary_exchange": getattr(contract, "primaryExchange", None) or exchange,
+                                "con_id": getattr(contract, "conId", None),
+                            }
+                        )
+                        if not checked.get("ok"):
+                            continue
+                        qualified = found
+                        break
+            else:
+                candidates = [ContFuture(root, "CME"), Future(root, "CME")]
+                for contract in candidates:
+                    found = ib.qualifyContracts(contract)
+                    if found:
+                        qualified = found
+                        break
             if not qualified:
-                raise ValueError(f"ibkr: cannot qualify {symbol}")
+                detail = ", ".join(tried) if tried else root
+                raise ValueError(f"ibkr: cannot qualify {root} (tried {detail})")
             daily = not str(timeframe or "").endswith("h")
             size = "1 day" if daily else "1 hour"
             if daily:
-                if limit <= 20:
-                    duration = "15 D"
-                elif limit <= 70:
-                    duration = "3 M"
-                elif limit <= 140:
-                    duration = "6 M"
-                elif limit <= 280:
-                    duration = "1 Y"
-                elif limit <= 520:
-                    duration = "2 Y"
-                else:
-                    duration = "5 Y"
+                duration = ibkr_daily_duration(limit)
             elif limit < 120:
                 duration = "5 D"
             elif limit < 400:

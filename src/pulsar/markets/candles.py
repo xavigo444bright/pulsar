@@ -20,7 +20,7 @@ from pulsar.ports.market import Bar
 
 LoadFn = Callable[[str, str, int], list[Bar]]
 LoadStoreFn = Callable[[str, str], dict | None]
-SaveStoreFn = Callable[[str, str, list[Bar], str], None]
+SaveStoreFn = Callable[[str, str, list[Bar], str], list[Bar] | None]
 
 
 def commit_tape(adapter: object, tape: str, err: str | None) -> None:
@@ -85,9 +85,12 @@ def cached_bars(
         try:
             bars = load_remote(symbol, timeframe, pull)
             if bars:
-                cache[key] = bars
                 if save_store:
-                    save_store(symbol, timeframe, bars, remote_name)
+                    written = save_store(symbol, timeframe, bars, remote_name)
+                    if written and len(written) > len(bars):
+                        cache[key] = written
+                        return written[-limit:], remote_name, None
+                cache[key] = bars
                 return bars[-limit:], remote_name, None
         except Exception as exc:  # noqa: BLE001
             err = str(exc)[:180]

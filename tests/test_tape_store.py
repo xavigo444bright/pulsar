@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from pulsar.config import Settings
@@ -12,9 +12,9 @@ from pulsar.research.gaps import data_gaps
 from pulsar.research.honesty import audit_metrics
 
 
-def _bar(close: float) -> Bar:
+def _bar(close: float, i: int = 0) -> Bar:
     return Bar(
-        ts=datetime(2026, 10, 22, tzinfo=timezone.utc),
+        ts=datetime(2026, 10, 22, tzinfo=timezone.utc) + timedelta(hours=i),
         open=close,
         high=close,
         low=close,
@@ -25,7 +25,7 @@ def _bar(close: float) -> Bar:
 
 def test_store_roundtrip_and_rejects_synthetic(tmp_path: Path):
     store = TapeStore(tmp_path, "ibkr_equity")
-    live = [_bar(100 + i) for i in range(40)]
+    live = [_bar(100 + i, i) for i in range(40)]
     store.save("SPY", "1h", live, "ibkr")
     loaded = store.load("SPY", "1h")
     assert loaded is not None
@@ -37,7 +37,7 @@ def test_store_roundtrip_and_rejects_synthetic(tmp_path: Path):
 
 
 def test_ibkr_reuses_saved_bars_when_tws_down(tmp_path: Path, monkeypatch):
-    live = [_bar(757.12) for _ in range(80)]
+    live = [_bar(757.12, i) for i in range(80)]
     monkeypatch.setattr("pulsar.markets.ibkr_equity.fetch_ibkr_bars", lambda *args, **kwargs: live)
     settings = Settings(
         pulsar_db_path=tmp_path / "t.db",
@@ -61,7 +61,7 @@ def test_ibkr_reuses_saved_bars_when_tws_down(tmp_path: Path, monkeypatch):
 
 
 def test_live_fail_keeps_memory_bars_and_does_not_write_synth():
-    live = [_bar(757.12) for _ in range(20)]
+    live = [_bar(757.12, i) for i in range(20)]
     cache = {"SPY:1h": list(live)}
     called = {"synth": 0}
 
@@ -122,3 +122,16 @@ def test_offline_us_sleeve_stays_in_focus_on_stored_bars():
     assert "us_equity" in out["focus_sleeves"]
     assert any("已存真K线" in note for note in out["next_human"])
     assert any("已存真K线" in gap for gap in out["gaps"])
+
+
+def test_short_pull_does_not_replace_longer_archive(tmp_path: Path):
+    store = TapeStore(tmp_path, "ibkr_equity")
+    long = [_bar(100 + i, i) for i in range(40)]
+    store.save("SPY", "1d", long, "ibkr")
+    short = [_bar(200 + i, 30 + i) for i in range(5)]
+    store.save("SPY", "1d", short, "ibkr")
+    loaded = store.load("SPY", "1d")
+    assert loaded is not None
+    assert loaded["n"] == 40
+    assert loaded["bars"][0].close == 100
+    assert loaded["bars"][-1].close == 139
