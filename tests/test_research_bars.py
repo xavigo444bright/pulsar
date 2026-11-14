@@ -184,8 +184,8 @@ def _poison_bars(symbol: str, timeframe: str, n: int = 400) -> list[Bar]:
 
 def test_research_bar_limit_is_the_shared_full_window():
     assert research_bar_limit("crypto_spot") == 800
-    assert research_bar_limit("us_equity") == 800
-    assert research_bar_limit("us_future") == 800
+    assert research_bar_limit("us_equity") == 2000
+    assert research_bar_limit("us_future") == 1200
 
 
 def test_load_research_bars_uses_daily_for_us_and_hourly_for_crypto(tmp_path: Path):
@@ -193,19 +193,19 @@ def test_load_research_bars_uses_daily_for_us_and_hourly_for_crypto(tmp_path: Pa
     spy_market.market_id = "ibkr_equity"
     spy = load_research_bars(tmp_path, spy_market, "SPY", sleeve_id="us_equity")
     assert spy["timeframe"] == "1d"
-    assert spy_market.calls == [("SPY", "1d", 800)]
+    assert spy_market.calls == [("SPY", "1d", 2000)]
 
     mes_market = _Market(generate_bars("MES", n=80, timeframe="1d"))
     mes_market.market_id = "ibkr_futures"
     mes = load_research_bars(tmp_path, mes_market, "MES", sleeve_id="us_future")
     assert mes["timeframe"] == "1d"
-    assert mes_market.calls == [("MES", "1d", 800)]
+    assert mes_market.calls == [("MES", "1d", 1200)]
 
     es_market = _Market(generate_bars("ES", n=80, timeframe="1d"))
     es_market.market_id = "ibkr_futures"
     es = load_research_bars(tmp_path, es_market, "ES", sleeve_id="us_future")
     assert es["timeframe"] == "1d"
-    assert es_market.calls == [("ES", "1d", 800)]
+    assert es_market.calls == [("ES", "1d", 1200)]
 
     crypto_market = _Market(generate_bars("BTCUSDT", n=80, timeframe="1h"))
     crypto = load_research_bars(tmp_path, crypto_market, "BTCUSDT", sleeve_id="crypto_spot")

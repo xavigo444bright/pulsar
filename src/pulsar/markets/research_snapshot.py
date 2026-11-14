@@ -166,15 +166,23 @@ def assert_snapshot_match(spec: dict[str, Any], *, symbol: str, timeframe: str) 
 
 
 def research_bar_limit(sleeve_id: str, *, window: dict[str, Any] | None = None) -> int:
-    """Season and full-window backtest pull the same number of bars."""
+    """Season and full-window backtest pull the same number of bars.
+
+    Daily pull sizes cover the natural-year spans used by admission.
+    They are fetch windows, not trading-day gates. Crypto hourly stays 800.
+    """
 
     from pulsar.backtest.window import fetch_limit
-    from pulsar.sleeves import quote_timeframe
+    from pulsar.sleeves import SHORT_EQUITY_SLEEVE_ID, quote_timeframe
 
     tf = quote_timeframe(sleeve_id)
     wid = str((window or {}).get("id") or "max")
     if window is not None and wid not in {"", "max"}:
         return int(fetch_limit(tf, window))
+    if sleeve_id in {"us_equity", SHORT_EQUITY_SLEEVE_ID}:
+        return 2000  # cover 5 natural years of US equity daily bars
+    if sleeve_id == "us_future":
+        return 1200  # cover 3 natural years of MES daily bars
     return 800
 
 

@@ -26,10 +26,19 @@ SLEEVES: tuple[Sleeve, ...] = (
 
 SLEEVE_BY_ID = {s.id: s for s in SLEEVES}
 SLEEVE_BY_MARKET = {s.market_id: s for s in SLEEVES}
+SHORT_EQUITY_SLEEVE_ID = "us_equity_short"
 
 
 def sleeve_ids() -> tuple[str, ...]:
     return tuple(s.id for s in SLEEVES)
+
+
+def resolve_sleeve(sleeve_id: str) -> Sleeve | None:
+    """Map an isolated short-equity book back to the US equity sleeve."""
+
+    if sleeve_id == SHORT_EQUITY_SLEEVE_ID:
+        return SLEEVE_BY_ID.get("us_equity")
+    return SLEEVE_BY_ID.get(sleeve_id)
 
 
 CRYPTO_QUOTES = ("USDT", "USDC", "BUSD", "FDUSD", "TUSD")
@@ -105,6 +114,8 @@ MARKETS_STRIP: tuple[tuple[str, str], ...] = (
 
 
 def quote_timeframe(sleeve_id: str) -> str:
+    if sleeve_id == SHORT_EQUITY_SLEEVE_ID:
+        return "1d"
     sleeve = SLEEVE_BY_ID.get(sleeve_id)
     if sleeve and sleeve.asset_class in {"us_equity", "us_future"}:
         return "1d"
@@ -142,6 +153,12 @@ def symbol_fits_sleeve(sleeve_id: str, symbol: str) -> bool:
 
 def watchlist_for(sleeve_id: str, extras: tuple[str, ...] | list[str] = ()) -> tuple[str, ...]:
     return _dedupe_symbols(WATCHLISTS.get(sleeve_id), sleeve_id, extras)
+
+
+def selection_universe(sleeve_id: str, extras: tuple[str, ...] | list[str] = ()) -> tuple[str, ...]:
+    """选股宇宙：关注名单。不要用挖因子宽样本覆盖它。"""
+
+    return watchlist_for(sleeve_id, extras)
 
 
 def screen_for(sleeve_id: str, extras: tuple[str, ...] | list[str] = ()) -> tuple[str, ...]:

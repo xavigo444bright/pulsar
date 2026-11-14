@@ -9,7 +9,7 @@ from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.ports.market import Order
 from pulsar.research.fills import net_qty
 from pulsar.research.second_sandbox import parse_ts
-from pulsar.sleeves import SLEEVE_BY_MARKET
+from pulsar.sleeves import SHORT_EQUITY_SLEEVE_ID, SLEEVE_BY_MARKET
 
 
 class Operator:
@@ -31,12 +31,14 @@ class Operator:
         grokbot_scope: str = "local",
         quote: SandboxQuote | None = None,
         urgent: bool = False,
+        history_channel: str | None = None,
     ) -> dict:
         _ = live_enabled
         market = self.markets.get(market_id)
-        book = self.markets.book_for(market_id)
+        book = self.markets.book_for(market_id, history_channel=history_channel)
         sleeve = SLEEVE_BY_MARKET.get(market_id)
         costs = costs_for(sleeve) if sleeve else None
+        promo_sleeve_id = SHORT_EQUITY_SLEEVE_ID if history_channel == "short_paper" else (sleeve.id if sleeve else None)
         bars = market.candles(order.symbol, limit=800)
         try:
             used = quote or (
@@ -51,14 +53,14 @@ class Operator:
         price = used.price
         promoted = False
         if order.factor_id:
-            if sleeve is None:
+            if sleeve is None or not promo_sleeve_id:
                 return {"ok": False, "reason": "unknown_sleeve"}
             row = self.db.fetchone(
                 "SELECT state FROM promotions WHERE factor_id = ? AND sleeve_id = ?",
-                (order.factor_id, sleeve.id),
+                (order.factor_id, promo_sleeve_id),
             )
             promoted = bool(row and row["state"] in {"paper", "live"})
-            reducing = order.reduce_only and self._reduces_book(order, sleeve.id if sleeve else None)
+            reducing = order.reduce_only and self._reduces_book(order, promo_sleeve_id)
             if not promoted and not reducing:
                 return {"ok": False, "reason": "not_promoted_on_sleeve"}
         allowed, reason = self.risk.allow_order(
@@ -86,7 +88,7 @@ class Operator:
                 "fee": fill.fee,
                 "mode": "sim",
                 "factor_id": order.factor_id,
-                "sleeve_id": sleeve.id if sleeve else None,
+                "sleeve_id": promo_sleeve_id,
                 "asteroid_id": order.asteroid_id,
                 "tape": tape,
                 "ts": fill.ts.isoformat(),
