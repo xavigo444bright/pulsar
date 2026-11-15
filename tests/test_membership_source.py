@@ -59,8 +59,8 @@ def test_as_of_rebuilds_including_later_ended_names():
     assert "SIVB" in past
     assert "XLNX" in past
     assert "ATVI" in past
-    assert "TWTR" in later
-    assert "SIVB" in later
+    assert "TWTR" not in later
+    assert "SIVB" not in later
     assert "AAPL" in later
     assert "ARM" not in past
     assert "ARM" in later

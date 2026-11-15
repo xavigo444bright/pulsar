@@ -187,23 +187,23 @@ DELISTED: tuple[dict[str, Any], ...] = (
     {
         "instrument_id": "us.sivb",
         "listed_from": "1987-01-02",
-        "delisted_at": "2023-03-27",
+        "delisted_at": "2023-03-10",
         "exchange": "NASDAQ",
         "tickers": (
-            {"symbol": "SIVB", "start": "1987-01-02", "end": "2023-03-27", "exchange": "NASDAQ"},
+            {"symbol": "SIVB", "start": "1987-01-02", "end": "2023-03-09", "exchange": "NASDAQ"},
         ),
-        "note": "SVB Financial, closed 2023.",
+        "note": "SVB Financial。核对后最后常规交易日 2023-03-09，停牌 2023-03-10。种子上市日 1987-01-02 不得覆盖核对表。",
         "tws_history": "gap",
     },
     {
         "instrument_id": "us.frc",
         "listed_from": "2010-12-09",
-        "delisted_at": "2023-05-01",
+        "delisted_at": "2023-05-02",
         "exchange": "NYSE",
         "tickers": (
             {"symbol": "FRC", "start": "2010-12-09", "end": "2023-05-01", "exchange": "NYSE"},
         ),
-        "note": "First Republic, seized 2023.",
+        "note": "First Republic。核对后 NYSE 2023-05-02 停牌。种子退市日 2023-05-01 是银行关闭日，不得覆盖核对表。",
         "tws_history": "gap",
     },
     {
@@ -220,12 +220,12 @@ DELISTED: tuple[dict[str, Any], ...] = (
     {
         "instrument_id": "us.twtr",
         "listed_from": "2013-11-07",
-        "delisted_at": "2022-10-27",
+        "delisted_at": "2022-10-28",
         "exchange": "NYSE",
         "tickers": (
             {"symbol": "TWTR", "start": "2013-11-07", "end": "2022-10-27", "exchange": "NYSE"},
         ),
-        "note": "Twitter, taken private 2022.",
+        "note": "Twitter。核对后最后常规交易日 2022-10-27，2022-10-28 开盘起停牌。种子不得覆盖核对表。",
         "tws_history": "gap",
     },
     {
@@ -234,9 +234,9 @@ DELISTED: tuple[dict[str, Any], ...] = (
         "delisted_at": "2023-10-13",
         "exchange": "NASDAQ",
         "tickers": (
-            {"symbol": "ATVI", "start": "1993-10-25", "end": "2023-10-13", "exchange": "NASDAQ"},
+            {"symbol": "ATVI", "start": "1993-10-25", "end": "2023-10-12", "exchange": "NASDAQ"},
         ),
-        "note": "Activision Blizzard, acquired by Microsoft.",
+        "note": "Activision Blizzard。核对后最后交易日 2023-10-12，2023-10-13 开盘前并购完成。种子上市日不得覆盖核对表。",
         "tws_history": "gap",
     },
     {
@@ -245,20 +245,20 @@ DELISTED: tuple[dict[str, Any], ...] = (
         "delisted_at": "2022-02-14",
         "exchange": "NASDAQ",
         "tickers": (
-            {"symbol": "XLNX", "start": "1989-10-12", "end": "2022-02-14", "exchange": "NASDAQ"},
+            {"symbol": "XLNX", "start": "1989-10-12", "end": "2022-02-11", "exchange": "NASDAQ"},
         ),
-        "note": "Xilinx, acquired by AMD.",
+        "note": "Xilinx。核对后最后交易日 2022-02-11，2022-02-14 开盘前并购完成。种子上市日 1989-10-12 不得覆盖核对表。",
         "tws_history": "gap",
     },
     {
         "instrument_id": "us.rad",
         "listed_from": "1991-01-02",
-        "delisted_at": "2023-10-18",
+        "delisted_at": "2023-10-17",
         "exchange": "NYSE",
         "tickers": (
-            {"symbol": "RAD", "start": "1991-01-02", "end": "2023-10-18", "exchange": "NYSE"},
+            {"symbol": "RAD", "start": "1991-01-02", "end": "2023-10-16", "exchange": "NYSE"},
         ),
-        "note": "Rite Aid, later delisted.",
+        "note": "Rite Aid。核对后 NYSE 最后一天 2023-10-16，2023-10-17 起只在场外。种子退市日 2023-10-18 不得覆盖核对表。",
         "tws_history": "gap",
     },
     {

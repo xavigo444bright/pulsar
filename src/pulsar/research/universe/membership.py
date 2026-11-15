@@ -331,6 +331,30 @@ def _delistings_by_id(rows: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _apply_verified_delistings(
+    by_id: dict[str, dict[str, Any]],
+    delistings: dict[str, dict[str, Any]],
+) -> None:
+    """Official delist events close listing. last_bar_date stays coverage."""
+
+    for iid, event in delistings.items():
+        row = by_id.get(iid)
+        if row is None:
+            continue
+        delisted_at = event.get("delisted_at") or None
+        last_day = event.get("membership_last_day") or None
+        if delisted_at:
+            row["delisted_at"] = delisted_at
+            row["coverage_open"] = False
+        last = _parse_day(last_day)
+        if last is None:
+            continue
+        for item in row.get("tickers") or []:
+            end = _parse_day(item.get("end"))
+            if end is None or end > last:
+                item["end"] = last_day
+
+
 def _merge_groups(*packs: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for pack in packs:
@@ -664,6 +688,8 @@ def load_membership_instruments(data_dir: Path | None = None) -> list[dict[str, 
             "share_class": row.get("class") or "common_share_class",
         }
         hyphen_included += 1
+
+    _apply_verified_delistings(by_id, delistings)
 
     rows = [by_id[key] for key in sorted(by_id)]
     for row in rows:

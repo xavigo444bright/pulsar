@@ -287,11 +287,15 @@ def test_stale_last_bar_keeps_still_listed_name_on_roster():
     assert _is_tradable(official_delist, date(2018, 10, 23)) is True
     assert _is_tradable(official_delist, date(2018, 10, 24)) is False
     now = _symbols(research_mining_names("us_equity", "2026-11-13"))
+    past = _symbols(research_mining_names("us_equity", "2021-11-01"))
     assert "CTRA" in now
     assert "WBD" in now
     assert "JCP" not in now
     assert "SBNY" not in now
     assert "SHLD" not in now
+    for symbol in ("TWTR", "SIVB", "FRC", "ATVI", "XLNX", "RAD"):
+        assert symbol in past
+        assert symbol not in now
     out = estimate_factor_on_mining(
         ["rsi14_mr"],
         sleeve_id="us_equity",

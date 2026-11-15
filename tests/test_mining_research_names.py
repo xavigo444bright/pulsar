@@ -79,13 +79,18 @@ def test_us_equity_research_names_come_from_as_of_mining_not_screen_or_today():
 def test_delisted_after_as_of_stay_in_mining_until_that_day():
     before = _symbols(research_mining_names("us_equity", "2021-11-01"))
     assert "ATVI" in before
-    assert "ATVI" in _symbols(research_mining_names("us_equity", "2023-10-21"))
+    assert "ATVI" in _symbols(research_mining_names("us_equity", "2023-10-12"))
+    assert "ATVI" not in _symbols(research_mining_names("us_equity", "2023-10-13"))
+    assert "ATVI" not in _symbols(research_mining_names("us_equity", "2023-10-21"))
     assert "RAD" in before
-    assert "XLNX" in _symbols(research_mining_names("us_equity", "2022-02-12"))
+    assert "RAD" in _symbols(research_mining_names("us_equity", "2023-10-16"))
+    assert "RAD" not in _symbols(research_mining_names("us_equity", "2023-10-17"))
+    assert "XLNX" in _symbols(research_mining_names("us_equity", "2022-02-11"))
+    assert "XLNX" not in _symbols(research_mining_names("us_equity", "2022-02-14"))
     after = _symbols(research_mining_names("us_equity", "2024-06-01"))
-    assert "TWTR" in after
-    assert "SIVB" in after
-    assert "FRC" in after
+    assert "TWTR" not in after
+    assert "SIVB" not in after
+    assert "FRC" not in after
     assert "BBBY" not in after
     assert "BYON" in after
     assert "BBBY" not in _symbols(research_mining_names("us_equity", "2026-08-18"))

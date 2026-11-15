@@ -73,8 +73,8 @@ def test_as_of_rebuilds_tradable_names_including_later_delisted():
     now_names = _symbols(today)
     assert "BBBY" not in now_names
     assert "BYON" in now_names
-    assert "SIVB" in now_names
-    assert "TWTR" in now_names
+    assert "SIVB" not in now_names
+    assert "TWTR" not in now_names
     assert "META" in now_names
     assert "FB" not in now_names
     assert "FI" in now_names

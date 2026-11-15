@@ -86,6 +86,43 @@ def test_verified_absent_delistings_are_in_archive_with_checked_dates():
     assert by_id["us.jcp"]["delisted_at"] != "2020-05-20"
 
 
+def test_verified_ended_names_leave_current_roster_and_stay_in_archive():
+    past = _symbols(research_mining_names("us_equity", "2021-11-01"))
+    now = _symbols(research_mining_names("us_equity", "2026-11-13"))
+    by_id = {row["instrument_id"]: row for row in known_members()}
+    assert "TWTR" in past
+    assert "TWTR" not in _symbols(research_mining_names("us_equity", "2022-10-28"))
+    assert "TWTR" in _symbols(research_mining_names("us_equity", "2022-10-27"))
+    assert by_id["us.twtr"]["delisted_at"] == "2022-10-28"
+    assert by_id["us.twtr"]["delisted_at"] != "2022-10-27"
+    assert "SIVB" in past
+    assert "SIVB" not in _symbols(research_mining_names("us_equity", "2023-03-10"))
+    assert "SIVB" in _symbols(research_mining_names("us_equity", "2023-03-09"))
+    assert by_id["us.sivb"]["delisted_at"] == "2023-03-10"
+    assert by_id["us.sivb"]["delisted_at"] != "2023-03-27"
+    assert by_id["us.sivb"]["listed_from"] == "2003-09-10"
+    assert "FRC" in past
+    assert "FRC" not in _symbols(research_mining_names("us_equity", "2023-05-02"))
+    assert "FRC" in _symbols(research_mining_names("us_equity", "2023-05-01"))
+    assert by_id["us.frc"]["delisted_at"] == "2023-05-02"
+    assert by_id["us.frc"]["delisted_at"] != "2023-05-01"
+    assert "ATVI" in past
+    assert "ATVI" not in _symbols(research_mining_names("us_equity", "2023-10-13"))
+    assert by_id["us.atvi"]["delisted_at"] == "2023-10-13"
+    assert "XLNX" in past
+    assert "XLNX" not in _symbols(research_mining_names("us_equity", "2022-02-14"))
+    assert by_id["us.xlnx"]["delisted_at"] == "2022-02-14"
+    assert "RAD" in past
+    assert "RAD" not in _symbols(research_mining_names("us_equity", "2023-10-17"))
+    assert by_id["us.rad"]["delisted_at"] == "2023-10-17"
+    assert by_id["us.rad"]["delisted_at"] != "2023-10-18"
+    for symbol in ("TWTR", "SIVB", "FRC", "ATVI", "XLNX", "RAD"):
+        assert symbol not in now
+    assert "CTRA" in now
+    assert "WBD" in now
+    assert {"us.twtr", "us.sivb", "us.frc", "us.atvi", "us.xlnx", "us.rad"}.issubset(set(by_id))
+
+
 def test_hyphen_common_shares_included_preferreds_excluded():
     now = _symbols(tradable_as_of("2026-10-14"))
     for symbol in ("BRK-B", "BRK-A", "BF-B"):
