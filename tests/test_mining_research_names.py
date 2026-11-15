@@ -165,21 +165,28 @@ def test_research_stamps_mining_fetch_and_keeps_scan_on_watchlist(tmp_path: Path
     rows = rt.research(sleeve_ids=("us_equity",), factor_ids=("rsi14_mr",), place_fills=False)
     assert rows
     evals = rt.db.fetchall(
-        "SELECT symbol, metrics FROM evaluations WHERE sleeve_id = ? ORDER BY id DESC",
+        "SELECT factor_id, symbol, metrics FROM evaluations WHERE sleeve_id = ?",
         ("us_equity",),
     )
-    import json
-
     primary = [row for row in evals if row["symbol"] == "SPY"]
     scans = [row for row in evals if row["symbol"] != "SPY"]
     assert primary
-    raw = primary[0]["metrics"]
-    metrics = json.loads(raw) if isinstance(raw, str) else raw
+    metrics = None
+    for row in evals:
+        packed = json.loads(row["metrics"]) if isinstance(row["metrics"], str) else row["metrics"]
+        if row["symbol"] == "SPY" and packed.get("mining_estimate"):
+            metrics = packed
+            break
+    assert metrics is not None
     fetched = set(metrics.get("mining_symbols") or [])
     as_of = metrics.get("mining_universe_as_of")
     expected = _symbols(research_mining_names("us_equity", as_of, data_dir=tmp_path))
     assert metrics.get("mining_source") == "mining_universe_as_of"
     assert metrics.get("mining_capped") is False
+    estimate = metrics.get("mining_estimate") or {}
+    assert estimate.get("source") == "mining_universe_as_of"
+    assert estimate.get("live_pull") is False
+    assert int(estimate.get("n") or 0) == int(metrics.get("mining_universe_n") or 0)
     assert fetched == expected
     assert fetched != set(screen_for("us_equity"))
     assert int(metrics.get("mining_universe_n") or 0) > 12

@@ -1,0 +1,232 @@
+{
+  "ok": true,
+  "offline": true,
+  "live_pull": false,
+  "source": "mining_universe_as_of",
+  "as_of": "2026-11-13",
+  "n": 6173,
+  "estimated_n": 483,
+  "skipped_n": 5690,
+  "skipped_by_reason": {
+    "local_tape_missing": 5688,
+    "tws_unavailable": 2
+  },
+  "channels": {
+    "five_year": 478,
+    "no_local_tape": 5688,
+    "short_paper": 5,
+    "exclude": 2
+  },
+  "by_channel": {
+    "five_year": {
+      "estimated_n": 478,
+      "five_year_backtest": true,
+      "mean_sharpe": 0.24311400902822697,
+      "mean_total_return": 0.07063184547209538,
+      "zh": "五年"
+    },
+    "short_paper": {
+      "estimated_n": 5,
+      "five_year_backtest": false,
+      "mean_sharpe": 0.2339012697921506,
+      "mean_total_return": 0.012439041192818735,
+      "zh": "隔离纸面"
+    }
+  },
+  "factor_ids": [
+    "rsi14_mr"
+  ],
+  "local_1d_files": 487,
+  "short_paper_symbols": [
+    "ARM",
+    "CEG",
+    "GEHC",
+    "GEV",
+    "VLTO"
+  ],
+  "exclude_skipped": [
+    {
+      "symbol": "COO",
+      "reason": "tws_unavailable"
+    },
+    {
+      "symbol": "ODFL",
+      "reason": "tws_unavailable"
+    }
+  ],
+  "tape": "ibkr_stored",
+  "reports": [
+    {
+      "report_id": "rpt_78ae8585eca2",
+      "summary": {
+        "return": -0.04069478120595538,
+        "drawdown": 0.4562094375004923,
+        "win_rate": 0.0,
+        "text": "收益 -4.07%，回撤 45.62%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 6173，估计 483，跳过 5690。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 6173,
+          "estimated_n": 483,
+          "skipped_n": 5690,
+          "skipped_by_reason": {
+            "local_tape_missing": 5688,
+            "tws_unavailable": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 5688,
+            "short_paper": 5,
+            "exclude": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.24311400902822697,
+              "mean_total_return": 0.07063184547209538,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.2339012697921506,
+              "mean_total_return": 0.012439041192818735,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi14_mr"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.4562094375004923,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_99ddb5eeec30",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ],
+      "mining": {
+        "kind": "mining_estimate_summary",
+        "source": "mining_universe_as_of",
+        "live_pull": false,
+        "as_of": "2026-11-13",
+        "n": 6173,
+        "estimated_n": 483,
+        "skipped_n": 5690,
+        "skipped_by_reason": {
+          "local_tape_missing": 5688,
+          "tws_unavailable": 2
+        },
+        "channels": {
+          "five_year": 478,
+          "no_local_tape": 5688,
+          "short_paper": 5,
+          "exclude": 2
+        },
+        "by_channel": {
+          "five_year": {
+            "estimated_n": 478,
+            "five_year_backtest": true,
+            "mean_sharpe": 0.24311400902822697,
+            "mean_total_return": 0.07063184547209538,
+            "zh": "五年"
+          },
+          "short_paper": {
+            "estimated_n": 5,
+            "five_year_backtest": false,
+            "mean_sharpe": 0.2339012697921506,
+            "mean_total_return": 0.012439041192818735,
+            "zh": "隔离纸面"
+          }
+        },
+        "selection_n": 6,
+        "factor_ids": [
+          "rsi14_mr"
+        ],
+        "universe_kind": "factor_mining",
+        "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+      }
+    }
+  ],
+  "spot_checks": {
+    "SPY": {
+      "symbol": "SPY",
+      "history_channel": "five_year",
+      "five_year_backtest": true,
+      "sharpe": -0.020470420906262016,
+      "total_return": -0.00901338050614231,
+      "bar_count": 2000,
+      "passed": true,
+      "evaluated": true
+    },
+    "in_roster": {
+      "SPY": true,
+      "SBNY": false,
+      "SHLD": false,
+      "JCP": false,
+      "CTRA": false,
+      "WBD": false
+    },
+    "in_estimated": {
+      "SPY": true,
+      "QQQ": true,
+      "IWM": true,
+      "SBNY": false,
+      "SHLD": false,
+      "JCP": false,
+      "CTRA": false,
+      "WBD": false
+    },
+    "QQQ": {
+      "symbol": "QQQ",
+      "history_channel": "five_year",
+      "five_year_backtest": true,
+      "sharpe": 0.2763987804661028,
+      "total_return": 0.07464290474659974,
+      "bar_count": 2000,
+      "passed": true,
+      "evaluated": true
+    },
+    "IWM": {
+      "symbol": "IWM",
+      "history_channel": "five_year",
+      "five_year_backtest": true,
+      "sharpe": 0.24184379109252147,
+      "total_return": 0.07604073852920923,
+      "bar_count": 2000,
+      "passed": true,
+      "evaluated": true
+    },
+    "SBNY": null,
+    "SHLD": null,
+    "JCP": null,
+    "CTRA": null,
+    "WBD": null,
+    "archive_kept": {
+      "us.sbny": true,
+      "us.shld": true,
+      "us.jcp": true,
+      "us.ctra": true,
+      "us.wbd": true
+    }
+  }
+}

@@ -13,7 +13,12 @@ from pulsar.research.failures import kin_of_failures
 from pulsar.research.report import market_state_from_metrics
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.history_gate import classify_history, stamp_history
-from pulsar.research.mining_eval import research_mining_names, stamp_mining_fetch, window_as_of
+from pulsar.research.mining_eval import (
+    estimate_factor_on_mining,
+    research_mining_names,
+    stamp_mining_fetch,
+    window_as_of,
+)
 from pulsar.research.universe.store import listed_from_for_symbol
 from pulsar.research.required_reading import RequiredReading, assert_required_reading
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
@@ -101,6 +106,7 @@ class PromotionMachine:
                 if sleeve.id == "us_equity"
                 else None
             )
+            mining_tape_cache: dict[str, dict[str, Any] | None] = {}
             if factor_ids:
                 allow = set(factor_ids) | {baseline.id}
                 universe = [spec for spec in candidate_universe() if spec.id in allow or spec.kind == "noise"]
@@ -149,11 +155,23 @@ class PromotionMachine:
                 report.metrics["run_id"] = run_id
                 report.metrics["role"] = "primary"
                 stamp_history(report.metrics, verdict)
+                mining_estimate = None
+                if spec.kind != "noise":
+                    mining_estimate = estimate_factor_on_mining(
+                        [spec.id],
+                        sleeve_id=sleeve.id,
+                        as_of=mining_as_of,
+                        data_dir=self.data_dir,
+                        fee_bps=sleeve.fee_bps,
+                        evaluate=True,
+                        tape_cache=mining_tape_cache,
+                    )
                 stamp_mining_fetch(
                     report.metrics,
                     sleeve_id=sleeve.id,
                     as_of=mining_as_of,
                     data_dir=self.data_dir,
+                    estimate=mining_estimate,
                     members=mining_members,
                 )
                 reports_by_factor.setdefault(spec.id, {})[sleeve.id] = report

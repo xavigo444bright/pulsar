@@ -36,6 +36,7 @@ from pulsar.research.universe.store import (
     resolve_data_dir,
     selection_symbols,
 )
+from pulsar.research.universe.tws_status import tws_contract_refused, tws_qualify_blocked
 from pulsar.research.universe.us_equity_seed import seed_members
 from pulsar.sleeves import WATCHLISTS
 
@@ -67,6 +68,13 @@ CHANNEL_ZH = {
 
 # Page buttons only. research_mining_names stays the full as_of roster.
 MINING_DISPLAY_LIMIT = 200
+TWS_SKIP_REASONS = frozenset(
+    {
+        "tws_qualify_abandoned",
+        "tws_history_unavailable",
+        "tws_wrong_contract",
+    }
+)
 
 
 def window_as_of(bars: list[Any] | None, end: date | datetime | str | None = None) -> date:
@@ -126,6 +134,8 @@ def stamp_mining_fetch(
         metrics["mining_universe_as_of"] = packed.get("as_of")
         metrics["mining_universe_n"] = packed.get("n")
         metrics["mining_source"] = "not_us_equity_mining"
+        if estimate is not None:
+            metrics["mining_estimate"] = compact_mining_estimate(estimate)
         return metrics
     rows = members if members is not None else research_mining_names(sleeve_id, day, data_dir=data_dir)
     metrics["mining_universe_as_of"] = day.isoformat()
@@ -138,15 +148,41 @@ def stamp_mining_fetch(
     return metrics
 
 
-def load_local_equity_daily(data_dir: Path | None, symbol: str) -> dict[str, Any] | None:
-    if data_dir is None or not symbol:
+def load_local_equity_daily(
+    data_dir: Path | None,
+    symbol: str,
+    *,
+    cache: dict[str, dict[str, Any] | None] | None = None,
+) -> dict[str, Any] | None:
+    name = str(symbol or "").strip().upper()
+    if data_dir is None or not name:
         return None
-    return TapeStore(data_dir, EQUITY_VENUE).load(symbol, EQUITY_TIMEFRAME)
+    if cache is not None and name in cache:
+        return cache[name]
+    packed = TapeStore(data_dir, EQUITY_VENUE).load(name, EQUITY_TIMEFRAME)
+    if cache is not None:
+        cache[name] = packed
+    return packed
 
 
 def _skip_reason(member: dict[str, Any], packed: dict[str, Any] | None) -> str | None:
+    """Skip abandoned / wrong-contract names even if a local tape file exists."""
+
+    blocked = tws_qualify_blocked(member.get("instrument_id"), member.get("symbol"))
+    if blocked:
+        return blocked["reason"]
+    status = str(member.get("tws_history") or "")
+    if status in TWS_SKIP_REASONS:
+        return status
+    refused = tws_contract_refused(
+        packed.get("symbol") if packed else member.get("symbol"),
+        (packed or {}).get("exchange") or (packed or {}).get("primary_exchange"),
+        (packed or {}).get("con_id"),
+    )
+    if refused:
+        return refused
     if packed is None:
-        if str(member.get("tws_history") or "") == "gap":
+        if status == "gap":
             return "tws_gap"
         return "local_tape_missing"
     return None
@@ -161,19 +197,23 @@ def estimate_factor_on_mining(
     fee_bps: float,
     style: str = "conservative",
     evaluate: bool = True,
+    tape_cache: dict[str, dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """Estimate one factor on the as-of mining roster using local daily tapes.
 
     One name failing is skipped with a reason. The known member stays.
     The whole estimate is not thrown away. Never live-pulls the tape.
+    Reuse tape_cache across factors in one research cycle.
     """
 
     day = parse_as_of(as_of)
     selection = list(selection_symbols(sleeve_id))
+    ids = [str(item) for item in (factor_ids or []) if item]
     if sleeve_id != "us_equity":
         return {
             "kind": "factor_mining_estimate",
             "sleeve_id": sleeve_id,
+            "factor_ids": ids,
             "as_of": day.isoformat(),
             "n": 0,
             "capped": False,
@@ -186,6 +226,7 @@ def estimate_factor_on_mining(
             "skipped_n": 0,
             "skipped_by_reason": {},
             "channels": {},
+            "by_channel": {},
             "selection": selection,
             "selection_n": len(selection),
         }
@@ -195,6 +236,7 @@ def estimate_factor_on_mining(
     skipped: list[dict[str, Any]] = []
     channels: Counter[str] = Counter()
     pull_limit = research_bar_limit("us_equity")
+    cache = tape_cache if tape_cache is not None else {}
     for member in members:
         symbol = str(member.get("symbol") or "").strip().upper()
         if not symbol:
@@ -211,13 +253,14 @@ def estimate_factor_on_mining(
         if symbol not in lookup:
             lookup.insert(0, symbol)
         for name in lookup:
-            packed = load_local_equity_daily(data_dir, name)
+            packed = load_local_equity_daily(data_dir, name, cache=cache)
             if packed is not None:
                 break
         reason = _skip_reason(member, packed)
         if reason is not None:
-            skipped.append({"symbol": symbol, "reason": reason})
-            channels["no_local_tape"] += 1
+            skipped.append({"symbol": symbol, "reason": reason, "kept_in_archive": True})
+            channel = reason if reason in TWS_SKIP_REASONS or reason == "tws_gap" else "no_local_tape"
+            channels[channel] += 1
             continue
         bars = bars_as_of(list((packed or {}).get("bars") or []), day)
         tape = str((packed or {}).get("tape") or "ibkr_stored")
@@ -246,6 +289,7 @@ def estimate_factor_on_mining(
                     "symbol": symbol,
                     "reason": verdict.reason,
                     "history_channel": verdict.channel,
+                    "kept_in_archive": True,
                 }
             )
             continue
@@ -254,6 +298,7 @@ def estimate_factor_on_mining(
                 {
                     "symbol": symbol,
                     "history_channel": verdict.channel,
+                    "five_year_backtest": bool(verdict.five_year_backtest),
                     "bar_count": len(bars),
                     "evaluated": False,
                 }
@@ -261,7 +306,7 @@ def estimate_factor_on_mining(
             continue
         try:
             report = evaluate_planet(
-                factor_ids,
+                ids,
                 bars,
                 fee_bps,
                 style,
@@ -273,16 +318,31 @@ def estimate_factor_on_mining(
                 include_legs=False,
             )
         except Exception as exc:  # noqa: BLE001
-            skipped.append({"symbol": symbol, "reason": "evaluate_failed", "detail": str(exc)[:160]})
+            skipped.append(
+                {
+                    "symbol": symbol,
+                    "reason": "evaluate_failed",
+                    "detail": str(exc)[:160],
+                    "kept_in_archive": True,
+                }
+            )
             continue
         if "insufficient_bars" in (report.reasons or []):
-            skipped.append({"symbol": symbol, "reason": "insufficient_bars", "history_channel": verdict.channel})
+            skipped.append(
+                {
+                    "symbol": symbol,
+                    "reason": "insufficient_bars",
+                    "history_channel": verdict.channel,
+                    "kept_in_archive": True,
+                }
+            )
             continue
         metrics = report.metrics or {}
         estimated.append(
             {
                 "symbol": symbol,
                 "history_channel": verdict.channel,
+                "five_year_backtest": bool(verdict.five_year_backtest),
                 "sharpe": metrics.get("sharpe"),
                 "total_return": metrics.get("total_return"),
                 "bar_count": metrics.get("bar_count") or len(bars),
@@ -293,9 +353,10 @@ def estimate_factor_on_mining(
     skipped_by_reason: Counter[str] = Counter()
     for row in skipped:
         skipped_by_reason[str(row.get("reason") or "skipped")] += 1
-    return {
+    payload = {
         "kind": "factor_mining_estimate",
         "sleeve_id": sleeve_id,
+        "factor_ids": ids,
         "as_of": day.isoformat(),
         "n": len(fetched),
         "capped": False,
@@ -308,8 +369,67 @@ def estimate_factor_on_mining(
         "skipped_n": len(skipped),
         "skipped_by_reason": dict(skipped_by_reason),
         "channels": dict(channels),
+        "by_channel": _channel_stats(estimated),
         "selection": selection,
         "selection_n": len(selection),
+    }
+    payload["summary"] = mining_estimate_summary(payload)
+    return payload
+
+
+def _mean(values: list[float]) -> float | None:
+    return (sum(values) / len(values)) if values else None
+
+
+def _channel_stats(estimated: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    buckets: dict[str, dict[str, Any]] = {}
+    for row in estimated:
+        channel = str(row.get("history_channel") or "unknown")
+        bucket = buckets.setdefault(
+            channel,
+            {"estimated_n": 0, "sharpes": [], "returns": []},
+        )
+        bucket["estimated_n"] += 1
+        if isinstance(row.get("sharpe"), (int, float)):
+            bucket["sharpes"].append(float(row["sharpe"]))
+        if isinstance(row.get("total_return"), (int, float)):
+            bucket["returns"].append(float(row["total_return"]))
+    out: dict[str, dict[str, Any]] = {}
+    for channel, bucket in buckets.items():
+        five_year = channel == CHANNEL_FIVE_YEAR
+        out[channel] = {
+            "estimated_n": int(bucket["estimated_n"]),
+            "five_year_backtest": five_year,
+            "mean_sharpe": _mean(bucket["sharpes"]),
+            "mean_total_return": _mean(bucket["returns"]),
+            "zh": CHANNEL_ZH.get(channel, channel),
+        }
+    return out
+
+
+def mining_estimate_summary(estimate: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Human/read-only digest. No thousands of names."""
+
+    if not estimate:
+        return None
+    estimated = list(estimate.get("estimated") or [])
+    by_channel = dict(estimate.get("by_channel") or _channel_stats(estimated))
+    source = str(estimate.get("source") or "mining_universe_as_of")
+    return {
+        "kind": "mining_estimate_summary",
+        "source": source,
+        "live_pull": False,
+        "as_of": estimate.get("as_of"),
+        "n": int(estimate.get("n") or 0),
+        "estimated_n": int(estimate.get("estimated_n") or 0),
+        "skipped_n": int(estimate.get("skipped_n") or 0),
+        "skipped_by_reason": dict(estimate.get("skipped_by_reason") or {}),
+        "channels": dict(estimate.get("channels") or {}),
+        "by_channel": by_channel,
+        "selection_n": int(estimate.get("selection_n") or 0),
+        "factor_ids": list(estimate.get("factor_ids") or []),
+        "universe_kind": "factor_mining" if source == "mining_universe_as_of" else source,
+        "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。",
     }
 
 
@@ -317,8 +437,11 @@ def compact_mining_estimate(estimate: dict[str, Any]) -> dict[str, Any]:
     """Keep the 12-row selection walk clean. Mining results stay on this object."""
 
     skipped_by_reason = dict(estimate.get("skipped_by_reason") or {})
+    estimated = list(estimate.get("estimated") or [])
     return {
         "kind": estimate.get("kind") or "factor_mining_estimate",
+        "sleeve_id": estimate.get("sleeve_id"),
+        "factor_ids": list(estimate.get("factor_ids") or []),
         "as_of": estimate.get("as_of"),
         "n": int(estimate.get("n") or 0),
         "capped": False,
@@ -327,11 +450,14 @@ def compact_mining_estimate(estimate: dict[str, Any]) -> dict[str, Any]:
         "fetched_n": len(estimate.get("fetched") or []),
         "estimated_n": int(estimate.get("estimated_n") or 0),
         "skipped_n": int(estimate.get("skipped_n") or 0),
+        "skipped": list(estimate.get("skipped") or []),
         "skipped_by_reason": skipped_by_reason,
         "channels": dict(estimate.get("channels") or {}),
-        "estimated": list(estimate.get("estimated") or []),
+        "by_channel": dict(estimate.get("by_channel") or _channel_stats(estimated)),
+        "estimated": estimated,
         "selection": list(estimate.get("selection") or []),
         "selection_n": int(estimate.get("selection_n") or 0),
+        "summary": mining_estimate_summary(estimate),
     }
 
 

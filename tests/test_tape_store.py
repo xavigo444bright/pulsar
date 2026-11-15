@@ -60,6 +60,22 @@ def test_ibkr_reuses_saved_bars_when_tws_down(tmp_path: Path, monkeypatch):
     assert stored[-1].close == 757.12
 
 
+def test_offline_candles_use_local_store_without_tws(tmp_path: Path):
+    live = [_bar(751.57, i) for i in range(80)]
+    TapeStore(tmp_path, "ibkr_equity").save("SPY", "1d", live, "ibkr")
+    settings = Settings(
+        pulsar_db_path=tmp_path / "t.db",
+        pulsar_data_dir=tmp_path,
+        pulsar_remote_tape=False,
+        ibkr_enabled=False,
+    )
+    equity = MarketRegistry(settings).get("ibkr_equity")
+    bars = equity.candles("SPY", timeframe="1d", limit=80)
+    assert equity.tape_source == "ibkr_stored"
+    assert bars[-1].close == 751.57
+    assert bars[-1].ts.date().isoformat() == live[-1].ts.date().isoformat()
+
+
 def test_live_fail_keeps_memory_bars_and_does_not_write_synth():
     live = [_bar(757.12, i) for i in range(20)]
     cache = {"SPY:1h": list(live)}

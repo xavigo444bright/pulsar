@@ -5,6 +5,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from pulsar.agents.browse import read_image, verify_page
@@ -110,12 +111,14 @@ from pulsar.research.experiments import archive_failure
 from pulsar.research.history_gate import allows_paper_fill, bar_day, classify_history, stamp_history
 from pulsar.research.mining_eval import (
     estimate_factor_on_mining,
+    mining_estimate_summary,
     research_mining_names,
     stamp_mining_fetch,
     universe_display,
     window_as_of,
 )
 from pulsar.research.universe.store import (
+    known_members,
     listed_from_for_symbol,
     mining_universe_as_of as load_mining_universe,
 )
@@ -744,6 +747,17 @@ class Runtime:
                 ],
             }
             self._sync_asteroids(records, journals)
+            mining_estimates: list[dict[str, Any]] = []
+            for rec in records:
+                if getattr(rec.factor, "kind", "") == "noise" or rec.report is None:
+                    continue
+                packed = (rec.report.metrics or {}).get("mining_estimate")
+                digest = mining_estimate_summary(packed) if isinstance(packed, dict) else None
+                if digest:
+                    mining_estimates.append(digest)
+            if mining_estimates:
+                summary["mining_estimate"] = mining_estimates[0]
+                summary["mining_estimates"] = mining_estimates
             filed = self._file_research_reports(records)
             summary["reports"] = [_public_result_report(row) for row in filed]
             self.db.add_research_run(run_id, {k: v for k, v in summary.items() if k != "prompt"})
@@ -3151,6 +3165,101 @@ class Runtime:
             data_dir=self.settings.pulsar_data_dir,
         )
 
+    def run_offline_mining_research_trial(
+        self,
+        *,
+        sleeve_id: str = "us_equity",
+        factor_id: str = "rsi14_mr",
+        out_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Walk research() with local TWS daily only. No live pull, no fills."""
+
+        if self.settings.live_enabled() or self.settings.ibkr_enabled or self.settings.pulsar_remote_tape:
+            return {"ok": False, "reason": "trial_must_be_offline"}
+        rows = self.research(
+            sleeve_ids=(sleeve_id,),
+            factor_ids=(factor_id,),
+            place_fills=False,
+        )
+        detail = (rows[0].get("detail") or {}) if rows else {}
+        digest = detail.get("mining_estimate") if isinstance(detail.get("mining_estimate"), dict) else {}
+        eval_row = self.db.fetchone(
+            "SELECT metrics FROM evaluations WHERE sleeve_id = ? AND factor_id = ? AND symbol = ? ORDER BY created DESC",
+            (sleeve_id, factor_id, "SPY"),
+        )
+        raw_metrics = eval_row["metrics"] if eval_row else {}
+        metrics = json.loads(raw_metrics) if isinstance(raw_metrics, str) else (raw_metrics or {})
+        packed = metrics.get("mining_estimate") or {}
+        estimated_rows = list(packed.get("estimated") or [])
+        skipped_rows = list(packed.get("skipped") or [])
+        estimated = {row["symbol"]: row for row in estimated_rows}
+        skipped = {row["symbol"]: row for row in skipped_rows}
+        archive_ids = {
+            str(row["instrument_id"])
+            for row in known_members(data_dir=self.settings.pulsar_data_dir)
+        }
+        tape_dir = Path(self.settings.pulsar_data_dir) / "tapes" / "ibkr_equity"
+        record = {
+            "ok": bool(rows and rows[0].get("ok") and packed.get("live_pull") is False),
+            "offline": True,
+            "live_pull": packed.get("live_pull"),
+            "source": packed.get("source") or digest.get("source"),
+            "as_of": packed.get("as_of") or digest.get("as_of"),
+            "n": packed.get("n") or digest.get("n"),
+            "estimated_n": packed.get("estimated_n") or digest.get("estimated_n"),
+            "skipped_n": packed.get("skipped_n") or digest.get("skipped_n"),
+            "skipped_by_reason": packed.get("skipped_by_reason") or digest.get("skipped_by_reason"),
+            "channels": packed.get("channels") or digest.get("channels"),
+            "by_channel": packed.get("by_channel") or digest.get("by_channel"),
+            "factor_ids": packed.get("factor_ids") or [factor_id],
+            "local_1d_files": len(list(tape_dir.glob("*_1d.json"))) if tape_dir.is_dir() else 0,
+            "short_paper_symbols": [
+                str(row.get("symbol") or "")
+                for row in estimated_rows
+                if row.get("history_channel") == "short_paper"
+            ],
+            "exclude_skipped": [
+                {"symbol": row.get("symbol"), "reason": row.get("reason")}
+                for row in skipped_rows
+                if row.get("history_channel") == "exclude"
+                or str(row.get("reason") or "") in {"tws_unavailable", "tws_history_incomplete", "cache_too_short"}
+            ],
+            "tape": metrics.get("tape"),
+            "reports": detail.get("reports") or [],
+            "spot_checks": {
+                "SPY": estimated.get("SPY"),
+                "in_roster": {
+                    name: name in set(metrics.get("mining_symbols") or [])
+                    for name in ("SPY", "SBNY", "SHLD", "JCP", "CTRA", "WBD")
+                },
+                "in_estimated": {
+                    name: name in estimated
+                    for name in ("SPY", "QQQ", "IWM", "SBNY", "SHLD", "JCP", "CTRA", "WBD")
+                },
+                "QQQ": estimated.get("QQQ"),
+                "IWM": estimated.get("IWM"),
+                "SBNY": skipped.get("SBNY"),
+                "SHLD": skipped.get("SHLD"),
+                "JCP": skipped.get("JCP"),
+                "CTRA": skipped.get("CTRA"),
+                "WBD": skipped.get("WBD"),
+                "archive_kept": {
+                    "us.sbny": "us.sbny" in archive_ids,
+                    "us.shld": "us.shld" in archive_ids,
+                    "us.jcp": "us.jcp" in archive_ids,
+                    "us.ctra": "us.ctra" in archive_ids,
+                    "us.wbd": "us.wbd" in archive_ids,
+                },
+            },
+        }
+        path = out_path or (
+            Path(self.settings.pulsar_data_dir) / "universe" / "us_equity" / "research_mining_trial.json"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record, indent=2, ensure_ascii=False, default=str) + "\n")
+        record["record_path"] = str(path)
+        return record
+
     def backfill_mining_universe(self, *, limit: int | None = None) -> dict[str, Any]:
         """Batch-backfill currently tradable mining names. History only."""
 
@@ -5187,6 +5296,7 @@ def _public_result_report(report: dict[str, Any] | None) -> dict[str, Any] | Non
         "rsi_verdict": report.get("rsi_verdict"),
         "proposal": report.get("proposal"),
         "triggers": report.get("triggers"),
+        "mining": (report.get("summary") or {}).get("mining"),
     }
 
 

@@ -143,14 +143,20 @@ class ResearcherReadOnly:
             raise ValueError("只读契约只有实验完成、衰减告警、外环简报三个时点")
         report = self.store.read(report_id)
         visible = trigger in (report.get("triggers") or [])
+        summary = report.get("summary") if visible else None
+        agent = report.get("agent") if visible else None
+        mining = None
+        if visible:
+            mining = (summary or {}).get("mining") or (agent or {}).get("mining_summary")
         return {
             "ok": visible,
             "trigger": trigger,
             "writable": False,
             "reason": None if visible else "not_at_trigger",
-            "summary": report.get("summary") if visible else None,
-            "agent": report.get("agent") if visible else None,
+            "summary": summary,
+            "agent": agent,
             "proposal": report.get("proposal") if visible else None,
+            "mining": mining,
         }
 
     def list_at(self, trigger: str) -> list[dict[str, Any]]:
@@ -184,6 +190,16 @@ def build_report(draft: dict[str, Any]) -> dict[str, Any]:
     equity = list(draft.get("equity_curve") or [])
     attribution = list(draft.get("factor_attribution") or [])
     failures = [str(code) for code in (draft.get("failure_codes") or [])]
+    mining_summary = draft.get("mining_summary") if isinstance(draft.get("mining_summary"), dict) else None
+    mining_estimate = draft.get("mining_estimate") if isinstance(draft.get("mining_estimate"), dict) else None
+    text = f"收益 {total_return:.2%}，回撤 {drawdown:.2%}，胜率 {win_rate:.2%}。"
+    if mining_summary and mining_summary.get("source") == "mining_universe_as_of":
+        text += (
+            f" 挖因子宽样本 as_of {mining_summary.get('as_of')}，"
+            f"取名单 {int(mining_summary.get('n') or 0)}，"
+            f"估计 {int(mining_summary.get('estimated_n') or 0)}，"
+            f"跳过 {int(mining_summary.get('skipped_n') or 0)}。"
+        )
     return {
         "schema": SCHEMA,
         "report_id": str(draft.get("report_id") or ("rpt_" + uuid4().hex[:12])),
@@ -195,13 +211,17 @@ def build_report(draft: dict[str, Any]) -> dict[str, Any]:
             "return": total_return,
             "drawdown": drawdown,
             "win_rate": win_rate,
-            "text": f"收益 {total_return:.2%}，回撤 {drawdown:.2%}，胜率 {win_rate:.2%}。",
+            "text": text,
+            "mining": mining_summary,
         },
         "agent": {
             "equity_curve": equity,
             "factor_attribution": attribution,
             "market_state": market_state,
             "failure_codes": failures,
+            "mining_estimate": mining_estimate,
+            "mining_source": (mining_summary or {}).get("source")
+            or (mining_estimate or {}).get("source"),
         },
     }
 
@@ -297,6 +317,14 @@ def report_from_backtest_metrics(
                 "contribution": leg.get("total_return"),
             }
         )
+    mining = metrics.get("mining_estimate") if isinstance(metrics.get("mining_estimate"), dict) else None
+    mining_summary = None
+    if mining is not None:
+        mining_summary = mining.get("summary") if isinstance(mining.get("summary"), dict) else None
+        if mining_summary is None:
+            from pulsar.research.mining_eval import mining_estimate_summary
+
+            mining_summary = mining_estimate_summary(mining)
     return {
         "strategy_id": strategy_id,
         "sleeve_id": sleeve_id,
@@ -310,6 +338,8 @@ def report_from_backtest_metrics(
         "equity_curve": list(equity),
         "factor_attribution": attribution,
         "failure_codes": [str(code) for code in reasons],
+        "mining_estimate": mining,
+        "mining_summary": mining_summary,
     }
 
 
@@ -326,6 +356,7 @@ def _triggers(judgment: dict[str, Any], limit: float) -> list[str]:
 def _review_row(report: dict[str, Any]) -> dict[str, Any]:
     summary = report.get("summary") or {}
     agent = report.get("agent") or {}
+    mining = summary.get("mining") if isinstance(summary.get("mining"), dict) else {}
     return {
         "source": "report",
         "id": report.get("report_id"),
@@ -338,11 +369,24 @@ def _review_row(report: dict[str, Any]) -> dict[str, Any]:
         "failure_codes": list(agent.get("failure_codes") or []),
         "rsi_verdict": (report.get("rsi_verdict") or {}).get("verdict"),
         "rsi_label": (report.get("rsi_verdict") or {}).get("label"),
+        "mining_source": mining.get("source") or agent.get("mining_source"),
+        "mining_as_of": mining.get("as_of"),
+        "mining_n": mining.get("n"),
+        "mining_estimated_n": mining.get("estimated_n"),
+        "mining_skipped_n": mining.get("skipped_n"),
+        "universe_kind": mining.get("universe_kind"),
     }
 
 
 def _run_row(row: dict[str, Any]) -> dict[str, Any]:
     summary = row.get("summary") if isinstance(row.get("summary"), dict) else {}
+    mining = summary.get("mining_estimate") if isinstance(summary.get("mining_estimate"), dict) else {}
+    if not mining:
+        mining = summary.get("mining") if isinstance(summary.get("mining"), dict) else {}
+    estimates = summary.get("mining_estimates") if isinstance(summary.get("mining_estimates"), list) else []
+    if not mining and estimates:
+        first = estimates[0] if isinstance(estimates[0], dict) else {}
+        mining = first
     return {
         "source": "research_run",
         "id": row.get("id"),
@@ -357,6 +401,12 @@ def _run_row(row: dict[str, Any]) -> dict[str, Any]:
         "drawdown": summary.get("max_drawdown") or summary.get("drawdown"),
         "win_rate": summary.get("win_rate"),
         "failure_codes": list(summary.get("failure_codes") or summary.get("reasons") or []),
+        "mining_source": mining.get("source"),
+        "mining_as_of": mining.get("as_of"),
+        "mining_n": mining.get("n"),
+        "mining_estimated_n": mining.get("estimated_n"),
+        "mining_skipped_n": mining.get("skipped_n"),
+        "universe_kind": mining.get("universe_kind"),
     }
 
 

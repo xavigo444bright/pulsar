@@ -68,6 +68,19 @@ def register_from_report(data_dir: Path | None, report: dict[str, Any]) -> dict[
     agent = report.get("agent") or {}
     summary = report.get("summary") or {}
     verdict = report.get("rsi_verdict") or {}
+    mining = summary.get("mining") if isinstance(summary.get("mining"), dict) else {}
+    applicability = {
+        "sleeve_id": report.get("sleeve_id"),
+        "market_state": agent.get("market_state") or "unknown",
+        "snapshot_id": report.get("snapshot_id"),
+        "note": "这一段行情上的观察，不是永久禁令。",
+    }
+    if mining:
+        applicability["mining_source"] = mining.get("source")
+        applicability["mining_as_of"] = mining.get("as_of")
+        applicability["mining_n"] = mining.get("n")
+        applicability["mining_estimated_n"] = mining.get("estimated_n")
+        applicability["universe_kind"] = mining.get("universe_kind")
     return register_experiment(
         data_dir,
         {
@@ -84,12 +97,7 @@ def register_from_report(data_dir: Path | None, report: dict[str, Any]) -> dict[
             "rsi_verdict": verdict.get("verdict"),
             "rsi_label": verdict.get("label"),
             "failure_codes": list(agent.get("failure_codes") or []),
-            "applicability": {
-                "sleeve_id": report.get("sleeve_id"),
-                "market_state": agent.get("market_state") or "unknown",
-                "snapshot_id": report.get("snapshot_id"),
-                "note": "这一段行情上的观察，不是永久禁令。",
-            },
+            "applicability": applicability,
         },
     )
 
@@ -230,6 +238,11 @@ def _experiment_row(item: dict[str, Any]) -> dict[str, Any]:
         "rsi_label": item.get("rsi_label"),
         "applicability": applicability,
         "kind": item.get("kind"),
+        "mining_source": applicability.get("mining_source"),
+        "mining_as_of": applicability.get("mining_as_of"),
+        "mining_n": applicability.get("mining_n"),
+        "mining_estimated_n": applicability.get("mining_estimated_n"),
+        "universe_kind": applicability.get("universe_kind"),
     }
 
 

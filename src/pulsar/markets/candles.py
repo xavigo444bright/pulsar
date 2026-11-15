@@ -79,6 +79,13 @@ def cached_bars(
         bars = load_synth(symbol, timeframe, max(want, 200))
         cache[key] = bars
         return bars[-limit:], "synthetic", None
+    if not remote:
+        stored = _from_store(load_store, symbol, timeframe, cache, key, want)
+        if stored:
+            return stored
+        bars = load_synth(symbol, timeframe, max(want, 200))
+        cache[key] = bars
+        return bars[-limit:], "synthetic", None
     pull = max(want, 800 if remote and want >= 200 else max(want, 40))
     err: str | None = None
     if remote:
