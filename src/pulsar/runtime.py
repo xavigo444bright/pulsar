@@ -3190,8 +3190,9 @@ class Runtime:
         raw_metrics = eval_row["metrics"] if eval_row else {}
         metrics = json.loads(raw_metrics) if isinstance(raw_metrics, str) else (raw_metrics or {})
         packed = metrics.get("mining_estimate") or {}
-        estimated_rows = list(packed.get("estimated") or [])
-        skipped_rows = list(packed.get("skipped") or [])
+        detail = metrics.get("mining_estimate_detail") if isinstance(metrics.get("mining_estimate_detail"), dict) else {}
+        estimated_rows = list(detail.get("estimated") or packed.get("estimated") or [])
+        skipped_rows = list(detail.get("skipped") or packed.get("skipped") or [])
         estimated = {row["symbol"]: row for row in estimated_rows}
         skipped = {row["symbol"]: row for row in skipped_rows}
         archive_ids = {
@@ -3225,7 +3226,7 @@ class Runtime:
                 or str(row.get("reason") or "") in {"tws_unavailable", "tws_history_incomplete", "cache_too_short"}
             ],
             "tape": metrics.get("tape"),
-            "reports": detail.get("reports") or [],
+            "reports": [row for row in (detail.get("reports") or []) if isinstance(row, dict)],
             "spot_checks": {
                 "SPY": estimated.get("SPY"),
                 "in_roster": {
@@ -3252,6 +3253,14 @@ class Runtime:
                 },
             },
         }
+        if not record["reports"] and self.settings.pulsar_data_dir is not None:
+            store = ReportStore(Path(self.settings.pulsar_data_dir))
+            packed_rows = [
+                _public_result_report(item)
+                for item in store._all()
+                if item.get("strategy_id") == factor_id and item.get("sleeve_id") == sleeve_id
+            ]
+            record["reports"] = [row for row in packed_rows if row]
         path = out_path or (
             Path(self.settings.pulsar_data_dir) / "universe" / "us_equity" / "research_mining_trial.json"
         )
