@@ -237,6 +237,14 @@ def _ticker_on(member: dict[str, Any], as_of: date) -> dict[str, Any] | None:
 
 
 def _is_tradable(member: dict[str, Any], as_of: date) -> bool:
+    """Keep still-listed names on the as_of roster.
+
+    Official delisted_at and checked ticker windows decide listing.
+    last_bar_date is source coverage, not a delist day. A name that is
+    still listed, with an old last_bar or no TWS history, stays on the
+    roster and is skipped later at estimate time.
+    """
+
     listed = _parse_day(member.get("listed_from"))
     delisted = _parse_day(member.get("delisted_at"))
     if listed is not None and as_of < listed:
@@ -245,12 +253,7 @@ def _is_tradable(member: dict[str, Any], as_of: date) -> bool:
         return False
     if _ticker_on(member, as_of) is None:
         return False
-    if member.get("windows_verified") or delisted is not None:
-        return True
-    last = _parse_day(member.get("last_bar_date"))
-    if member.get("coverage_open") or last is None:
-        return True
-    return as_of <= last
+    return True
 
 
 def tradable_as_of(

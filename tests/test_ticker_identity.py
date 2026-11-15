@@ -210,8 +210,8 @@ def test_selection_and_delist_rules_stay_split():
     after = _symbols(research_mining_names("us_equity", "2023-10-01"))
     assert "BBBY" not in after
     assert "OSTK" in after
-    assert "TWTR" not in after
-    assert "SIVB" not in after
+    assert "TWTR" in after
+    assert "SIVB" in after
     crypto = research_mining_names("crypto_spot", "2021-11-01")
     mes = research_mining_names("us_future", "2021-11-01")
     assert crypto == []

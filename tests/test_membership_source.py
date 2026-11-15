@@ -59,8 +59,8 @@ def test_as_of_rebuilds_including_later_ended_names():
     assert "SIVB" in past
     assert "XLNX" in past
     assert "ATVI" in past
-    assert "TWTR" not in later
-    assert "SIVB" not in later
+    assert "TWTR" in later
+    assert "SIVB" in later
     assert "AAPL" in later
     assert "ARM" not in past
     assert "ARM" in later
@@ -145,6 +145,12 @@ def test_dataset_end_is_not_mass_delist():
     aapl = _row(tradable_as_of("2026-11-14"), "AAPL")
     assert aapl.get("delisted_at") in (None, "")
     assert aapl.get("coverage_open") is True
+    current = _symbols(tradable_as_of("2026-11-13"))
+    assert "CTRA" in current
+    assert "WBD" in current
+    assert "JCP" not in current
+    assert "SBNY" not in current
+    assert "SHLD" not in current
 
 
 def test_warrants_units_and_test_symbols_are_excluded():
