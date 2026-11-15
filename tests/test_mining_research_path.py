@@ -69,18 +69,15 @@ def test_research_writes_mining_estimate_from_as_of_roster(tmp_path: Path):
     ]
     assert primary
     estimate = primary[0].get("mining_estimate") or {}
-    detail_rows = (primary[0].get("mining_estimate_detail") or {}).get("estimated") or []
+    assert "mining_estimate_detail" not in primary[0]
+    assert "mining_symbols" not in primary[0]
     assert estimate.get("source") == "mining_universe_as_of"
     assert estimate.get("live_pull") is False
     assert int(estimate.get("n") or 0) > 12
     assert "estimated" not in estimate
     assert "skipped" not in estimate
-    estimated = {row["symbol"] for row in detail_rows}
-    assert "SPY" in estimated
-    assert "AAPL" in estimated
-    spy_row = next(row for row in detail_rows if row["symbol"] == "SPY")
-    assert spy_row["history_channel"] == CHANNEL_FIVE_YEAR
-    assert spy_row["five_year_backtest"] is True
+    assert "fetched" not in estimate
+    assert int(estimate.get("fetched_n") or 0) != int(estimate.get("n") or 0)
     assert estimate.get("as_of") == long_bars[-1].ts.date().isoformat()
     assert estimate.get("as_of") != date.today().isoformat() or long_bars[-1].ts.date() == date.today()
     noise_metrics = [
@@ -97,6 +94,8 @@ def test_research_writes_mining_estimate_from_as_of_roster(tmp_path: Path):
     assert mining.get("source") == "mining_universe_as_of"
     assert mining.get("live_pull") is False
     assert int(mining.get("estimated_n") or 0) >= 2
+    assert mining.get("skipped_n") == estimate.get("skipped_n")
+    assert mining.get("fetched_n") == estimate.get("fetched_n")
     assert "挖因子宽样本" in loaded["summary"]["text"]
     assert "IWM" not in loaded["summary"]["text"]
     assert "SHLD" not in loaded["summary"]["text"]
@@ -105,19 +104,32 @@ def test_research_writes_mining_estimate_from_as_of_roster(tmp_path: Path):
     assert "skipped" not in report_estimate
     sidecar = ReportStore(tmp_path).read_mining_detail(loaded["report_id"])
     assert sidecar is not None
-    assert "SPY" in {row["symbol"] for row in (sidecar.get("estimated") or [])}
+    estimated = {row["symbol"] for row in (sidecar.get("estimated") or [])}
+    assert "SPY" in estimated
+    assert "AAPL" in estimated
+    spy_row = next(row for row in (sidecar.get("estimated") or []) if row["symbol"] == "SPY")
+    assert spy_row["history_channel"] == CHANNEL_FIVE_YEAR
+    assert spy_row["five_year_backtest"] is True
     experiments = ExperimentStore(tmp_path).all()
-    assert any(
-        (row.get("applicability") or {}).get("mining_source") == "mining_universe_as_of"
-        and (row.get("applicability") or {}).get("mining_as_of") == mining["as_of"]
+    report_experiments = [
+        row
         for row in experiments
-    )
+        if (row.get("applicability") or {}).get("mining_source") == "mining_universe_as_of"
+        and (row.get("applicability") or {}).get("mining_as_of") == mining["as_of"]
+    ]
+    assert report_experiments
+    applicability = report_experiments[0]["applicability"]
+    assert applicability.get("mining_skipped_n") == mining.get("skipped_n")
+    assert applicability.get("mining_fetched_n") == mining.get("fetched_n")
+    assert applicability.get("mining_n") == mining.get("n")
+    assert applicability.get("mining_estimated_n") == mining.get("estimated_n")
     reader = ResearcherReadOnly(ReportStore(tmp_path))
     done = reader.read_at("experiment_complete", loaded["report_id"])
     assert done["ok"] is True
     assert done["mining"]["as_of"] == mining["as_of"]
     assert done["mining"]["estimated_n"] == mining["estimated_n"]
     assert done["mining"]["skipped_n"] == mining["skipped_n"]
+    assert done["mining"]["fetched_n"] == mining["fetched_n"]
     assert done["mining"]["channels"] == mining["channels"]
     briefing = reader.read_at("outer_loop_briefing", loaded["report_id"])
     assert briefing["ok"] is True
@@ -126,8 +138,13 @@ def test_research_writes_mining_estimate_from_as_of_roster(tmp_path: Path):
     mining_rows = [row for row in found["rows"] if row.get("universe_kind") == "factor_mining"]
     assert mining_rows
     assert mining_rows[0]["mining_source"] == "mining_universe_as_of"
+    assert mining_rows[0]["mining_skipped_n"] == mining.get("skipped_n")
     ledger = rt.search_experiments(strategy_id="rsi14_mr")
-    assert any(row.get("mining_source") == "mining_universe_as_of" for row in (ledger.get("rows") or []))
+    assert any(
+        row.get("mining_source") == "mining_universe_as_of"
+        and row.get("mining_skipped_n") == mining.get("skipped_n")
+        for row in (ledger.get("rows") or [])
+    )
 
 
 def test_abandoned_and_wrong_contract_are_skipped_even_with_local_tape(tmp_path: Path):
@@ -316,7 +333,10 @@ def test_stale_last_bar_keeps_still_listed_name_on_roster():
     compact = compact_mining_estimate(out)
     assert "estimated" not in compact
     assert "skipped" not in compact
+    assert "fetched" not in compact
     assert compact["n"] == out["n"]
+    assert compact["fetched_n"] == out["fetched_n"]
+    assert compact["fetched_n"] != compact["n"]
 
 
 def test_research_as_of_follows_last_bar_not_wall_clock(tmp_path: Path):

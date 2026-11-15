@@ -182,21 +182,26 @@ def test_research_stamps_mining_fetch_and_keeps_scan_on_watchlist(tmp_path: Path
             metrics = packed
             break
     assert metrics is not None
-    fetched = set(metrics.get("mining_symbols") or [])
     as_of = metrics.get("mining_universe_as_of")
     expected = _symbols(research_mining_names("us_equity", as_of, data_dir=tmp_path))
     assert metrics.get("mining_source") == "mining_universe_as_of"
     assert metrics.get("mining_capped") is False
+    assert "mining_symbols" not in metrics
+    assert "mining_estimate_detail" not in metrics
     estimate = metrics.get("mining_estimate") or {}
     assert estimate.get("source") == "mining_universe_as_of"
     assert estimate.get("live_pull") is False
+    assert "estimated" not in estimate
+    assert "skipped" not in estimate
+    assert "fetched" not in estimate
     assert int(estimate.get("n") or 0) == int(metrics.get("mining_universe_n") or 0)
-    assert fetched == expected
-    assert fetched != set(screen_for("us_equity"))
+    assert int(metrics.get("mining_universe_n") or 0) == len(expected)
+    assert expected != set(screen_for("us_equity"))
     assert int(metrics.get("mining_universe_n") or 0) > 12
     assert int(metrics.get("mining_universe_n") or 0) > len(SCREEN["us_equity"])
-    assert "BBBY" not in fetched
-    assert "META" in fetched
+    assert "BBBY" not in expected
+    assert "META" in expected
+    assert int(estimate.get("fetched_n") or 0) != int(estimate.get("n") or 0)
     assert list(metrics.get("selection_universe") or []) == list(WATCHLISTS["us_equity"])
     assert {row["symbol"] for row in scans} <= set(WATCHLISTS["us_equity"])
     assert "BBBY" not in {row["symbol"] for row in evals}
@@ -219,12 +224,14 @@ def test_backtest_keeps_twelve_cap_on_selection_walk_only(tmp_path: Path):
     assert metrics.get("mining_source") == "mining_universe_as_of"
     assert metrics.get("mining_capped") is False
     assert metrics.get("mining_universe_as_of") == "2021-11-01"
-    fetched = set(metrics.get("mining_symbols") or [])
-    assert fetched == _symbols(research_mining_names("us_equity", "2021-11-01", data_dir=tmp_path))
-    assert "BBBY" in fetched
-    assert "XLNX" in fetched
+    roster = _symbols(research_mining_names("us_equity", "2021-11-01", data_dir=tmp_path))
+    assert "mining_symbols" not in metrics
+    assert "mining_estimate_detail" not in metrics
+    assert int(metrics.get("mining_universe_n") or 0) == len(roster)
+    assert "BBBY" in roster
+    assert "XLNX" in roster
     assert {row.get("symbol") for row in extras} <= set(WATCHLISTS["us_equity"])
-    assert len(fetched) > 12
+    assert len(roster) > 12
     estimate = metrics.get("mining_estimate") or {}
     assert estimate.get("capped") is False
     assert int(estimate.get("n") or 0) > 12
@@ -285,7 +292,8 @@ def test_crypto_and_mes_not_hit_by_equity_mining_fetch(tmp_path: Path):
     assert crypto_bt["ok"] is True
     crypto_metrics = (crypto_bt.get("backtest") or {}).get("metrics") or {}
     assert crypto_metrics.get("mining_source") == "not_us_equity_mining"
-    assert "BBBY" not in set(crypto_metrics.get("mining_symbols") or [])
+    assert "mining_symbols" not in crypto_metrics
+    assert "mining_estimate_detail" not in crypto_metrics
     mes_bt = rt.backtest_asteroid("ast_rsi14_mr_us_future")
     assert mes_bt["ok"] is True
     mes_metrics = (mes_bt.get("backtest") or {}).get("metrics") or {}

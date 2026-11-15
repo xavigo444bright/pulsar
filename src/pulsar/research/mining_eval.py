@@ -140,7 +140,6 @@ def stamp_mining_fetch(
     metrics["mining_universe_as_of"] = day.isoformat()
     metrics["mining_universe_n"] = len(rows)
     metrics["mining_source"] = "mining_universe_as_of"
-    metrics["mining_symbols"] = [str(row.get("symbol") or "") for row in rows]
     metrics["mining_capped"] = False
     _stamp_estimate(metrics, estimate)
     return metrics
@@ -227,6 +226,7 @@ def estimate_factor_on_mining(
             "source": "not_us_equity_mining",
             "live_pull": False,
             "fetched": [],
+            "fetched_n": 0,
             "estimated": [],
             "estimated_n": 0,
             "skipped": [],
@@ -238,16 +238,18 @@ def estimate_factor_on_mining(
             "selection_n": len(selection),
         }
     members = research_mining_names(sleeve_id, day, data_dir=data_dir)
-    fetched = [str(row.get("symbol") or "") for row in members]
+    fetched: list[str] = []
     estimated: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     channels: Counter[str] = Counter()
     pull_limit = research_bar_limit("us_equity")
     cache = tape_cache if tape_cache is not None else {}
+    roster_n = 0
     for member in members:
         symbol = str(member.get("symbol") or "").strip().upper()
         if not symbol:
             continue
+        roster_n += 1
         packed = None
         lookup: list[str] = []
         for item in (member.get("aliases") or ()):
@@ -263,6 +265,8 @@ def estimate_factor_on_mining(
             packed = load_local_equity_daily(data_dir, name, cache=cache)
             if packed is not None:
                 break
+        if packed is not None:
+            fetched.append(symbol)
         reason = _skip_reason(member, packed)
         if reason is not None:
             skipped.append({"symbol": symbol, "reason": reason, "kept_in_archive": True})
@@ -365,11 +369,12 @@ def estimate_factor_on_mining(
         "sleeve_id": sleeve_id,
         "factor_ids": ids,
         "as_of": day.isoformat(),
-        "n": len(fetched),
+        "n": roster_n,
         "capped": False,
         "source": "mining_universe_as_of",
         "live_pull": False,
         "fetched": fetched,
+        "fetched_n": len(fetched),
         "estimated": estimated,
         "estimated_n": len(estimated),
         "skipped": skipped,
@@ -422,12 +427,16 @@ def mining_estimate_summary(estimate: dict[str, Any] | None) -> dict[str, Any] |
     estimated = list(estimate.get("estimated") or [])
     by_channel = dict(estimate.get("by_channel") or _channel_stats(estimated))
     source = str(estimate.get("source") or "mining_universe_as_of")
+    fetched_n = estimate.get("fetched_n")
+    if fetched_n is None:
+        fetched_n = len(estimate.get("fetched") or [])
     return {
         "kind": "mining_estimate_summary",
         "source": source,
         "live_pull": False,
         "as_of": estimate.get("as_of"),
         "n": int(estimate.get("n") or 0),
+        "fetched_n": int(fetched_n or 0),
         "estimated_n": int(estimate.get("estimated_n") or 0),
         "skipped_n": int(estimate.get("skipped_n") or 0),
         "skipped_by_reason": dict(estimate.get("skipped_by_reason") or {}),
@@ -451,6 +460,7 @@ def mining_estimate_detail(estimate: dict[str, Any] | None) -> dict[str, Any] | 
         "as_of": estimate.get("as_of"),
         "sleeve_id": estimate.get("sleeve_id"),
         "factor_ids": list(estimate.get("factor_ids") or []),
+        "fetched": list(estimate.get("fetched") or []),
         "estimated": list(estimate.get("estimated") or []),
         "skipped": list(estimate.get("skipped") or []),
         "note": "完整估计明细，给人看的摘要和 compact 报告不带这些名单。",
@@ -463,6 +473,9 @@ def compact_mining_estimate(estimate: dict[str, Any]) -> dict[str, Any]:
     skipped_by_reason = dict(estimate.get("skipped_by_reason") or {})
     estimated = list(estimate.get("estimated") or [])
     by_channel = dict(estimate.get("by_channel") or _channel_stats(estimated))
+    fetched_n = estimate.get("fetched_n")
+    if fetched_n is None:
+        fetched_n = len(estimate.get("fetched") or [])
     compact = {
         "kind": estimate.get("kind") or "factor_mining_estimate",
         "sleeve_id": estimate.get("sleeve_id"),
@@ -472,7 +485,7 @@ def compact_mining_estimate(estimate: dict[str, Any]) -> dict[str, Any]:
         "capped": False,
         "source": estimate.get("source") or "mining_universe_as_of",
         "live_pull": False,
-        "fetched_n": int(estimate.get("fetched_n") or len(estimate.get("fetched") or [])),
+        "fetched_n": int(fetched_n or 0),
         "estimated_n": int(estimate.get("estimated_n") or 0),
         "skipped_n": int(estimate.get("skipped_n") or 0),
         "skipped_by_reason": skipped_by_reason,
@@ -485,7 +498,22 @@ def compact_mining_estimate(estimate: dict[str, Any]) -> dict[str, Any]:
         if isinstance(estimate.get("summary"), dict)
         else mining_estimate_summary(estimate)
     )
+    compact.pop("fetched", None)
+    compact.pop("estimated", None)
+    compact.pop("skipped", None)
     return compact
+
+
+def persistable_research_metrics(metrics: dict[str, Any] | None) -> dict[str, Any]:
+    """Counts only. Full mining lists stay in the sidecar, not evaluation rows."""
+
+    packed = dict(metrics or {})
+    packed.pop("mining_symbols", None)
+    packed.pop("mining_estimate_detail", None)
+    mining = packed.get("mining_estimate")
+    if isinstance(mining, dict):
+        packed["mining_estimate"] = compact_mining_estimate(mining)
+    return packed
 
 
 def universe_display(

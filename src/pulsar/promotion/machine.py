@@ -15,6 +15,7 @@ from pulsar.research.harness import HarnessSpec
 from pulsar.research.history_gate import classify_history, stamp_history
 from pulsar.research.mining_eval import (
     estimate_factor_on_mining,
+    persistable_research_metrics,
     research_mining_names,
     stamp_mining_fetch,
     window_as_of,
@@ -180,7 +181,7 @@ class PromotionMachine:
                     sleeve.id,
                     sleeve.market_id,
                     sleeve.symbol,
-                    report.metrics | {"sleeve_id": sleeve.id},
+                    persistable_research_metrics(report.metrics | {"sleeve_id": sleeve.id}),
                     report.passed,
                     run_id=run_id,
                 )

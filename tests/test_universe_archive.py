@@ -258,7 +258,9 @@ def test_runtime_wires_selection_not_mining_into_backtest_names(tmp_path: Path):
     assert metrics.get("mining_universe_as_of")
     assert metrics.get("mining_source") == "mining_universe_as_of"
     as_of = metrics.get("mining_universe_as_of")
-    fetched = set(metrics.get("mining_symbols") or [])
-    assert fetched == _symbols(rt.research_mining_names("us_equity", as_of))
-    assert fetched != set(screen_for("us_equity"))
+    roster = _symbols(rt.research_mining_names("us_equity", as_of))
+    assert "mining_symbols" not in metrics
+    assert "mining_estimate_detail" not in metrics
+    assert int(metrics.get("mining_universe_n") or 0) == len(roster)
+    assert roster != set(screen_for("us_equity"))
     assert "BBBY" not in {row.get("symbol") for row in (metrics.get("universe") or [])}

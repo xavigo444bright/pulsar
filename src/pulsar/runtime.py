@@ -112,6 +112,7 @@ from pulsar.research.history_gate import allows_paper_fill, bar_day, classify_hi
 from pulsar.research.mining_eval import (
     estimate_factor_on_mining,
     mining_estimate_summary,
+    persistable_research_metrics,
     research_mining_names,
     stamp_mining_fetch,
     universe_display,
@@ -3112,7 +3113,7 @@ class Runtime:
             sleeve.id,
             legs,
             style,
-            report.metrics,
+            persistable_research_metrics(report.metrics),
             report.reasons,
             report.passed,
         )
@@ -3181,8 +3182,12 @@ class Runtime:
             factor_ids=(factor_id,),
             place_fills=False,
         )
-        detail = (rows[0].get("detail") or {}) if rows else {}
-        digest = detail.get("mining_estimate") if isinstance(detail.get("mining_estimate"), dict) else {}
+        research_detail = (rows[0].get("detail") or {}) if rows else {}
+        digest = (
+            research_detail.get("mining_estimate")
+            if isinstance(research_detail.get("mining_estimate"), dict)
+            else {}
+        )
         eval_row = self.db.fetchone(
             "SELECT metrics FROM evaluations WHERE sleeve_id = ? AND factor_id = ? AND symbol = ? ORDER BY created DESC",
             (sleeve_id, factor_id, "SPY"),
@@ -3190,11 +3195,41 @@ class Runtime:
         raw_metrics = eval_row["metrics"] if eval_row else {}
         metrics = json.loads(raw_metrics) if isinstance(raw_metrics, str) else (raw_metrics or {})
         packed = metrics.get("mining_estimate") or {}
-        detail = metrics.get("mining_estimate_detail") if isinstance(metrics.get("mining_estimate_detail"), dict) else {}
-        estimated_rows = list(detail.get("estimated") or packed.get("estimated") or [])
-        skipped_rows = list(detail.get("skipped") or packed.get("skipped") or [])
+        metric_detail = (
+            metrics.get("mining_estimate_detail")
+            if isinstance(metrics.get("mining_estimate_detail"), dict)
+            else {}
+        )
+        estimated_rows = list(metric_detail.get("estimated") or packed.get("estimated") or [])
+        skipped_rows = list(metric_detail.get("skipped") or packed.get("skipped") or [])
+        if not estimated_rows and not skipped_rows and self.settings.pulsar_data_dir is not None:
+            store = ReportStore(Path(self.settings.pulsar_data_dir))
+            report_id = None
+            for row in (research_detail.get("reports") or []):
+                if isinstance(row, dict) and row.get("report_id"):
+                    report_id = row.get("report_id")
+                    break
+            if report_id is None:
+                filed = next(
+                    (
+                        item
+                        for item in store._all()
+                        if item.get("strategy_id") == factor_id and item.get("sleeve_id") == sleeve_id
+                    ),
+                    None,
+                )
+                report_id = (filed or {}).get("report_id")
+            if report_id:
+                sidecar = store.read_mining_detail(str(report_id)) or {}
+                estimated_rows = list(sidecar.get("estimated") or [])
+                skipped_rows = list(sidecar.get("skipped") or [])
         estimated = {row["symbol"]: row for row in estimated_rows}
         skipped = {row["symbol"]: row for row in skipped_rows}
+        as_of = packed.get("as_of") or digest.get("as_of")
+        roster = {
+            str(row.get("symbol") or "")
+            for row in research_mining_names(sleeve_id, as_of, data_dir=self.settings.pulsar_data_dir)
+        }
         archive_ids = {
             str(row["instrument_id"])
             for row in known_members(data_dir=self.settings.pulsar_data_dir)
@@ -3207,6 +3242,7 @@ class Runtime:
             "source": packed.get("source") or digest.get("source"),
             "as_of": packed.get("as_of") or digest.get("as_of"),
             "n": packed.get("n") or digest.get("n"),
+            "fetched_n": packed.get("fetched_n") or digest.get("fetched_n"),
             "estimated_n": packed.get("estimated_n") or digest.get("estimated_n"),
             "skipped_n": packed.get("skipped_n") or digest.get("skipped_n"),
             "skipped_by_reason": packed.get("skipped_by_reason") or digest.get("skipped_by_reason"),
@@ -3226,12 +3262,25 @@ class Runtime:
                 or str(row.get("reason") or "") in {"tws_unavailable", "tws_history_incomplete", "cache_too_short"}
             ],
             "tape": metrics.get("tape"),
-            "reports": [row for row in (detail.get("reports") or []) if isinstance(row, dict)],
+            "reports": [row for row in (research_detail.get("reports") or []) if isinstance(row, dict)],
             "spot_checks": {
                 "SPY": estimated.get("SPY"),
                 "in_roster": {
-                    name: name in set(metrics.get("mining_symbols") or [])
-                    for name in ("SPY", "SBNY", "SHLD", "JCP", "CTRA", "WBD")
+                    name: name in roster
+                    for name in (
+                        "SPY",
+                        "SBNY",
+                        "SHLD",
+                        "JCP",
+                        "CTRA",
+                        "WBD",
+                        "TWTR",
+                        "SIVB",
+                        "FRC",
+                        "ATVI",
+                        "XLNX",
+                        "RAD",
+                    )
                 },
                 "in_estimated": {
                     name: name in estimated
@@ -3250,6 +3299,12 @@ class Runtime:
                     "us.jcp": "us.jcp" in archive_ids,
                     "us.ctra": "us.ctra" in archive_ids,
                     "us.wbd": "us.wbd" in archive_ids,
+                    "us.twtr": "us.twtr" in archive_ids,
+                    "us.sivb": "us.sivb" in archive_ids,
+                    "us.frc": "us.frc" in archive_ids,
+                    "us.atvi": "us.atvi" in archive_ids,
+                    "us.xlnx": "us.xlnx" in archive_ids,
+                    "us.rad": "us.rad" in archive_ids,
                 },
             },
         }
