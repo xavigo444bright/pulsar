@@ -70,6 +70,12 @@ class ReportStore:
             }
             if "outer_loop_briefing" not in report["triggers"]:
                 report["triggers"].append("outer_loop_briefing")
+        detail = draft.get("mining_detail") if isinstance(draft.get("mining_detail"), dict) else None
+        if detail and (detail.get("estimated") or detail.get("skipped")):
+            report["agent"]["mining_detail_ref"] = self._save_mining_detail(
+                str(report["report_id"]),
+                detail,
+            )
         self._save(report)
         return report
 
@@ -116,9 +122,32 @@ class ReportStore:
         tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
 
+    def _save_mining_detail(self, report_id: str, detail: dict[str, Any]) -> str:
+        path = self._mining_detail_path(report_id)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(detail, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
+        return f"mining/{path.name}"
+
+    def read_mining_detail(self, report_id: str) -> dict[str, Any] | None:
+        path = self._mining_detail_path(report_id)
+        if not path.is_file():
+            return None
+        try:
+            packed = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        return packed if isinstance(packed, dict) else None
+
+    def _mining_detail_path(self, report_id: str) -> Path:
+        return self.root / "mining" / f"{self._safe_id(report_id)}.json"
+
     def _path(self, report_id: str) -> Path:
-        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in report_id)
-        return self.root / f"{safe}.json"
+        return self.root / f"{self._safe_id(report_id)}.json"
+
+    def _safe_id(self, report_id: str) -> str:
+        return "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in report_id)
 
     def _all(self) -> list[dict[str, Any]]:
         if not self.root.is_dir():
@@ -192,6 +221,12 @@ def build_report(draft: dict[str, Any]) -> dict[str, Any]:
     failures = [str(code) for code in (draft.get("failure_codes") or [])]
     mining_summary = draft.get("mining_summary") if isinstance(draft.get("mining_summary"), dict) else None
     mining_estimate = draft.get("mining_estimate") if isinstance(draft.get("mining_estimate"), dict) else None
+    if mining_estimate:
+        mining_estimate = {
+            key: value
+            for key, value in mining_estimate.items()
+            if key not in {"estimated", "skipped", "fetched"}
+        }
     text = f"收益 {total_return:.2%}，回撤 {drawdown:.2%}，胜率 {win_rate:.2%}。"
     if mining_summary and mining_summary.get("source") == "mining_universe_as_of":
         text += (
@@ -289,7 +324,12 @@ def file_from_metrics(
         draft["excess_sharpe"] = packed.get("excess_sharpe")
     if packed.get("win_rate") is not None:
         draft["win_rate"] = packed.get("win_rate")
-    return ReportStore(Path(data_dir)).write(draft, db=db)
+    filed = ReportStore(Path(data_dir)).write(draft, db=db)
+    if filed is not None:
+        from pulsar.research.experiments import register_from_report
+
+        register_from_report(data_dir, filed)
+    return filed
 
 
 def report_from_backtest_metrics(
@@ -317,13 +357,22 @@ def report_from_backtest_metrics(
                 "contribution": leg.get("total_return"),
             }
         )
+    from pulsar.research.mining_eval import compact_mining_estimate, mining_estimate_detail, mining_estimate_summary
+
     mining = metrics.get("mining_estimate") if isinstance(metrics.get("mining_estimate"), dict) else None
+    detail = (
+        metrics.get("mining_estimate_detail")
+        if isinstance(metrics.get("mining_estimate_detail"), dict)
+        else None
+    )
     mining_summary = None
     if mining is not None:
+        if mining.get("estimated") or mining.get("skipped") or mining.get("fetched"):
+            if detail is None:
+                detail = mining_estimate_detail(mining)
+            mining = compact_mining_estimate(mining)
         mining_summary = mining.get("summary") if isinstance(mining.get("summary"), dict) else None
         if mining_summary is None:
-            from pulsar.research.mining_eval import mining_estimate_summary
-
             mining_summary = mining_estimate_summary(mining)
     return {
         "strategy_id": strategy_id,
@@ -340,6 +389,7 @@ def report_from_backtest_metrics(
         "failure_codes": [str(code) for code in reasons],
         "mining_estimate": mining,
         "mining_summary": mining_summary,
+        "mining_detail": detail,
     }
 
 

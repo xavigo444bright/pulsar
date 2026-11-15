@@ -20,7 +20,6 @@ from typing import Any
 from pulsar.markets.research_snapshot import load_research_bars
 from pulsar.markets.sandbox import costs_for
 from pulsar.recursive_self_improvement.drawdown import judge_drawdown
-from pulsar.research.experiments import register_from_report
 from pulsar.research.fills import SLICE_PCT, latest_raw_signal, tradable_sign
 from pulsar.research.planet import combine_raw, normalize_style, size_mult
 from pulsar.research.report import (
@@ -194,7 +193,6 @@ def run_decay_monitor(
             settings=getattr(runtime, "settings", None),
         )
         if filed:
-            register_from_report(data_dir, filed)
             watch["alerted"] = True
             watch["report_id"] = filed.get("report_id")
             watch["confirmed"] = True

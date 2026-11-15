@@ -7,10 +7,16 @@ from pulsar.markets.synthetic import generate_bars
 from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Bar
 from pulsar.research.history_gate import CHANNEL_FIVE_YEAR, CHANNEL_SHORT_PAPER, classify_history
-from pulsar.research.mining_eval import estimate_factor_on_mining, research_mining_names
+from pulsar.research.experiments import ExperimentStore
+from pulsar.research.mining_eval import (
+    compact_mining_estimate,
+    estimate_factor_on_mining,
+    research_mining_names,
+    window_as_of,
+)
 from pulsar.research.report import ReportStore, ResearcherReadOnly
 from pulsar.research.rsi.miner import candidate_universe
-from pulsar.research.universe.store import known_members, selection_symbols
+from pulsar.research.universe.store import _is_tradable, known_members, selection_symbols
 from pulsar.runtime import build_runtime
 from pulsar.sleeves import WATCHLISTS
 
@@ -63,16 +69,20 @@ def test_research_writes_mining_estimate_from_as_of_roster(tmp_path: Path):
     ]
     assert primary
     estimate = primary[0].get("mining_estimate") or {}
+    detail_rows = (primary[0].get("mining_estimate_detail") or {}).get("estimated") or []
     assert estimate.get("source") == "mining_universe_as_of"
     assert estimate.get("live_pull") is False
     assert int(estimate.get("n") or 0) > 12
-    estimated = {row["symbol"] for row in (estimate.get("estimated") or [])}
+    assert "estimated" not in estimate
+    assert "skipped" not in estimate
+    estimated = {row["symbol"] for row in detail_rows}
     assert "SPY" in estimated
     assert "AAPL" in estimated
-    spy_row = next(row for row in estimate["estimated"] if row["symbol"] == "SPY")
+    spy_row = next(row for row in detail_rows if row["symbol"] == "SPY")
     assert spy_row["history_channel"] == CHANNEL_FIVE_YEAR
     assert spy_row["five_year_backtest"] is True
     assert estimate.get("as_of") == long_bars[-1].ts.date().isoformat()
+    assert estimate.get("as_of") != date.today().isoformat() or long_bars[-1].ts.date() == date.today()
     noise_metrics = [
         json.loads(row["metrics"]) if isinstance(row["metrics"], str) else row["metrics"]
         for row in evals
@@ -90,6 +100,18 @@ def test_research_writes_mining_estimate_from_as_of_roster(tmp_path: Path):
     assert "挖因子宽样本" in loaded["summary"]["text"]
     assert "IWM" not in loaded["summary"]["text"]
     assert "SHLD" not in loaded["summary"]["text"]
+    report_estimate = (loaded.get("agent") or {}).get("mining_estimate") or {}
+    assert "estimated" not in report_estimate
+    assert "skipped" not in report_estimate
+    sidecar = ReportStore(tmp_path).read_mining_detail(loaded["report_id"])
+    assert sidecar is not None
+    assert "SPY" in {row["symbol"] for row in (sidecar.get("estimated") or [])}
+    experiments = ExperimentStore(tmp_path).all()
+    assert any(
+        (row.get("applicability") or {}).get("mining_source") == "mining_universe_as_of"
+        and (row.get("applicability") or {}).get("mining_as_of") == mining["as_of"]
+        for row in experiments
+    )
     reader = ResearcherReadOnly(ReportStore(tmp_path))
     done = reader.read_at("experiment_complete", loaded["report_id"])
     assert done["ok"] is True
@@ -242,3 +264,70 @@ def test_crypto_and_mes_single_name_paths_still_run(tmp_path: Path):
     assert mes_hist.channel != CHANNEL_SHORT_PAPER
     assert rt.backtest_asteroid("ast_rsi14_mr_crypto_spot")["ok"] is True
     assert rt.backtest_asteroid("ast_rsi14_mr_us_future")["ok"] is True
+
+
+def test_stale_last_bar_keeps_still_listed_name_on_roster():
+    still_listed = {
+        "listed_from": "2010-01-01",
+        "delisted_at": None,
+        "windows_verified": False,
+        "coverage_open": False,
+        "last_bar_date": "2026-05-07",
+        "tickers": [{"symbol": "FOO", "start": "2010-01-01", "end": None}],
+    }
+    official_delist = {
+        "listed_from": "2005-03-28",
+        "delisted_at": "2018-10-24",
+        "windows_verified": True,
+        "coverage_open": False,
+        "last_bar_date": None,
+        "tickers": [{"symbol": "SHLD", "start": "2005-03-28", "end": "2018-10-23"}],
+    }
+    assert _is_tradable(still_listed, date(2026, 11, 13)) is True
+    assert _is_tradable(official_delist, date(2018, 10, 23)) is True
+    assert _is_tradable(official_delist, date(2018, 10, 24)) is False
+    now = _symbols(research_mining_names("us_equity", "2026-11-13"))
+    assert "CTRA" in now
+    assert "WBD" in now
+    assert "JCP" not in now
+    assert "SBNY" not in now
+    assert "SHLD" not in now
+    out = estimate_factor_on_mining(
+        ["rsi14_mr"],
+        sleeve_id="us_equity",
+        as_of="2026-11-13",
+        data_dir=None,
+        fee_bps=1.0,
+        evaluate=False,
+    )
+    skipped = {row["symbol"]: row for row in out["skipped"]}
+    estimated = {row["symbol"] for row in out["estimated"]}
+    assert skipped["CTRA"]["reason"] == "tws_qualify_abandoned"
+    assert skipped["WBD"]["reason"] == "tws_qualify_abandoned"
+    assert skipped["CTRA"]["kept_in_archive"] is True
+    assert "CTRA" not in estimated
+    assert "WBD" not in estimated
+    ids = {row["instrument_id"] for row in known_members()}
+    assert {"us.ctra", "us.wbd", "us.jcp", "us.sbny", "us.shld"}.issubset(ids)
+    compact = compact_mining_estimate(out)
+    assert "estimated" not in compact
+    assert "skipped" not in compact
+    assert compact["n"] == out["n"]
+
+
+def test_research_as_of_follows_last_bar_not_wall_clock(tmp_path: Path):
+    store = TapeStore(tmp_path, "ibkr_equity")
+    bars = _daily(date(2016, 6, 1), 8 * 365, close=400.0)
+    store.save("SPY", "1d", bars, tape="ibkr")
+    last = bars[-1].ts.date().isoformat()
+    assert last != date.today().isoformat()
+    assert window_as_of(bars).isoformat() == last
+    rt = _runtime(tmp_path)
+    rt.research(sleeve_ids=("us_equity",), factor_ids=("rsi14_mr",), place_fills=False)
+    row = rt.db.fetchone(
+        "SELECT metrics FROM evaluations WHERE sleeve_id = ? AND factor_id = ? AND symbol = ?",
+        ("us_equity", "rsi14_mr", "SPY"),
+    )
+    metrics = json.loads(row["metrics"])
+    assert metrics["mining_universe_as_of"] == last
+    assert (metrics.get("mining_estimate") or {}).get("as_of") == last

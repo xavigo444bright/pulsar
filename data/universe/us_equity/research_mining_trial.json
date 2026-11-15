@@ -4,18 +4,20 @@
   "live_pull": false,
   "source": "mining_universe_as_of",
   "as_of": "2026-11-13",
-  "n": 6173,
+  "n": 9697,
   "estimated_n": 483,
-  "skipped_n": 5690,
+  "skipped_n": 9214,
   "skipped_by_reason": {
-    "local_tape_missing": 5688,
-    "tws_unavailable": 2
+    "local_tape_missing": 9210,
+    "tws_unavailable": 2,
+    "tws_qualify_abandoned": 2
   },
   "channels": {
     "five_year": 478,
-    "no_local_tape": 5688,
+    "no_local_tape": 9210,
     "short_paper": 5,
-    "exclude": 2
+    "exclude": 2,
+    "tws_qualify_abandoned": 2
   },
   "by_channel": {
     "five_year": {
@@ -57,29 +59,31 @@
   "tape": "ibkr_stored",
   "reports": [
     {
-      "report_id": "rpt_78ae8585eca2",
+      "report_id": "rpt_fa5760efe54c",
       "summary": {
         "return": -0.04069478120595538,
         "drawdown": 0.4562094375004923,
         "win_rate": 0.0,
-        "text": "收益 -4.07%，回撤 45.62%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 6173，估计 483，跳过 5690。",
+        "text": "收益 -4.07%，回撤 45.62%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9697，估计 483，跳过 9214。",
         "mining": {
           "kind": "mining_estimate_summary",
           "source": "mining_universe_as_of",
           "live_pull": false,
           "as_of": "2026-11-13",
-          "n": 6173,
+          "n": 9697,
           "estimated_n": 483,
-          "skipped_n": 5690,
+          "skipped_n": 9214,
           "skipped_by_reason": {
-            "local_tape_missing": 5688,
-            "tws_unavailable": 2
+            "local_tape_missing": 9210,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
           },
           "channels": {
             "five_year": 478,
-            "no_local_tape": 5688,
+            "no_local_tape": 9210,
             "short_paper": 5,
-            "exclude": 2
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
           },
           "by_channel": {
             "five_year": {
@@ -114,7 +118,7 @@
         "rsi": "Recursive Self-Improvement"
       },
       "proposal": {
-        "stage_id": "sis_99ddb5eeec30",
+        "stage_id": "sis_13c4e5f3fb64",
         "status": "proposed",
         "requires_human": true,
         "granted_scopes": []
@@ -129,18 +133,20 @@
         "source": "mining_universe_as_of",
         "live_pull": false,
         "as_of": "2026-11-13",
-        "n": 6173,
+        "n": 9697,
         "estimated_n": 483,
-        "skipped_n": 5690,
+        "skipped_n": 9214,
         "skipped_by_reason": {
-          "local_tape_missing": 5688,
-          "tws_unavailable": 2
+          "local_tape_missing": 9210,
+          "tws_unavailable": 2,
+          "tws_qualify_abandoned": 2
         },
         "channels": {
           "five_year": 478,
-          "no_local_tape": 5688,
+          "no_local_tape": 9210,
           "short_paper": 5,
-          "exclude": 2
+          "exclude": 2,
+          "tws_qualify_abandoned": 2
         },
         "by_channel": {
           "five_year": {
@@ -183,8 +189,8 @@
       "SBNY": false,
       "SHLD": false,
       "JCP": false,
-      "CTRA": false,
-      "WBD": false
+      "CTRA": true,
+      "WBD": true
     },
     "in_estimated": {
       "SPY": true,
@@ -219,8 +225,16 @@
     "SBNY": null,
     "SHLD": null,
     "JCP": null,
-    "CTRA": null,
-    "WBD": null,
+    "CTRA": {
+      "symbol": "CTRA",
+      "reason": "tws_qualify_abandoned",
+      "kept_in_archive": true
+    },
+    "WBD": {
+      "symbol": "WBD",
+      "reason": "tws_qualify_abandoned",
+      "kept_in_archive": true
+    },
     "archive_kept": {
       "us.sbny": true,
       "us.shld": true,

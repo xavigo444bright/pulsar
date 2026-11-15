@@ -80,6 +80,7 @@ def register_from_report(data_dir: Path | None, report: dict[str, Any]) -> dict[
         applicability["mining_as_of"] = mining.get("as_of")
         applicability["mining_n"] = mining.get("n")
         applicability["mining_estimated_n"] = mining.get("estimated_n")
+        applicability["mining_skipped_n"] = mining.get("skipped_n")
         applicability["universe_kind"] = mining.get("universe_kind")
     return register_experiment(
         data_dir,
@@ -242,6 +243,7 @@ def _experiment_row(item: dict[str, Any]) -> dict[str, Any]:
         "mining_as_of": applicability.get("mining_as_of"),
         "mining_n": applicability.get("mining_n"),
         "mining_estimated_n": applicability.get("mining_estimated_n"),
+        "mining_skipped_n": applicability.get("mining_skipped_n"),
         "universe_kind": applicability.get("universe_kind"),
     }
 
