@@ -96,6 +96,22 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "extend_us_equity_daily",
+            "description": "Append US equity daily bars from each name's last local bar through the last completed US session or an explicit end. History only. Does not run during estimate, proposal, or promotion. Does not place orders. Requires TWS open. Abandoned names are skipped.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "as_of": {"type": "string", "description": "Roster day YYYY-MM-DD. Defaults to the last local SPY bar, not wall clock."},
+                    "end": {"type": "string", "description": "Needed through YYYY-MM-DD. Defaults to the last completed US cash session."},
+                    "limit": {"type": "integer"},
+                    "freeze": {"type": "boolean", "description": "Mint a new research snapshot if any bars were appended. Never rewrites an old snapshot."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "start_research",
             "description": "Run one local research cycle. Optional asteroid_id pins one pack. For a family horse race use run_family_season.",
             "parameters": {

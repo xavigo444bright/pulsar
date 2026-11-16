@@ -181,6 +181,10 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("list_catalog", "overview"))
             elif any(w in intent for w in ("优胜劣汰", "赛马", "开赛", "生成因子")):
                 picked = _prefer(keys, ("run_family_season", "start_research"))
+            elif ("续上" in intent and "日线" in intent) or any(
+                w in intent for w in ("续日线", "追加日线", "增量加载", "extend_us_equity_daily")
+            ):
+                picked = _prefer(keys, ("extend_us_equity_daily", "overview"))
             elif any(w in intent for w in ("research", "挖", "mine", "factor", "研究", "gauntlet")):
                 picked = _prefer(keys, ("start_research", "list_factors"))
             elif any(w in intent for w in ("小行星", "asteroid", "策略包")):

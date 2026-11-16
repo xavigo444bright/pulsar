@@ -96,6 +96,27 @@ def test_chat_routes_asteroid_question():
     assert resp.answers["chat_tool"].selected == "read_asteroid"  # type: ignore[union-attr]
 
 
+def test_chat_routes_extend_us_equity_daily():
+    port = RuleDecisionPort()
+    resp = port.decide(
+        DecisionRequest(
+            state={"intent": "请续上美股日线", "text": "请续上美股日线"},
+            questions={
+                "chat_tool": Question(
+                    type="choice",
+                    instructions="Pick the operator tool",
+                    options={
+                        "overview": "o",
+                        "start_research": "s",
+                        "extend_us_equity_daily": "e",
+                    },
+                )
+            },
+        )
+    )
+    assert resp.answers["chat_tool"].selected == "extend_us_equity_daily"  # type: ignore[union-attr]
+
+
 def test_chat_routes_chinese_improve():
     port = RuleDecisionPort()
     resp = port.decide(

@@ -2072,6 +2072,19 @@ class Runtime:
                     hypothesis=args.get("hypothesis"),
                 )
             )
+        if name == "extend_us_equity_daily":
+            limit_raw = args.get("limit")
+            try:
+                limit = int(limit_raw) if limit_raw is not None and str(limit_raw) != "" else None
+            except (TypeError, ValueError):
+                limit = None
+            freeze = args.get("freeze")
+            return self.extend_us_equity_daily(
+                as_of=str(args.get("as_of") or "") or None,
+                end=str(args.get("end") or "") or None,
+                limit=limit,
+                freeze=True if freeze is None else bool(freeze),
+            )
         if name == "start_research":
             result = self.research(asteroid_id=target or None)
             detail = result[0].get("detail") if result else {}
@@ -3540,6 +3553,36 @@ class Runtime:
         record["record_path"] = str(path)
         return record
 
+    def extend_us_equity_daily(
+        self,
+        *,
+        as_of: str | None = None,
+        end: str | None = None,
+        limit: int | None = None,
+        freeze: bool = True,
+    ) -> dict[str, Any]:
+        """Append stale US equity dailies from the last local bar. History only.
+
+        Research, proposals, and promotion do not call this.
+        """
+
+        from pulsar.markets.equity_daily_extend import extend_us_equity_daily
+
+        if self.settings.pulsar_data_dir is None:
+            return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
+        equity = self.markets.get("ibkr_equity")
+        return extend_us_equity_daily(
+            self.settings.pulsar_data_dir,
+            host=str(getattr(equity, "host", self.settings.ibkr_host)),
+            port=int(getattr(equity, "port", self.settings.ibkr_port)),
+            client_id=int(getattr(equity, "client_id", self.settings.ibkr_client_id)),
+            as_of=as_of,
+            end=end,
+            limit=limit,
+            freeze=freeze,
+            pause_s=0.4,
+        )
+
     def backfill_mining_universe(self, *, limit: int | None = None) -> dict[str, Any]:
         """Batch-backfill currently tradable mining names. History only."""
 
@@ -3780,12 +3823,29 @@ class Runtime:
             tool = "remember"
         elif "记忆" in text:
             tool = "recall"
+        elif ("续上" in text and "日线" in text) or any(
+            word in text for word in ("续日线", "追加日线", "增量加载", "extend_us_equity_daily")
+        ):
+            tool = "extend_us_equity_daily"
         else:
             tool = self.chat.route(text)
         thought = ROUTE_THOUGHT_ZH.get(tool) or f"按本地规则走 {tool}。"
         yield {"type": "thought", "text": thought + "\n"}
         yield {"type": "tool", "name": tool}
-        if tool == "start_research":
+        if tool == "extend_us_equity_daily":
+            payload = self.extend_us_equity_daily()
+            if payload.get("ok"):
+                reply = (
+                    f"美股日线增量走完。as_of {payload.get('as_of')}，"
+                    f"续上 {int(payload.get('extended_n') or 0)} 只，"
+                    f"跳过 {int(payload.get('skipped_n') or 0)} 只。"
+                    "只拉历史，没有下单，没有晋级。"
+                )
+            elif payload.get("reason") == "tws_unavailable":
+                reply = "TWS 没开。续日线机制在，这轮没有假装已经续上。"
+            else:
+                reply = f"续日线没有跑成：{payload.get('reason')}"
+        elif tool == "start_research":
             payload = self.research(asteroid_id=asteroid_id)
             reply = format_research(payload[0])
         elif tool == "run_family_season":

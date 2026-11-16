@@ -1,0 +1,369 @@
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from pulsar.config import Settings
+from pulsar.markets.equity_daily_extend import (
+    extend_us_equity_daily,
+    last_completed_us_equity_session,
+)
+from pulsar.markets.remote import ibkr_gap_duration
+from pulsar.markets.research_snapshot import freeze_research_bars
+from pulsar.markets.tapes import TapeStore
+from pulsar.ports.market import Bar
+from pulsar.research.history_gate import CHANNEL_FIVE_YEAR, CHANNEL_SHORT_PAPER, classify_history
+from pulsar.research.mining_eval import research_mining_names
+from pulsar.research.universe.store import member_for_symbol
+from pulsar.runtime import build_runtime
+
+
+def _daily(start: date, n: int, close: float = 10.0) -> list[Bar]:
+    bars: list[Bar] = []
+    for i in range(n):
+        ts = datetime(start.year, start.month, start.day, tzinfo=timezone.utc) + timedelta(days=i)
+        bars.append(Bar(ts=ts, open=close, high=close, low=close, close=close + (i % 5) * 0.01, volume=1.0))
+    return bars
+
+
+def _runtime(tmp_path: Path):
+    settings = Settings(
+        pulsar_db_path=tmp_path / "p.db",
+        pulsar_data_dir=tmp_path,
+        pulsar_chat_backend="rules",
+        pulsar_remote_tape=False,
+        pulsar_sentiment=False,
+        ibkr_enabled=False,
+        pulsar_improve_max_rounds=1,
+    )
+    return build_runtime(settings, db_path=settings.pulsar_db_path)
+
+
+def _seed_stale(tmp_path: Path) -> list[Bar]:
+    store = TapeStore(tmp_path, "ibkr_equity")
+    end = date(2026, 11, 13)
+    long_bars = _daily(date(2013, 1, 1), (end - date(2013, 1, 1)).days + 1, close=430.0)
+    store.save("SPY", "1d", long_bars, tape="ibkr")
+    store.save("AAPL", "1d", long_bars, tape="ibkr")
+    store.save("CTRA", "1d", long_bars, tape="ibkr")
+    store.save("WBD", "1d", long_bars, tape="ibkr")
+    return long_bars
+
+
+def _extra_bar(day: date, close: float = 440.0) -> Bar:
+    return Bar(
+        ts=datetime(day.year, day.month, day.day, tzinfo=timezone.utc),
+        open=close,
+        high=close,
+        low=close,
+        close=close,
+        volume=1.0,
+    )
+
+
+def test_last_completed_session_is_not_intraday_now():
+    now = datetime(2026, 11, 17, 10, 0, tzinfo=timezone.utc)
+    day = last_completed_us_equity_session(now)
+    assert day <= date(2026, 11, 16)
+    assert day.weekday() < 5
+
+
+def test_ibkr_gap_duration_stays_short_for_a_few_weeks():
+    assert ibkr_gap_duration(date(2026, 11, 1), date(2026, 11, 13)) == "1 M"
+    assert ibkr_gap_duration(date(2026, 10, 14), date(2026, 11, 13)) == "3 M"
+
+
+def test_pulse_and_runtime_can_call_extend(tmp_path: Path, monkeypatch):
+    long_bars = _seed_stale(tmp_path)
+    fetched: list[str] = []
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True, "host": "127.0.0.1"}
+
+    def fake_fetch(symbol, *_args, **kwargs):
+        fetched.append(str(symbol).upper())
+        assert kwargs.get("since") == date(2026, 11, 13)
+        assert kwargs.get("end") == date(2026, 11, 14)
+        return [_extra_bar(date(2026, 11, 14))]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    rt = _runtime(tmp_path)
+    out = rt.pulse_dispatch(
+        "extend_us_equity_daily",
+        {"as_of": "2026-11-13", "end": "2026-11-14", "limit": 8, "freeze": True},
+        "续上美股日线",
+        None,
+    )
+    assert out["ok"] is True
+    assert out["extended_n"] >= 1
+    assert out["promoted"] is False
+    assert out["paper_fills"] == []
+    assert "SPY" in fetched
+    loaded = TapeStore(tmp_path, "ibkr_equity").load("SPY", "1d")
+    assert loaded is not None
+    assert loaded["n"] == len(long_bars) + 1
+    assert loaded["bars"][0].close == long_bars[0].close
+    assert loaded["bars"][-1].ts.date().isoformat() == "2026-11-14"
+
+
+def test_estimate_proposal_and_promotion_do_not_extend(tmp_path: Path, monkeypatch):
+    _seed_stale(tmp_path)
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("估计、报备、晋级不得自己触发加载")
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.extend_us_equity_daily", boom)
+    monkeypatch.setattr("pulsar.markets.remote.fetch_ibkr_bars", boom)
+    rt = _runtime(tmp_path)
+    rows = rt.research(sleeve_ids=("us_equity",), factor_ids=("rsi14_mr",), place_fills=False)
+    assert rows[0]["ok"] is True
+    reports = (rows[0].get("detail") or {}).get("reports") or []
+    assert reports
+    assert reports[0]["proposal"]["status"] == "proposed"
+
+
+def test_append_keeps_old_bars_and_mints_new_snapshot(tmp_path: Path, monkeypatch):
+    long_bars = _seed_stale(tmp_path)
+    old = freeze_research_bars(
+        tmp_path,
+        symbol="SPY",
+        timeframe="1d",
+        venue="ibkr_equity",
+        bars=long_bars,
+        tape="ibkr_stored",
+        conclusion_id="old_walk",
+    )
+    old_id = old["snapshot_id"]
+    path = tmp_path / "research_snapshots" / f"{old_id}.json"
+    before = path.read_bytes()
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(symbol, *_args, **_kwargs):
+        return [_extra_bar(date(2026, 11, 14), close=441.0)]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        limit=4,
+        freeze=True,
+    )
+    assert out["ok"] is True
+    assert path.read_bytes() == before
+    assert out["snapshot_id"]
+    assert out["snapshot_id"] != old_id
+    assert out["mining_snapshot_id"]
+    spy = TapeStore(tmp_path, "ibkr_equity").load("SPY", "1d")
+    assert spy["n"] == len(long_bars) + 1
+    assert spy["bars"][0].ts.date() == long_bars[0].ts.date()
+
+
+def test_stale_last_bar_is_not_a_delist(tmp_path: Path, monkeypatch):
+    _seed_stale(tmp_path)
+    before = member_for_symbol("AAPL", as_of="2026-11-13")
+    names_before = {row["symbol"] for row in research_mining_names("us_equity", "2026-11-13")}
+    assert "AAPL" in names_before
+    last_bar = before.get("last_bar_date") if before else None
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(symbol, *_args, **_kwargs):
+        return [_extra_bar(date(2026, 11, 14))]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        limit=8,
+        freeze=False,
+    )
+    after = member_for_symbol("AAPL", as_of="2026-11-13")
+    names_after = {row["symbol"] for row in research_mining_names("us_equity", "2026-11-13")}
+    assert "AAPL" in names_after
+    assert (after or {}).get("last_bar_date") == last_bar
+    assert (after or {}).get("delisted_at") in (None, "")
+
+
+def test_abandoned_names_are_not_qualified(tmp_path: Path, monkeypatch):
+    _seed_stale(tmp_path)
+    fetched: list[str] = []
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(symbol, *_args, **_kwargs):
+        name = str(symbol).upper()
+        fetched.append(name)
+        if name in {"CTRA", "WBD", "SHLD", "SBNY"}:
+            raise AssertionError("不要再资格检查已废弃的名字")
+        return [_extra_bar(date(2026, 11, 14))]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        freeze=False,
+    )
+    reasons = out.get("skipped_by_reason") or {}
+    assert int(reasons.get("tws_qualify_abandoned") or 0) >= 2
+    assert "CTRA" not in fetched
+    assert "WBD" not in fetched
+    assert "SHLD" not in fetched
+    assert "SBNY" not in fetched
+
+
+def test_short_pull_or_failure_keeps_long_history_out_of_short_paper(tmp_path: Path, monkeypatch):
+    long_bars = _seed_stale(tmp_path)
+    listed = member_for_symbol("SPY", as_of="2026-11-13")
+    listed_from = (listed or {}).get("listed_from")
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(symbol, *_args, **_kwargs):
+        if str(symbol).upper() == "AAPL":
+            raise TimeoutError("tws drop")
+        return [_extra_bar(date(2026, 11, 14))]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        limit=8,
+        freeze=False,
+    )
+    store = TapeStore(tmp_path, "ibkr_equity")
+    spy = store.load("SPY", "1d")
+    aapl = store.load("AAPL", "1d")
+    spy_hist = classify_history(
+        "us_equity",
+        "SPY",
+        list(spy["bars"]),
+        tape="ibkr_stored",
+        listed_from=listed_from,
+        as_of=date(2026, 11, 14),
+    )
+    aapl_hist = classify_history(
+        "us_equity",
+        "AAPL",
+        list(aapl["bars"]),
+        tape="ibkr_stored",
+        listed_from=(member_for_symbol("AAPL", as_of="2026-11-13") or {}).get("listed_from"),
+        as_of=date(2026, 11, 13),
+    )
+    assert spy_hist.channel == CHANNEL_FIVE_YEAR
+    assert aapl_hist.channel == CHANNEL_FIVE_YEAR
+    assert aapl_hist.channel != CHANNEL_SHORT_PAPER
+    assert aapl["n"] == len(long_bars)
+    assert any(row.get("symbol") == "AAPL" for row in out["failed"])
+
+
+def test_as_of_is_last_bar_not_load_finish_time(tmp_path: Path, monkeypatch):
+    _seed_stale(tmp_path)
+    wall = datetime(2026, 11, 17, 16, 40, tzinfo=timezone.utc)
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(*_args, **_kwargs):
+        return [_extra_bar(date(2026, 11, 14))]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        limit=4,
+        freeze=True,
+        now=wall,
+    )
+    assert out["as_of"] == "2026-11-14"
+    assert out["roster_as_of"] == "2026-11-13"
+    assert out["as_of"] != wall.date().isoformat()
+    assert out["needed_through"] == "2026-11-14"
+
+
+def test_rule_chat_calls_extend_not_overview(tmp_path: Path, monkeypatch):
+    _seed_stale(tmp_path)
+    called = {"n": 0}
+
+    def fake_extend(**_kwargs):
+        called["n"] += 1
+        return {
+            "ok": True,
+            "as_of": "2026-11-14",
+            "extended_n": 2,
+            "skipped_n": 10,
+            "promoted": False,
+        }
+
+    rt = _runtime(tmp_path)
+    monkeypatch.setattr(rt, "extend_us_equity_daily", fake_extend)
+    events = list(rt._rule_chat_events("请续上美股日线"))
+    tools = [event.get("name") for event in events if event.get("type") == "tool"]
+    assert "extend_us_equity_daily" in tools
+    assert "overview" not in tools
+    done = next(event for event in events if event.get("type") == "done")
+    result = done.get("result") or {}
+    assert result.get("tool") == "extend_us_equity_daily"
+    assert "总览" not in str(result.get("reply") or "")
+    assert "续上 2 只" in str(result.get("reply") or "")
+    assert called["n"] == 1
+
+
+def test_tws_down_does_not_pretend_to_extend(tmp_path: Path, monkeypatch):
+    long_bars = _seed_stale(tmp_path)
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": False, "error": "not connected"}
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("TWS 未开不得假装续上日线")
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", boom)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        freeze=True,
+        now=datetime(2026, 11, 17, 8, tzinfo=timezone.utc),
+    )
+    assert out["ok"] is False
+    assert out["reason"] == "tws_unavailable"
+    assert out["extended_n"] == 0
+    assert out["stale_n"] >= 1
+    spy = TapeStore(tmp_path, "ibkr_equity").load("SPY", "1d")
+    assert spy["n"] == len(long_bars)
+    assert out.get("snapshot_id") in (None, "")

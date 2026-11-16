@@ -481,6 +481,47 @@ def ibkr_daily_duration(limit: int) -> str:
     return "10 Y"
 
 
+def ibkr_gap_duration(since: date, end: date) -> str:
+    """How far back TWS should look when appending after a local last bar."""
+
+    days = max(1, (end - since).days + 5)
+    if days <= 14:
+        return "2 W"
+    if days <= 31:
+        return "1 M"
+    if days <= 93:
+        return "3 M"
+    if days <= 186:
+        return "6 M"
+    if days <= 370:
+        return "1 Y"
+    if days <= 740:
+        return "2 Y"
+    return "5 Y"
+
+
+def ibkr_end_datetime(end: date | datetime | str | None) -> str:
+    """IBKR daily cutoff at the regular-session close. Empty means 'now'."""
+
+    day = _bar_cutoff(end)
+    if day is None:
+        return ""
+    return f"{day:%Y%m%d} 16:00:00"
+
+
+def _bar_cutoff(value: date | datetime | str | None) -> date | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
+        return date.fromisoformat(text[:10])
+    return None
+
+
 def ping_ibkr(host: str, port: int, client_id: int, timeout: float = 6.0) -> dict:
     def _go() -> dict:
         ib, used = _open_ibkr(host, port, client_id, timeout)
@@ -505,6 +546,8 @@ def fetch_ibkr_bars(
     qualify_specs: list[dict] | None = None,
     data_dir: Path | None = None,
     as_of: date | datetime | str | None = None,
+    since: date | datetime | str | None = None,
+    end: date | datetime | str | None = None,
 ) -> list[Bar]:
     def _go() -> list[Bar]:
         from ib_insync import ContFuture, Future, Stock, util
@@ -569,7 +612,11 @@ def fetch_ibkr_bars(
                 raise ValueError(f"ibkr: cannot qualify {root} (tried {detail})")
             daily = not str(timeframe or "").endswith("h")
             size = "1 day" if daily else "1 hour"
-            if daily:
+            since_day = _bar_cutoff(since)
+            end_day = _bar_cutoff(end)
+            if daily and since_day is not None:
+                duration = ibkr_gap_duration(since_day, end_day) if end_day is not None else "1 M"
+            elif daily:
                 duration = ibkr_daily_duration(limit)
             elif limit < 120:
                 duration = "5 D"
@@ -581,7 +628,7 @@ def fetch_ibkr_bars(
                 duration = "1 Y"
             raw = ib.reqHistoricalData(
                 qualified[0],
-                endDateTime="",
+                endDateTime=ibkr_end_datetime(end_day) if daily else "",
                 durationStr=duration,
                 barSizeSetting=size,
                 whatToShow="TRADES",
@@ -603,6 +650,20 @@ def fetch_ibkr_bars(
                 )
             if not bars:
                 raise ValueError(f"ibkr: empty history for {symbol}")
+            if since_day is not None or end_day is not None:
+                from pulsar.research.history_gate import bar_day
+
+                clipped: list[Bar] = []
+                for bar in bars:
+                    day = bar_day(bar)
+                    if day is None:
+                        continue
+                    if since_day is not None and day <= since_day:
+                        continue
+                    if end_day is not None and day > end_day:
+                        continue
+                    clipped.append(bar)
+                return clipped
             return bars[-limit:]
         finally:
             ib.disconnect()
