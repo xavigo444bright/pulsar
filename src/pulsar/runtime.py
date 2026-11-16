@@ -101,7 +101,17 @@ from pulsar.llm_config import save_llm as save_llm_file
 from pulsar.markets.fx import fetch_usd_cny
 from pulsar.markets.sentiment import compact_notes, fetch_sentiment
 from pulsar.markets.registry import MarketRegistry
-from pulsar.markets.research_snapshot import load_research_bars, research_bar_limit, snapshot_feed_key
+from pulsar.markets.research_snapshot import (
+    ResearchSnapshotStore,
+    SnapshotFrozenError,
+    SnapshotMismatchError,
+    assert_mining_tapes_match,
+    freeze_mining_inputs,
+    freeze_research_bars,
+    load_research_bars,
+    research_bar_limit,
+    snapshot_feed_key,
+)
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
@@ -110,7 +120,9 @@ from pulsar.promotion.machine import PromotionMachine
 from pulsar.research.experiments import archive_failure
 from pulsar.research.history_gate import allows_paper_fill, bar_day, classify_history, stamp_history
 from pulsar.research.mining_eval import (
+    collect_mining_tape_digests,
     estimate_factor_on_mining,
+    load_local_equity_daily,
     mining_estimate_summary,
     persistable_research_metrics,
     research_mining_names,
@@ -139,7 +151,12 @@ from pulsar.research.required_reading import (
     load_required_reading,
 )
 from pulsar.research.honesty import audit_metrics, audit_season
-from pulsar.research.report import ReportStore, file_from_metrics
+from pulsar.research.report import (
+    ReportStore,
+    file_from_metrics,
+    file_mining_walk_proposal,
+    mining_walk_hypothesis,
+)
 from pulsar.research.harness import HarnessSpec
 from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl, replay_notes, symbol_reads
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
@@ -650,6 +667,8 @@ class Runtime:
         factor_ids: tuple[str, ...] | None = None,
         snapshot_ids: dict[str, str] | None = None,
         snapshot_conclusion_id: str | None = None,
+        promote: bool = True,
+        scan_watchlist: bool = True,
     ) -> list[dict[str, Any]]:
         self.ensure_seed_asteroids()
         if asteroid_id:
@@ -688,6 +707,8 @@ class Runtime:
                 snapshot_ids=feed,
                 snapshot_conclusion_id=snapshot_conclusion_id or f"run_{run_id}",
                 required_reading=reading,
+                promote=promote,
+                scan_watchlist=scan_watchlist,
             )
             journals = self._write_mining_journals(records, memories_by_sleeve)
             fills = self._signal_fills(records) if place_fills else []
@@ -747,7 +768,8 @@ class Runtime:
                     for row in journals
                 ],
             }
-            self._sync_asteroids(records, journals)
+            if promote:
+                self._sync_asteroids(records, journals)
             mining_estimates: list[dict[str, Any]] = []
             for rec in records:
                 if getattr(rec.factor, "kind", "") == "noise" or rec.report is None:
@@ -3165,6 +3187,200 @@ class Runtime:
             as_of,
             data_dir=self.settings.pulsar_data_dir,
         )
+
+    def run_frozen_local_mining_research(
+        self,
+        *,
+        sleeve_id: str = "us_equity",
+        mining_snapshot_id: str | None = None,
+        primary_snapshot_id: str | None = None,
+        factor_ids: tuple[str, ...] | None = None,
+        out_path: Path | None = None,
+    ) -> dict[str, Any]:
+        """Freeze local US equity dailies, estimate the catalog, file a proposal.
+
+        No TWS, no live pull, no synthetic fill-in, no auto-promotion.
+        """
+
+        if sleeve_id != "us_equity":
+            return {"ok": False, "reason": "us_equity_only", "live_pull": False}
+        if self.settings.live_enabled() or self.settings.ibkr_enabled or self.settings.pulsar_remote_tape:
+            return {"ok": False, "reason": "walk_must_be_offline", "live_pull": False}
+        if self.settings.pulsar_data_dir is None:
+            return {"ok": False, "reason": "missing_data_dir", "live_pull": False}
+        data_dir = Path(self.settings.pulsar_data_dir)
+        requested = [str(item) for item in factor_ids] if factor_ids is not None else None
+        ids = requested if requested is not None else [
+            spec.id for spec in candidate_universe() if spec.kind != "noise"
+        ]
+        conclusion_id = "mining_walk_" + uuid.uuid4().hex[:12]
+        try:
+            packed, frozen_in = self._freeze_local_mining_window(
+                data_dir,
+                mining_snapshot_id=mining_snapshot_id,
+                primary_snapshot_id=primary_snapshot_id,
+                factor_ids=ids,
+                conclusion_id=conclusion_id,
+            )
+            frozen_ids = [str(item) for item in (frozen_in.get("factor_ids") or [])]
+            if mining_snapshot_id:
+                if requested is not None and requested != frozen_ids:
+                    raise SnapshotMismatchError("估计用的马名单对不上快照里冻住的那一份。")
+                ids = frozen_ids
+        except (SnapshotMismatchError, SnapshotFrozenError, KeyError, ValueError) as exc:
+            return {"ok": False, "reason": str(exc), "live_pull": False}
+        feed = {snapshot_feed_key("ibkr_equity", "SPY", "1d"): str(packed.get("snapshot_id") or "")}
+        as_of = window_as_of(packed.get("bars")).isoformat()
+        rows = self.research(
+            sleeve_ids=(sleeve_id,),
+            factor_ids=tuple(ids),
+            place_fills=False,
+            snapshot_ids=feed,
+            snapshot_conclusion_id=conclusion_id,
+            promote=False,
+            scan_watchlist=False,
+        )
+        detail = (rows[0].get("detail") or {}) if rows else {}
+        digest = detail.get("mining_estimate") if isinstance(detail.get("mining_estimate"), dict) else {}
+        reports = [row for row in (detail.get("reports") or []) if isinstance(row, dict)]
+        primary = next((row for row in reports if row.get("report_id")), reports[0] if reports else {})
+        summary = (primary.get("summary") if isinstance(primary, dict) else None) or {}
+        mining = summary.get("mining") if isinstance(summary.get("mining"), dict) else digest
+        report_id = primary.get("report_id") if isinstance(primary, dict) else None
+        loaded: dict[str, Any] = {}
+        if report_id and data_dir is not None:
+            try:
+                loaded = ReportStore(data_dir).read(str(report_id))
+            except KeyError:
+                loaded = {}
+        next_hypothesis = mining_walk_hypothesis(
+            loaded.get("rsi_verdict") or primary.get("rsi_verdict") or {},
+            str(loaded.get("strategy_id") or (ids[0] if ids else "wide_sample_mining")),
+            mining,
+        ) or (
+            f"宽样本估计已落盘。as_of {as_of}。"
+            "下一轮若要换规则或重估参数，先进入报备，等人准许。宽样本赢家不自动晋级。"
+        )
+        stage = file_mining_walk_proposal(
+            self.db,
+            sleeve_id=sleeve_id,
+            drawdown=float(summary.get("drawdown") or 0.0),
+            verdict=str((primary.get("rsi_verdict") or {}).get("verdict") or "observe")
+            if isinstance(primary, dict)
+            else "observe",
+            hypothesis=str(next_hypothesis),
+            report_id=str(report_id) if report_id else None,
+            market_state=None,
+        )
+        paper_promos = self.db.fetchall(
+            "SELECT factor_id, state FROM promotions WHERE sleeve_id = ? AND state = ?",
+            (sleeve_id, "paper"),
+        )
+        by_channel = mining.get("by_channel") or digest.get("by_channel") or {}
+        five = by_channel.get("five_year") if isinstance(by_channel.get("five_year"), dict) else {}
+        short = by_channel.get("short_paper") if isinstance(by_channel.get("short_paper"), dict) else {}
+        record = {
+            "ok": bool(rows and rows[0].get("ok") and (digest.get("live_pull") is False or mining.get("live_pull") is False)),
+            "offline": True,
+            "live_pull": False,
+            "source": mining.get("source") or digest.get("source") or "mining_universe_as_of",
+            "as_of": mining.get("as_of") or digest.get("as_of") or as_of,
+            "snapshot_id": packed.get("snapshot_id"),
+            "mining_snapshot_id": frozen_in.get("snapshot_id"),
+            "conclusion_id": conclusion_id,
+            "n": mining.get("n") or digest.get("n"),
+            "fetched_n": mining.get("fetched_n") or digest.get("fetched_n"),
+            "estimated_n": mining.get("estimated_n") or digest.get("estimated_n"),
+            "skipped_n": mining.get("skipped_n") or digest.get("skipped_n"),
+            "skipped_by_reason": mining.get("skipped_by_reason") or digest.get("skipped_by_reason") or {},
+            "channels": mining.get("channels") or digest.get("channels") or {},
+            "by_channel": mining.get("by_channel") or digest.get("by_channel") or {},
+            "factor_ids": list(ids),
+            "factor_n": len(ids),
+            "return": summary.get("return"),
+            "drawdown": summary.get("drawdown"),
+            "win_rate": summary.get("win_rate"),
+            "five_year_mean_sharpe": five.get("mean_sharpe"),
+            "five_year_mean_return": five.get("mean_total_return"),
+            "short_paper_mean_sharpe": short.get("mean_sharpe"),
+            "text": summary.get("text"),
+            "reports": [
+                {
+                    "report_id": row.get("report_id"),
+                    "summary": row.get("summary"),
+                    "rsi_verdict": row.get("rsi_verdict"),
+                    "proposal": row.get("proposal"),
+                    "triggers": row.get("triggers"),
+                }
+                for row in reports
+            ],
+            "proposal": {
+                "stage_id": stage.get("id"),
+                "status": stage.get("status"),
+                "requires_human": True,
+                "granted_scopes": stage.get("granted_scopes") or [],
+            },
+            "next_hypothesis": next_hypothesis,
+            "promoted": False,
+            "paper_fills": list(detail.get("fills") or []),
+            "paper_promotions": [dict(row) for row in paper_promos],
+        }
+        path = out_path or (data_dir / "universe" / "us_equity" / "mining_walk_summary.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record, indent=2, ensure_ascii=False, default=str) + "\n")
+        record["record_path"] = str(path)
+        return record
+
+    def _freeze_local_mining_window(
+        self,
+        data_dir: Path,
+        *,
+        mining_snapshot_id: str | None,
+        primary_snapshot_id: str | None,
+        factor_ids: list[str],
+        conclusion_id: str,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if mining_snapshot_id:
+            frozen_in = ResearchSnapshotStore(data_dir).get_mining_inputs(mining_snapshot_id)
+            current = collect_mining_tape_digests(data_dir, frozen_in.get("as_of"))
+            assert_mining_tapes_match(frozen_in, current)
+            primary_id = str(frozen_in.get("primary_snapshot_id") or "")
+            if primary_snapshot_id and str(primary_snapshot_id) != primary_id:
+                raise SnapshotMismatchError("主窗口快照编号对不上宽样本输入快照。")
+            packed = freeze_research_bars(
+                data_dir,
+                symbol="SPY",
+                timeframe="1d",
+                venue="ibkr_equity",
+                bars=[],
+                tape="ibkr_stored",
+                snapshot_id=primary_id,
+                conclusion_id=conclusion_id,
+            )
+            return packed, frozen_in
+        spy = load_local_equity_daily(data_dir, "SPY")
+        if spy is None or not spy.get("bars"):
+            raise ValueError("spy_local_daily_missing")
+        packed = freeze_research_bars(
+            data_dir,
+            symbol="SPY",
+            timeframe="1d",
+            venue="ibkr_equity",
+            bars=list(spy["bars"]),
+            tape=str(spy.get("tape") or "ibkr_stored"),
+            snapshot_id=primary_snapshot_id,
+            conclusion_id=conclusion_id,
+        )
+        as_of = window_as_of(packed.get("bars")).isoformat()
+        digests = collect_mining_tape_digests(data_dir, as_of)
+        frozen_in = freeze_mining_inputs(
+            data_dir,
+            as_of=as_of,
+            primary_snapshot_id=str(packed.get("snapshot_id") or ""),
+            tape_digests=digests,
+            factor_ids=factor_ids,
+        )
+        return packed, frozen_in
 
     def run_offline_mining_research_trial(
         self,

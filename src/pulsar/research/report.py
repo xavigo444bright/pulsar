@@ -186,6 +186,7 @@ class ResearcherReadOnly:
             "agent": agent,
             "proposal": report.get("proposal") if visible else None,
             "mining": mining,
+            "next_hypothesis": report.get("next_hypothesis") if visible else None,
         }
 
     def list_at(self, trigger: str) -> list[dict[str, Any]]:
@@ -287,6 +288,52 @@ def drawdown_limit_for_sleeve(sleeve_id: str, settings: Any | None = None) -> fl
     if sleeve and sleeve.asset_class == "us_future":
         return 0.05
     return 0.08
+
+
+def mining_walk_hypothesis(
+    judgment: dict[str, Any],
+    strategy_id: str,
+    mining_summary: dict[str, Any] | None,
+) -> str | None:
+    """Next-round suggestion for a wide-sample filing. Does not grant it."""
+
+    if not mining_summary or mining_summary.get("source") != "mining_universe_as_of":
+        return None
+    by_channel = mining_summary.get("by_channel") if isinstance(mining_summary.get("by_channel"), dict) else {}
+    five = by_channel.get("five_year") if isinstance(by_channel.get("five_year"), dict) else {}
+    short = by_channel.get("short_paper") if isinstance(by_channel.get("short_paper"), dict) else {}
+    base = hypothesis_for(judgment, strategy_id)
+    return (
+        f"{strategy_id} 宽样本估计已落盘。"
+        f"五年通道 {int(five.get('estimated_n') or 0)} 只，"
+        f"隔离纸面 {int(short.get('estimated_n') or 0)} 只，分开签署。"
+        f"{base}"
+        "宽样本赢家不自动晋级。"
+    )
+
+
+def file_mining_walk_proposal(
+    db: Any,
+    *,
+    sleeve_id: str,
+    drawdown: float,
+    verdict: str,
+    hypothesis: str,
+    report_id: str | None,
+    market_state: str | None = None,
+) -> dict[str, Any]:
+    """One outer-loop filing for the frozen local-daily walk. Status stays proposed."""
+
+    return file_rsi_proposal(
+        db,
+        sleeve_id=sleeve_id,
+        verdict=verdict,
+        drawdown=drawdown,
+        hypothesis=hypothesis,
+        report_id=report_id,
+        market_state=market_state,
+        strategy_id="wide_sample_mining",
+    )
 
 
 def file_from_metrics(

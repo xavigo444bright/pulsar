@@ -1,0 +1,1816 @@
+{
+  "ok": true,
+  "offline": true,
+  "live_pull": false,
+  "source": "mining_universe_as_of",
+  "as_of": "2026-11-13",
+  "snapshot_id": "snap_4526bc7853c5a8ba59f5",
+  "mining_snapshot_id": "msnap_3b089812ec9624405d80",
+  "conclusion_id": "mining_walk_2ea27ec88f50",
+  "n": 9691,
+  "fetched_n": 485,
+  "estimated_n": 483,
+  "skipped_n": 9208,
+  "skipped_by_reason": {
+    "local_tape_missing": 9204,
+    "tws_unavailable": 2,
+    "tws_qualify_abandoned": 2
+  },
+  "channels": {
+    "five_year": 478,
+    "no_local_tape": 9204,
+    "short_paper": 5,
+    "exclude": 2,
+    "tws_qualify_abandoned": 2
+  },
+  "by_channel": {
+    "five_year": {
+      "estimated_n": 478,
+      "five_year_backtest": true,
+      "mean_sharpe": 0.24311400902822697,
+      "mean_total_return": 0.07063184547209538,
+      "zh": "五年"
+    },
+    "short_paper": {
+      "estimated_n": 5,
+      "five_year_backtest": false,
+      "mean_sharpe": 0.2339012697921506,
+      "mean_total_return": 0.012439041192818735,
+      "zh": "隔离纸面"
+    }
+  },
+  "factor_ids": [
+    "rsi14_mr",
+    "rsi7_mr",
+    "rsi14_slope",
+    "stochrsi14",
+    "rsi_div20",
+    "rsi_vol",
+    "rsi21_mr",
+    "rsi2_mr",
+    "rsi_gs_2080",
+    "rsi_trend50",
+    "tsmom_480",
+    "sma_20_50",
+    "macd_12269",
+    "bb_20_2",
+    "stoch_14_3",
+    "cci_20",
+    "willr_14",
+    "donchian_20",
+    "roc_12",
+    "ema_12_26",
+    "keltner_20_2",
+    "mfi_14",
+    "adx_14",
+    "obv_20"
+  ],
+  "return": -0.04069478120595538,
+  "drawdown": 0.4562094375004923,
+  "win_rate": 0.0,
+  "text": "收益 -4.07%，回撤 45.62%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+  "reports": [
+    {
+      "report_id": "rpt_4a8c779cea96",
+      "summary": {
+        "return": -0.04069478120595538,
+        "drawdown": 0.4562094375004923,
+        "win_rate": 0.0,
+        "text": "收益 -4.07%，回撤 45.62%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.24311400902822697,
+              "mean_total_return": 0.07063184547209538,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.2339012697921506,
+              "mean_total_return": 0.012439041192818735,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi14_mr"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.4562094375004923,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_08725d0e8ba3",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_04bfe301fc03",
+      "summary": {
+        "return": 0.1700620578868488,
+        "drawdown": 0.38908316638195356,
+        "win_rate": 0.0,
+        "text": "收益 17.01%，回撤 38.91%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.30617115004156936,
+              "mean_total_return": 0.13244002832849322,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.3548914880261283,
+              "mean_total_return": 0.0568492144833763,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi7_mr"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.38908316638195356,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_3e6fc5c39ee7",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_b59757505dff",
+      "summary": {
+        "return": -0.3669443513592048,
+        "drawdown": 0.44614862042148756,
+        "win_rate": 0.0,
+        "text": "收益 -36.69%，回撤 44.61%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.17529275364477775,
+              "mean_total_return": 0.042769242355691295,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.0527389694970868,
+              "mean_total_return": 0.007854067111373996,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi14_slope"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.44614862042148756,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_cbc9b2daaf18",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_9964ba2d2c68",
+      "summary": {
+        "return": -0.058328740800933754,
+        "drawdown": 0.5084700842415704,
+        "win_rate": 0.0,
+        "text": "收益 -5.83%，回撤 50.85%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.8520706149805044,
+              "mean_total_return": 0.8325811690032716,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.6869269705303178,
+              "mean_total_return": 0.2689048735149876,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "stochrsi14"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.5084700842415704,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_e42aba74f597",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_d94e75229077",
+      "summary": {
+        "return": -0.09080470703052357,
+        "drawdown": 0.3097898135558886,
+        "win_rate": 0.0,
+        "text": "收益 -9.08%，回撤 30.98%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.25212825063887084,
+              "mean_total_return": 0.09327128456963008,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.16104514607842468,
+              "mean_total_return": 0.028626979336349234,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi_div20"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.3097898135558886,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_b3a80918a179",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_bd8605a1fdb1",
+      "summary": {
+        "return": -0.33462455548786607,
+        "drawdown": 0.491294345905586,
+        "win_rate": 0.0,
+        "text": "收益 -33.46%，回撤 49.13%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.2240705496966887,
+              "mean_total_return": 0.0620915827734864,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.09610540223763457,
+              "mean_total_return": 0.005471361159197485,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi_vol"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.491294345905586,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_0fa139d4aee3",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_ab78fbed6a48",
+      "summary": {
+        "return": -0.19007101385559577,
+        "drawdown": 0.47361036333676004,
+        "win_rate": 0.0,
+        "text": "收益 -19.01%，回撤 47.36%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.21331582762912887,
+              "mean_total_return": 0.04090424878890355,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": -0.07739534792548661,
+              "mean_total_return": -0.01686057378112309,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi21_mr"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.47361036333676004,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_ce23540a3336",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_375bbee06483",
+      "summary": {
+        "return": -0.0988185125725245,
+        "drawdown": 0.4335672123140823,
+        "win_rate": 0.0,
+        "text": "收益 -9.88%，回撤 43.36%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.8487715683241226,
+              "mean_total_return": 0.7457408157944314,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.6473444876436076,
+              "mean_total_return": 0.2163321888416067,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi2_mr"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.4335672123140823,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_6ace4e3ad747",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_6a241743776d",
+      "summary": {
+        "return": -0.39239947317192403,
+        "drawdown": 0.5858758294933828,
+        "win_rate": 0.0,
+        "text": "收益 -39.24%，回撤 58.59%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.10837162664212358,
+              "mean_total_return": 0.015079624026426182,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": -0.19458754665411465,
+              "mean_total_return": -0.004870961295704923,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi_gs_2080"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.5858758294933828,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_4c13aedd8984",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_a8d03e40f6c4",
+      "summary": {
+        "return": -0.25145905626861575,
+        "drawdown": 0.47434765148430824,
+        "win_rate": 0.0,
+        "text": "收益 -25.15%，回撤 47.43%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.07461370686034893,
+              "mean_total_return": 0.07326056909062553,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.20037154331253165,
+              "mean_total_return": 0.10519204261820903,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "rsi_trend50"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.47434765148430824,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_ff3ef1dbf18c",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_442078f1187f",
+      "summary": {
+        "return": 0.23366554377579685,
+        "drawdown": 0.3378990489757968,
+        "win_rate": 0.0,
+        "text": "收益 23.37%，回撤 33.79%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.12483977560100532,
+              "mean_total_return": 0.033563201975379854,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.5753673286642818,
+              "mean_total_return": 0.06982988213889967,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "tsmom_480"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.3378990489757968,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_34e0b79f143d",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_f5f1a82636ff",
+      "summary": {
+        "return": -0.20157368053443303,
+        "drawdown": 0.46138307443264515,
+        "win_rate": 0.0,
+        "text": "收益 -20.16%，回撤 46.14%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.2733040125689826,
+              "mean_total_return": 0.1250151135925653,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.46502086607962256,
+              "mean_total_return": 0.10158549258585092,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "sma_20_50"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.46138307443264515,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_f3e98586fcac",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_c4c57f458590",
+      "summary": {
+        "return": 0.027659539709995684,
+        "drawdown": 0.3673767375941074,
+        "win_rate": 0.0,
+        "text": "收益 2.77%，回撤 36.74%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.3154497329020785,
+              "mean_total_return": 0.26160904423168607,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.27822300407794365,
+              "mean_total_return": 0.10129604770179124,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "macd_12269"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.3673767375941074,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_1f241499eb8f",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_28510406fad4",
+      "summary": {
+        "return": 0.3761341716937949,
+        "drawdown": 0.3363312129386966,
+        "win_rate": 0.0,
+        "text": "收益 37.61%，回撤 33.63%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.3622472206493002,
+              "mean_total_return": 0.17884541644595645,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.45816174199992254,
+              "mean_total_return": 0.10329482008640523,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "bb_20_2"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.3363312129386966,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_e46e5d7a0e8b",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_3b04a5df8c9f",
+      "summary": {
+        "return": -0.5593386645901445,
+        "drawdown": 0.6298213061719063,
+        "win_rate": 0.0,
+        "text": "收益 -55.93%，回撤 62.98%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.5033471357838923,
+              "mean_total_return": 0.31285710748807366,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.3762603754745611,
+              "mean_total_return": 0.11833723338951982,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "stoch_14_3"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.6298213061719063,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_d51a52830585",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_7eefafc3c6dd",
+      "summary": {
+        "return": -0.5188040730333063,
+        "drawdown": 0.5802628122987111,
+        "win_rate": 0.0,
+        "text": "收益 -51.88%，回撤 58.03%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.5035839130596006,
+              "mean_total_return": 0.3122954491967929,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.48375188320247264,
+              "mean_total_return": 0.11981048268072292,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "cci_20"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.5802628122987111,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_b815ec4fe2cc",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_6f53c6b10509",
+      "summary": {
+        "return": -0.4854528775039312,
+        "drawdown": 0.6010976287214728,
+        "win_rate": 0.0,
+        "text": "收益 -48.55%，回撤 60.11%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.638549295984356,
+              "mean_total_return": 0.47062025516195033,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.8081193408522978,
+              "mean_total_return": 0.29336006309257,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "willr_14"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.6010976287214728,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_527b536a30fc",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_5dd7d54da852",
+      "summary": {
+        "return": 0.04427936535095167,
+        "drawdown": 0.34772640230217444,
+        "win_rate": 0.0,
+        "text": "收益 4.43%，回撤 34.77%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.27890773488471493,
+              "mean_total_return": 0.13245820500973995,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.3660190327304783,
+              "mean_total_return": 0.10002703056101706,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "donchian_20"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.34772640230217444,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_a2825d917729",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_3aace9477d61",
+      "summary": {
+        "return": 0.9299567226212568,
+        "drawdown": 0.23955641085761512,
+        "win_rate": 0.0,
+        "text": "收益 93.00%，回撤 23.96%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.2777656616070439,
+              "mean_total_return": 0.2720797692407548,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.4005032238676269,
+              "mean_total_return": 0.25032406384999356,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "roc_12"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.23955641085761512,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_d0160c400649",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_058b9d27ad69",
+      "summary": {
+        "return": 0.2728215310271853,
+        "drawdown": 0.22023621739505583,
+        "win_rate": 0.0,
+        "text": "收益 27.28%，回撤 22.02%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.2951347987049422,
+              "mean_total_return": 0.16392926047753364,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.32665089372697487,
+              "mean_total_return": 0.06578799367880983,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "ema_12_26"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.22023621739505583,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_a20f230fe4a5",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_8f6dbf61686f",
+      "summary": {
+        "return": -0.31994169144084406,
+        "drawdown": 0.528468933582845,
+        "win_rate": 0.0,
+        "text": "收益 -31.99%，回撤 52.85%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.22031460071233339,
+              "mean_total_return": 0.08330121390647734,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": -0.15781845481665296,
+              "mean_total_return": 4.071379196224356e-07,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "keltner_20_2"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.528468933582845,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_941772bba682",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_b61f48395ad8",
+      "summary": {
+        "return": 0.2227518612993591,
+        "drawdown": 0.4271672492900355,
+        "win_rate": 0.0,
+        "text": "收益 22.28%，回撤 42.72%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.19241401775744554,
+              "mean_total_return": 0.05365888247683503,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.1853361674913246,
+              "mean_total_return": 0.015041091630952796,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "mfi_14"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "parameter_aging",
+        "label": "参数老化",
+        "drawdown": 0.4271672492900355,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_c01094a441e4",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_2fe426d5e479",
+      "summary": {
+        "return": -0.09392569529808714,
+        "drawdown": 0.3626693892746065,
+        "win_rate": 0.0,
+        "text": "收益 -9.39%，回撤 36.27%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.09443697717527047,
+              "mean_total_return": 0.04164163231604872,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": -0.053490945247766285,
+              "mean_total_return": 0.022819535858570904,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "adx_14"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.3626693892746065,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_fec0313ced72",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    },
+    {
+      "report_id": "rpt_4136eb4c2c85",
+      "summary": {
+        "return": -0.09817816783391264,
+        "drawdown": 0.4427218735277126,
+        "win_rate": 0.0,
+        "text": "收益 -9.82%，回撤 44.27%，胜率 0.00%。 挖因子宽样本 as_of 2026-11-13，取名单 9691，估计 483，跳过 9208。",
+        "mining": {
+          "kind": "mining_estimate_summary",
+          "source": "mining_universe_as_of",
+          "live_pull": false,
+          "as_of": "2026-11-13",
+          "n": 9691,
+          "fetched_n": 485,
+          "estimated_n": 483,
+          "skipped_n": 9208,
+          "skipped_by_reason": {
+            "local_tape_missing": 9204,
+            "tws_unavailable": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "channels": {
+            "five_year": 478,
+            "no_local_tape": 9204,
+            "short_paper": 5,
+            "exclude": 2,
+            "tws_qualify_abandoned": 2
+          },
+          "by_channel": {
+            "five_year": {
+              "estimated_n": 478,
+              "five_year_backtest": true,
+              "mean_sharpe": 0.19652852859855582,
+              "mean_total_return": 0.19280311427235552,
+              "zh": "五年"
+            },
+            "short_paper": {
+              "estimated_n": 5,
+              "five_year_backtest": false,
+              "mean_sharpe": 0.38355733779909146,
+              "mean_total_return": 0.16820799036380676,
+              "zh": "隔离纸面"
+            }
+          },
+          "selection_n": 6,
+          "factor_ids": [
+            "obv_20"
+          ],
+          "universe_kind": "factor_mining",
+          "note": "挖因子宽样本估计，不是关注名单。短样本不得标成五年回测。"
+        }
+      },
+      "rsi_verdict": {
+        "verdict": "stop",
+        "label": "该停",
+        "drawdown": 0.4427218735277126,
+        "limit": 0.08,
+        "hard_stop": false,
+        "rsi": "Recursive Self-Improvement"
+      },
+      "proposal": {
+        "stage_id": "sis_a1b0c70a4637",
+        "status": "proposed",
+        "requires_human": true,
+        "granted_scopes": []
+      },
+      "triggers": [
+        "experiment_complete",
+        "decay_alert",
+        "outer_loop_briefing"
+      ]
+    }
+  ],
+  "proposal": {
+    "stage_id": "sis_38aff9d84bf4",
+    "status": "proposed",
+    "requires_human": true,
+    "granted_scopes": []
+  },
+  "next_hypothesis": "rsi14_mr 宽样本估计已落盘。五年通道 478 只，隔离纸面 5 只，分开签署。rsi14_mr 的回撤已到该停。本轮只报备，等人准许之前不继续跑。宽样本赢家不自动晋级。",
+  "promoted": false,
+  "paper_fills": [],
+  "paper_promotions": [],
+  "factor_n": 24,
+  "five_year_mean_sharpe": 0.24311400902822697,
+  "five_year_mean_return": 0.07063184547209538,
+  "short_paper_mean_sharpe": 0.2339012697921506
+}

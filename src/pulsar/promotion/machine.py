@@ -57,6 +57,8 @@ class PromotionMachine:
         snapshot_ids: dict[str, str] | None = None,
         snapshot_conclusion_id: str | None = None,
         required_reading: RequiredReading | None = None,
+        promote: bool = True,
+        scan_watchlist: bool = True,
     ) -> list[PromotionRecord]:
         reading = assert_required_reading(required_reading)
         memories_by_sleeve = reading.memories_by_sleeve
@@ -97,9 +99,9 @@ class PromotionMachine:
             bound = _harness_for(sleeve.id, harness, harness_by_sleeve, len(sleeves))
             baseline = self.incumbent_spec(sleeve.id)
             if not verdict.admit_eval:
-                records.append(
-                    PromotionRecord(baseline, sleeve.id, "rejected", verdict.reason, None)
-                )
+                state = "rejected" if promote else "hypothesis"
+                reason = verdict.reason if promote else "wide_sample_no_promote"
+                records.append(PromotionRecord(baseline, sleeve.id, state, reason, None))
                 continue
             mining_as_of = window_as_of(bars_by_sleeve[sleeve.id])
             mining_members = (
@@ -121,30 +123,48 @@ class PromotionMachine:
                     upserted.add(spec.id)
                 family_ok, family_reason = self._family_gate(spec, memories)
                 if not family_ok:
-                    self.db.set_promotion(spec.id, sleeve.id, "rejected", family_reason)
-                    self._archive_failure(
-                        spec,
-                        sleeve,
-                        family_reason,
-                        {"snapshot_id": snap_by_sleeve[sleeve.id], "tape": tape_by_sleeve[sleeve.id]},
-                        market_state="unknown",
-                    )
+                    if promote:
+                        self.db.set_promotion(spec.id, sleeve.id, "rejected", family_reason)
+                        self._archive_failure(
+                            spec,
+                            sleeve,
+                            family_reason,
+                            {"snapshot_id": snap_by_sleeve[sleeve.id], "tape": tape_by_sleeve[sleeve.id]},
+                            market_state="unknown",
+                        )
                     memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": family_reason})
-                    records.append(PromotionRecord(spec, sleeve.id, "rejected", family_reason, None))
+                    records.append(
+                        PromotionRecord(
+                            spec,
+                            sleeve.id,
+                            "rejected" if promote else "hypothesis",
+                            family_reason if promote else "wide_sample_no_promote",
+                            None,
+                        )
+                    )
                     continue
                 targeted = bool(factor_ids)
                 kin = None if targeted else kin_of_failures(spec, memories, champion_id=baseline.id)
                 if kin is not None:
                     reason = "kin_of_failed_horse"
-                    self.db.set_promotion(spec.id, sleeve.id, "rejected", reason)
-                    self._archive_failure(
-                        spec,
-                        sleeve,
-                        reason,
-                        {"snapshot_id": snap_by_sleeve[sleeve.id], "tape": tape_by_sleeve[sleeve.id]},
-                        market_state="unknown",
+                    if promote:
+                        self.db.set_promotion(spec.id, sleeve.id, "rejected", reason)
+                        self._archive_failure(
+                            spec,
+                            sleeve,
+                            reason,
+                            {"snapshot_id": snap_by_sleeve[sleeve.id], "tape": tape_by_sleeve[sleeve.id]},
+                            market_state="unknown",
+                        )
+                    records.append(
+                        PromotionRecord(
+                            spec,
+                            sleeve.id,
+                            "rejected" if promote else "hypothesis",
+                            reason if promote else "wide_sample_no_promote",
+                            None,
+                        )
                     )
-                    records.append(PromotionRecord(spec, sleeve.id, "rejected", reason, None))
                     continue
                 report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
                 market = markets.get(sleeve.market_id)
@@ -185,19 +205,23 @@ class PromotionMachine:
                     report.passed,
                     run_id=run_id,
                 )
-                self._scan_watchlist(
-                    spec,
-                    sleeve,
-                    market,
-                    baseline,
-                    run_id,
-                    markets=markets,
-                    snapshot_ids=feed,
-                    conclusion_id=conclusion_id,
-                )
-                rec = self._dispose_sleeve(spec, sleeve, report, live_enabled, verdict=verdict)
-                if rec.state == "rejected":
-                    memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": rec.reason})
+                if scan_watchlist:
+                    self._scan_watchlist(
+                        spec,
+                        sleeve,
+                        market,
+                        baseline,
+                        run_id,
+                        markets=markets,
+                        snapshot_ids=feed,
+                        conclusion_id=conclusion_id,
+                    )
+                if promote:
+                    rec = self._dispose_sleeve(spec, sleeve, report, live_enabled, verdict=verdict)
+                    if rec.state == "rejected":
+                        memories.append({"kind": spec.kind, "factor_id": spec.id, "reason": rec.reason})
+                else:
+                    rec = PromotionRecord(spec, sleeve.id, "hypothesis", "wide_sample_no_promote", report)
                 records.append(rec)
         for factor_id, reports in reports_by_factor.items():
             self.db.audit(

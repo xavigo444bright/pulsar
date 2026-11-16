@@ -8,6 +8,7 @@ Recursive Self-Improvement. The seed momentum indicator is RS Index(14).
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from datetime import date, datetime
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from pulsar.backtest.planet import evaluate_planet
-from pulsar.markets.tapes import TapeStore
+from pulsar.markets.tapes import TapeStore, is_research_tape
 from pulsar.research.history_gate import (
     CHANNEL_EXCLUDE,
     CHANNEL_FIVE_YEAR,
@@ -166,9 +167,82 @@ def load_local_equity_daily(
     if cache is not None and name in cache:
         return cache[name]
     packed = TapeStore(data_dir, EQUITY_VENUE).load(name, EQUITY_TIMEFRAME)
+    if packed is not None and not is_research_tape(packed.get("tape")):
+        packed = None
     if cache is not None:
         cache[name] = packed
     return packed
+
+
+def member_symbol_lookups(member: dict[str, Any]) -> tuple[str, list[str]]:
+    symbol = str(member.get("symbol") or "").strip().upper()
+    lookup: list[str] = []
+    for item in member.get("aliases") or ():
+        name = str(item or "").strip().upper()
+        if name and name not in lookup:
+            lookup.append(name)
+    extra = str(member.get("ibkr_symbol") or "").strip().upper()
+    if extra and extra not in lookup:
+        lookup.append(extra)
+    if symbol and symbol not in lookup:
+        lookup.insert(0, symbol)
+    return symbol, lookup
+
+
+def resolve_member_daily(
+    member: dict[str, Any],
+    data_dir: Path | None,
+    cache: dict[str, dict[str, Any] | None] | None = None,
+) -> tuple[str, dict[str, Any] | None]:
+    symbol, lookup = member_symbol_lookups(member)
+    packed = None
+    for name in lookup:
+        packed = load_local_equity_daily(data_dir, name, cache=cache)
+        if packed is not None:
+            break
+    return symbol, packed
+
+
+def local_tape_digest(data_dir: Path | None, symbol: str) -> dict[str, Any] | None:
+    """Fingerprint one on-disk daily file. Does not load bars into the estimate."""
+
+    name = str(symbol or "").strip().upper()
+    if data_dir is None or not name:
+        return None
+    store = TapeStore(data_dir, EQUITY_VENUE)
+    if store.root is None:
+        return None
+    path = store.root / f"{name}_{EQUITY_TIMEFRAME}.json"
+    if not path.is_file():
+        return None
+    raw = path.read_bytes()
+    return {"sha256": hashlib.sha256(raw).hexdigest()[:24], "n_bytes": len(raw)}
+
+
+def collect_mining_tape_digests(
+    data_dir: Path | None,
+    as_of: date | datetime | str | None,
+    *,
+    cache: dict[str, dict[str, Any] | None] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Fingerprints of local daily tapes actually loaded for this as_of roster."""
+
+    members = research_mining_names("us_equity", as_of, data_dir=data_dir)
+    cache = cache if cache is not None else {}
+    out: dict[str, dict[str, Any]] = {}
+    for member in members:
+        symbol, packed = resolve_member_daily(member, data_dir, cache)
+        if not symbol or packed is None:
+            continue
+        digest = local_tape_digest(data_dir, symbol)
+        if digest is None:
+            for name in member_symbol_lookups(member)[1]:
+                digest = local_tape_digest(data_dir, name)
+                if digest is not None:
+                    break
+        if digest is not None:
+            out[symbol] = digest
+    return out
 
 
 def _skip_reason(member: dict[str, Any], packed: dict[str, Any] | None) -> str | None:
@@ -246,25 +320,10 @@ def estimate_factor_on_mining(
     cache = tape_cache if tape_cache is not None else {}
     roster_n = 0
     for member in members:
-        symbol = str(member.get("symbol") or "").strip().upper()
+        symbol, packed = resolve_member_daily(member, data_dir, cache)
         if not symbol:
             continue
         roster_n += 1
-        packed = None
-        lookup: list[str] = []
-        for item in (member.get("aliases") or ()):
-            name = str(item or "").strip().upper()
-            if name and name not in lookup:
-                lookup.append(name)
-        extra = str(member.get("ibkr_symbol") or "").strip().upper()
-        if extra and extra not in lookup:
-            lookup.append(extra)
-        if symbol not in lookup:
-            lookup.insert(0, symbol)
-        for name in lookup:
-            packed = load_local_equity_daily(data_dir, name, cache=cache)
-            if packed is not None:
-                break
         if packed is not None:
             fetched.append(symbol)
         reason = _skip_reason(member, packed)

@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any
 
 from pulsar.markets.tapes import RESEARCH_SNAPSHOT_KIND
+
+MINING_INPUT_KIND = "mining_input_snapshot"
 from pulsar.ports.market import Bar
 
 
@@ -385,6 +387,72 @@ class ResearchSnapshotStore:
         meta = self._index().get(snapshot_id) or {}
         return _public(payload, meta)
 
+    def freeze_mining_inputs(
+        self,
+        *,
+        as_of: str,
+        primary_snapshot_id: str,
+        tape_digests: dict[str, dict[str, Any]],
+        factor_ids: list[str],
+    ) -> dict[str, Any]:
+        snapshot_id = mining_input_identity(
+            as_of=as_of,
+            primary_snapshot_id=primary_snapshot_id,
+            tape_digests=tape_digests,
+            factor_ids=list(factor_ids),
+        )
+        self.root.mkdir(parents=True, exist_ok=True)
+        path = self._mining_path(snapshot_id)
+        payload = {
+            "kind": MINING_INPUT_KIND,
+            "snapshot_id": snapshot_id,
+            "as_of": str(as_of),
+            "primary_snapshot_id": str(primary_snapshot_id),
+            "tape_digests": {
+                str(key): dict(value)
+                for key, value in sorted((tape_digests or {}).items())
+                if isinstance(value, dict)
+            },
+            "factor_ids": [str(item) for item in factor_ids],
+            "fetched_n": len(tape_digests or {}),
+            "frozen": True,
+        }
+        encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        if path.exists():
+            self._require_same_bytes(path, encoded)
+        else:
+            self._create_exclusive(path, encoded)
+        created = datetime.now(timezone.utc).isoformat()
+        self._touch_index(
+            snapshot_id,
+            symbol="SPY",
+            timeframe="1d",
+            venue="ibkr_equity",
+            as_of=str(as_of),
+            created=created,
+        )
+        return self.get_mining_inputs(snapshot_id)
+
+    def get_mining_inputs(self, snapshot_id: str) -> dict[str, Any]:
+        path = self._mining_path(snapshot_id)
+        if not path.is_file():
+            raise KeyError(snapshot_id)
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if payload.get("kind") != MINING_INPUT_KIND or not payload.get("frozen"):
+            raise SnapshotFrozenError("宽样本输入快照文件损坏")
+        meta = self._index().get(snapshot_id) or {}
+        return {
+            **payload,
+            "status": meta.get("status") or "active",
+            "bound": bool(meta.get("bound")),
+            "published": bool(meta.get("published")),
+            "conclusion_id": meta.get("conclusion_id"),
+        }
+
+    def _mining_path(self, snapshot_id: str) -> Path:
+        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in snapshot_id)
+        return self.root / f"{safe}.json"
+
     def amend_bars(self, snapshot_id: str, bars: list[Bar]) -> None:
         del bars
         if not self._frozen_path(snapshot_id).is_file():
@@ -602,6 +670,58 @@ def snapshot_identity(
     raw = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
     return f"snap_{digest}"
+
+
+def freeze_mining_inputs(
+    data_dir: Path | None,
+    *,
+    as_of: str,
+    primary_snapshot_id: str,
+    tape_digests: dict[str, dict[str, Any]],
+    factor_ids: list[str],
+) -> dict[str, Any]:
+    """Freeze the wide-sample input fingerprint. Replay never rewrites the file.
+
+    Tape bytes stay in the short cache. This file records which bytes were used.
+    Changed tapes produce a new id. The old file stays byte-identical.
+    """
+
+    if data_dir is None:
+        raise ValueError("冻宽样本输入需要 data_dir")
+    return ResearchSnapshotStore(data_dir).freeze_mining_inputs(
+        as_of=as_of,
+        primary_snapshot_id=primary_snapshot_id,
+        tape_digests=tape_digests,
+        factor_ids=factor_ids,
+    )
+
+
+def assert_mining_tapes_match(frozen: dict[str, Any], current: dict[str, dict[str, Any]]) -> None:
+    """Replay the same snapshot only when local daily fingerprints still match."""
+
+    prior = frozen.get("tape_digests") if isinstance(frozen.get("tape_digests"), dict) else {}
+    left = {str(key): dict(value) for key, value in prior.items() if isinstance(value, dict)}
+    right = {str(key): dict(value) for key, value in (current or {}).items() if isinstance(value, dict)}
+    if left != right:
+        raise SnapshotMismatchError("本机日线已经变了，不能用旧快照重放。请新建快照。")
+
+
+def mining_input_identity(
+    *,
+    as_of: str,
+    primary_snapshot_id: str,
+    tape_digests: dict[str, dict[str, Any]],
+    factor_ids: list[str],
+) -> str:
+    canonical = {
+        "as_of": str(as_of),
+        "factor_ids": [str(item) for item in factor_ids],
+        "primary_snapshot_id": str(primary_snapshot_id),
+        "tape_digests": tape_digests,
+    }
+    raw = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+    return f"msnap_{digest}"
 
 
 def plus_two_quarters(moment: datetime) -> datetime:
