@@ -19,6 +19,7 @@ from pulsar.mcp_server import mcp_call, mcp_manifest
 from pulsar.ports.market import Order
 from pulsar.research.rsi.formula import factor_catalog
 from pulsar.runtime import Runtime, build_runtime
+from pulsar.sleeves import SLEEVE_BY_ID
 
 _runtime: Runtime | None = None
 
@@ -70,6 +71,11 @@ class OrderIn(BaseModel):
     side: str
     quantity: float
     factor_id: str | None = None
+
+
+class SandboxIn(BaseModel):
+    asteroid_id: str | None = None
+    sleeve_id: str | None = None
 
 
 class McpIn(BaseModel):
@@ -609,6 +615,14 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             Order(symbol=payload.symbol, side=payload.side, quantity=payload.quantity, factor_id=payload.factor_id),  # type: ignore[arg-type]
             live_enabled=False,
         )
+
+    @app.post("/v1/sandbox/advance")
+    def sandbox_advance(payload: Annotated[SandboxIn | None, Body()] = None) -> dict[str, Any]:
+        rt = get_runtime()
+        body = payload or SandboxIn()
+        sleeve_id = str(body.sleeve_id or "")
+        sleeves = (sleeve_id,) if sleeve_id in SLEEVE_BY_ID else None
+        return rt.advance_second_sandbox(asteroid_id=body.asteroid_id, sleeve_ids=sleeves)
 
     @app.get("/v1/safety")
     def safety() -> dict[str, Any]:
