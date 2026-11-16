@@ -415,6 +415,8 @@ def estimate_factor_on_mining(
                 "five_year_backtest": bool(verdict.five_year_backtest),
                 "sharpe": metrics.get("sharpe"),
                 "total_return": metrics.get("total_return"),
+                "max_drawdown": metrics.get("max_drawdown"),
+                "win_rate": metrics.get("win_rate"),
                 "bar_count": metrics.get("bar_count") or len(bars),
                 "passed": report.passed,
                 "evaluated": True,
@@ -458,13 +460,15 @@ def _channel_stats(estimated: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
         channel = str(row.get("history_channel") or "unknown")
         bucket = buckets.setdefault(
             channel,
-            {"estimated_n": 0, "sharpes": [], "returns": []},
+            {"estimated_n": 0, "sharpes": [], "returns": [], "drawdowns": []},
         )
         bucket["estimated_n"] += 1
         if isinstance(row.get("sharpe"), (int, float)):
             bucket["sharpes"].append(float(row["sharpe"]))
         if isinstance(row.get("total_return"), (int, float)):
             bucket["returns"].append(float(row["total_return"]))
+        if isinstance(row.get("max_drawdown"), (int, float)):
+            bucket["drawdowns"].append(float(row["max_drawdown"]))
     out: dict[str, dict[str, Any]] = {}
     for channel, bucket in buckets.items():
         five_year = channel == CHANNEL_FIVE_YEAR
@@ -473,6 +477,8 @@ def _channel_stats(estimated: list[dict[str, Any]]) -> dict[str, dict[str, Any]]
             "five_year_backtest": five_year,
             "mean_sharpe": _mean(bucket["sharpes"]),
             "mean_total_return": _mean(bucket["returns"]),
+            "mean_drawdown": _mean(bucket["drawdowns"]),
+            "mean_win_rate": None,
             "zh": CHANNEL_ZH.get(channel, channel),
         }
     return out

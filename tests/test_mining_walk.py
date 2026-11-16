@@ -197,6 +197,14 @@ def test_frozen_walk_keeps_five_year_and_short_paper_apart(tmp_path: Path):
     text = str(out.get("text") or "")
     assert "收益" in text and "回撤" in text and "胜率" in text
     assert "通过五年回测" not in text
+    five = channels[CHANNEL_FIVE_YEAR]
+    assert out["return"] == five.get("mean_total_return")
+    assert out["drawdown"] == five.get("mean_drawdown")
+    assert out["win_rate"] is None
+    assert "胜率未计算" in text
+    assert "胜率 0.00%" not in text
+    assert "五年通道" in text
+    assert "分开签署" in text
 
 
 def test_frozen_walk_skips_ctra_wbd_without_requalify(tmp_path: Path, monkeypatch):

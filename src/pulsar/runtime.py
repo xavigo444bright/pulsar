@@ -151,8 +151,10 @@ from pulsar.research.required_reading import (
     load_required_reading,
 )
 from pulsar.research.honesty import audit_metrics, audit_season
+from pulsar.recursive_self_improvement.drawdown import judge_drawdown
 from pulsar.research.report import (
     ReportStore,
+    drawdown_limit_for_sleeve,
     file_from_metrics,
     file_mining_walk_proposal,
     mining_walk_hypothesis,
@@ -3266,8 +3268,18 @@ class Runtime:
                 loaded = ReportStore(data_dir).read(str(report_id))
             except KeyError:
                 loaded = {}
+        by_channel = mining.get("by_channel") or digest.get("by_channel") or {}
+        five = by_channel.get("five_year") if isinstance(by_channel.get("five_year"), dict) else {}
+        short = by_channel.get("short_paper") if isinstance(by_channel.get("short_paper"), dict) else {}
+        channel_drawdown = five.get("mean_drawdown")
+        channel_judgment = judge_drawdown(
+            drawdown=float(channel_drawdown or 0.0),
+            limit=drawdown_limit_for_sleeve(sleeve_id, self.settings),
+            sharpe=five.get("mean_sharpe"),
+            win_rate=five.get("mean_win_rate"),
+        )
         next_hypothesis = mining_walk_hypothesis(
-            loaded.get("rsi_verdict") or primary.get("rsi_verdict") or {},
+            channel_judgment,
             str(loaded.get("strategy_id") or (ids[0] if ids else "wide_sample_mining")),
             mining,
         ) or (
@@ -3277,21 +3289,16 @@ class Runtime:
         stage = file_mining_walk_proposal(
             self.db,
             sleeve_id=sleeve_id,
-            drawdown=float(summary.get("drawdown") or 0.0),
-            verdict=str((primary.get("rsi_verdict") or {}).get("verdict") or "observe")
-            if isinstance(primary, dict)
-            else "observe",
+            drawdown=float(channel_drawdown or 0.0),
+            verdict=str(channel_judgment.get("verdict") or "observe"),
             hypothesis=str(next_hypothesis),
             report_id=str(report_id) if report_id else None,
-            market_state=None,
+            market_state=str((loaded.get("agent") or {}).get("market_state") or "") or None,
         )
         paper_promos = self.db.fetchall(
             "SELECT factor_id, state FROM promotions WHERE sleeve_id = ? AND state = ?",
             (sleeve_id, "paper"),
         )
-        by_channel = mining.get("by_channel") or digest.get("by_channel") or {}
-        five = by_channel.get("five_year") if isinstance(by_channel.get("five_year"), dict) else {}
-        short = by_channel.get("short_paper") if isinstance(by_channel.get("short_paper"), dict) else {}
         record = {
             "ok": bool(rows and rows[0].get("ok") and (digest.get("live_pull") is False or mining.get("live_pull") is False)),
             "offline": True,
@@ -3310,12 +3317,15 @@ class Runtime:
             "by_channel": mining.get("by_channel") or digest.get("by_channel") or {},
             "factor_ids": list(ids),
             "factor_n": len(ids),
-            "return": summary.get("return"),
-            "drawdown": summary.get("drawdown"),
-            "win_rate": summary.get("win_rate"),
+            "return": five.get("mean_total_return"),
+            "drawdown": five.get("mean_drawdown"),
+            "win_rate": five.get("mean_win_rate"),
             "five_year_mean_sharpe": five.get("mean_sharpe"),
             "five_year_mean_return": five.get("mean_total_return"),
+            "five_year_mean_drawdown": five.get("mean_drawdown"),
             "short_paper_mean_sharpe": short.get("mean_sharpe"),
+            "short_paper_mean_return": short.get("mean_total_return"),
+            "short_paper_mean_drawdown": short.get("mean_drawdown"),
             "text": summary.get("text"),
             "reports": [
                 {

@@ -214,7 +214,7 @@ def build_report(draft: dict[str, Any]) -> dict[str, Any]:
         drawdown = float(draft["drawdown"])
     else:
         drawdown = float(draft.get("max_drawdown") or 0.0)
-    win_rate = float(draft.get("win_rate") or 0.0)
+    win_rate = _optional_float(draft.get("win_rate"))
     market_state = str(draft.get("market_state") or "unknown")
     created = str(draft.get("created") or datetime.now(timezone.utc).isoformat())
     equity = list(draft.get("equity_curve") or [])
@@ -228,14 +228,17 @@ def build_report(draft: dict[str, Any]) -> dict[str, Any]:
             for key, value in mining_estimate.items()
             if key not in {"estimated", "skipped", "fetched"}
         }
-    text = f"收益 {total_return:.2%}，回撤 {drawdown:.2%}，胜率 {win_rate:.2%}。"
+    win_text = _win_rate_text(win_rate)
     if mining_summary and mining_summary.get("source") == "mining_universe_as_of":
+        text = _mining_channel_text(mining_summary, win_text)
         text += (
             f" 挖因子宽样本 as_of {mining_summary.get('as_of')}，"
             f"取名单 {int(mining_summary.get('n') or 0)}，"
             f"估计 {int(mining_summary.get('estimated_n') or 0)}，"
             f"跳过 {int(mining_summary.get('skipped_n') or 0)}。"
         )
+    else:
+        text = f"收益 {total_return:.2%}，回撤 {drawdown:.2%}，{win_text}。"
     return {
         "schema": SCHEMA,
         "report_id": str(draft.get("report_id") or ("rpt_" + uuid4().hex[:12])),
@@ -365,12 +368,17 @@ def file_from_metrics(
         snapshot_id=packed.get("snapshot_id"),
     )
     draft["drawdown_limit"] = drawdown_limit_for_sleeve(sleeve_id, settings)
-    if packed.get("sharpe") is not None:
-        draft["sharpe"] = packed.get("sharpe")
-    if packed.get("excess_sharpe") is not None:
-        draft["excess_sharpe"] = packed.get("excess_sharpe")
-    if packed.get("win_rate") is not None:
-        draft["win_rate"] = packed.get("win_rate")
+    wide = (
+        isinstance(draft.get("mining_summary"), dict)
+        and draft["mining_summary"].get("source") == "mining_universe_as_of"
+    )
+    if not wide:
+        if packed.get("sharpe") is not None:
+            draft["sharpe"] = packed.get("sharpe")
+        if packed.get("excess_sharpe") is not None:
+            draft["excess_sharpe"] = packed.get("excess_sharpe")
+        if packed.get("win_rate") is not None:
+            draft["win_rate"] = packed.get("win_rate")
     filed = ReportStore(Path(data_dir)).write(draft, db=db)
     if filed is not None:
         from pulsar.research.experiments import register_from_report
@@ -421,15 +429,33 @@ def report_from_backtest_metrics(
         mining_summary = mining.get("summary") if isinstance(mining.get("summary"), dict) else None
         if mining_summary is None:
             mining_summary = mining_estimate_summary(mining)
+    total_return = metrics.get("total_return") or 0.0
+    drawdown = metrics.get("max_drawdown") or 0.0
+    win_rate = metrics.get("win_rate")
+    sharpe = metrics.get("sharpe")
+    labeled = market_state
+    if mining_summary and mining_summary.get("source") == "mining_universe_as_of":
+        five = _channel_block(mining_summary, "five_year")
+        if int(five.get("estimated_n") or 0) > 0:
+            if five.get("mean_total_return") is not None:
+                total_return = five["mean_total_return"]
+            if five.get("mean_drawdown") is not None:
+                drawdown = five["mean_drawdown"]
+            win_rate = five.get("mean_win_rate")
+            if five.get("mean_sharpe") is not None:
+                sharpe = five["mean_sharpe"]
+            labeled = market_state_from_metrics(
+                {"total_return": total_return, "max_drawdown": drawdown}
+            )
     return {
         "strategy_id": strategy_id,
         "sleeve_id": sleeve_id,
         "snapshot_id": snapshot_id,
-        "market_state": market_state,
-        "total_return": metrics.get("total_return") or 0.0,
-        "drawdown": metrics.get("max_drawdown") or 0.0,
-        "win_rate": metrics.get("win_rate"),
-        "sharpe": metrics.get("sharpe"),
+        "market_state": labeled,
+        "total_return": total_return,
+        "drawdown": drawdown,
+        "win_rate": win_rate,
+        "sharpe": sharpe,
         "excess_sharpe": metrics.get("excess_sharpe"),
         "equity_curve": list(equity),
         "factor_attribution": attribution,
@@ -555,3 +581,43 @@ def _optional_float(value: Any) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _win_rate_text(win_rate: float | None) -> str:
+    if win_rate is None:
+        return "胜率未计算"
+    return f"胜率 {float(win_rate):.2%}"
+
+
+def _pct_text(value: Any) -> str:
+    number = _optional_float(value)
+    if number is None:
+        return "未计算"
+    return f"{number:.2%}"
+
+
+def _channel_block(mining_summary: dict[str, Any] | None, channel: str) -> dict[str, Any]:
+    by_channel = mining_summary.get("by_channel") if isinstance((mining_summary or {}).get("by_channel"), dict) else {}
+    row = by_channel.get(channel)
+    return row if isinstance(row, dict) else {}
+
+
+def _mining_channel_text(mining_summary: dict[str, Any], win_text: str) -> str:
+    five = _channel_block(mining_summary, "five_year")
+    short = _channel_block(mining_summary, "short_paper")
+    bits: list[str] = []
+    if five:
+        bits.append(
+            f"五年通道 {int(five.get('estimated_n') or 0)} 只，"
+            f"平均收益 {_pct_text(five.get('mean_total_return'))}，"
+            f"平均回撤 {_pct_text(five.get('mean_drawdown'))}"
+        )
+    if short:
+        bits.append(
+            f"隔离纸面 {int(short.get('estimated_n') or 0)} 只，"
+            f"平均收益 {_pct_text(short.get('mean_total_return'))}，"
+            "分开签署"
+        )
+    if not bits:
+        bits.append("宽样本通道尚无估计")
+    return "。".join(bits) + f"。{win_text}。"

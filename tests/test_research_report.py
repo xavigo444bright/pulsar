@@ -213,6 +213,71 @@ def test_research_path_writes_drawdown_report(tmp_path: Path):
     assert any(row["source"] == "report" for row in found["rows"])
 
 
+def test_wide_sample_report_uses_channel_and_marks_win_rate_uncomputed(tmp_path: Path):
+    db = Database(tmp_path / "t.db")
+    store = ReportStore(tmp_path)
+    draft = report_from_backtest_metrics(
+        {
+            "total_return": -0.0407,
+            "max_drawdown": 0.456,
+            "win_rate": 0.0,
+            "sharpe": -0.2,
+            "equity_curve": [1.0, 0.95],
+            "reasons": [],
+            "mining_estimate": {
+                "source": "mining_universe_as_of",
+                "summary": {
+                    "kind": "mining_estimate_summary",
+                    "source": "mining_universe_as_of",
+                    "as_of": "2026-11-13",
+                    "n": 9691,
+                    "estimated_n": 483,
+                    "skipped_n": 9208,
+                    "by_channel": {
+                        "five_year": {
+                            "estimated_n": 478,
+                            "five_year_backtest": True,
+                            "mean_sharpe": 0.24,
+                            "mean_total_return": 0.0706,
+                            "mean_drawdown": 0.12,
+                            "mean_win_rate": None,
+                            "zh": "五年",
+                        },
+                        "short_paper": {
+                            "estimated_n": 5,
+                            "five_year_backtest": False,
+                            "mean_total_return": 0.012,
+                            "mean_drawdown": 0.04,
+                            "zh": "隔离纸面",
+                        },
+                    },
+                },
+            },
+        },
+        strategy_id="rsi14_mr",
+        sleeve_id="us_equity",
+        market_state="stress",
+        snapshot_id="snap_primary",
+    )
+    assert draft["total_return"] == pytest.approx(0.0706)
+    assert draft["drawdown"] == pytest.approx(0.12)
+    assert draft["win_rate"] is None
+    saved = store.write(draft, db=db)
+    assert saved["summary"]["return"] == pytest.approx(0.0706)
+    assert saved["summary"]["drawdown"] == pytest.approx(0.12)
+    assert saved["summary"]["win_rate"] is None
+    text = saved["summary"]["text"]
+    assert "五年通道 478" in text
+    assert "隔离纸面 5" in text
+    assert "分开签署" in text
+    assert "胜率未计算" in text
+    assert "胜率 0.00%" not in text
+    assert saved["proposal"]["status"] == "proposed"
+    assert not saved["proposal"]["granted_scopes"]
+    stage = db.get_self_improve_stage(saved["proposal"]["stage_id"])
+    assert stage["status"] == "proposed"
+
+
 def test_drawdown_report_feeds_rsi_proposal_without_hard_stop(tmp_path: Path):
     rt = _runtime(tmp_path)
     store = ReportStore(tmp_path)
