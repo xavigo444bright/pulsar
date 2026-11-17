@@ -3925,14 +3925,17 @@ class Runtime:
         if tool == "extend_us_equity_daily":
             payload = self.extend_us_equity_daily()
             if payload.get("ok"):
+                web_n = int(payload.get("web_used_n") or 0)
+                web_bit = f"其中 {web_n} 只用了纳斯达克公开日线。" if web_n else ""
                 reply = (
                     f"美股日线增量走完。as_of {payload.get('as_of')}，"
                     f"续上 {int(payload.get('extended_n') or 0)} 只，"
                     f"跳过 {int(payload.get('skipped_n') or 0)} 只。"
+                    f"{web_bit}"
                     "只拉历史，没有下单，没有晋级。"
                 )
             elif payload.get("reason") == "tws_unavailable":
-                reply = "TWS 没开。续日线机制在，这轮没有假装已经续上。"
+                reply = "TWS 没开，公开网页也没补上。续日线机制在，这轮没有假装已经续上。"
             elif payload.get("reason") == "tws_interrupted":
                 reply = (
                     f"TWS 中途不可用。已续上 {int(payload.get('extended_n') or 0)} 只，"

@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 from pulsar.markets.remote import (
     fetch_ibkr_bars,
+    fetch_public_equity_daily,
     ibkr_looks_disconnected,
     ibkr_pull_timeout,
     parse_bar_day,
@@ -68,6 +69,7 @@ def extend_us_equity_daily(
     pause_s: float = 0.4,
     ping: dict[str, Any] | None = None,
     fetch_bars: Any | None = None,
+    fetch_public_bars: Any | None = fetch_public_equity_daily,
 ) -> dict[str, Any]:
     """Append local US equity dailies. Does not place orders or promote."""
 
@@ -115,11 +117,10 @@ def extend_us_equity_daily(
             }
         )
     stale_n = len(stale)
-    if limit is not None:
-        stale = stale[: max(0, int(limit))]
 
     probe = ping if ping is not None else ping_ibkr(host, port, client_id, timeout=6.0)
-    if not probe.get("ok"):
+    public_pull = fetch_public_bars
+    if not probe.get("ok") and public_pull is None:
         return {
             "ok": False,
             "reason": "tws_unavailable",
@@ -133,18 +134,62 @@ def extend_us_equity_daily(
             "skipped_by_reason": skipped_by_reason,
             "extended": [],
             "failed": [],
-            "not_reached": [str(row["symbol"]) for row in stale],
+            "not_reached": [
+                str(row["symbol"])
+                for row in (stale[: max(0, int(limit))] if limit is not None else stale)
+            ],
             "snapshot_id": None,
             "mining_snapshot_id": None,
             "promoted": False,
             "paper_fills": [],
+            "web_used_n": 0,
         }
 
     pull = fetch_bars or fetch_ibkr_bars
+    use_tws = bool(probe.get("ok"))
+    tws_strikes = 0
+    prefetched: dict[str, list[Any]] = {}
+    probe_incoming: list[Any] | None = None
+    if use_tws:
+        spy_packed = load_local_equity_daily(root, "SPY")
+        spy_existing = list((spy_packed or {}).get("bars") or [])
+        spy_last = bar_day(spy_existing[-1]) if spy_existing else needed_through
+        try:
+            probe_incoming = pull(
+                "SPY",
+                "us_equity",
+                host,
+                port,
+                client_id,
+                timeframe=EQUITY_TIMEFRAME,
+                limit=80,
+                timeout=8.0,
+                qualify_specs=equity_quote_specs("SPY", as_of=roster_day, data_dir=root),
+                data_dir=root,
+                as_of=roster_day,
+                since=spy_last,
+                end=needed_through,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if ibkr_looks_disconnected(exc):
+                use_tws = False
+
+    if limit is not None:
+        stale = stale[: max(0, int(limit))]
+    pending = list(stale)
+    spy_first = [row for row in pending if str(row["symbol"]).upper() == "SPY"]
+    if spy_first:
+        pending = spy_first + [row for row in pending if str(row["symbol"]).upper() != "SPY"]
+    if use_tws and probe_incoming is not None:
+        spy_row = next((row for row in pending if str(row["symbol"]).upper() == "SPY"), None)
+        if spy_row is not None:
+            extra = _new_bars(probe_incoming, list(spy_row["packed"].get("bars") or []), needed_through)
+            if extra:
+                prefetched["SPY"] = extra
+
     extended: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     not_reached: list[str] = []
-    pending = list(stale)
     interrupted = False
     while pending:
         row = pending.pop(0)
@@ -154,49 +199,87 @@ def extend_us_equity_daily(
         packed = row["packed"]
         existing = list(packed.get("bars") or [])
         listed = member.get("listed_from")
-        try:
-            incoming = pull(
-                symbol,
-                "us_equity",
-                host,
-                port,
-                client_id,
-                timeframe=EQUITY_TIMEFRAME,
-                limit=80,
-                timeout=ibkr_pull_timeout(80),
-                qualify_specs=equity_quote_specs(symbol, as_of=roster_day, data_dir=root),
-                data_dir=root,
-                as_of=roster_day,
-                since=last,
-                end=needed_through,
-            )
-        except Exception as exc:  # noqa: BLE001
-            failed.append({"symbol": symbol, "reason": "extend_failed", "error": str(exc)[:180]})
-            record_tws_gap(
-                root,
-                instrument_id=str(member.get("instrument_id") or ""),
-                symbol=symbol,
-                reason="extend_failed",
-                as_of=roster_day,
-                detail="续日线失败，名单仍保留，不编 K 线。",
-            )
-            if ibkr_looks_disconnected(exc):
-                again = ping_ibkr(host, port, client_id, timeout=6.0)
-                if not again.get("ok"):
-                    not_reached = [str(item["symbol"]) for item in pending]
-                    interrupted = True
-                    break
-            continue
-        extra = [bar for bar in (incoming or []) if _after(bar, last, needed_through)]
+        extra: list[Any] = []
+        source = "ibkr"
+        error = ""
+        if symbol in prefetched:
+            extra = prefetched.pop(symbol)
+        elif use_tws:
+            try:
+                incoming = pull(
+                    symbol,
+                    "us_equity",
+                    host,
+                    port,
+                    client_id,
+                    timeframe=EQUITY_TIMEFRAME,
+                    limit=80,
+                    timeout=max(ibkr_pull_timeout(80), 12.0),
+                    qualify_specs=equity_quote_specs(symbol, as_of=roster_day, data_dir=root),
+                    data_dir=root,
+                    as_of=roster_day,
+                    since=last,
+                    end=needed_through,
+                )
+                extra = _new_bars(incoming, existing, needed_through)
+                tws_strikes = 0
+            except Exception as exc:  # noqa: BLE001
+                error = str(exc)[:180]
+                extra = []
+                if ibkr_looks_disconnected(exc):
+                    tws_strikes += 1
+                    again = ping_ibkr(host, port, client_id, timeout=6.0)
+                    if not again.get("ok") or tws_strikes >= 2:
+                        use_tws = False
+                        if public_pull is None:
+                            failed.append(
+                                {"symbol": symbol, "reason": "extend_failed", "error": error, "source": "ibkr"}
+                            )
+                            record_tws_gap(
+                                root,
+                                instrument_id=str(member.get("instrument_id") or ""),
+                                symbol=symbol,
+                                reason="extend_failed",
+                                as_of=roster_day,
+                                detail="续日线失败，名单仍保留，不编 K 线。",
+                            )
+                            not_reached = [str(item["symbol"]) for item in pending]
+                            interrupted = True
+                            break
+        if not extra and public_pull is not None:
+            try:
+                public_since = last - timedelta(days=45) if last is not None else needed_through
+                incoming = public_pull(
+                    symbol,
+                    since=public_since,
+                    end=needed_through,
+                    data_dir=root,
+                    as_of=roster_day,
+                )
+                extra = _new_bars(incoming, existing, needed_through)
+                if extra:
+                    source = "nasdaq_public"
+                    error = ""
+            except Exception as exc:  # noqa: BLE001
+                extra = []
+                if not error:
+                    error = str(exc)[:180]
         if not extra:
-            failed.append({"symbol": symbol, "reason": "extend_incomplete", "error": "empty_append"})
+            failed.append(
+                {
+                    "symbol": symbol,
+                    "reason": "extend_incomplete" if not error else "extend_failed",
+                    "error": error or "empty_append",
+                    "source": source,
+                }
+            )
             record_tws_gap(
                 root,
                 instrument_id=str(member.get("instrument_id") or ""),
                 symbol=symbol,
-                reason="extend_incomplete",
+                reason="extend_incomplete" if not error else "extend_failed",
                 as_of=roster_day,
-                detail="这次只拉到空的增量，长历史仍留在本机，不送进隔离纸面。",
+                detail="这次没补上增量，长历史仍留在本机，不编 K 线。",
             )
             continue
         written = store.save(symbol, EQUITY_TIMEFRAME, extra, "ibkr")
@@ -222,10 +305,12 @@ def extend_us_equity_daily(
                 "last": new_last.isoformat() if new_last else None,
                 "history_channel": verdict.channel,
                 "five_year_backtest": bool(verdict.five_year_backtest),
+                "source": source,
             }
         )
-        if pause_s > 0:
-            time.sleep(pause_s)
+        wait = 0.15 if source == "nasdaq_public" else pause_s
+        if wait > 0:
+            time.sleep(wait)
 
     spy = load_local_equity_daily(root, "SPY")
     spy_bars = list((spy or {}).get("bars") or [])
@@ -253,9 +338,15 @@ def extend_us_equity_daily(
         )
         mining_snapshot_id = frozen_in.get("snapshot_id")
 
+    web_used_n = sum(1 for row in extended if row.get("source") == "nasdaq_public")
+    reason = "tws_interrupted" if interrupted else "ok"
+    ok = not interrupted
+    if not extended and not probe.get("ok"):
+        ok = False
+        reason = "tws_unavailable"
     return {
-        "ok": not interrupted,
-        "reason": "tws_interrupted" if interrupted else "ok",
+        "ok": ok,
+        "reason": reason,
         "ping": probe,
         "as_of": as_of_day.isoformat() if hasattr(as_of_day, "isoformat") else str(as_of_day),
         "needed_through": needed_through.isoformat(),
@@ -268,6 +359,7 @@ def extend_us_equity_daily(
         "extended": extended,
         "failed": failed,
         "not_reached": not_reached,
+        "web_used_n": web_used_n,
         "snapshot_id": snapshot_id,
         "mining_snapshot_id": mining_snapshot_id,
         "promoted": False,
@@ -283,9 +375,16 @@ def _spy_last_day(data_dir: Path) -> date | None:
     return window_as_of(bars)
 
 
-def _after(bar: Any, last: date, needed_through: date) -> bool:
-    day = bar_day(bar)
-    return day is not None and last < day <= needed_through
+def _new_bars(incoming: Any, existing: list[Any], needed_through: date) -> list[Any]:
+    have = {bar_day(bar) for bar in existing if bar_day(bar) is not None}
+    extra: list[Any] = []
+    for bar in incoming or []:
+        day = bar_day(bar)
+        if day is None or day > needed_through or day in have:
+            continue
+        extra.append(bar)
+        have.add(day)
+    return extra
 
 
 def _coverage_for(listed_from: Any, as_of: date) -> bool | None:

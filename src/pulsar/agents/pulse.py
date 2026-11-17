@@ -97,7 +97,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "extend_us_equity_daily",
-            "description": "Append US equity daily bars from each name's last local bar through the last completed US session or an explicit end. History only. Does not run during estimate, proposal, or promotion. Does not place orders. Requires TWS open. Abandoned names are skipped.",
+            "description": "Append US equity daily bars from each name's last local bar through the last completed US session or an explicit end. History only. If TWS history is down, fill the short tail from NASDAQ public dailies. Does not run during estimate, proposal, or promotion. Does not place orders. Abandoned names are skipped.",
             "parameters": {
                 "type": "object",
                 "properties": {

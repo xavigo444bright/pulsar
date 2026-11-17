@@ -1,3 +1,4 @@
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -8,7 +9,16 @@ from pulsar.markets.equity_daily_extend import (
     extend_us_equity_daily,
     last_completed_us_equity_session,
 )
-from pulsar.markets.remote import ibkr_gap_duration, parse_bar_day
+from pulsar.markets.remote import (
+    _parse_nasdaq_daily_table,
+    _run_ibkr,
+    fetch_public_equity_daily,
+    ibkr_equity_qualify_plan,
+    ibkr_gap_duration,
+    ibkr_primary_exchange,
+    nasdaq_public_symbol,
+    parse_bar_day,
+)
 from pulsar.markets.research_snapshot import freeze_research_bars
 from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Bar
@@ -71,6 +81,16 @@ def test_last_completed_session_is_not_intraday_now():
 def test_ibkr_gap_duration_stays_short_for_a_few_weeks():
     assert ibkr_gap_duration(date(2026, 11, 1), date(2026, 11, 13)) == "1 M"
     assert ibkr_gap_duration(date(2026, 10, 14), date(2026, 11, 13)) == "3 M"
+
+
+def test_ibkr_timeout_does_not_wait_for_hung_worker():
+    def hang():
+        time.sleep(20)
+
+    start = time.monotonic()
+    with pytest.raises(TimeoutError):
+        _run_ibkr(hang, timeout=0.2)
+    assert time.monotonic() - start < 6
 
 
 def test_parse_bar_day_is_shared():
@@ -264,6 +284,7 @@ def test_short_pull_or_failure_keeps_long_history_out_of_short_paper(tmp_path: P
         end="2026-11-14",
         limit=8,
         freeze=False,
+        fetch_public_bars=None,
     )
     store = TapeStore(tmp_path, "ibkr_equity")
     spy = store.load("SPY", "1d")
@@ -380,6 +401,7 @@ def test_tws_drop_midway_records_not_reached(tmp_path: Path, monkeypatch):
         as_of="2026-11-13",
         end="2026-11-14",
         freeze=False,
+        fetch_public_bars=None,
     )
     assert out["ok"] is False
     assert out["reason"] == "tws_interrupted"
@@ -418,6 +440,7 @@ def test_tws_down_does_not_pretend_to_extend(tmp_path: Path, monkeypatch):
         end="2026-11-14",
         freeze=True,
         now=datetime(2026, 11, 17, 8, tzinfo=timezone.utc),
+        fetch_public_bars=None,
     )
     assert out["ok"] is False
     assert out["reason"] == "tws_unavailable"
@@ -426,3 +449,235 @@ def test_tws_down_does_not_pretend_to_extend(tmp_path: Path, monkeypatch):
     spy = TapeStore(tmp_path, "ibkr_equity").load("SPY", "1d")
     assert spy["n"] == len(long_bars)
     assert out.get("snapshot_id") in (None, "")
+
+
+def test_ibkr_primary_exchange_maps_nyse_arca():
+    assert ibkr_primary_exchange("NYSE Arca") == "ARCA"
+    assert ibkr_primary_exchange("NYSE ARCA") == "ARCA"
+    assert ibkr_primary_exchange("NASDAQ") == "NASDAQ"
+    assert ibkr_primary_exchange("") is None
+    plan = ibkr_equity_qualify_plan("SPY", as_of="2026-11-13")
+    assert plan[0] == ("SPY", "ARCA")
+    assert ("SPY", "NYSE ARCA") not in plan
+
+
+def test_nasdaq_public_parser_reads_ohlc():
+    assert nasdaq_public_symbol("BRK-B") == "BRK.B"
+    bars = _parse_nasdaq_daily_table(
+        {
+            "data": {
+                "tradesTable": {
+                    "rows": [
+                        {
+                            "date": "11/16/2026",
+                            "close": "$352.78",
+                            "volume": "50,292,160",
+                            "open": "$357.125",
+                            "high": "$357.125",
+                            "low": "$351.31",
+                        },
+                        {
+                            "date": "11/13/2026",
+                            "close": "356.27",
+                            "volume": "40,027,470",
+                            "open": "357.96",
+                            "high": "360.83",
+                            "low": "355.75",
+                        },
+                    ]
+                }
+            }
+        }
+    )
+    assert [row.ts.date() for row in bars] == [date(2026, 11, 13), date(2026, 11, 16)]
+    assert bars[-1].close == 352.78
+    assert bars[-1].volume == 50292160.0
+    assert _parse_nasdaq_daily_table({"data": None}) == []
+
+
+def test_tws_timeout_falls_back_to_public_web(tmp_path: Path, monkeypatch):
+    long_bars = _seed_stale(tmp_path)
+    tws_calls = {"n": 0}
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(*_args, **_kwargs):
+        tws_calls["n"] += 1
+        raise TimeoutError("ibkr worker timed out")
+
+    def fake_public(symbol, **_kwargs):
+        return [_extra_bar(date(2026, 11, 14), close=441.0)]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        limit=4,
+        freeze=False,
+        pause_s=0,
+        fetch_public_bars=fake_public,
+    )
+    assert out["ok"] is True
+    assert out["extended_n"] >= 1
+    assert out["web_used_n"] >= 1
+    assert out["reason"] != "tws_interrupted"
+    assert tws_calls["n"] == 1
+    spy = TapeStore(tmp_path, "ibkr_equity").load("SPY", "1d")
+    assert spy["n"] == len(long_bars) + 1
+    assert spy["bars"][-1].close == 441.0
+    assert spy["bars"][0].close == long_bars[0].close
+
+
+def test_tws_down_uses_public_web(tmp_path: Path, monkeypatch):
+    long_bars = _seed_stale(tmp_path)
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": False, "error": "not connected"}
+
+    def boom(*_args, **_kwargs):
+        raise AssertionError("TWS 没开时不要再去拉历史")
+
+    def fake_public(symbol, **_kwargs):
+        return [_extra_bar(date(2026, 11, 14), close=442.0)]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", boom)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        limit=4,
+        freeze=False,
+        pause_s=0,
+        fetch_public_bars=fake_public,
+    )
+    assert out["ok"] is True
+    assert out["web_used_n"] >= 1
+    spy = TapeStore(tmp_path, "ibkr_equity").load("SPY", "1d")
+    assert spy["n"] == len(long_bars) + 1
+    assert spy["bars"][-1].close == 442.0
+
+
+def test_public_web_fills_recent_hole_without_rewriting(tmp_path: Path, monkeypatch):
+    store = TapeStore(tmp_path, "ibkr_equity")
+    hole = date(2026, 11, 11)
+    last = date(2026, 11, 13)
+    bars = [bar for bar in _daily(date(2013, 1, 1), (last - date(2013, 1, 1)).days + 1, close=430.0) if bar.ts.date() != hole]
+    store.save("SPY", "1d", bars, tape="ibkr")
+    before_close = bars[0].close
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(*_args, **_kwargs):
+        return []
+
+    def fake_public(symbol, **_kwargs):
+        return [_extra_bar(hole, close=431.0), _extra_bar(date(2026, 11, 14), close=440.0)]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        freeze=False,
+        pause_s=0,
+        fetch_public_bars=fake_public,
+    )
+    loaded = store.load("SPY", "1d")
+    days = [bar.ts.date() for bar in loaded["bars"]]
+    assert hole in days
+    assert date(2026, 11, 14) in days
+    assert loaded["bars"][0].close == before_close
+    assert out["web_used_n"] == 1
+    hole_bar = next(bar for bar in loaded["bars"] if bar.ts.date() == hole)
+    assert hole_bar.close == 431.0
+
+
+def test_public_web_tries_former_ticker(monkeypatch):
+    calls: list[str] = []
+
+    def fake_json(url, headers=None, timeout=6.0):
+        calls.append(str(url))
+        if "/FISV/" in str(url) or "quote/FISV/" in str(url):
+            return 200, {
+                "data": {
+                    "tradesTable": {
+                        "rows": [
+                            {
+                                "date": "11/16/2026",
+                                "close": "63.32",
+                                "volume": "1,000",
+                                "open": "63.00",
+                                "high": "64.00",
+                                "low": "62.00",
+                            }
+                        ]
+                    }
+                }
+            }
+        return 200, {"data": {"tradesTable": {"rows": []}}}
+
+    monkeypatch.setattr("pulsar.markets.remote.remote_get_json", fake_json)
+    bars = fetch_public_equity_daily("FI", since=date(2026, 11, 13), end=date(2026, 11, 16))
+    assert [row.ts.date() for row in bars] == [date(2026, 11, 16)]
+    assert bars[-1].close == 63.32
+    assert any("FISV" in url for url in calls)
+
+
+def test_spy_already_current_still_probes_tws_once(tmp_path: Path, monkeypatch):
+    store = TapeStore(tmp_path, "ibkr_equity")
+    last = date(2026, 11, 13)
+    needed = date(2026, 11, 14)
+    long_bars = _daily(date(2013, 1, 1), (last - date(2013, 1, 1)).days + 1, close=430.0)
+    store.save("SPY", "1d", long_bars + [_extra_bar(needed, close=440.0)], tape="ibkr")
+    store.save("AAPL", "1d", long_bars, tape="ibkr")
+    tws_calls = {"n": 0, "symbols": []}
+
+    def fake_ping(*_args, **_kwargs):
+        return {"ok": True}
+
+    def fake_fetch(symbol, *_args, **_kwargs):
+        tws_calls["n"] += 1
+        tws_calls["symbols"].append(str(symbol).upper())
+        raise TimeoutError("ibkr worker timed out")
+
+    def fake_public(symbol, **_kwargs):
+        assert str(symbol).upper() == "AAPL"
+        return [_extra_bar(needed, close=441.0)]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        freeze=False,
+        pause_s=0,
+        fetch_public_bars=fake_public,
+    )
+    assert tws_calls["n"] == 1
+    assert tws_calls["symbols"] == ["SPY"]
+    assert out["web_used_n"] >= 1
+    spy = store.load("SPY", "1d")
+    aapl = store.load("AAPL", "1d")
+    assert spy["bars"][-1].ts.date() == needed
+    assert spy["bars"][-1].close == 440.0
+    assert aapl["bars"][-1].ts.date() == needed
+    assert aapl["bars"][-1].close == 441.0

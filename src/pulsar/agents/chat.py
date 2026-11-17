@@ -14,7 +14,7 @@ ROUTE_THOUGHT_ZH = {
     "why_not_promoted": "这句话在问为什么没赢过现在最好的，只读拒绝原因。",
     "read_asteroid": "这句话对准一颗小行星：假设、证据、下一步。",
     "queue_grokbot": "Grok Bot 研究已收起。整台代理走递归自我改进。",
-    "extend_us_equity_daily": "这句话要显式续上美股日线：只从本机最后一根往后追加，不开研究、不晋级。",
+    "extend_us_equity_daily": "这句话要显式续上美股日线：只从本机最后一根往后追加，TWS 补不上再用公开网页日线，不开研究、不晋级。",
     "extend_mes_daily": "这句话要显式续上 MES 日线：只用纯 MES，不拼 ES，不开研究、不晋级。",
     "extend_btcusdt_hourly": "这句话要显式续上比特币小时线：走币安行情，不开主网、不晋级。",
     "start_research": "这句话要开一轮本机研究循环。",

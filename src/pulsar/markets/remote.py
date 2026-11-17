@@ -14,8 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -55,11 +54,16 @@ def parse_binance_klines(rows: list) -> list[Bar]:
     return bars
 
 
-def binance_get_json(url: str, headers: dict[str, str] | None = None, timeout: float = 6.0) -> tuple[int, object]:
-    """GET JSON. Prefer system curl: Binance WAF 451s Python httpx/urllib TLS from some regions."""
+def remote_get_json(url: str, headers: dict[str, str] | None = None, timeout: float = 6.0) -> tuple[int, object]:
+    """GET JSON. Prefer system curl: some hosts 451 Python httpx/urllib TLS."""
     if shutil.which("curl"):
         return _curl_get_json(url, headers, timeout)
     return _httpx_get_json(url, headers, timeout)
+
+
+def binance_get_json(url: str, headers: dict[str, str] | None = None, timeout: float = 6.0) -> tuple[int, object]:
+    """GET JSON. Prefer system curl: Binance WAF 451s Python httpx/urllib TLS from some regions."""
+    return remote_get_json(url, headers, timeout)
 
 
 def remote_get_text(url: str, headers: dict[str, str] | None = None, timeout: float = 6.0) -> tuple[int, str]:
@@ -349,12 +353,23 @@ def _run_ibkr(fn, timeout: float):
         _ensure_asyncio_loop()
         return fn()
 
-    def _go():
-        _ensure_asyncio_loop()
-        return fn()
+    box: dict[str, object] = {}
 
-    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pulsar-ibkr") as pool:
-        return pool.submit(_go).result(timeout=timeout + 4)
+    def _go() -> None:
+        try:
+            _ensure_asyncio_loop()
+            box["value"] = fn()
+        except BaseException as exc:  # noqa: BLE001
+            box["error"] = exc
+
+    thread = threading.Thread(target=_go, name="pulsar-ibkr_worker", daemon=True)
+    thread.start()
+    thread.join(timeout=timeout + 4)
+    if thread.is_alive():
+        raise TimeoutError("ibkr worker timed out")
+    if "error" in box:
+        raise box["error"]  # type: ignore[misc]
+    return box.get("value")
 
 
 _ibkr_client_seq = 30
@@ -436,6 +451,38 @@ def ibkr_history_roots(symbol: str, asset: str) -> tuple[str, ...]:
     return (name,) if name else tuple()
 
 
+_IBKR_PRIMARY_EXCHANGE = {
+    "NYSE ARCA": "ARCA",
+    "NYSEARCA": "ARCA",
+    "ARCA": "ARCA",
+    "NYSE": "NYSE",
+    "NASDAQ": "NASDAQ",
+    "NASDAQ GS": "NASDAQ",
+    "NASDAQ GM": "NASDAQ",
+    "NASDAQ CM": "NASDAQ",
+    "AMEX": "AMEX",
+    "NYSE AMERICAN": "AMEX",
+    "NYSE MKT": "AMEX",
+    "BATS": "BATS",
+    "IEX": "IEX",
+    "PINK": "PINK",
+}
+
+
+def ibkr_primary_exchange(name: str | None) -> str | None:
+    """TWS primaryExchange codes. 'NYSE Arca' is ARCA, not 'NYSE ARCA'."""
+
+    text = str(name or "").strip().upper()
+    if not text:
+        return None
+    mapped = _IBKR_PRIMARY_EXCHANGE.get(text)
+    if mapped:
+        return mapped
+    if " " in text:
+        return None
+    return text
+
+
 def ibkr_equity_qualify_plan(
     symbol: str,
     qualify_specs: list[dict] | None = None,
@@ -460,7 +507,7 @@ def ibkr_equity_qualify_plan(
         ibkr = str(spec.get("ibkr_symbol") or spec.get("symbol") or "").strip()
         if not ibkr:
             continue
-        exchange = str(spec.get("exchange") or "").strip().upper() or None
+        exchange = ibkr_primary_exchange(str(spec.get("exchange") or "") or None)
         for item in ((ibkr, exchange), (ibkr, None)):
             if item in seen:
                 continue
@@ -616,6 +663,170 @@ def parse_bar_day(value: date | datetime | str | None) -> date | None:
     if len(text) >= 10 and text[4] == "-" and text[7] == "-":
         return date.fromisoformat(text[:10])
     return None
+
+
+_PUBLIC_WEB_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
+_NASDAQ_HIST = "https://api.nasdaq.com/api/quote/{symbol}/historical"
+
+
+def nasdaq_public_symbol(symbol: str) -> str:
+    """NASDAQ quote ticker. BRK-B is BRK.B on that site."""
+
+    return str(symbol or "").strip().upper().replace("-", ".")
+
+
+def fetch_public_equity_daily(
+    symbol: str,
+    *,
+    since: date | datetime | str | None = None,
+    end: date | datetime | str | None = None,
+    timeout: float = 8.0,
+    aliases: list[str] | None = None,
+    data_dir: Path | None = None,
+    as_of: date | datetime | str | None = None,
+) -> list[Bar]:
+    """US equity daily OHLCV from public web pages.
+
+    Google Finance has no historical CSV; its quote page hung from this
+    machine. Yahoo Finance is 403 and unused. NASDAQ's public historical
+    table is the working page. Tries the then-ticker and other codes of
+    the same name (FI also tries FISV). Does not invent bars.
+    """
+
+    stop = parse_bar_day(end)
+    start = parse_bar_day(since)
+    if stop is None:
+        stop = datetime.now(timezone.utc).date()
+    if start is None:
+        start = stop - timedelta(days=21)
+    if start > stop:
+        start, stop = stop, start
+    names: list[str] = []
+    for raw in (symbol, *(aliases or ())):
+        name = nasdaq_public_symbol(raw)
+        if name and name not in names:
+            names.append(name)
+    if not aliases:
+        try:
+            from pulsar.research.universe.store import equity_quote_specs
+
+            for spec in equity_quote_specs(symbol, as_of=as_of or stop, data_dir=data_dir):
+                name = nasdaq_public_symbol(str(spec.get("symbol") or ""))
+                if name and name not in names:
+                    names.append(name)
+        except Exception:  # noqa: BLE001
+            pass
+    if not names:
+        return []
+    bars: list[Bar] = []
+    last_status = 0
+    last_name = names[0]
+    for name in names:
+        last_name = name
+        headers = {
+            "User-Agent": _PUBLIC_WEB_UA,
+            "Accept": "application/json",
+            "Referer": f"https://www.nasdaq.com/market-activity/stocks/{name.lower()}/historical",
+        }
+        for assetclass in ("stocks", "etf"):
+            url = (
+                f"{_NASDAQ_HIST.format(symbol=name)}"
+                f"?assetclass={assetclass}&fromdate={start:%Y-%m-%d}&todate={stop:%Y-%m-%d}"
+            )
+            status, payload = remote_get_json(url, headers=headers, timeout=timeout)
+            last_status = status
+            if status in {429, 503}:
+                time.sleep(1.5)
+                status, payload = remote_get_json(url, headers=headers, timeout=timeout)
+                last_status = status
+            if status != 200:
+                continue
+            bars = _parse_nasdaq_daily_table(payload)
+            if bars:
+                break
+        if bars:
+            break
+    if not bars:
+        raise ValueError(f"public web: empty daily for {symbol} (tried {last_name}, http {last_status})")
+    clipped: list[Bar] = []
+    from pulsar.research.history_gate import bar_day
+
+    for bar in bars:
+        day = bar_day(bar)
+        if day is None:
+            continue
+        if day < start or day > stop:
+            continue
+        clipped.append(bar)
+    return clipped
+
+
+def _parse_nasdaq_daily_table(payload: object) -> list[Bar]:
+    if not isinstance(payload, dict):
+        return []
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return []
+    table = data.get("tradesTable")
+    rows = table.get("rows") if isinstance(table, dict) else None
+    if not isinstance(rows, list):
+        return []
+    try:
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo("America/New_York")
+    except Exception:  # noqa: BLE001
+        tz = timezone.utc
+    bars: list[Bar] = []
+    seen: set[date] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        day = _parse_us_mdy(row.get("date"))
+        if day is None or day in seen:
+            continue
+        open_px = _parse_money(row.get("open"))
+        high_px = _parse_money(row.get("high"))
+        low_px = _parse_money(row.get("low"))
+        close_px = _parse_money(row.get("close"))
+        if None in (open_px, high_px, low_px, close_px):
+            continue
+        seen.add(day)
+        bars.append(
+            Bar(
+                ts=datetime(day.year, day.month, day.day, tzinfo=tz),
+                open=float(open_px),
+                high=float(high_px),
+                low=float(low_px),
+                close=float(close_px),
+                volume=float(_parse_money(row.get("volume")) or 0.0),
+            )
+        )
+    bars.sort(key=lambda item: item.ts)
+    return bars
+
+
+def _parse_us_mdy(value: object) -> date | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        return datetime.strptime(text, "%m/%d/%Y").date()
+    except ValueError:
+        return parse_bar_day(text)
+
+
+def _parse_money(value: object) -> float | None:
+    text = str(value or "").strip().replace("$", "").replace(",", "")
+    if not text or text.upper() in {"N/A", "NA", "--", "-"}:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
 
 
 def ibkr_end_datetime(end: date | datetime | str | None) -> str:

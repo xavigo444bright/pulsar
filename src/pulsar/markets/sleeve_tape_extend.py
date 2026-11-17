@@ -128,7 +128,7 @@ def extend_mes_daily(
             client_id,
             timeframe=MES_TIMEFRAME,
             limit=80,
-            timeout=ibkr_pull_timeout(80),
+            timeout=max(ibkr_pull_timeout(80), 20.0),
             since=last,
             end=needed_through,
         )
