@@ -2087,6 +2087,20 @@ class Runtime:
                 limit=limit,
                 freeze=True if freeze is None else bool(freeze),
             )
+        if name == "extend_mes_daily":
+            freeze = args.get("freeze")
+            return self.extend_mes_daily(
+                as_of=str(args.get("as_of") or "") or None,
+                end=str(args.get("end") or "") or None,
+                freeze=True if freeze is None else bool(freeze),
+            )
+        if name == "extend_btcusdt_hourly":
+            freeze = args.get("freeze")
+            return self.extend_btcusdt_hourly(
+                as_of=str(args.get("as_of") or "") or None,
+                end=str(args.get("end") or "") or None,
+                freeze=True if freeze is None else bool(freeze),
+            )
         if name == "start_research":
             result = self.research(asteroid_id=target or None)
             detail = result[0].get("detail") if result else {}
@@ -3593,6 +3607,56 @@ class Runtime:
             pause_s=0.4,
         )
 
+    def extend_mes_daily(
+        self,
+        *,
+        as_of: str | None = None,
+        end: str | None = None,
+        freeze: bool = True,
+    ) -> dict[str, Any]:
+        """Append local MES daily bars from the last local bar. History only.
+
+        Research, proposals, and promotion do not call this. Pure MES, no ES.
+        """
+
+        from pulsar.markets.sleeve_tape_extend import extend_mes_daily
+
+        if self.settings.pulsar_data_dir is None:
+            return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
+        futures = self.markets.get("ibkr_futures")
+        return extend_mes_daily(
+            self.settings.pulsar_data_dir,
+            host=str(getattr(futures, "host", self.settings.ibkr_host)),
+            port=int(getattr(futures, "port", self.settings.ibkr_port)),
+            client_id=int(getattr(futures, "client_id", self.settings.ibkr_client_id + 1)),
+            as_of=as_of,
+            end=end,
+            freeze=freeze,
+        )
+
+    def extend_btcusdt_hourly(
+        self,
+        *,
+        as_of: str | None = None,
+        end: str | None = None,
+        freeze: bool = True,
+    ) -> dict[str, Any]:
+        """Append local BTCUSDT hourly bars from Binance public klines.
+
+        Research, proposals, and promotion do not call this. No mainnet orders.
+        """
+
+        from pulsar.markets.sleeve_tape_extend import extend_btcusdt_hourly
+
+        if self.settings.pulsar_data_dir is None:
+            return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
+        return extend_btcusdt_hourly(
+            self.settings.pulsar_data_dir,
+            as_of=as_of,
+            end=end,
+            freeze=freeze,
+        )
+
     def backfill_mining_universe(self, *, limit: int | None = None) -> dict[str, Any]:
         """Batch-backfill currently tradable mining names. History only."""
 
@@ -3784,6 +3848,13 @@ class Runtime:
         noise_open = [row for row in rows if row.get("state") != "rejected"]
         return {"ok": not noise_open, "noise_open": noise_open, "live_enabled": self.settings.live_enabled()}
 
+    @staticmethod
+    def _appended_bars(payload: dict[str, Any]) -> int:
+        rows = payload.get("extended") or []
+        if not rows or not isinstance(rows[0], dict):
+            return 0
+        return int(rows[0].get("appended") or 0)
+
     def _rule_chat(self, text: str, asteroid_id: str | None = None) -> dict[str, Any]:
         result: dict[str, Any] | None = None
         for event in self._rule_chat_events(text, asteroid_id):
@@ -3833,6 +3904,15 @@ class Runtime:
             tool = "remember"
         elif "记忆" in text:
             tool = "recall"
+        elif ("MES" in text.upper() and any(word in text for word in ("续", "追加", "加载", "extend"))) or any(
+            word in text for word in ("续上MES", "MES日线", "续期货日线", "extend_mes_daily")
+        ):
+            tool = "extend_mes_daily"
+        elif any(
+            word in text
+            for word in ("续小时线", "续上比特币", "比特币小时", "extend_btcusdt_hourly")
+        ) or ("BTC" in text.upper() and any(word in text for word in ("续", "追加", "小时"))):
+            tool = "extend_btcusdt_hourly"
         elif ("续上" in text and "日线" in text) or any(
             word in text for word in ("续日线", "追加日线", "增量加载", "extend_us_equity_daily")
         ):
@@ -3853,8 +3933,40 @@ class Runtime:
                 )
             elif payload.get("reason") == "tws_unavailable":
                 reply = "TWS 没开。续日线机制在，这轮没有假装已经续上。"
+            elif payload.get("reason") == "tws_interrupted":
+                reply = (
+                    f"TWS 中途不可用。已续上 {int(payload.get('extended_n') or 0)} 只，"
+                    f"失败 {int(payload.get('failed_n') or 0)} 只，"
+                    f"未跑到 {len(payload.get('not_reached') or [])} 只。没有假装全部续完。"
+                )
             else:
                 reply = f"续日线没有跑成：{payload.get('reason')}"
+        elif tool == "extend_mes_daily":
+            payload = self.extend_mes_daily()
+            if payload.get("ok"):
+                appended = self._appended_bars(payload)
+                reply = (
+                    f"MES 日线增量走完。as_of {payload.get('as_of')}，"
+                    f"追加 {appended} 根日线。"
+                    "只用纯 MES，没有拼 ES，没有下单。"
+                )
+            elif payload.get("reason") in {"tws_unavailable", "tws_interrupted"}:
+                reply = "TWS 不可用。MES 续日线机制在，这轮没有假装已经续上。"
+            else:
+                reply = f"MES 续日线没有跑成：{payload.get('reason')}"
+        elif tool == "extend_btcusdt_hourly":
+            payload = self.extend_btcusdt_hourly()
+            if payload.get("ok"):
+                appended = self._appended_bars(payload)
+                reply = (
+                    f"BTCUSDT 小时线增量走完。as_of {payload.get('as_of')}，"
+                    f"追加 {appended} 根小时线。"
+                    "走币安行情，没有开主网，没有下单。"
+                )
+            elif payload.get("reason") == "binance_unavailable":
+                reply = "币安行情通道不可用。小时线机制在，这轮没有假装已经续上。"
+            else:
+                reply = f"BTCUSDT 小时线没有跑成：{payload.get('reason')}"
         elif tool == "start_research":
             payload = self.research(asteroid_id=asteroid_id)
             reply = format_research(payload[0])

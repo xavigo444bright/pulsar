@@ -181,6 +181,14 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("list_catalog", "overview"))
             elif any(w in intent for w in ("优胜劣汰", "赛马", "开赛", "生成因子")):
                 picked = _prefer(keys, ("run_family_season", "start_research"))
+            elif ("mes" in intent and any(w in intent for w in ("续", "追加", "extend"))) or any(
+                w in intent for w in ("extend_mes_daily", "续期货日线")
+            ):
+                picked = _prefer(keys, ("extend_mes_daily", "overview"))
+            elif any(w in intent for w in ("续小时线", "续上比特币", "比特币小时", "extend_btcusdt_hourly")) or (
+                "btc" in intent and any(w in intent for w in ("续", "追加", "小时"))
+            ):
+                picked = _prefer(keys, ("extend_btcusdt_hourly", "overview"))
             elif ("续上" in intent and "日线" in intent) or any(
                 w in intent for w in ("续日线", "追加日线", "增量加载", "extend_us_equity_daily")
             ):

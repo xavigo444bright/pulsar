@@ -17,6 +17,8 @@ AGENDA_TOOLS = (
     "list_asteroids",
     "backtest_asteroid",
     "extend_us_equity_daily",
+    "extend_mes_daily",
+    "extend_btcusdt_hourly",
     "start_research",
     "advance_second_sandbox",
     "monitor_decay",

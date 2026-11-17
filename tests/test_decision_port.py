@@ -117,6 +117,50 @@ def test_chat_routes_extend_us_equity_daily():
     assert resp.answers["chat_tool"].selected == "extend_us_equity_daily"  # type: ignore[union-attr]
 
 
+def test_chat_routes_extend_mes_before_equity_daily():
+    port = RuleDecisionPort()
+    resp = port.decide(
+        DecisionRequest(
+            state={"intent": "请续上MES日线", "text": "请续上MES日线"},
+            questions={
+                "chat_tool": Question(
+                    type="choice",
+                    instructions="Pick the operator tool",
+                    options={
+                        "overview": "o",
+                        "extend_us_equity_daily": "e",
+                        "extend_mes_daily": "m",
+                        "start_research": "s",
+                    },
+                )
+            },
+        )
+    )
+    assert resp.answers["chat_tool"].selected == "extend_mes_daily"  # type: ignore[union-attr]
+
+
+def test_chat_routes_extend_btcusdt_hourly():
+    port = RuleDecisionPort()
+    resp = port.decide(
+        DecisionRequest(
+            state={"intent": "请续上比特币小时线", "text": "请续上比特币小时线"},
+            questions={
+                "chat_tool": Question(
+                    type="choice",
+                    instructions="Pick the operator tool",
+                    options={
+                        "overview": "o",
+                        "extend_us_equity_daily": "e",
+                        "extend_btcusdt_hourly": "b",
+                        "start_research": "s",
+                    },
+                )
+            },
+        )
+    )
+    assert resp.answers["chat_tool"].selected == "extend_btcusdt_hourly"  # type: ignore[union-attr]
+
+
 def test_chat_routes_chinese_improve():
     port = RuleDecisionPort()
     resp = port.decide(

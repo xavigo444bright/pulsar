@@ -112,6 +112,36 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "extend_mes_daily",
+            "description": "Append MES daily bars from the last local MES bar. Pure MES only. Never splices ES. Never expands to MNQ. History only. Does not run during estimate, proposal, or promotion. Requires TWS open.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "as_of": {"type": "string"},
+                    "end": {"type": "string"},
+                    "freeze": {"type": "boolean", "description": "Mint a new research snapshot if any bars were appended. Never rewrites an old snapshot."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "extend_btcusdt_hourly",
+            "description": "Append BTCUSDT hourly bars from Binance public klines after the last local hour. Does not invent daily or minute tapes. History only. Does not run during estimate, proposal, or promotion. No mainnet orders.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "as_of": {"type": "string"},
+                    "end": {"type": "string"},
+                    "freeze": {"type": "boolean", "description": "Mint a new research snapshot if any bars were appended. Never rewrites an old snapshot."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "start_research",
             "description": "Run one local research cycle. Optional asteroid_id pins one pack. For a family horse race use run_family_season.",
             "parameters": {
