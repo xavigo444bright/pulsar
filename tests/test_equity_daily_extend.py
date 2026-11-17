@@ -8,7 +8,7 @@ from pulsar.markets.equity_daily_extend import (
     extend_us_equity_daily,
     last_completed_us_equity_session,
 )
-from pulsar.markets.remote import ibkr_gap_duration
+from pulsar.markets.remote import ibkr_gap_duration, parse_bar_day
 from pulsar.markets.research_snapshot import freeze_research_bars
 from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Bar
@@ -71,6 +71,15 @@ def test_last_completed_session_is_not_intraday_now():
 def test_ibkr_gap_duration_stays_short_for_a_few_weeks():
     assert ibkr_gap_duration(date(2026, 11, 1), date(2026, 11, 13)) == "1 M"
     assert ibkr_gap_duration(date(2026, 10, 14), date(2026, 11, 13)) == "3 M"
+
+
+def test_parse_bar_day_is_shared():
+    assert parse_bar_day(date(2026, 11, 13)) == date(2026, 11, 13)
+    assert parse_bar_day(datetime(2026, 11, 13, 16, 0)) == date(2026, 11, 13)
+    assert parse_bar_day("2026-11-13") == date(2026, 11, 13)
+    assert parse_bar_day("2026-11-13T16:00:00") == date(2026, 11, 13)
+    assert parse_bar_day(None) is None
+    assert parse_bar_day("") is None
 
 
 def test_pulse_and_runtime_can_call_extend(tmp_path: Path, monkeypatch):

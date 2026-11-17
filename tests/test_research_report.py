@@ -278,6 +278,54 @@ def test_wide_sample_report_uses_channel_and_marks_win_rate_uncomputed(tmp_path:
     assert stage["status"] == "proposed"
 
 
+def test_wide_sample_empty_five_year_does_not_stamp_zero_win_rate(tmp_path: Path):
+    store = ReportStore(tmp_path)
+    draft = report_from_backtest_metrics(
+        {
+            "total_return": -0.0407,
+            "max_drawdown": 0.456,
+            "win_rate": 0.0,
+            "sharpe": -0.2,
+            "equity_curve": [1.0, 0.95],
+            "reasons": [],
+            "mining_estimate": {
+                "source": "mining_universe_as_of",
+                "summary": {
+                    "kind": "mining_estimate_summary",
+                    "source": "mining_universe_as_of",
+                    "as_of": "2026-11-13",
+                    "n": 9691,
+                    "estimated_n": 3,
+                    "skipped_n": 9688,
+                    "by_channel": {
+                        "five_year": {
+                            "estimated_n": 0,
+                            "five_year_backtest": True,
+                            "mean_win_rate": None,
+                            "zh": "五年",
+                        },
+                        "short_paper": {
+                            "estimated_n": 3,
+                            "five_year_backtest": False,
+                            "mean_total_return": 0.012,
+                            "zh": "隔离纸面",
+                        },
+                    },
+                },
+            },
+        },
+        strategy_id="rsi14_mr",
+        sleeve_id="us_equity",
+        market_state="stress",
+        snapshot_id="snap_primary",
+    )
+    assert draft["win_rate"] is None
+    saved = store.write(draft)
+    text = saved["summary"]["text"]
+    assert "胜率未计算" in text
+    assert "胜率 0.00%" not in text
+
+
 def test_drawdown_report_feeds_rsi_proposal_without_hard_stop(tmp_path: Path):
     rt = _runtime(tmp_path)
     store = ReportStore(tmp_path)

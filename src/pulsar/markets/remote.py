@@ -500,16 +500,9 @@ def ibkr_gap_duration(since: date, end: date) -> str:
     return "5 Y"
 
 
-def ibkr_end_datetime(end: date | datetime | str | None) -> str:
-    """IBKR daily cutoff at the regular-session close. Empty means 'now'."""
+def parse_bar_day(value: date | datetime | str | None) -> date | None:
+    """Calendar day from a date, datetime, or YYYY-MM-DD prefix."""
 
-    day = _bar_cutoff(end)
-    if day is None:
-        return ""
-    return f"{day:%Y%m%d} 16:00:00"
-
-
-def _bar_cutoff(value: date | datetime | str | None) -> date | None:
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -520,6 +513,15 @@ def _bar_cutoff(value: date | datetime | str | None) -> date | None:
     if len(text) >= 10 and text[4] == "-" and text[7] == "-":
         return date.fromisoformat(text[:10])
     return None
+
+
+def ibkr_end_datetime(end: date | datetime | str | None) -> str:
+    """IBKR daily cutoff at the regular-session close. Empty means 'now'."""
+
+    day = parse_bar_day(end)
+    if day is None:
+        return ""
+    return f"{day:%Y%m%d} 16:00:00"
 
 
 def ping_ibkr(host: str, port: int, client_id: int, timeout: float = 6.0) -> dict:
@@ -612,8 +614,8 @@ def fetch_ibkr_bars(
                 raise ValueError(f"ibkr: cannot qualify {root} (tried {detail})")
             daily = not str(timeframe or "").endswith("h")
             size = "1 day" if daily else "1 hour"
-            since_day = _bar_cutoff(since)
-            end_day = _bar_cutoff(end)
+            since_day = parse_bar_day(since)
+            end_day = parse_bar_day(end)
             if daily and since_day is not None:
                 duration = ibkr_gap_duration(since_day, end_day) if end_day is not None else "1 M"
             elif daily:

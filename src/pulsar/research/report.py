@@ -447,6 +447,8 @@ def report_from_backtest_metrics(
             labeled = market_state_from_metrics(
                 {"total_return": total_return, "max_drawdown": drawdown}
             )
+        else:
+            win_rate = None
     return {
         "strategy_id": strategy_id,
         "sleeve_id": sleeve_id,

@@ -15,7 +15,7 @@ from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from pulsar.markets.remote import fetch_ibkr_bars, ibkr_pull_timeout, ping_ibkr
+from pulsar.markets.remote import fetch_ibkr_bars, ibkr_pull_timeout, parse_bar_day, ping_ibkr
 from pulsar.markets.research_snapshot import freeze_mining_inputs, freeze_research_bars
 from pulsar.markets.tapes import TapeStore
 from pulsar.research.history_gate import bar_day, classify_history, spans_natural_years
@@ -68,8 +68,8 @@ def extend_us_equity_daily(
     if data_dir is None:
         return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
     root = Path(data_dir)
-    needed_through = _as_day(end) or last_completed_us_equity_session(now)
-    roster_day = _as_day(as_of) or _spy_last_day(root) or needed_through
+    needed_through = parse_bar_day(end) or last_completed_us_equity_session(now)
+    roster_day = parse_bar_day(as_of) or _spy_last_day(root) or needed_through
     members = research_mining_names("us_equity", roster_day, data_dir=root)
     store = TapeStore(root, EQUITY_VENUE)
     cache: dict[str, dict[str, Any] | None] = {}
@@ -257,19 +257,6 @@ def extend_us_equity_daily(
     }
 
 
-def _as_day(value: date | datetime | str | None) -> date | None:
-    if value is None or value == "":
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    text = str(value).strip()
-    if len(text) >= 10 and text[4] == "-" and text[7] == "-":
-        return date.fromisoformat(text[:10])
-    return None
-
-
 def _spy_last_day(data_dir: Path) -> date | None:
     packed = load_local_equity_daily(data_dir, "SPY")
     bars = list((packed or {}).get("bars") or [])
@@ -284,7 +271,7 @@ def _after(bar: Any, last: date, needed_through: date) -> bool:
 
 
 def _coverage_for(listed_from: Any, as_of: date) -> bool | None:
-    listed = _as_day(listed_from)
+    listed = parse_bar_day(listed_from)
     if listed is None:
         return None
     if not spans_natural_years(listed, as_of, 5):
