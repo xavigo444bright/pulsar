@@ -348,6 +348,56 @@ def test_rule_chat_calls_extend_not_overview(tmp_path: Path, monkeypatch):
     assert called["n"] == 1
 
 
+def test_tws_drop_midway_records_not_reached(tmp_path: Path, monkeypatch):
+    store = TapeStore(tmp_path, "ibkr_equity")
+    end = date(2026, 11, 13)
+    long_bars = _daily(date(2013, 1, 1), (end - date(2013, 1, 1)).days + 1, close=430.0)
+    for name in ("SPY", "AAPL", "MSFT"):
+        store.save(name, "1d", long_bars, tape="ibkr")
+    fetched: list[str] = []
+    pings = {"n": 0}
+
+    def fake_ping(*_args, **_kwargs):
+        pings["n"] += 1
+        if pings["n"] == 1:
+            return {"ok": True}
+        return {"ok": False, "error": "not connected"}
+
+    def fake_fetch(symbol, *_args, **_kwargs):
+        name = str(symbol).upper()
+        fetched.append(name)
+        if len(fetched) == 1:
+            return [_extra_bar(date(2026, 11, 14))]
+        raise ConnectionError("not connected")
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.ping_ibkr", fake_ping)
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.fetch_ibkr_bars", fake_fetch)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        freeze=False,
+    )
+    assert out["ok"] is False
+    assert out["reason"] == "tws_interrupted"
+    assert out["extended_n"] == 1
+    assert out["failed_n"] == 1
+    assert len(out.get("not_reached") or []) >= 1
+    first = fetched[0]
+    failed_name = (out["failed"][0] or {}).get("symbol")
+    assert failed_name in fetched
+    assert failed_name != first
+    for name in out["not_reached"]:
+        assert name not in fetched
+    extended_tape = TapeStore(tmp_path, "ibkr_equity").load(first, "1d")
+    assert extended_tape["n"] == len(long_bars) + 1
+    failed_tape = TapeStore(tmp_path, "ibkr_equity").load(str(failed_name), "1d")
+    assert failed_tape["n"] == len(long_bars)
+
+
 def test_tws_down_does_not_pretend_to_extend(tmp_path: Path, monkeypatch):
     long_bars = _seed_stale(tmp_path)
 

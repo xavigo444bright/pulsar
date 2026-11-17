@@ -146,38 +146,139 @@ def _httpx_get_json(url: str, headers: dict[str, str] | None, timeout: float) ->
         return response.status_code, payload
 
 
-def fetch_binance_klines(symbol: str, timeframe: str = "1h", limit: int = 500, timeout: float = 10.0) -> list[Bar]:
+def parse_bar_ts(value: date | datetime | str | None) -> datetime | None:
+    """UTC timestamp from a date, datetime, or ISO string."""
+
+    if value is None or value == "":
+        return None
+    if isinstance(value, datetime):
+        ts = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return ts.astimezone(timezone.utc)
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+    text = str(value).strip().replace("Z", "+00:00")
+    try:
+        ts = datetime.fromisoformat(text)
+    except ValueError:
+        day = parse_bar_day(value)
+        if day is None:
+            return None
+        return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts.astimezone(timezone.utc)
+
+
+def ping_binance(timeout: float = 6.0) -> dict:
+    """Public market-data ping. No keys. Does not place orders."""
+
+    last = "unreachable"
+    for base in ("https://data-api.binance.vision/api/v3/ping", "https://api.binance.com/api/v3/ping"):
+        try:
+            status, _payload = binance_get_json(base, timeout=timeout)
+            if status == 200:
+                return {"ok": True, "host": base}
+            last = f"http {status}"
+        except Exception as exc:  # noqa: BLE001
+            last = str(exc)[:180]
+    return {"ok": False, "error": last}
+
+
+def _binance_kline_page(
+    symbol_id: str,
+    interval: str,
+    take: int,
+    timeout: float,
+    *,
+    start_ms: int | None = None,
+    end_ms: int | None = None,
+) -> tuple[list[Bar] | None, Exception | None]:
+    params: dict[str, str | int] = {"symbol": symbol_id, "interval": interval, "limit": take}
+    if start_ms is not None:
+        params["startTime"] = start_ms
+    if end_ms is not None:
+        params["endTime"] = end_ms
+    query = urlencode(params)
+    last_error: Exception | None = None
+    for base in BINANCE_KLINE_URLS:
+        try:
+            status, payload = binance_get_json(f"{base}?{query}", timeout=timeout)
+            if status >= 400:
+                msg = payload.get("msg") if isinstance(payload, dict) else payload
+                raise ValueError(f"binance klines {status}: {msg}")
+            if not isinstance(payload, list):
+                raise ValueError("binance klines: unexpected payload")
+            page = parse_binance_klines(payload)
+            if not page:
+                raise ValueError("binance klines: empty")
+            return page, None
+        except Exception as exc:  # noqa: BLE001
+            last_error = exc
+    return None, last_error
+
+
+def fetch_binance_klines(
+    symbol: str,
+    timeframe: str = "1h",
+    limit: int = 500,
+    timeout: float = 10.0,
+    since: date | datetime | str | None = None,
+    end: date | datetime | str | None = None,
+) -> list[Bar]:
     interval = BINANCE_INTERVAL.get(timeframe, "1h")
     symbol_id = symbol.replace("/", "").upper()
     want = max(int(limit), 1)
-    collected: list[Bar] = []
-    end_ms: int | None = None
+    since_ts = parse_bar_ts(since)
+    end_ts = parse_bar_ts(end)
     last_error: Exception | None = None
+    if since_ts is not None:
+        collected: list[Bar] = []
+        start_ms = int(since_ts.timestamp() * 1000) + 1
+        cap_ms = int(end_ts.timestamp() * 1000) if end_ts is not None else None
+        for _ in range(8):
+            take = min(1000, 1000 if cap_ms is not None else max(want - len(collected), 1))
+            page, last_error = _binance_kline_page(
+                symbol_id,
+                interval,
+                take,
+                timeout,
+                start_ms=start_ms,
+                end_ms=cap_ms,
+            )
+            if not page:
+                break
+            extra = [
+                bar
+                for bar in page
+                if bar.ts > since_ts and (end_ts is None or bar.ts <= end_ts)
+            ]
+            if collected:
+                last_seen = collected[-1].ts
+                extra = [bar for bar in extra if bar.ts > last_seen]
+            if not extra:
+                break
+            collected.extend(extra)
+            start_ms = int(extra[-1].ts.timestamp() * 1000) + 1
+            if cap_ms is not None and start_ms > cap_ms:
+                break
+            if len(page) < take:
+                break
+        if not collected and last_error is not None:
+            raise last_error
+        return collected
+    collected = []
+    end_ms: int | None = int(end_ts.timestamp() * 1000) if end_ts is not None else None
     for _ in range(8):
         take = min(1000, want - len(collected) if collected else min(1000, want))
         if take <= 0:
             break
-        params: dict[str, str | int] = {"symbol": symbol_id, "interval": interval, "limit": take}
-        if end_ms is not None:
-            params["endTime"] = end_ms
-        query = urlencode(params)
-        page: list[Bar] | None = None
-        for base in BINANCE_KLINE_URLS:
-            try:
-                status, payload = binance_get_json(f"{base}?{query}", timeout=timeout)
-                if status >= 400:
-                    msg = payload.get("msg") if isinstance(payload, dict) else payload
-                    raise ValueError(f"binance klines {status}: {msg}")
-                if not isinstance(payload, list):
-                    raise ValueError("binance klines: unexpected payload")
-                page = parse_binance_klines(payload)
-                if not page:
-                    raise ValueError("binance klines: empty")
-                last_error = None
-                break
-            except Exception as exc:
-                last_error = exc
-                page = None
+        page, last_error = _binance_kline_page(
+            symbol_id,
+            interval,
+            take,
+            timeout,
+            end_ms=end_ms,
+        )
         if not page:
             break
         if collected:
@@ -193,6 +294,8 @@ def fetch_binance_klines(symbol: str, timeframe: str = "1h", limit: int = 500, t
             break
     if not collected:
         raise last_error or ValueError("binance klines: unreachable")
+    if end_ts is not None:
+        collected = [bar for bar in collected if bar.ts <= end_ts]
     return collected[-want:]
 
 
@@ -522,6 +625,18 @@ def ibkr_end_datetime(end: date | datetime | str | None) -> str:
     if day is None:
         return ""
     return f"{day:%Y%m%d} 16:00:00"
+
+
+def ibkr_looks_disconnected(exc: BaseException) -> bool:
+    """True when TWS dropped, not when a single contract has no bars."""
+
+    if isinstance(exc, (ConnectionError, TimeoutError, OSError)):
+        return True
+    text = str(exc).lower()
+    return any(
+        word in text
+        for word in ("not connected", "disconnected", "unreachable", "timed out", "timeout")
+    )
 
 
 def ping_ibkr(host: str, port: int, client_id: int, timeout: float = 6.0) -> dict:

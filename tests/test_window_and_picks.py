@@ -155,3 +155,32 @@ def test_binance_klines_paginates_past_1000(monkeypatch):
     assert len(bars) == 1200
     assert len(calls) >= 2
     assert any("endTime=" in url for url in calls[1:])
+
+
+def test_binance_klines_forward_from_since(monkeypatch):
+    from datetime import datetime, timezone
+
+    from pulsar.markets import remote
+
+    calls: list[str] = []
+    since = datetime(2026, 11, 14, 9, tzinfo=timezone.utc)
+    end = datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
+
+    def fake_get(url: str, headers=None, timeout: float = 10.0):
+        calls.append(url)
+        rows = []
+        origin = int(since.timestamp() * 1000)
+        for i in range(5):
+            ts = origin + i * 3_600_000
+            rows.append([ts, "1", "1", "1", "1", "1"])
+        return 200, rows
+
+    monkeypatch.setattr(remote, "binance_get_json", fake_get)
+    bars = remote.fetch_binance_klines("BTCUSDT", "1h", since=since, end=end)
+    assert calls
+    assert any("startTime=" in url for url in calls)
+    assert all("interval=1h" in url for url in calls)
+    assert all(bar.ts > since for bar in bars)
+    assert all(bar.ts <= end for bar in bars)
+    assert bars
+    assert bars[0].ts == datetime(2026, 11, 14, 10, tzinfo=timezone.utc)

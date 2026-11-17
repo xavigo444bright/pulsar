@@ -15,7 +15,13 @@ from typing import Any
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from pulsar.markets.remote import fetch_ibkr_bars, ibkr_pull_timeout, parse_bar_day, ping_ibkr
+from pulsar.markets.remote import (
+    fetch_ibkr_bars,
+    ibkr_looks_disconnected,
+    ibkr_pull_timeout,
+    parse_bar_day,
+    ping_ibkr,
+)
 from pulsar.markets.research_snapshot import freeze_mining_inputs, freeze_research_bars
 from pulsar.markets.tapes import TapeStore
 from pulsar.research.history_gate import bar_day, classify_history, spans_natural_years
@@ -127,6 +133,7 @@ def extend_us_equity_daily(
             "skipped_by_reason": skipped_by_reason,
             "extended": [],
             "failed": [],
+            "not_reached": [str(row["symbol"]) for row in stale],
             "snapshot_id": None,
             "mining_snapshot_id": None,
             "promoted": False,
@@ -136,7 +143,11 @@ def extend_us_equity_daily(
     pull = fetch_bars or fetch_ibkr_bars
     extended: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
-    for row in stale:
+    not_reached: list[str] = []
+    pending = list(stale)
+    interrupted = False
+    while pending:
+        row = pending.pop(0)
         symbol = row["symbol"]
         member = row["member"]
         last = row["last"]
@@ -169,6 +180,12 @@ def extend_us_equity_daily(
                 as_of=roster_day,
                 detail="续日线失败，名单仍保留，不编 K 线。",
             )
+            if ibkr_looks_disconnected(exc):
+                again = ping_ibkr(host, port, client_id, timeout=6.0)
+                if not again.get("ok"):
+                    not_reached = [str(item["symbol"]) for item in pending]
+                    interrupted = True
+                    break
             continue
         extra = [bar for bar in (incoming or []) if _after(bar, last, needed_through)]
         if not extra:
@@ -237,8 +254,8 @@ def extend_us_equity_daily(
         mining_snapshot_id = frozen_in.get("snapshot_id")
 
     return {
-        "ok": True,
-        "reason": "ok",
+        "ok": not interrupted,
+        "reason": "tws_interrupted" if interrupted else "ok",
         "ping": probe,
         "as_of": as_of_day.isoformat() if hasattr(as_of_day, "isoformat") else str(as_of_day),
         "needed_through": needed_through.isoformat(),
@@ -250,6 +267,7 @@ def extend_us_equity_daily(
         "skipped_by_reason": skipped_by_reason,
         "extended": extended,
         "failed": failed,
+        "not_reached": not_reached,
         "snapshot_id": snapshot_id,
         "mining_snapshot_id": mining_snapshot_id,
         "promoted": False,
