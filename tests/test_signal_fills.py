@@ -23,13 +23,12 @@ def test_spot_does_not_open_a_short_and_flat_is_a_noop():
 def test_research_freeze_does_not_fill_the_first_sample(tmp_path: Path):
     settings = Settings(pulsar_db_path=tmp_path / "p.db", pulsar_data_dir=tmp_path, pulsar_fx_usd_cny=7.25, ibkr_enabled=False)
     rt = build_runtime(settings, db_path=settings.pulsar_db_path)
+    before = len(rt.db.fetchall("SELECT id FROM orders"))
     first = rt.research(sleeve_ids=("crypto_spot",), factor_ids=("rsi14_mr",))
     fills = first[0]["detail"]["fills"]
-    assert all(row.get("sandbox") == "second" for row in fills)
-    freeze = rt.db.get_sandbox_freeze("ast_rsi14_mr_crypto_spot")
-    if freeze:
-        assert freeze["cutoff_ts"]
-        assert freeze["last_replay_ts"]
+    assert fills == []
+    assert len(rt.db.fetchall("SELECT id FROM orders")) == before
+    assert rt.db.get_sandbox_freeze("ast_rsi14_mr_crypto_spot") is None
 
 
 def test_second_sandbox_follows_signal_and_does_not_restack(tmp_path: Path, monkeypatch):

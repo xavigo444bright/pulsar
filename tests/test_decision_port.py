@@ -161,6 +161,28 @@ def test_chat_routes_extend_btcusdt_hourly():
     assert resp.answers["chat_tool"].selected == "extend_btcusdt_hourly"  # type: ignore[union-attr]
 
 
+def test_chat_routes_second_sandbox_advance():
+    port = RuleDecisionPort()
+    resp = port.decide(
+        DecisionRequest(
+            state={"intent": "请做对照推进", "text": "请做对照推进"},
+            questions={
+                "chat_tool": Question(
+                    type="choice",
+                    instructions="Pick the operator tool",
+                    options={
+                        "overview": "o",
+                        "start_research": "s",
+                        "paper_trade": "p",
+                        "extend_us_equity_daily": "e",
+                    },
+                )
+            },
+        )
+    )
+    assert resp.answers["chat_tool"].selected == "paper_trade"  # type: ignore[union-attr]
+
+
 def test_chat_routes_chinese_improve():
     port = RuleDecisionPort()
     resp = port.decide(
