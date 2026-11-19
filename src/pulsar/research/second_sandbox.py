@@ -98,6 +98,59 @@ def cutoff_of(bars: list[Bar]) -> str | None:
     return bar_ts(bars[-1]).isoformat()
 
 
+def edge_on_tape(bars: list[Bar], as_of: object) -> datetime | None:
+    """Map a research as-of onto the last tape bar that is still in that window."""
+
+    if not bars:
+        return None
+    text = str(as_of or "").strip()
+    dt = parse_ts(as_of)
+    if dt is None:
+        return None
+    date_only = "T" not in text and " " not in text
+    if date_only:
+        day = dt.date()
+        same = [bar for bar in bars if bar_ts(bar).date() == day]
+        if same:
+            return bar_ts(same[-1])
+    before = [bar for bar in bars if bar_ts(bar) <= dt]
+    if before:
+        return bar_ts(before[-1])
+    return None
+
+
+def research_freeze_cutoff(
+    bars: list[Bar],
+    *,
+    snapshot_as_ofs: list[str] | None = None,
+    extend_previous_as_of: str | None = None,
+) -> str | None:
+    """Last bar of the research window, not wall clock, not the newest tape tail.
+
+    Prefer the latest research snapshot or pre-extend last bar that sits
+    strictly before the current tape last. If nothing is earlier, freeze at
+    the tape last (second sample stays empty until new bars arrive).
+    """
+
+    tape_last = cutoff_of(bars)
+    if not tape_last:
+        return None
+    last_dt = parse_ts(tape_last)
+    if last_dt is None:
+        return tape_last
+    candidates: list[datetime] = []
+    for raw in snapshot_as_ofs or []:
+        edge = edge_on_tape(bars, raw)
+        if edge is not None and edge < last_dt:
+            candidates.append(edge)
+    if candidates:
+        return max(candidates).isoformat()
+    prev_edge = edge_on_tape(bars, extend_previous_as_of) if extend_previous_as_of else None
+    if prev_edge is not None and prev_edge < last_dt:
+        return prev_edge.isoformat()
+    return tape_last
+
+
 def metrics_from_orders(
     orders: list[dict[str, Any]],
     *,

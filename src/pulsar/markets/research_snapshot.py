@@ -387,6 +387,40 @@ class ResearchSnapshotStore:
         meta = self._index().get(snapshot_id) or {}
         return _public(payload, meta)
 
+    def as_ofs_for(
+        self,
+        *,
+        symbol: str,
+        timeframe: str,
+        venue: str | None = None,
+        skip_prefixes: tuple[str, ...] = ("extend_", "sandbox_"),
+    ) -> list[str]:
+        """Existing research snapshot cutoffs. Does not rewrite files.
+
+        Incremental-load and sandbox-walk freezes are not a research window.
+        """
+
+        wanted = str(symbol)
+        tf = str(timeframe)
+        market = str(venue) if venue else ""
+        out: list[str] = []
+        for sid, meta in self._index().items():
+            if not str(sid).startswith("snap_"):
+                continue
+            if str(meta.get("symbol") or "") != wanted:
+                continue
+            if str(meta.get("timeframe") or "") != tf:
+                continue
+            if market and str(meta.get("venue") or "") not in {market, ""}:
+                continue
+            conc = str(meta.get("conclusion_id") or "")
+            if skip_prefixes and any(conc.startswith(prefix) for prefix in skip_prefixes):
+                continue
+            as_of = meta.get("as_of")
+            if as_of:
+                out.append(str(as_of))
+        return out
+
     def freeze_mining_inputs(
         self,
         *,

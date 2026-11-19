@@ -26,6 +26,7 @@ from pulsar.markets.remote import (
     ping_ibkr,
 )
 from pulsar.markets.research_snapshot import freeze_research_bars
+from pulsar.markets.tape_extend_log import record_tape_extend
 from pulsar.markets.tapes import TapeStore
 from pulsar.research.history_gate import bar_day, classify_history
 from pulsar.research.mining_eval import window_as_of
@@ -192,6 +193,15 @@ def extend_mes_daily(
             conclusion_id="extend_mes_" + uuid4().hex[:12],
         )
         snapshot_id = packed_snap.get("snapshot_id")
+    record_tape_extend(
+        root,
+        venue=MES_VENUE,
+        symbol=MES_SYMBOL,
+        timeframe=MES_TIMEFRAME,
+        previous_as_of=existing[-1].ts,
+        new_as_of=merged[-1].ts,
+        appended=max(0, len(merged) - len(existing)),
+    )
     return _done(
         ok=True,
         reason="ok",
@@ -341,6 +351,15 @@ def extend_btcusdt_hourly(
             conclusion_id="extend_btc_" + uuid4().hex[:12],
         )
         snapshot_id = packed_snap.get("snapshot_id")
+    record_tape_extend(
+        root,
+        venue=BTC_VENUE,
+        symbol=BTC_SYMBOL,
+        timeframe=BTC_TIMEFRAME,
+        previous_as_of=existing[-1].ts,
+        new_as_of=merged[-1].ts,
+        appended=max(0, len(merged) - len(existing)),
+    )
     return _done(
         ok=True,
         reason="ok",

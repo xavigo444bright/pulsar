@@ -24,6 +24,7 @@ from pulsar.markets.remote import (
     ping_ibkr,
 )
 from pulsar.markets.research_snapshot import freeze_mining_inputs, freeze_research_bars
+from pulsar.markets.tape_extend_log import record_tape_extend
 from pulsar.markets.tapes import TapeStore
 from pulsar.research.history_gate import bar_day, classify_history, spans_natural_years
 from pulsar.research.mining_eval import (
@@ -78,6 +79,9 @@ def extend_us_equity_daily(
     root = Path(data_dir)
     needed_through = parse_bar_day(end) or last_completed_us_equity_session(now)
     roster_day = parse_bar_day(as_of) or _spy_last_day(root) or needed_through
+    spy_before = load_local_equity_daily(root, "SPY")
+    spy_prev_bars = list((spy_before or {}).get("bars") or [])
+    spy_prev_ts = spy_prev_bars[-1].ts if spy_prev_bars else None
     members = research_mining_names("us_equity", roster_day, data_dir=root)
     store = TapeStore(root, EQUITY_VENUE)
     cache: dict[str, dict[str, Any] | None] = {}
@@ -337,6 +341,16 @@ def extend_us_equity_daily(
             factor_ids=[],
         )
         mining_snapshot_id = frozen_in.get("snapshot_id")
+    if spy_prev_ts is not None and spy_bars:
+        record_tape_extend(
+            root,
+            venue=EQUITY_VENUE,
+            symbol="SPY",
+            timeframe=EQUITY_TIMEFRAME,
+            previous_as_of=spy_prev_ts,
+            new_as_of=spy_bars[-1].ts,
+            appended=max(0, len(spy_bars) - len(spy_prev_bars)),
+        )
 
     web_used_n = sum(1 for row in extended if row.get("source") == "nasdaq_public")
     reason = "tws_interrupted" if interrupted else "ok"
