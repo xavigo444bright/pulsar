@@ -193,6 +193,17 @@ class RuleDecisionPort:
                 w in intent for w in ("续日线", "追加日线", "增量加载", "extend_us_equity_daily")
             ):
                 picked = _prefer(keys, ("extend_us_equity_daily", "overview"))
+            elif any(
+                w in intent
+                for w in (
+                    "第二沙箱",
+                    "对照推进",
+                    "买卖实测",
+                    "advance_second_sandbox",
+                    "paper_trade",
+                )
+            ):
+                picked = _prefer(keys, ("paper_trade", "advance_second_sandbox"))
             elif any(w in intent for w in ("research", "挖", "mine", "factor", "研究", "gauntlet")):
                 picked = _prefer(keys, ("start_research", "list_factors"))
             elif any(w in intent for w in ("小行星", "asteroid", "策略包")):

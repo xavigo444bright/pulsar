@@ -40,6 +40,7 @@ from pulsar.agents.chat import (
     format_research,
     format_risk,
     format_season,
+    format_second_sandbox,
 )
 from pulsar.agents.compress import context_budget, fold_history
 from pulsar.agents.plugins import public_plugin, run_plugin
@@ -112,6 +113,7 @@ from pulsar.markets.research_snapshot import (
     research_bar_limit,
     snapshot_feed_key,
 )
+from pulsar.markets.tape_extend_log import first_extend_previous
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
@@ -166,10 +168,10 @@ from pulsar.research.picks import pick_symbols, screening_specs, sleeve_factor_p
 from pulsar.research.rsi.miner import bind_user_horses, candidate_universe
 from pulsar.research.season import champion_id_or_seed, match_note, schedule_horses, season_horses
 from pulsar.research.second_sandbox import (
-    cutoff_of,
     dump_spec,
     load_spec,
     metrics_from_orders,
+    research_freeze_cutoff,
     second_sample,
     walk_intents,
 )
@@ -663,7 +665,7 @@ class Runtime:
     def research(
         self,
         sleeve_ids: tuple[str, ...] | None = None,
-        place_fills: bool = True,
+        place_fills: bool = False,
         harness: HarnessSpec | None = None,
         asteroid_id: str | None = None,
         factor_ids: tuple[str, ...] | None = None,
@@ -795,7 +797,7 @@ class Runtime:
     def run_family_season(
         self,
         sleeve_ids: tuple[str, ...] | None = None,
-        place_fills: bool = True,
+        place_fills: bool = False,
         max_matches: int | None = None,
     ) -> list[dict[str, Any]]:
         """Code-owned horse race. RSI(14) defends until beaten. No invented kinds."""
@@ -1285,10 +1287,8 @@ class Runtime:
         sleeve = SLEEVE_BY_ID.get(sleeve_id)
         if sleeve is None or not symbol:
             return None
-        try:
-            bars = self.markets.get(sleeve.market_id).candles(symbol, limit=2)
-        except Exception:  # noqa: BLE001
-            return None
+        local = self._load_local_tape(sleeve_id, symbol)
+        bars = list(local.get("bars") or [])
         if not bars:
             return None
         return float(bars[-1].close)
@@ -1409,7 +1409,8 @@ class Runtime:
         for row in self.db.list_sandbox_freezes():
             pending = row.get("pending") if isinstance(row.get("pending"), dict) else {}
             pending_n += sum(1 for item in pending.values() if item)
-            sample_n += int((row.get("second_sample_n") or 0) or 0)
+            n = self._freeze_second_sample_n(row)
+            sample_n += n
             freezes.append(
                 {
                     "asteroid_id": row.get("asteroid_id"),
@@ -1418,7 +1419,8 @@ class Runtime:
                     "cutoff_ts": row.get("cutoff_ts"),
                     "frozen_at": row.get("frozen_at"),
                     "last_replay_ts": row.get("last_replay_ts"),
-                    "pending": bool(pending),
+                    "pending": bool(any(pending.values()) if pending else False),
+                    "second_sample_n": n,
                 }
             )
         return {
@@ -1441,6 +1443,7 @@ class Runtime:
         specs = {spec.id: spec for spec in candidate_universe()}
         fills: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
+        walked: list[dict[str, Any]] = []
         wanted = {s.id for s in SLEEVES} if not sleeve_ids else set(sleeve_ids)
         if "us_equity" in wanted:
             wanted.add(SHORT_EQUITY_SLEEVE_ID)
@@ -1449,9 +1452,15 @@ class Runtime:
                 continue
             if ast["sleeve_id"] not in wanted:
                 continue
-            fills.extend(self._fill_one_asteroid(ast, specs, board))
+            row = self._fill_one_asteroid(
+                ast, specs, board, requested=bool(asteroid_id)
+            )
+            fills.extend(row.get("fills") or [])
+            skipped.extend(row.get("skipped") or [])
+            if row.get("walked"):
+                walked.append(row["walked"])
         fills.extend(self._apply_stops(wanted))
-        reports = self._file_sandbox_reports(fills)
+        reports = self._file_sandbox_reports(fills, walked=walked, skipped=skipped)
         return {
             "ok": True,
             "sandbox": "second",
@@ -1473,30 +1482,53 @@ class Runtime:
         ast: dict[str, Any],
         specs: dict[str, Any],
         board: dict[tuple[str, str], str],
-    ) -> list[dict[str, Any]]:
+        *,
+        requested: bool = False,
+    ) -> dict[str, Any]:
+        empty: dict[str, Any] = {"fills": [], "skipped": [], "walked": None}
         sleeve = resolve_sleeve(ast["sleeve_id"])
         if sleeve is None:
-            return []
+            return empty
         legs = parse_legs(ast)
         if not legs:
-            return []
+            return empty
         style = normalize_style(ast.get("style"))
         paper_legs = [fid for fid in legs if board.get((fid, ast["sleeve_id"])) == "paper"]
         if not paper_legs:
-            return []
+            if requested:
+                return {
+                    "fills": [],
+                    "skipped": [
+                        {
+                            "asteroid_id": ast["id"],
+                            "sleeve_id": ast["sleeve_id"],
+                            "factor_id": ast.get("factor_id"),
+                            "reason": "not_paper",
+                        }
+                    ],
+                    "walked": None,
+                }
+            return empty
         if style == "conservative" and len(paper_legs) != len(legs):
-            return []
+            return empty
         market = self.markets.get(sleeve.market_id)
         factor_id = paper_legs[0]
-        names = self._paper_symbols(sleeve.id, legs)
+        names = [sleeve.symbol]
         freeze = self._ensure_sandbox_freeze(ast, paper_legs, specs, names)
         if freeze is None:
-            return []
+            skip = {
+                "asteroid_id": ast["id"],
+                "sleeve_id": ast["sleeve_id"],
+                "factor_id": factor_id,
+                "reason": "no_local_tape",
+            }
+            return {"fills": [], "skipped": [skip], "walked": None}
         frozen_specs = [load_spec(item) for item in (freeze.get("spec") or {}).get("legs") or []]
         frozen_specs = [item for item in frozen_specs if item is not None] or [
             specs[fid] for fid in paper_legs if fid in specs
         ]
         pending_all = freeze.get("pending") if isinstance(freeze.get("pending"), dict) else {}
+        first_walk = freeze.get("last_replay_ts") is None
         orders = self._asteroid_orders(ast)
         held = net_qty_by_symbol(orders)
         history_channel = "short_paper" if ast["sleeve_id"] == SHORT_EQUITY_SLEEVE_ID else None
@@ -1509,8 +1541,10 @@ class Runtime:
         replay_ids = spec_payload.get("replay_snapshot_ids")
         if not isinstance(replay_ids, dict):
             replay_ids = None
+        sample_n = 0
+        snapshot_id = freeze.get("spec", {}).get("cutoff_snapshot_id") if isinstance(freeze.get("spec"), dict) else None
         for symbol in names:
-            packed = self._sandbox_bar_pack(
+            packed = self._local_or_sandbox_bars(
                 market,
                 sleeve.id,
                 symbol,
@@ -1520,7 +1554,21 @@ class Runtime:
             bars = list(packed.get("bars") or [])
             if not bars or bars[-1].close <= 0:
                 continue
-            fill_verdict = self._classify_symbol(sleeve.id, symbol)
+            sample_n += len(second_sample(bars, freeze.get("cutoff_ts")))
+            snapshot_id = packed.get("snapshot_id") or snapshot_id
+            listed = (
+                listed_from_for_symbol(symbol, data_dir=self.settings.pulsar_data_dir)
+                if sleeve.id == "us_equity"
+                else None
+            )
+            fill_verdict = classify_history(
+                sleeve.id,
+                symbol,
+                bars,
+                tape=str(packed.get("tape") or ""),
+                listed_from=listed,
+                as_of=bar_day(bars[-1]) if bars else None,
+            )
             if not allows_paper_fill(ast["sleeve_id"], fill_verdict):
                 continue
             unit = max(
@@ -1595,10 +1643,8 @@ class Runtime:
         for symbol, current in list(held.items()):
             if symbol in wanted or abs(current) < 1e-12:
                 continue
-            try:
-                bars = market.candles(symbol, limit=8)
-            except Exception:  # noqa: BLE001
-                bars = []
+            packed_flat = self._load_local_tape(sleeve.id, symbol)
+            bars = list(packed_flat.get("bars") or [])
             if not bars or bars[-1].close <= 0:
                 continue
             unit = max(sleeve.min_qty, (book.equity() * SLICE_PCT * size_mult(style)) / float(bars[-1].close))
@@ -1638,7 +1684,31 @@ class Runtime:
                         "reason": "not_in_picks",
                     }
                 )
-        return out
+        skipped: list[dict[str, Any]] = []
+        if sample_n == 0 and not out:
+            skipped.append(
+                {
+                    "asteroid_id": ast["id"],
+                    "sleeve_id": ast["sleeve_id"],
+                    "factor_id": factor_id,
+                    "reason": "no_new_bars",
+                    "cutoff_ts": freeze.get("cutoff_ts"),
+                    "second_sample_n": 0,
+                    "as_of": last_replay,
+                    "file_report": first_walk,
+                }
+            )
+        walked = {
+            "asteroid_id": ast["id"],
+            "sleeve_id": ast["sleeve_id"],
+            "factor_id": factor_id,
+            "cutoff_ts": freeze.get("cutoff_ts"),
+            "second_sample_n": sample_n,
+            "snapshot_id": snapshot_id,
+            "reason": skipped[0]["reason"] if skipped else None,
+            "file_report": first_walk or bool(out),
+        }
+        return {"fills": out, "skipped": skipped, "walked": walked}
 
     def _ensure_sandbox_freeze(
         self,
@@ -1655,22 +1725,93 @@ class Runtime:
             return None
         market = self.markets.get(sleeve.market_id)
         symbol = names[0] if names else sleeve.symbol
-        packed = self._sandbox_bar_pack(
+        tf = quote_timeframe(sleeve.id)
+        packed = self._local_or_sandbox_bars(
             market,
             sleeve.id,
             symbol,
             conclusion_id=f"sandbox_freeze_{ast['id']}",
         )
-        cutoff = cutoff_of(packed.get("bars") or [])
+        bars = list(packed.get("bars") or [])
+        if not bars:
+            return None
+        data_dir = self.settings.pulsar_data_dir
+        as_ofs: list[str] = []
+        prev = None
+        if data_dir is not None:
+            as_ofs = ResearchSnapshotStore(data_dir).as_ofs_for(
+                symbol=symbol,
+                timeframe=tf,
+                venue=sleeve.market_id,
+            )
+            prev = first_extend_previous(
+                data_dir,
+                venue=sleeve.market_id,
+                symbol=symbol,
+                timeframe=tf,
+            )
+        cutoff = research_freeze_cutoff(
+            bars,
+            snapshot_as_ofs=as_ofs,
+            extend_previous_as_of=prev,
+        )
         if not cutoff:
             return None
         payload = {
             "legs": [dump_spec(specs[fid]) for fid in paper_legs if fid in specs],
             "style": normalize_style(ast.get("style")),
             "tape": packed.get("tape") or getattr(market, "tape_source", "synthetic"),
-            "cutoff_snapshot_id": packed.get("snapshot_id"),
         }
         return self.db.upsert_sandbox_freeze(ast["id"], paper_legs[0], sleeve.id, payload, cutoff)
+
+    def _load_local_tape(self, sleeve_id: str, symbol: str) -> dict[str, Any]:
+        """Second sandbox walks stored tapes only. No live pull, no invented bars."""
+
+        sleeve = SLEEVE_BY_ID.get(sleeve_id)
+        data_dir = self.settings.pulsar_data_dir
+        if sleeve is None or data_dir is None:
+            return {"bars": []}
+        from pulsar.markets.tapes import TapeStore
+
+        packed = TapeStore(data_dir, sleeve.market_id).load(symbol, quote_timeframe(sleeve_id))
+        if not packed or not packed.get("bars"):
+            return {"bars": []}
+        return {
+            "bars": list(packed["bars"]),
+            "tape": packed.get("tape") or "stored",
+            "snapshot_id": None,
+        }
+
+    def _local_or_sandbox_bars(
+        self,
+        market: Any,
+        sleeve_id: str,
+        symbol: str,
+        *,
+        snapshot_id: str | None = None,
+        snapshot_ids: dict[str, str] | None = None,
+        conclusion_id: str | None = None,
+    ) -> dict[str, Any]:
+        local = self._load_local_tape(sleeve_id, symbol)
+        if local.get("bars"):
+            return local
+        sleeve = SLEEVE_BY_ID.get(sleeve_id)
+        data_dir = self.settings.pulsar_data_dir
+        tape_root = (
+            Path(data_dir) / "tapes" / sleeve.market_id
+            if data_dir is not None and sleeve is not None
+            else None
+        )
+        if tape_root is not None and tape_root.is_dir():
+            return {"bars": []}
+        return self._sandbox_bar_pack(
+            market,
+            sleeve_id,
+            symbol,
+            snapshot_id=snapshot_id,
+            snapshot_ids=snapshot_ids,
+            conclusion_id=conclusion_id,
+        )
 
     def _sandbox_bar_pack(
         self,
@@ -1695,7 +1836,13 @@ class Runtime:
         except Exception:  # noqa: BLE001
             return {"bars": [], "snapshot_id": snapshot_id}
 
-    def _file_sandbox_reports(self, fills: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def _file_sandbox_reports(
+        self,
+        fills: list[dict[str, Any]],
+        *,
+        walked: list[dict[str, Any]] | None = None,
+        skipped: list[dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
         grouped: dict[str, list[dict[str, Any]]] = {}
         for row in fills:
             aid = str(row.get("asteroid_id") or "")
@@ -1703,34 +1850,86 @@ class Runtime:
                 continue
             grouped.setdefault(aid, []).append(row)
         filed: list[dict[str, Any]] = []
+        seen: set[str] = set()
         for aid, rows in grouped.items():
-            sleeve_id = str(rows[0].get("sleeve_id") or "")
-            sleeve = SLEEVE_BY_ID.get(sleeve_id)
-            book = self.markets.book_for(sleeve.market_id) if sleeve else None
-            orders = self.db.fetchall(
-                """SELECT side, quantity, price, fee, ts, sandbox FROM orders
-                   WHERE asteroid_id = ? ORDER BY ts ASC""",
-                (aid,),
-            )
-            mark = None
-            for item in reversed(rows):
-                if item.get("price"):
-                    mark = float(item["price"])
-                    break
-            metrics = metrics_from_orders(
-                orders or rows,
-                starting_cash=float(book.starting_cash) if book else 10_000.0,
-                last_mark=mark,
+            report = self._file_one_sandbox_report(
+                aid,
+                sleeve_id=str(rows[0].get("sleeve_id") or ""),
+                factor_id=str(rows[0].get("factor_id") or aid),
                 snapshot_id=rows[0].get("snapshot_id"),
+                mark=_mark_price(rows),
+                extra={"sandbox": "second"},
             )
-            row = self._file_result_report(
-                metrics,
-                strategy_id=str(rows[0].get("factor_id") or aid),
-                sleeve_id=sleeve_id,
+            if report:
+                filed.append(report)
+            seen.add(aid)
+        for item in list(skipped or []) + list(walked or []):
+            aid = str(item.get("asteroid_id") or "")
+            if not aid or aid in seen or item.get("file_report") is False:
+                continue
+            extra = {
+                "sandbox": "second",
+                "second_sample_n": item.get("second_sample_n"),
+                "cutoff_ts": item.get("cutoff_ts"),
+                "skip_reason": item.get("reason"),
+            }
+            reasons = [str(item["reason"])] if item.get("reason") else None
+            report = self._file_one_sandbox_report(
+                aid,
+                sleeve_id=str(item.get("sleeve_id") or ""),
+                factor_id=str(item.get("factor_id") or aid),
+                snapshot_id=item.get("snapshot_id"),
+                mark=None,
+                extra=extra,
+                reasons=reasons,
             )
-            if row:
-                filed.append(row)
+            if report:
+                filed.append(report)
+            seen.add(aid)
         return filed
+
+    def _file_one_sandbox_report(
+        self,
+        asteroid_id: str,
+        *,
+        sleeve_id: str,
+        factor_id: str,
+        snapshot_id: object,
+        mark: float | None,
+        extra: dict[str, Any] | None = None,
+        reasons: list[str] | None = None,
+    ) -> dict[str, Any] | None:
+        sleeve = SLEEVE_BY_ID.get(sleeve_id)
+        book = self.markets.book_for(sleeve.market_id) if sleeve else None
+        orders = self.db.fetchall(
+            """SELECT side, quantity, price, fee, ts, sandbox FROM orders
+               WHERE asteroid_id = ? ORDER BY ts ASC""",
+            (asteroid_id,),
+        )
+        metrics = metrics_from_orders(
+            orders or [],
+            starting_cash=float(book.starting_cash) if book else 10_000.0,
+            last_mark=mark,
+            snapshot_id=str(snapshot_id) if snapshot_id else None,
+        )
+        packet = dict(metrics.get("packet") or {})
+        packet.update(extra or {})
+        metrics["packet"] = packet
+        return self._file_result_report(
+            metrics,
+            strategy_id=str(factor_id or asteroid_id),
+            sleeve_id=sleeve_id,
+            reasons=reasons,
+        )
+
+    def _freeze_second_sample_n(self, freeze: dict[str, Any]) -> int:
+        sleeve = SLEEVE_BY_ID.get(str(freeze.get("sleeve_id") or ""))
+        if sleeve is None:
+            return 0
+        bars = list(self._load_local_tape(sleeve.id, sleeve.symbol).get("bars") or [])
+        if not bars:
+            return 0
+        return len(second_sample(bars, freeze.get("cutoff_ts")))
 
     def _asteroid_sandbox(self, row: dict[str, Any], symbol: str | None) -> dict[str, Any]:
         freeze = self.db.get_sandbox_freeze(row["id"])
@@ -1744,12 +1943,10 @@ class Runtime:
         sample_n = 0
         tape = "synthetic"
         if sleeve and symbol:
-            try:
-                bars = self.markets.get(sleeve.market_id).candles(symbol, limit=800)
-                sample_n = len(second_sample(bars, freeze.get("cutoff_ts")))
-                tape = getattr(self.markets.get(sleeve.market_id), "tape_source", "synthetic")
-            except Exception:  # noqa: BLE001
-                sample_n = 0
+            local = self._load_local_tape(sleeve.id, symbol)
+            bars = list(local.get("bars") or [])
+            sample_n = len(second_sample(bars, freeze.get("cutoff_ts"))) if bars else 0
+            tape = str(local.get("tape") or "stored") if bars else "synthetic"
         pending = freeze.get("pending") if isinstance(freeze.get("pending"), dict) else {}
         return {
             "first": "行情通道，只拉K线，不下单",
@@ -2102,7 +2299,7 @@ class Runtime:
                 freeze=True if freeze is None else bool(freeze),
             )
         if name == "start_research":
-            result = self.research(asteroid_id=target or None)
+            result = self.research(asteroid_id=target or None, place_fills=False)
             detail = result[0].get("detail") if result else {}
             return {
                 "ok": bool(result and result[0].get("ok")),
@@ -3917,6 +4114,17 @@ class Runtime:
             word in text for word in ("续日线", "追加日线", "增量加载", "extend_us_equity_daily")
         ):
             tool = "extend_us_equity_daily"
+        elif any(
+            word in text
+            for word in (
+                "第二沙箱",
+                "对照推进",
+                "买卖实测",
+                "advance_second_sandbox",
+                "paper_trade",
+            )
+        ):
+            tool = "paper_trade"
         else:
             tool = self.chat.route(text)
         thought = ROUTE_THOUGHT_ZH.get(tool) or f"按本地规则走 {tool}。"
@@ -3971,7 +4179,7 @@ class Runtime:
             else:
                 reply = f"BTCUSDT 小时线没有跑成：{payload.get('reason')}"
         elif tool == "start_research":
-            payload = self.research(asteroid_id=asteroid_id)
+            payload = self.research(asteroid_id=asteroid_id, place_fills=False)
             reply = format_research(payload[0])
         elif tool == "run_family_season":
             sid = None
@@ -4005,12 +4213,7 @@ class Runtime:
             reply = "已停机。后续下单将被拒绝。不能从对话打开主网。"
         elif tool == "paper_trade":
             payload = self.advance_second_sandbox(asteroid_id=asteroid_id)
-            n = len(payload.get("fills") or [])
-            reply = (
-                f"第二沙箱走了 {n} 笔模拟成交。第一沙箱只拉行情，不会把单送到币安或盈透。"
-                if n
-                else "策略已冻住。第二段样本还没有新K线，或信号没变。第一沙箱只拉行情，聊天里没有真实下单席。"
-            )
+            reply = format_second_sandbox(payload)
         elif tool == "monitor_decay":
             payload = self.monitor_decay()
             n_watch = len(payload.get("watched") or [])
@@ -5750,6 +5953,13 @@ def _pulse_failure(exc: Exception) -> str:
     if status:
         return f"对话接口返回 HTTP {status}。"
     return "模型没连上。"
+
+
+def _mark_price(rows: list[dict[str, Any]]) -> float | None:
+    for item in reversed(rows):
+        if item.get("price"):
+            return float(item["price"])
+    return None
 
 
 def _public_result_report(report: dict[str, Any] | None) -> dict[str, Any] | None:

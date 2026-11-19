@@ -154,7 +154,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "advance_second_sandbox",
-            "description": "Let a frozen paper horse trade in the second sandbox on new real bars. Applies delay, slippage, and commission. Does not send orders to Binance or IBKR.",
+            "description": "Human-explicit second-sandbox walk. Freeze already-paper horses at the research-window last bar, then fill on later real bars at the next open with slippage, impact, and commission. Does not run during estimate, proposal, promotion, or incremental load. Not a cron job. Does not send orders to Binance or IBKR. Does not open live.",
             "parameters": {
                 "type": "object",
                 "properties": {

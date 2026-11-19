@@ -24,7 +24,7 @@ ROUTE_THOUGHT_ZH = {
     "grant_horse": "这句话准许一匹已报备的马进入目录赛季。",
     "risk_status": "这句话在问停机和限额有没有触发。",
     "kill": "这句话在要求停机。",
-    "paper_trade": "第二沙箱买卖实测：冻住策略，按新K线记延迟、滑点和佣金。第一沙箱只拉行情。",
+    "paper_trade": "这句话要显式推进第二沙箱对照：冻住已有资格的策略，只用冻结后的新K线，下一根开盘成交。估计、报备、晋级和增量加载都不会自己成交。",
     "monitor_decay": "这句话要跑衰减监控：按冻住的公式在新K线上再算一遍，只告警。",
     "start_improve": "这句话要动递归自我改进，只改研究说明书。",
     "propose_self_improve": "这句话要唤醒递归自我改进：先报备资源与权限，未准许不开工。",
@@ -55,7 +55,7 @@ CHAT_TOOLS = {
     "grant_horse": "Grant a proposed catalog horse after the user 准许.",
     "risk_status": "Show kill switch and books",
     "kill": "Trip the kill switch",
-    "paper_trade": "Advance the second sandbox: frozen strategy trades new real bars with delay, slippage, commission. No venue orders.",
+    "paper_trade": "Human-explicit second-sandbox walk. Freeze paper horses, fill later bars at next open with costs. Estimate, proposal, promotion, and extend do not fill.",
     "monitor_decay": "Run the independent decay monitor on frozen paper horses. Alerts only. Does not drop or retrain.",
     "start_improve": "Run one Recursive Self-Improvement step on the research harness",
     "propose_self_improve": "Wake Recursive Self-Improvement: inventory, resource quote, one-shot permission request. Does not start until granted.",
@@ -181,6 +181,39 @@ def format_research(result: dict[str, Any]) -> str:
         f"本轮按信号记模拟成交 {len(fills)} 笔。仓位没变不加仓。晋升键是因子 × 资产线。"
         f"{brain}{extra}{gap_txt}"
     )
+
+
+def format_second_sandbox(payload: dict[str, Any]) -> str:
+    fills = payload.get("fills") or []
+    skipped = payload.get("skipped") or []
+    reports = payload.get("reports") or []
+    lines = [
+        f"第二沙箱对照走完。模拟成交 {len(fills)} 笔，跳过 {len(skipped)} 条。",
+        "第一沙箱只拉行情，没有把单送到币安或盈透，没有开主网。",
+    ]
+    if reports:
+        lines.append(f"对照简报 {len(reports)} 份，递归自我改进报备仍待人准许。")
+    by_reason: dict[str, list[str]] = {}
+    for row in skipped:
+        reason = str(row.get("reason") or "skipped")
+        by_reason.setdefault(reason, []).append(
+            str(row.get("sleeve_id") or row.get("asteroid_id") or "")
+        )
+    if by_reason.get("no_new_bars"):
+        lines.append(
+            "没有冻结后的新K线，没有编成交：" + "、".join(by_reason["no_new_bars"][:6]) + "。"
+        )
+    if by_reason.get("not_paper"):
+        lines.append(
+            "还没晋级到模拟实盘，不成交：" + "、".join(by_reason["not_paper"][:6]) + "。"
+        )
+    if by_reason.get("no_local_tape"):
+        lines.append(
+            "本机没有已存真K线，不成交：" + "、".join(by_reason["no_local_tape"][:6]) + "。"
+        )
+    if not fills and not skipped:
+        lines.append("策略已冻住。第二段还没有可成交的新K线，或信号没变。")
+    return "\n".join(lines)
 
 
 def format_grokbot(payload: dict[str, Any]) -> str:
