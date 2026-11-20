@@ -417,6 +417,12 @@ def ibkr_hosts(preferred: str) -> list[str]:
     return ordered
 
 
+def connect_ibkr_readonly(host: str, port: int, client_id: int, timeout: float = 6.0):
+    """Long-lived TWS quotes connection. Orders stay off. Caller must disconnect."""
+
+    return _open_ibkr(host, port, client_id, timeout)
+
+
 def _open_ibkr(host: str, port: int, client_id: int, timeout: float):
     from ib_insync import IB
 

@@ -5,10 +5,13 @@ bars that were saved from a previous live fetch. Those are still real
 OHLCV, labeled stale. Last-screen quotes are not a tape. Synthetic is
 never saved, never relabeled as real.
 
-This directory is the short tape cache. Saves merge by timestamp and
-only append. A short pull must not replace a longer archive, and it
-must not replace a research snapshot. Frozen research snapshots live
-under ``research_snapshots/`` and are addressed by snapshot id.
+Research and incremental-load archives live under ``tapes/``. Saves
+merge by timestamp and only append. A short pull must not replace a
+longer archive, and it must not replace a research snapshot.
+
+Realtime quote-stream bars live under ``realtime/``, not here.
+Frozen research snapshots live under ``research_snapshots/`` and are
+addressed by snapshot id.
 """
 
 from __future__ import annotations

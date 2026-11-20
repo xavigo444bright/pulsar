@@ -114,11 +114,20 @@ MARKETS_STRIP: tuple[tuple[str, str], ...] = (
 
 
 def quote_timeframe(sleeve_id: str) -> str:
+    """Research archive timeframe. US equity and MES are daily; crypto spot is hourly."""
+
     if sleeve_id == SHORT_EQUITY_SLEEVE_ID:
         return "1d"
     sleeve = SLEEVE_BY_ID.get(sleeve_id)
     if sleeve and sleeve.asset_class in {"us_equity", "us_future"}:
         return "1d"
+    return "1h"
+
+
+def stream_timeframe(sleeve_id: str) -> str:
+    """Short-period quote-stream bars. Research archives stay on quote_timeframe."""
+
+    _ = sleeve_id
     return "1h"
 
 
