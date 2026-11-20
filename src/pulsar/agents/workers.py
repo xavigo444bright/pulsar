@@ -25,6 +25,8 @@ WORKER_DENY = frozenset(
         "spawn_worker",
         "enable_live",
         "place_live_order",
+        "start_quote_stream",
+        "stop_quote_stream",
     }
 )
 WORKER_ALLOW = {

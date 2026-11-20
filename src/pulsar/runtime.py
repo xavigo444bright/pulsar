@@ -40,6 +40,7 @@ from pulsar.agents.chat import (
     format_research,
     format_risk,
     format_season,
+    format_quote_stream,
     format_second_sandbox,
 )
 from pulsar.agents.compress import context_budget, fold_history
@@ -176,7 +177,8 @@ from pulsar.research.second_sandbox import (
     walk_intents,
 )
 from pulsar.research.sources import source_gap_notes
-from pulsar.markets.sandbox import costs_for
+from pulsar.markets.quote_stream import QuoteStream, subscription_targets
+from pulsar.markets.sandbox import costs_for, quote_fill
 from pulsar.db import utcnow
 from pulsar.recursive_self_improvement import Budget, RecursiveSelfImprovement
 from pulsar.recursive_self_improvement.schedule import (
@@ -261,6 +263,7 @@ class Runtime:
     _chat_session_id: str | None = field(default=None, init=False, repr=False)
     _worker_depth: int = field(default=0, init=False, repr=False)
     _in_worker: bool = field(default=False, init=False, repr=False)
+    _quote_stream: QuoteStream | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.bind_catalog()
@@ -1653,6 +1656,7 @@ class Runtime:
                 continue
             side, qty = planned
             for step in order_slices(qty, unit):
+                quote = quote_fill(side, bars[-1], step, costs, urgent=True)
                 placed = self.operator.place(
                     sleeve.market_id,
                     Order(
@@ -1664,6 +1668,7 @@ class Runtime:
                     ),
                     live_enabled=False,
                     grokbot_scope="local",
+                    quote=quote,
                     urgent=True,
                 )
                 if not placed.get("ok"):
@@ -1765,7 +1770,11 @@ class Runtime:
         return self.db.upsert_sandbox_freeze(ast["id"], paper_legs[0], sleeve.id, payload, cutoff)
 
     def _load_local_tape(self, sleeve_id: str, symbol: str) -> dict[str, Any]:
-        """Second sandbox walks stored tapes only. No live pull, no invented bars."""
+        """Research archive only. US equity and MES are daily; BTCUSDT is hourly.
+
+        Does not read the realtime short cache. Does not switch to watchlist hourly
+        just because that file exists.
+        """
 
         sleeve = SLEEVE_BY_ID.get(sleeve_id)
         data_dir = self.settings.pulsar_data_dir
@@ -2027,9 +2036,11 @@ class Runtime:
                 avg = float(book.get("avg_price") or 0)
                 if abs(qty) < 1e-12 or avg <= 0:
                     continue
-                mark = self._symbol_mark(sleeve.id, symbol)
-                if mark is None:
+                packed = self._load_local_tape(sleeve.id, symbol)
+                bars = list(packed.get("bars") or [])
+                if not bars or bars[-1].close <= 0:
                     continue
+                mark = float(bars[-1].close)
                 if hit_stop(avg, float(mark), qty, sl, tp) is None:
                     continue
                 price = float(mark)
@@ -2045,7 +2056,9 @@ class Runtime:
                 if planned is None:
                     continue
                 side, size = planned
+                costs = costs_for(sleeve)
                 for step in order_slices(size, unit):
+                    quote = quote_fill(side, bars[-1], step, costs, urgent=True)
                     placed = self.operator.place(
                         sleeve.market_id,
                         Order(
@@ -2058,6 +2071,7 @@ class Runtime:
                         ),
                         live_enabled=False,
                         grokbot_scope="local",
+                        quote=quote,
                         urgent=True,
                         history_channel=history_channel,
                     )
@@ -2298,6 +2312,12 @@ class Runtime:
                 end=str(args.get("end") or "") or None,
                 freeze=True if freeze is None else bool(freeze),
             )
+        if name == "start_quote_stream":
+            return self.start_quote_stream()
+        if name == "stop_quote_stream":
+            return self.stop_quote_stream()
+        if name == "quote_stream_status":
+            return self.quote_stream_status()
         if name == "start_research":
             result = self.research(asteroid_id=target or None, place_fills=False)
             detail = result[0].get("detail") if result else {}
@@ -3854,6 +3874,74 @@ class Runtime:
             freeze=freeze,
         )
 
+    def _stream_watchlists(self) -> dict[str, tuple[str, ...]]:
+        extras = self._tape_extras()
+        return {sleeve.id: watchlist_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES}
+
+    def _get_quote_stream(self) -> QuoteStream:
+        if self._quote_stream is None:
+            self._quote_stream = QuoteStream(
+                self.settings.pulsar_data_dir,
+                self.settings,
+                self._stream_watchlists,
+            )
+        return self._quote_stream
+
+    def start_quote_stream(self, connectors: dict | None = None) -> dict[str, Any]:
+        """Open the long-lived watchlist quote stream into the realtime short cache.
+
+        Estimate, proposal, promotion, incremental load, and second-sandbox
+        advance do not call this.
+        """
+
+        if self.settings.pulsar_data_dir is None:
+            return {
+                "ok": False,
+                "reason": "missing_data_dir",
+                "running": False,
+                "subscribed": [],
+                "not_subscribed": [],
+                "venue_touched": False,
+                "orders": False,
+            }
+        return self._get_quote_stream().start(connectors=connectors)
+
+    def stop_quote_stream(self) -> dict[str, Any]:
+        if self._quote_stream is None:
+            return {
+                "ok": True,
+                "running": False,
+                "stopped": False,
+                "targets": [item.as_dict() for item in subscription_targets(self._stream_watchlists())],
+                "subscribed": [],
+                "not_subscribed": [],
+                "venue_touched": False,
+                "orders": False,
+                "cache_root": str(Path(self.settings.pulsar_data_dir) / "realtime")
+                if self.settings.pulsar_data_dir
+                else None,
+            }
+        return self._quote_stream.stop()
+
+    def quote_stream_status(self) -> dict[str, Any]:
+        if self._quote_stream is None:
+            targets = subscription_targets(self._stream_watchlists())
+            return {
+                "ok": True,
+                "running": False,
+                "stopped": False,
+                "targets": [item.as_dict() for item in targets],
+                "subscribed": [],
+                "not_subscribed": [],
+                "venue_touched": False,
+                "orders": False,
+                "cache_root": str(Path(self.settings.pulsar_data_dir) / "realtime")
+                if self.settings.pulsar_data_dir
+                else None,
+                "wrote_research": False,
+            }
+        return self._quote_stream.status()
+
     def backfill_mining_universe(self, *, limit: int | None = None) -> dict[str, Any]:
         """Batch-backfill currently tradable mining names. History only."""
 
@@ -4101,6 +4189,12 @@ class Runtime:
             tool = "remember"
         elif "记忆" in text:
             tool = "recall"
+        elif any(word in text for word in ("停止订阅", "关掉订阅", "停止实时", "stop_quote_stream")):
+            tool = "stop_quote_stream"
+        elif any(word in text for word in ("开始订阅", "打开订阅", "订上实时", "start_quote_stream")):
+            tool = "start_quote_stream"
+        elif any(word in text for word in ("实时行情", "订阅状态", "quote_stream_status")):
+            tool = "quote_stream_status"
         elif ("MES" in text.upper() and any(word in text for word in ("续", "追加", "加载", "extend"))) or any(
             word in text for word in ("续上MES", "MES日线", "续期货日线", "extend_mes_daily")
         ):
@@ -4130,7 +4224,16 @@ class Runtime:
         thought = ROUTE_THOUGHT_ZH.get(tool) or f"按本地规则走 {tool}。"
         yield {"type": "thought", "text": thought + "\n"}
         yield {"type": "tool", "name": tool}
-        if tool == "extend_us_equity_daily":
+        if tool == "start_quote_stream":
+            payload = self.start_quote_stream()
+            reply = format_quote_stream(payload)
+        elif tool == "stop_quote_stream":
+            payload = self.stop_quote_stream()
+            reply = format_quote_stream(payload)
+        elif tool == "quote_stream_status":
+            payload = self.quote_stream_status()
+            reply = format_quote_stream(payload)
+        elif tool == "extend_us_equity_daily":
             payload = self.extend_us_equity_daily()
             if payload.get("ok"):
                 web_n = int(payload.get("web_used_n") or 0)

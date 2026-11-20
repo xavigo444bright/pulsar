@@ -181,6 +181,12 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("list_catalog", "overview"))
             elif any(w in intent for w in ("优胜劣汰", "赛马", "开赛", "生成因子")):
                 picked = _prefer(keys, ("run_family_season", "start_research"))
+            elif any(w in intent for w in ("停止订阅", "关掉订阅", "停止实时", "stop_quote_stream")):
+                picked = _prefer(keys, ("stop_quote_stream", "quote_stream_status", "overview"))
+            elif any(w in intent for w in ("开始订阅", "打开订阅", "订上实时", "start_quote_stream")):
+                picked = _prefer(keys, ("start_quote_stream", "quote_stream_status", "overview"))
+            elif any(w in intent for w in ("实时行情", "订阅状态", "quote_stream_status")):
+                picked = _prefer(keys, ("quote_stream_status", "start_quote_stream", "overview"))
             elif ("mes" in intent and any(w in intent for w in ("续", "追加", "extend"))) or any(
                 w in intent for w in ("extend_mes_daily", "续期货日线")
             ):

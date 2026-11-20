@@ -9,7 +9,7 @@ from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.ports.market import Order
 from pulsar.research.fills import net_qty
 from pulsar.research.second_sandbox import parse_ts
-from pulsar.sleeves import SHORT_EQUITY_SLEEVE_ID, SLEEVE_BY_MARKET
+from pulsar.sleeves import SHORT_EQUITY_SLEEVE_ID, SLEEVE_BY_MARKET, quote_timeframe
 
 
 class Operator:
@@ -39,13 +39,15 @@ class Operator:
         sleeve = SLEEVE_BY_MARKET.get(market_id)
         costs = costs_for(sleeve) if sleeve else None
         promo_sleeve_id = SHORT_EQUITY_SLEEVE_ID if history_channel == "short_paper" else (sleeve.id if sleeve else None)
-        bars = market.candles(order.symbol, limit=800)
         try:
-            used = quote or (
-                quote_from_bars(order.side, bars, order.quantity, costs, urgent=urgent)
-                if costs is not None
-                else None
-            )
+            if quote is not None:
+                used = quote
+            elif costs is not None:
+                tf = quote_timeframe(sleeve.id) if sleeve else "1h"
+                bars = market.candles(order.symbol, timeframe=tf, limit=800)
+                used = quote_from_bars(order.side, bars, order.quantity, costs, urgent=urgent)
+            else:
+                used = None
         except ValueError as exc:
             return {"ok": False, "reason": str(exc), "sandbox": "second"}
         if used is None:

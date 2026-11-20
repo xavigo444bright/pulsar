@@ -17,6 +17,9 @@ ROUTE_THOUGHT_ZH = {
     "extend_us_equity_daily": "这句话要显式续上美股日线：只从本机最后一根往后追加，TWS 补不上再用公开网页日线，不开研究、不晋级。",
     "extend_mes_daily": "这句话要显式续上 MES 日线：只用纯 MES，不拼 ES，不开研究、不晋级。",
     "extend_btcusdt_hourly": "这句话要显式续上比特币小时线：走币安行情，不开主网、不晋级。",
+    "start_quote_stream": "这句话要显式打开实时行情长连接：只订当前关注名单，K线追加到短缓存。估计、报备、晋级、增量加载和第二沙箱都不会自己打开。",
+    "stop_quote_stream": "这句话要显式关掉实时行情长连接。",
+    "quote_stream_status": "这句话在问实时行情订阅有没有打开、订了哪些名字、短缓存续到哪一根。",
     "start_research": "这句话要开一轮本机研究循环。",
     "run_family_season": "这句话要开族内赛季：目录里的马挑战现任冠军。",
     "list_catalog": "这句话在问因子目录或自行挖掘：列出已登记的马，而不是说只能挖相对强弱。",
@@ -48,6 +51,9 @@ CHAT_TOOLS = {
     "extend_us_equity_daily": "Append US equity daily bars from the last local bar. History only. Not estimate, not promotion.",
     "extend_mes_daily": "Append MES daily bars from the last local MES bar. Pure MES. History only. Not estimate, not promotion.",
     "extend_btcusdt_hourly": "Append BTCUSDT hourly bars from Binance public klines. History only. Not estimate, not promotion.",
+    "start_quote_stream": "Start a long-lived watchlist quote stream into the realtime short cache. Not estimate, not promotion, not incremental load, not second sandbox.",
+    "stop_quote_stream": "Stop the watchlist quote stream.",
+    "quote_stream_status": "Show whether the watchlist quote stream is running, which names subscribed, and the short-cache cursor.",
     "start_research": "Run a published-catalog research cycle",
     "run_family_season": "Run the family horse race. RSI(14) is the seed champion and can lose.",
     "list_catalog": "List registered catalog horses. Mining is not RSI-only; the model cannot invent operators.",
@@ -181,6 +187,38 @@ def format_research(result: dict[str, Any]) -> str:
         f"本轮按信号记模拟成交 {len(fills)} 笔。仓位没变不加仓。晋升键是因子 × 资产线。"
         f"{brain}{extra}{gap_txt}"
     )
+
+
+def format_quote_stream(payload: dict[str, Any]) -> str:
+    running = bool(payload.get("running"))
+    subscribed = payload.get("subscribed") or []
+    missed = payload.get("not_subscribed") or []
+    names = [str(row.get("symbol") or "") for row in subscribed if row.get("symbol")]
+    miss_bits = [
+        f"{row.get('symbol')}（{row.get('reason')}）" for row in missed if row.get("symbol")
+    ]
+    cache = str(payload.get("cache_root") or "realtime/")
+    if running:
+        lines = [
+            f"实时行情长连接已打开。订上 {len(subscribed)} 个名字，没订上 {len(missed)} 个。",
+            "只订当前关注名单，写入短缓存，没有改研究日线或研究小时线，没有下单。",
+            f"短缓存在 {cache}。",
+        ]
+        if names:
+            lines.append("已订：" + "、".join(names[:12]) + ("…" if len(names) > 12 else "") + "。")
+        if miss_bits:
+            lines.append("没订上：" + "、".join(miss_bits[:8]) + "。通道不可用时没有假装收到新K线。")
+        return "\n".join(lines)
+    if payload.get("stopped"):
+        return "实时行情订阅已停止。短缓存还在，下次开始会从缓存最后一根接着追加。"
+    if missed and not subscribed:
+        lines = [
+            "实时行情没有订上。通道不可用时没有假装收到新K线。",
+            f"短缓存在 {cache}。",
+            "没订上：" + "、".join(miss_bits[:8]) + "。",
+        ]
+        return "\n".join(lines)
+    return "实时行情订阅没有打开。说「开始订阅」才会连上关注名单的长连接，K线写进短缓存，不会改研究档案。"
 
 
 def format_second_sandbox(payload: dict[str, Any]) -> str:

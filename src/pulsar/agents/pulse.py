@@ -128,7 +128,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "extend_btcusdt_hourly",
-            "description": "Append BTCUSDT hourly bars from Binance public klines after the last local hour. Does not invent daily or minute tapes. History only. Does not run during estimate, proposal, or promotion. No mainnet orders.",
+            "description": "Append BTCUSDT hourly bars from Binance public klines after the last local hour. Does not invent daily or minute tapes. History only. Does not run during estimate, proposal, or promotion. No mainnet orders. Does not start the quote stream.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -137,6 +137,30 @@ TOOLS: list[dict[str, Any]] = [
                     "freeze": {"type": "boolean", "description": "Mint a new research snapshot if any bars were appended. Never rewrites an old snapshot."},
                 },
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "start_quote_stream",
+            "description": "Start a long-lived watchlist quote stream. US names and MES use a TWS quotes connection; BTCUSDT uses the Binance public kline stream. Writes closed short-period bars only to the realtime short cache, appending after the last cached bar. Does not subscribe SCREEN, the mining universe, or extra local tapes. Does not rewrite research daily/hourly archives or frozen snapshots. Does not place orders. Estimate, proposal, promotion, incremental load, and second-sandbox advance must not call this. If TWS or Binance is down, record which names did not subscribe; do not invent bars.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "stop_quote_stream",
+            "description": "Stop the watchlist quote stream. Leaves the realtime short cache in place so the next start can resume from the last written bar.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "quote_stream_status",
+            "description": "Show whether the watchlist quote stream is running, which names subscribed or missed, and the short-cache cursor. Does not open TWS or Binance.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
     {
@@ -154,7 +178,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "advance_second_sandbox",
-            "description": "Human-explicit second-sandbox walk. Freeze already-paper horses at the research-window last bar, then fill on later real bars at the next open with slippage, impact, and commission. Does not run during estimate, proposal, promotion, or incremental load. Not a cron job. Does not send orders to Binance or IBKR. Does not open live.",
+            "description": "Human-explicit second-sandbox walk. Freeze already-paper horses at the research-window last bar, then fill on later real bars at the next open with slippage, impact, and commission. US equity and MES walk the research daily archive; BTCUSDT walks the research hourly archive. Does not read the realtime short cache or watchlist hourly. Does not run during estimate, proposal, promotion, or incremental load. Not a cron job. Does not send orders to Binance or IBKR. Does not open live. Does not start the quote stream.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1033,6 +1057,7 @@ class PulseAgent:
             "外环目标只有一个：优化量化策略，在模拟实盘里得到收益。"
             "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
             "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。衰减监控走 monitor_decay，默认两周，到期才跑，只告警。\n"
+            "实时行情长连接须用户显式 start_quote_stream / stop_quote_stream。估计、报备、晋级、增量加载、第二沙箱推进都不得自己打开订阅，也不得往短缓存写。\n"
             "不要把拧 memory_topk 当成进化。只有用户明确说停机时才调用 trip_kill。\n"
             f"{capacity_text}"
             f"{summary_text}"
