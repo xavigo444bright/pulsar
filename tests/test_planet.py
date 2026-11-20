@@ -11,6 +11,7 @@ from pulsar.markets.candles import cached_bars
 from pulsar.markets.registry import MarketRegistry
 from pulsar.markets.synthetic import generate_bars
 from pulsar.markets.sandbox import FirstSandboxReadOnly
+from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Bar, Order
 from pulsar.research.planet import (
     book_is_synthetic,
@@ -285,10 +286,29 @@ def test_stops_skip_synthetic_and_flatten_real_tape(tmp_path: Path):
     assert placed["fill"]["tape"] == "binance_public"
     assert placed["fill"]["price"] > 80000.0
     assert placed["sandbox"] == "second"
-    spot.candles = lambda symbol, timeframe="1h", limit=500: [
-        SimpleNamespace(ts=datetime(2026, 10, 22, 2, tzinfo=timezone.utc), open=76000.0, high=76000.0, low=76000.0, close=76000.0, volume=1000.0),
-        SimpleNamespace(ts=datetime(2026, 10, 22, 3, tzinfo=timezone.utc), open=76000.0, high=76000.0, low=76000.0, close=76000.0, volume=1000.0),
-    ]
+    TapeStore(tmp_path, "binance_spot").save(
+        "BTCUSDT",
+        "1h",
+        [
+            Bar(
+                ts=datetime(2026, 10, 22, 2, tzinfo=timezone.utc),
+                open=76000.0,
+                high=76000.0,
+                low=76000.0,
+                close=76000.0,
+                volume=1000.0,
+            ),
+            Bar(
+                ts=datetime(2026, 10, 22, 3, tzinfo=timezone.utc),
+                open=76000.0,
+                high=76000.0,
+                low=76000.0,
+                close=76000.0,
+                volume=1000.0,
+            ),
+        ],
+        tape="binance_public",
+    )
     fills = rt._apply_stops({"crypto_spot"})
     assert fills
     assert fills[0]["asteroid_id"] == live_id

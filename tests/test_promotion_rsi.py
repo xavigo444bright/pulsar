@@ -86,8 +86,7 @@ def test_same_factor_can_pass_one_sleeve_only(monkeypatch, tmp_path: Path):
     assert board[(probe, "us_equity")]["state"] == "rejected"
     assert board[(probe, "us_future")]["state"] == "rejected"
     freeze = rt.db.get_sandbox_freeze(f"ast_{probe}_crypto_spot")
-    assert freeze is not None
-    assert freeze["cutoff_ts"]
+    assert freeze is None
     assert not rt.markets.get("ibkr_equity").positions()
     assert not rt.markets.get("ibkr_futures").positions()
     denied = rt.operator.place(
