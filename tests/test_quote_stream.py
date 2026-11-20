@@ -5,7 +5,15 @@ from zoneinfo import ZoneInfo
 from pulsar.agents.agenda import accept_agenda
 from pulsar.config import Settings
 from pulsar.decision.rules import RuleDecisionPort
-from pulsar.markets.quote_stream import StreamSession, parse_binance_kline_event, subscription_targets
+from pulsar.markets.quote_stream import (
+    StreamSession,
+    StreamTarget,
+    _ibkr_fail_reason,
+    _open_binance_ws,
+    connect_ibkr_stream,
+    parse_binance_kline_event,
+    subscription_targets,
+)
 from pulsar.markets.realtime_cache import RealtimeCache
 from pulsar.markets.research_snapshot import freeze_research_bars
 from pulsar.markets.tapes import TapeStore
@@ -555,6 +563,88 @@ def test_agenda_allows_quote_stream_tools():
     parsed, err = accept_agenda({"steps": [{"tool": "start_quote_stream"}, {"tool": "quote_stream_status"}]})
     assert err is None
     assert parsed["steps"][0]["tool"] == "start_quote_stream"
+
+
+def test_binance_ws_skips_system_proxy(monkeypatch):
+    seen: dict = {}
+
+    class Dummy:
+        def close(self) -> None:
+            return None
+
+    def fake_connect(url, **kwargs):
+        seen["url"] = url
+        seen["kwargs"] = kwargs
+        return Dummy()
+
+    monkeypatch.setattr("websockets.sync.client.connect", fake_connect)
+    ws = _open_binance_ws("wss://data-stream.binance.vision/stream?streams=btcusdt@kline_1h")
+    assert seen["kwargs"].get("proxy") is None
+    ws.close()
+
+
+def test_ibkr_fail_reason_does_not_call_up_tws_when_handshake_stalls():
+    assert _ibkr_fail_reason(connected=False, subscribed=[], missed=[]) == "tws_unavailable"
+    assert (
+        _ibkr_fail_reason(
+            connected=True,
+            subscribed=[],
+            missed=[{"symbol": "SPY", "reason": "qualify_failed"}],
+        )
+        == "qualify_failed"
+    )
+    assert _ibkr_fail_reason(connected=True, subscribed=["SPY"], missed=[]) == "handshake_timeout"
+
+
+def test_ibkr_handshake_timeout_disconnects(monkeypatch, tmp_path: Path):
+    import threading
+
+    import pulsar.markets.quote_stream as qs
+
+    released = threading.Event()
+
+    class FakeIB:
+        def __init__(self) -> None:
+            self.disconnected = False
+
+        def disconnect(self) -> None:
+            self.disconnected = True
+            released.set()
+
+        def isConnected(self) -> bool:
+            return not self.disconnected
+
+        def qualifyContracts(self, *_args, **_kwargs):
+            released.wait(timeout=30)
+            raise RuntimeError("disconnected")
+
+    fake = FakeIB()
+    monkeypatch.setattr(qs, "IBKR_READY_TIMEOUT", 0.2)
+    monkeypatch.setattr(
+        "pulsar.markets.remote.ping_ibkr",
+        lambda *_a, **_k: {"ok": True, "host": "127.0.0.1"},
+    )
+    monkeypatch.setattr(
+        "pulsar.markets.remote.connect_ibkr_readonly",
+        lambda *_a, **_k: (fake, "127.0.0.1"),
+    )
+    target = StreamTarget(
+        sleeve_id="us_equity",
+        market_id="ibkr_equity",
+        channel="ibkr",
+        symbol="SPY",
+        timeframe="1h",
+        tape="ibkr",
+    )
+    session = connect_ibkr_stream(
+        [target],
+        {},
+        lambda *_a: None,
+        Settings(pulsar_data_dir=tmp_path, ibkr_enabled=False, pulsar_db_path=tmp_path / "p.db"),
+    )
+    assert session.ok is False
+    assert session.reason == "handshake_timeout"
+    assert fake.disconnected is True
 
 
 def test_closed_binance_kline_parses_open_kline_is_ignored():

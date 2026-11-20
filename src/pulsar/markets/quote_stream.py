@@ -26,6 +26,7 @@ BINANCE_STREAM_URLS = (
     "wss://stream.binance.com:9443/stream?streams={streams}",
 )
 SKIP_FUTURE_ROOTS = frozenset({"MNQ", "MNQ1", "NQ", "ES", "MES1"})
+IBKR_READY_TIMEOUT = 120.0
 OnBar = Callable[[str, str, Bar], None]
 Connector = Callable[[list["StreamTarget"], dict[str, datetime], OnBar], "StreamSession"]
 
@@ -321,8 +322,6 @@ def connect_ibkr_stream(
     box: dict[str, Any] = {"ib": None, "ok": False, "subscribed": [], "missed": []}
 
     def _run() -> None:
-        from ib_insync import ContFuture, Future, Stock, util
-
         from pulsar.markets.remote import (
             _ensure_asyncio_loop,
             _parse_ibkr_ts,
@@ -332,11 +331,14 @@ def connect_ibkr_stream(
         )
 
         _ensure_asyncio_loop()
+        from ib_insync import ContFuture, Future, Stock, util
         try:
             ib, _used = connect_ibkr_readonly(host, settings.ibkr_port, settings.ibkr_client_id, timeout=6.0)
             box["ib"] = ib
             by_bars: dict[int, StreamTarget] = {}
             for target in targets:
+                if stop.is_set():
+                    break
                 contract = _qualify_stream_contract(
                     ib,
                     target,
@@ -371,7 +373,7 @@ def connect_ibkr_stream(
                 by_bars[id(raw)] = target
                 box["subscribed"].append(target.symbol)
 
-            if not box["subscribed"]:
+            if stop.is_set() or not box["subscribed"]:
                 box["ok"] = False
                 ready.set()
                 return
@@ -406,20 +408,17 @@ def connect_ibkr_stream(
 
     thread = threading.Thread(target=_run, name="pulsar-ibkr-quote-stream", daemon=True)
     thread.start()
-    ready.wait(timeout=20)
+    ready.wait(timeout=IBKR_READY_TIMEOUT)
     if not box.get("ok"):
-        stop.set()
-        thread.join(timeout=5)
+        _stop_ibkr(stop, box, thread, timeout=15)
         missed = list(box.get("missed") or [])
-        connected = box.get("ib") is not None
-        reason = (
-            "qualify_failed"
-            if connected and missed and not box.get("subscribed")
-            else "tws_unavailable"
-        )
         return StreamSession(
             ok=False,
-            reason=reason,
+            reason=_ibkr_fail_reason(
+                connected=box.get("ib") is not None,
+                subscribed=list(box.get("subscribed") or []),
+                missed=missed,
+            ),
             channel="ibkr",
             missed=missed,
         )
@@ -455,7 +454,9 @@ def parse_binance_kline_event(payload: dict[str, Any]) -> tuple[str, Bar] | None
 def _open_binance_ws(url: str) -> Any:
     from websockets.sync.client import connect
 
-    return connect(url, open_timeout=6, close_timeout=2)
+    # Public kline stream. System SOCKS proxies need python-socks; REST ping
+    # already reaches Binance directly, so the socket must too.
+    return connect(url, open_timeout=6, close_timeout=2, proxy=None, legacy=True)
 
 
 def _close_quiet(ws: Any) -> None:
@@ -568,7 +569,12 @@ def _ibkr_stream_duration(since: datetime | None) -> str:
     return "1 M"
 
 
-def _stop_ibkr(stop: threading.Event, box: dict[str, Any], thread: threading.Thread) -> None:
+def _stop_ibkr(
+    stop: threading.Event,
+    box: dict[str, Any],
+    thread: threading.Thread,
+    timeout: float = 5,
+) -> None:
     stop.set()
     ib = box.get("ib")
     if ib is not None:
@@ -576,7 +582,15 @@ def _stop_ibkr(stop: threading.Event, box: dict[str, Any], thread: threading.Thr
             ib.disconnect()
         except Exception:  # noqa: BLE001
             pass
-    thread.join(timeout=5)
+    thread.join(timeout=timeout)
+
+
+def _ibkr_fail_reason(*, connected: bool, subscribed: list[str], missed: list[Any]) -> str:
+    if connected and missed and not subscribed:
+        return "qualify_failed"
+    if connected:
+        return "handshake_timeout"
+    return "tws_unavailable"
 
 
 def _unavailable_reason(channel: str) -> str:
