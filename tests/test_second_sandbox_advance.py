@@ -412,6 +412,10 @@ def test_advance_uses_local_tape_not_live_or_synthetic(tmp_path: Path, monkeypat
     assert parse_ts(freeze["last_replay_ts"]).date() != date(2026, 11, 19)
     assert out["fills"]
     assert out["venue_touched"] is False
+    tapes = {str(row.get("tape") or "") for row in out["fills"]}
+    assert tapes
+    assert "synthetic" not in tapes
+    assert tapes <= {"binance_stored", "binance_public"}
 
 
 def test_first_sandbox_still_refuses_orders(tmp_path: Path):

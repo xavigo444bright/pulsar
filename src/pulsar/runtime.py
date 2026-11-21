@@ -1598,6 +1598,7 @@ class Runtime:
                 costs=costs,
                 current_qty=current,
                 unit=unit,
+                tape=str(packed.get("tape") or ""),
             )
             last_replay = replay_ts or last_replay
             next_pending[symbol] = waiting
@@ -1656,7 +1657,14 @@ class Runtime:
                 continue
             side, qty = planned
             for step in order_slices(qty, unit):
-                quote = quote_fill(side, bars[-1], step, costs, urgent=True)
+                quote = quote_fill(
+                    side,
+                    bars[-1],
+                    step,
+                    costs,
+                    urgent=True,
+                    tape=str(packed_flat.get("tape") or ""),
+                )
                 placed = self.operator.place(
                     sleeve.market_id,
                     Order(
@@ -2058,7 +2066,14 @@ class Runtime:
                 side, size = planned
                 costs = costs_for(sleeve)
                 for step in order_slices(size, unit):
-                    quote = quote_fill(side, bars[-1], step, costs, urgent=True)
+                    quote = quote_fill(
+                        side,
+                        bars[-1],
+                        step,
+                        costs,
+                        urgent=True,
+                        tape=str(packed.get("tape") or ""),
+                    )
                     placed = self.operator.place(
                         sleeve.market_id,
                         Order(

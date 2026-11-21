@@ -457,6 +457,8 @@ def test_second_sandbox_uses_research_daily_not_watchlist_hourly_or_short_cache(
     out = rt.advance_second_sandbox(asteroid_id="ast_rsi14_mr_us_equity")
     assert out["fills"]
     assert "1h" not in candle_tf
+    assert all(str(row.get("tape") or "") in {"ibkr_stored", "ibkr"} for row in out["fills"])
+    assert all(str(row.get("tape") or "") != "synthetic" for row in out["fills"])
     prices = [float(row["price"]) for row in out["fills"]]
     assert all(price not in {9_999.0, 8_888.0} for price in prices)
     assert all(abs(price - 9_999.0) > 1 for price in prices)
@@ -492,6 +494,8 @@ def test_second_sandbox_btc_uses_research_hourly_not_short_cache(tmp_path: Path,
     monkeypatch.setattr("pulsar.runtime.combine_raw", lambda signs, style: 1.0)
     out = rt.advance_second_sandbox(asteroid_id="ast_rsi14_mr_crypto_spot")
     assert out["fills"]
+    assert all(str(row.get("tape") or "") in {"binance_stored", "binance_public"} for row in out["fills"])
+    assert all(str(row.get("tape") or "") != "synthetic" for row in out["fills"])
     freeze = rt.db.get_sandbox_freeze("ast_rsi14_mr_crypto_spot")
     assert parse_ts(freeze["last_replay_ts"]) == research[-1].ts
     assert parse_ts(freeze["last_replay_ts"]).date() != date(2026, 11, 19)

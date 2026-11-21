@@ -8,6 +8,7 @@ from pulsar.markets.sandbox import SandboxQuote, costs_for, quote_from_bars
 from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.ports.market import Order
 from pulsar.research.fills import net_qty
+from pulsar.markets.tapes import stored_label
 from pulsar.research.second_sandbox import parse_ts
 from pulsar.sleeves import SHORT_EQUITY_SLEEVE_ID, SLEEVE_BY_MARKET, quote_timeframe
 
@@ -74,11 +75,12 @@ class Operator:
         fill_ts = parse_ts(used.fill_ts) or datetime.now(timezone.utc)
         fill = book.fill(order, price, getattr(market, "asset_class", "crypto_spot"), ts=fill_ts)
         fill.mode = "sim"  # type: ignore[assignment]
-        tape = getattr(market, "tape_source", None) or fill.tape
+        quoted_tape = str(getattr(used, "tape", "") or "").strip()
+        tape = stored_label(quoted_tape) if quoted_tape else (getattr(market, "tape_source", None) or fill.tape)
         dumped = fill.model_dump()
-        dumped["tape"] = tape
         dumped["asteroid_id"] = order.asteroid_id
         dumped.update(used.as_order_fields())
+        dumped["tape"] = tape
         self.db.add_order(
             {
                 "id": fill.order_id,

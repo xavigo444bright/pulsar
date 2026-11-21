@@ -233,6 +233,7 @@ def walk_intents(
     costs: SandboxCosts,
     current_qty: float,
     unit: float,
+    tape: str | None = None,
 ) -> tuple[list[SandboxIntent], dict[str, Any] | None, str | None]:
     """Causal walk: signal on bar t, fill on t+delay at that bar's open plus costs."""
     delay = max(1, int(costs.delay_bars))
@@ -260,6 +261,7 @@ def walk_intents(
                             size,
                             costs,
                             signal_ts=str(waiting.get("signal_ts") or ""),
+                            tape=tape,
                         )
                         intents.append(
                             SandboxIntent(

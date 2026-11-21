@@ -37,6 +37,7 @@ class SandboxQuote:
     sandbox: str = "second"
     venue_touched: bool = False
     urgent: bool = False
+    tape: str = ""
 
     def as_order_fields(self) -> dict[str, Any]:
         return {
@@ -79,6 +80,7 @@ def quote_fill(
     *,
     signal_ts: str | None = None,
     urgent: bool = False,
+    tape: str | None = None,
 ) -> SandboxQuote:
     mid = bar_px(fill_bar, prefer_open=not urgent)
     volume = max(float(getattr(fill_bar, "volume", 0) or 0), 1e-9)
@@ -98,6 +100,7 @@ def quote_fill(
         signal_ts=signal_ts,
         fill_ts=_iso(getattr(fill_bar, "ts", None)),
         urgent=urgent,
+        tape=str(tape or ""),
     )
 
 
