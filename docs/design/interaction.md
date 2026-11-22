@@ -187,13 +187,40 @@
          `#backtest-factors`：每个因子同一风格、同一窗口独立走步（公式一行 + 收益/Sharpe）。Python 只在策略节 `#asteroid-formulas`。Caption 写明风格和日子。不是组合盈亏
          同列 #backtest-universe：同资产线其它标的独立行（标的 收益 Sharpe 回撤 盘源）。Caption「同资产线独立走步，不是组合盈亏。」D007：不跨资产线合成
          成交 #backtest-trades：方向 · 开/平 · 价 · 持有根数 · 盈亏%。未平仓标「未平」。空：「这段没有成交。」
-         `#backtest-style` 保守/激进与策略节同步。`#backtest-presets` 含 1个月 / 3个月 / 全部 / 自选（自选按下时日期生效）。`#backtest-span-hint` 写 ISO 起止。按钮 #asteroid-backtest「回测」紧挨日期，≥44px。POST 带当前纸上的 style / 止盈止损 / window，不必先保存。不 POST /v1/research，不打开主网，不打到模拟实盘总账
+         `#backtest-style` 保守/激进与策略节同步。`#backtest-presets` 含 1个月 / 3个月 / 6个月 / 全部 / 自选（自选按下时日期生效）。点近六个月是同一套走步切出这一段看，不是假装世界从六个月前才开始；相对强弱用这段之前的 K 线算。美股按整股。`#backtest-span-hint` 写 ISO 起止。按钮 #asteroid-backtest「回测」紧挨日期，≥44px。POST 带当前纸上的 style / 止盈止损 / window，不必先保存。不 POST /v1/research，不打开主网，不打到模拟实盘总账
        空节保留标题 +「草案」，不编造成交、不合成盈亏、不发明价格
        复盘可写「合成盘口」vs「真K线」，缺字段走空态
-       真实 id：可改名称与假设（PATCH /v1/asteroids/{id}）；保存（#asteroid-save）一并写入风格 / 止盈止损；组合行星还可改 factor_ids。对这颗的研究只留「针对挖掘」：POST /v1/research {asteroid_id} 本机立刻跑一轮，失败则切回脉冲说「开始研究」。会写复盘。玻璃胶囊呈按下/忙碌，不另加 chrome。不打开主网。界面不把「针对挖掘」打到正在跑的模拟实盘总账。审视层不放 Grok Bot，也不再画 `#asteroid-grokbot`。递归自我改进是整台代理一轮，不挂在这一颗上
+       真实 id：可改名称与假设（PATCH /v1/asteroids/{id}）；保存（#asteroid-save）一并写入风格 / 止盈止损；组合行星还可改 factor_ids。策略页不再放挖掘按钮，也不改成「重新对照」。对照现在最好的那一匹走脉冲唤醒或说「开始研究」。挖掘节仍展示已有记录（miningCopy 口径不变）。复盘写这一颗的模拟实盘对照（现金、持仓用同一套 `.book-table`：买卖标记、完整标的、美股整数股、成本 / 现价 / 盈亏；冻住后买卖同样只留买卖标记），由服务自行跟着研究日线/小时线推进。不打开主网。审视层不放 Grok Bot，也不再画 `#asteroid-grokbot`。递归自我改进是整台代理一轮，不挂在这一颗上
   → Esc / 关闭 / 点遮罩：回到等大网格
   → prefers-reduced-motion：无放大动画、无透视旋转；策略簇不加额外动效；凸面静帧仍在
 ```
+
+**审视层底栏（卡片底，不盖仓）**
+
+`.sheet-dialog.asteroid-expanded` 是竖排 flex：`.asteroid-sheet-body` 中间滚动，`#asteroid-actions` 贴在对话框底部（卡片底栏）。两键随审视层走，是卡片的一部分，不是盖在仓表上的 sticky 条。
+
+```
+打开真实小行星
+  → 对话框 overflow:hidden；滚动只发生在 .asteroid-sheet-body
+  → #asteroid-actions 在 flex 底，position:static，不 sticky、不罩行
+  → 滚动区自己滚到底；仓表最后一行完整可见，不被底栏挡住
+  → 草案行星：#asteroid-actions[hidden]，底栏不占位
+钉到脉冲 / 保存
+  → 两颗 ghost 胶囊：min-height / height = --hit 44px，padding 0 12px（--sheet-action-pad-x），gap 8px（--sheet-action-gap）
+  → 都有 1px 边（ghost 用描边色），所以看起来一样大
+  → 不要第三颗「针对挖掘」，也不要改成「重新对照」
+  → 底栏右对齐、紧凑；发丝顶边即可。不要一条不透明宽工具条
+点按 ≥ 44px。不打开主网。
+```
+
+**仓表对齐（复盘 + 冻住小面板）**
+
+「冻住时带着的仓」「现在持仓」「冻住之后的买卖」包在同一个 `.book-stack` 里，共用 `--book-cols`：买卖 / 标的 / 股数 / 金额三列。能 subgrid 就让几张表走同一组轨道。不要每张表自己 `max-content`。
+
+- 一颗小行星已经是一条资产线：仓表、成交表每行只留 `.side-mark` 买/卖。不要再贴 `.asteroid-badge`（美股角标也是向上折线，会看成两个箭头）。
+- 标的完整可见，禁止省略号裁代码。
+- 股数列宽按「n 股」锁定（`--book-qty` 4em）。「少于 1 股」只许在格内折行，不许把整列撑歪。碎股以后由开发者挤掉；布局先别被长文案撑碎。
+- 行高 ≥44px。窄了外层横向滚，不裁 SPY / GOOGL。
 
 ### 5. 明确不做的流程
 
@@ -278,7 +305,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
   → 展开：
        第一沙箱 · 只拉真K线（sandbox.first 有附注才追加，不替换固定句）
        第二沙箱 · 冻住后的新真K线才买卖实测
-       冻住名单 sandbox.freezes[]（空则写还没有冻住的策略）
+       冻住名单 sandbox.freezes[]：每条可展开小面板，看手头现金/权益、冻住时带着的仓、现在持仓、冻住之后的买卖（空则写还没有冻住的策略）。持仓与冻住时带着的仓、审视层复盘共用 `.book-stack` + `.book-table`：买卖图标 · **完整标的**（禁止省略号裁成 S...）· **股数**（自己的列，不塞进标的）· 成本 · 现价 / 成交价 · 盈亏 / 佣金 / 时间。不要每行再贴资产线角标。美股优先行上 `shares`，没有则把 `quantity` 四舍五入成整数，单位「股」；绝对值 < 0.5 的碎股写「少于 1 股」，只在股数列内折行，不撑列宽。行高 ≥44px。溪水底，不是黑底终端。
        持仓（三条资产线分账，属于第二沙箱）
        成交复盘（orders/fills 里 sandbox=second；没标则算第二沙箱）
        审计
@@ -290,8 +317,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
   → 复盘空态退回：还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。
 
 成交行
-  → 标的 · 方向 · 数量 · 成交价
-  → 有字段才追加：沙箱名 · 延迟 n 根（0 根写当根成交）· 滑点 n bp · 佣金 fee · 中间价 mid_price
+  → 买卖图标 · 资产线角标 · 标的（完整代码，GOOGL / SPY 不得裁成 G... / S...）· 股数（美股写整数「n 股」，优先 `shares`）· 成交价 · 佣金 · 时间
+  → 有字段才追加：沙箱名 · 延迟 n 根（0 根写当根成交）· 滑点 n bp · 中间价 mid_price
   → 不编造成交、不打开主网、不画下单 CTA
 ```
 
@@ -394,7 +421,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 
 - 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → 币种 → 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → 币种 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。状态图标不进 Tab。容量圆只读，不进 Tab。唤醒钮在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。
 - 小行星按钮是原生 `button`。脉冲选中用 `aria-pressed`；自转展开用 `aria-expanded`。审视层 `role="dialog"`，Esc / 关闭 / 遮罩退出。角标装饰 `aria-hidden`；市场名只在 `aria-label`。策略风格是两键 `aria-pressed` 分段；止损 / 止盈有可见 label；`.leg-chip` 用原生 checkbox（视觉隐藏、命中整颗胶囊）。组合芯片装饰 `aria-hidden`，卡 `aria-label` 含「组合」。`#backtest-packet` 有报告才进 Tab（文案「下载走步包」，命中 ≥44px）。`#backtest-months` 格内写带符号的净收益，颜色不是唯一通道；月格不进 Tab。
-- 固定顶栏不得挡住焦点（WCAG 2.2 Focus Not Obscured）：`scroll-padding-top` 与 spacer 同步 `--chrome-offset`。
+- 固定顶栏不得挡住焦点（WCAG 2.2 Focus Not Obscured）：`scroll-padding-top` 与 spacer 同步 `--chrome-offset`。审视层底栏同样不得挡住焦点：`#asteroid-actions` 贴在卡片底，不 sticky 盖在仓行上。
 - 分段按钮：`aria-pressed` 匹配可见选中态。Composer chrome 是 `#pulse-model` + `#pulse-context` + `#pulse-self-improve`。容量圆 `role="meter"`，不是按钮，不要 `aria-pressed`。不要为调教再加一层种类钮。
 - 装饰光斑 / 色点：`aria-hidden="true"`。
 - 停机对话框：`role="alertdialog"`，Esc / 取消关闭，破坏性靠右。
@@ -487,7 +514,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 | 待分资产线 | 晋升行缺少资产线，不能并入任一列。 |
 | 默认关注 | 默认关注（占位，不是券商数据） |
 | 草案 | 草案 |
-| 审视动作 | 钉到脉冲 · 保存 · 针对挖掘 |
+| 审视动作 | 钉到脉冲 · 保存 |
+| 挖掘空态 | 还没有挖掘记录。对照现在最好的那一匹走脉冲唤醒或说「开始研究」，赢了才会写到这里。 |
 
 ---
 
@@ -526,13 +554,13 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 | 字段 | 用途 |
 | --- | --- |
 | `overview.asteroids[]` | `{id,name,default_name,hypothesis_locked,sleeve_id,factor_id,factor_ids,style,stop_loss_pct,take_profit_pct,mix,state,hypothesis,mining_next}`。脉冲空态画等大卡排；自转画等大卡网格。`default_name` 用于判断是否剥掉资产线后缀。`mix: true` 的 `ast_mix_*` 是另开的组合卡，不是跨资产线合仓 |
-| `GET /v1/asteroids/{id}` | `{ok, asteroid, promotion, evaluations, mining, last_backtest}`。`asteroid.default_name` 与 `asteroid.mining` 同步下发。审视层：假设 ← hypothesis；策略 ← `style` / `stop_loss_pct` / `take_profit_pct` / `factor_ids` / `mix`；回测 ← `last_backtest.metrics`（见下表）；挖掘 ← `mining.narrative`（若有）否则 evidence/promotion；复盘 ← evaluations。缺则草案（策略整节隐藏）。总览仍可剥掉曲线 |
+| `GET /v1/asteroids/{id}` | `{ok, asteroid, promotion, evaluations, mining, last_backtest, sandbox}`。`asteroid.default_name` 与 `asteroid.mining` 同步下发。审视层：假设 ← hypothesis；策略 ← `style` / `stop_loss_pct` / `take_profit_pct` / `factor_ids` / `mix`；回测 ← `last_backtest.metrics`（见下表）；挖掘 ← `mining.narrative`（若有）否则 evidence/promotion 与对照现任冠军；复盘 ← `sandbox` 这一颗的模拟实盘对照（现金、持仓、冻住后买卖）。缺则草案（策略整节隐藏）。总览仍可剥掉曲线 |
 | `PATCH /v1/asteroids/{id}` | `{name, hypothesis, style, stop_loss_pct, take_profit_pct}` 保存；组合行星可带 `factor_ids`。草案行星不调用 |
 | `POST /v1/asteroids` | 种子上「组成新行星」：同资产线至少两个目录因子。成功打开新的 `ast_mix_*` 卡 |
-| `POST /v1/research {asteroid_id}` | 自转「针对挖掘」。旧进程若不收 body，界面回落到脉冲「开始研究」 |
+| `POST /v1/research {asteroid_id}` | 脉冲研究入口（唤醒 / 说「开始研究」），不是小行星底栏。策略页不再放挖掘按钮。旧进程若不收 body，脉冲仍说「开始研究」 |
 | `POST /v1/chat {message, asteroid_id?}` | 脉冲对准后附带 id，**不改写原文**（避免「小行星」抢走停机路由）。`start_research` 已用该 id 钉对；其它工具仍忽略 |
 
-**展示字段：** `overview.asteroids[].default_name` 判断种子名并剥掉资产线后缀。`GET /v1/asteroids/{id}` 的 `mining.narrative` 填挖掘节；尚未本机针对挖掘时回退 evidence/promotion。复盘由「针对挖掘」写入。`hypothesis_locked` 总览和详情都有。聊天 `asteroid_id` 已附带。缺失不编造券商盘口。界面不再画 Grok Bot。
+**展示字段：** `overview.asteroids[].default_name` 判断种子名并剥掉资产线后缀。`GET /v1/asteroids/{id}` 的 `mining.narrative` 填挖掘节；尚无挖掘记录时回退 evidence/promotion，空态指向脉冲唤醒 / 「开始研究」。复盘读这一颗的 `sandbox`（冻住后的模拟实盘），不把挖掘对照现任冠军写进复盘。`hypothesis_locked` 总览和详情都有。聊天 `asteroid_id` 已附带。缺失不编造券商盘口。界面不再画 Grok Bot。
 
 聊天 POST `/v1/chat` `{message, asteroid_id?}` 返回 `{tool, reply, data, trace?}`，也可 SSE：`thought` 文本追加进 `.thinking-body`，`tool` 写成句子（如「调用 …」）而不是列表。脉冲用 `tool`+`data` 画线程内事实卡。调教从对话正向经验和调试过程摘取，自动进系统提示；界面不渲染列表，也不提供钉住 / 退役。若仍下发 `memory` 展示字段则忽略，不要铺进 composer。不要把原始 JSON 铺进气泡。不要提供从聊天打开 LIVE 的字段或按钮。
 
@@ -590,7 +618,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 

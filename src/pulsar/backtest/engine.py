@@ -72,6 +72,67 @@ def run_signal(
     )
 
 
+def slice_result(
+    result: BacktestResult,
+    start: int,
+    end: int,
+    periods_per_year: float,
+) -> BacktestResult:
+    """Report one calendar window of a walk that already used earlier bars."""
+
+    n = len(result.equity)
+    i0 = max(0, int(start))
+    i1 = min(n, int(end))
+    if i0 <= 0 and i1 >= n:
+        return result
+    if i1 <= i0:
+        empty = np.zeros(0, dtype=float)
+        return BacktestResult(
+            equity=empty,
+            equity_gross=empty,
+            returns=empty,
+            returns_gross=empty,
+            sharpe=0.0,
+            sharpe_gross=0.0,
+            turnover=0.0,
+            max_drawdown=0.0,
+            max_drawdown_gross=0.0,
+            trades=0,
+            bars=0,
+            pos=empty,
+            fee_paid=0.0,
+            cost_drag=0.0,
+        )
+    equity = np.asarray(result.equity[i0:i1], dtype=float)
+    equity_gross = np.asarray(result.equity_gross[i0:i1], dtype=float)
+    origin = float(equity[0]) if len(equity) and equity[0] else 1.0
+    gorigin = float(equity_gross[0]) if len(equity_gross) and equity_gross[0] else 1.0
+    equity = equity / origin
+    equity_gross = equity_gross / gorigin
+    returns = np.asarray(result.returns[i0:i1], dtype=float)
+    returns_gross = np.asarray(result.returns_gross[i0:i1], dtype=float)
+    pos = np.asarray(result.pos[i0:i1], dtype=float)
+    turnover = np.abs(np.diff(pos, prepend=0.0))
+    total_gross = float(equity_gross[-1] - 1.0) if len(equity_gross) else 0.0
+    total_net = float(equity[-1] - 1.0) if len(equity) else 0.0
+    return BacktestResult(
+        equity=equity,
+        equity_gross=equity_gross,
+        returns=returns,
+        returns_gross=returns_gross,
+        sharpe=float(_sharpe(returns, periods_per_year)),
+        sharpe_gross=float(_sharpe(returns_gross, periods_per_year)),
+        turnover=float(turnover.mean()) if len(turnover) else 0.0,
+        max_drawdown=float(_max_drawdown(equity)),
+        max_drawdown_gross=float(_max_drawdown(equity_gross)),
+        trades=int(np.sum(turnover > 0)),
+        bars=len(equity),
+        pos=pos,
+        fee_paid=float(np.sum(np.abs(returns_gross - returns))) if len(returns) else 0.0,
+        cost_drag=float(total_gross - total_net),
+    )
+
+
 def walk_forward(
     close: np.ndarray,
     signal: np.ndarray,

@@ -163,7 +163,12 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert "选股宇宙" in home.text
     assert "挖因子宇宙" in home.text
     assert 'id="sec-backtest"' in home.text
+    assert 'id="sec-mining"' in home.text
+    assert 'id="asteroid-save"' in home.text
+    assert 'id="asteroid-pin"' in home.text
     assert 'id="asteroid-backtest"' in home.text
+    assert 'id="asteroid-mine"' not in home.text
+    assert "针对挖掘" not in home.text
     assert 'id="backtest-meta"' in home.text
     assert 'id="backtest-trades"' in home.text
     assert 'id="backtest-benchmarks"' in home.text

@@ -1,8 +1,10 @@
 """Point-in-time US equity universe. Exact dates, not approximate search.
 
-The mining universe is the wide sample. The selection universe is the
-watchlist. Promotion still uses the sleeve primary (SPY). Delisted names
-stay in the archive. TWS gaps are recorded; bars are never invented.
+The mining universe is the wide sample. The selection stamp is the
+watchlist (quote subscription). US equity strategies pick among local
+research dailies; they are not caged to the watchlist or SCREEN.
+Delisted names stay in the archive. TWS gaps are recorded; bars are never
+invented.
 
 RSI in this module means Recursive Self-Improvement. The seed momentum
 indicator is RS Index(14).
@@ -473,7 +475,7 @@ def listed_from_for_symbol(
 
 
 def selection_symbols(sleeve_id: str = "us_equity") -> tuple[str, ...]:
-    """选股宇宙：关注名单。晋升主标的仍是该资产线的主标的。"""
+    """关注名单戳记。美股策略实际挑选见 local_picking_names。"""
 
     return tuple(WATCHLISTS.get(sleeve_id) or ())
 

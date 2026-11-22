@@ -97,6 +97,30 @@ def slice_bars(bars: list[Bar], start: datetime, end: datetime) -> list[Bar]:
     return out
 
 
+def window_indices(
+    stamps: list[datetime],
+    start: datetime | None,
+    end: datetime | None,
+) -> tuple[int, int]:
+    """Inclusive date span on a bar series. None means keep that edge."""
+
+    n = len(stamps)
+    if n == 0:
+        return 0, 0
+    if start is None and end is None:
+        return 0, n
+    i0, i1 = 0, n
+    if start is not None:
+        begin = _aware(start).date()
+        while i0 < i1 and _aware(stamps[i0]).date() < begin:
+            i0 += 1
+    if end is not None:
+        finish = _aware(end).date()
+        while i1 > i0 and _aware(stamps[i1 - 1]).date() > finish:
+            i1 -= 1
+    return i0, i1
+
+
 def fetch_limit(timeframe: str, window: dict[str, Any]) -> int:
     start = _aware(window["start"])
     end = _aware(window["end"])

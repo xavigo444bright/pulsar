@@ -3,9 +3,10 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pytest
 
-from pulsar.backtest.engine import monthly_returns, run_signal, walk_forward
+from pulsar.backtest.engine import monthly_returns, run_signal, slice_result, walk_forward
 from pulsar.backtest.planet import evaluate_planet
 from pulsar.markets.synthetic import bars_to_arrays, generate_bars
+from pulsar.ports.market import Bar
 from pulsar.research.rsi.family import signal_from_spec, warmup_bars
 from pulsar.research.rsi.formula import public_factor
 from pulsar.research.rsi.miner import candidate_universe
@@ -109,3 +110,62 @@ def test_warmup_volume_and_stoch():
     stoch = next(s for s in candidate_universe() if s.kind == "stoch_rsi")
     assert warmup_bars(vol) == 20
     assert warmup_bars(stoch) == 28
+
+
+def test_slice_result_rebases_and_counts_an_inherited_position():
+    close = np.linspace(100.0, 110.0, 40)
+    signal = np.ones(40)
+    full = run_signal(close, signal, fee_bps=0.0, next_bar=True, periods_per_year=252)
+    window = slice_result(full, 20, 40, 252.0)
+    assert window.bars == 20
+    assert window.equity[0] == pytest.approx(1.0)
+    assert window.trades >= 1
+    assert window.max_drawdown >= 0
+
+
+def _crash_then_flat(n_crash: int = 80, n_flat: int = 120) -> list[Bar]:
+    start = datetime(2025, 1, 1, tzinfo=timezone.utc)
+    px = 100.0
+    bars: list[Bar] = []
+    for i in range(n_crash):
+        px *= 0.97
+        ts = start + timedelta(days=i)
+        bars.append(Bar(ts=ts, open=px, high=px, low=px, close=px, volume=1.0))
+    for i in range(n_flat):
+        ts = start + timedelta(days=n_crash + i)
+        bars.append(Bar(ts=ts, open=px, high=px, low=px, close=px, volume=1.0))
+    return bars
+
+
+def test_windowed_backtest_keeps_a_position_opened_before_the_window():
+    bars = _crash_then_flat()
+    cut = bars[80].ts
+    cold = evaluate_planet(
+        ["rsi14_mr"],
+        bars[80:],
+        1.0,
+        "aggressive",
+        symbol="SPY",
+        sleeve_id="us_equity",
+        timeframe="1d",
+        tape="ibkr",
+        stop_loss_pct=0.0,
+        take_profit_pct=0.0,
+    )
+    warm = evaluate_planet(
+        ["rsi14_mr"],
+        bars,
+        1.0,
+        "aggressive",
+        symbol="SPY",
+        sleeve_id="us_equity",
+        timeframe="1d",
+        tape="ibkr",
+        stop_loss_pct=0.0,
+        take_profit_pct=0.0,
+        window_start=cut,
+    )
+    assert warm.metrics["bar_count"] == len(bars[80:])
+    assert str(warm.metrics["first_ts"])[:10] == cut.date().isoformat()
+    assert warm.metrics["trades"] >= 1
+    assert warm.metrics["exposure"] > (cold.metrics.get("exposure") or 0)

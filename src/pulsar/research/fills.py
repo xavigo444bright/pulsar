@@ -9,6 +9,26 @@ from pulsar.research.rsi.family import FactorSpec, signal_from_spec
 SLICE_PCT = 0.01
 
 
+def lot_qty(sleeve_id: str, qty: float) -> float:
+    """US stocks are whole shares. A clip that wants a fill is at least one share."""
+
+    raw = float(qty)
+    if raw <= 0:
+        return 0.0
+    if sleeve_id == "us_equity":
+        return float(max(1, int(raw + 0.5)))
+    return raw
+
+
+def flatten_us_equity_odd_lot(current_qty: float) -> tuple[str, float] | None:
+    """Dump a US leftover under one share. Does not change plan_fill's 0.25 band."""
+
+    qty = float(current_qty)
+    if abs(qty) < 1e-12 or abs(qty) >= 1.0:
+        return None
+    return ("sell" if qty > 0 else "buy"), abs(qty)
+
+
 def tradable_sign(raw: float, asset_class: str) -> int:
     """Futures may short. Spot and equity only flatten when the signal is negative."""
     if raw > 0:

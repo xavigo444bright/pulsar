@@ -178,7 +178,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "advance_second_sandbox",
-            "description": "Human-explicit second-sandbox walk. Freeze already-paper horses at the research-window last bar, then fill on later real bars at the next open with slippage, impact, and commission. US equity and MES walk the research daily archive; BTCUSDT walks the research hourly archive. Does not read the realtime short cache or watchlist hourly. Does not run during estimate, proposal, promotion, or incremental load. Not a cron job. Does not send orders to Binance or IBKR. Does not open live. Does not start the quote stream.",
+            "description": "Walk frozen paper horses on new research bars at the next open with slippage, impact, and commission. The running server also follows those tapes on its own. US equity and MES walk the research daily archive; BTCUSDT walks the research hourly archive. Does not read the realtime short cache or watchlist hourly. Estimate, proposal, promotion, and incremental load still do not fill by themselves. Does not send orders to Binance or IBKR. Does not open live. Does not start the quote stream.",
             "parameters": {
                 "type": "object",
                 "properties": {

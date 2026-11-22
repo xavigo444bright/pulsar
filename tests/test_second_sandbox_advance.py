@@ -120,6 +120,9 @@ def test_pulse_dispatch_advances_second_sandbox(tmp_path: Path, monkeypatch):
     assert out["venue_touched"] is False
     assert out["hard_stop"] is False
     assert out["fills"]
+    followed = rt.follow_second_sandbox(extend=False)
+    assert followed["followed"] is True
+    assert followed["venue_touched"] is False
 
 
 def test_estimate_proposal_and_promotion_do_not_fill(tmp_path: Path):

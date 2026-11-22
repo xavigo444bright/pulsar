@@ -165,7 +165,7 @@ def watchlist_for(sleeve_id: str, extras: tuple[str, ...] | list[str] = ()) -> t
 
 
 def selection_universe(sleeve_id: str, extras: tuple[str, ...] | list[str] = ()) -> tuple[str, ...]:
-    """选股宇宙：关注名单。不要用挖因子宽样本覆盖它。"""
+    """关注名单。实时订阅用这份。美股策略买卖不锁在这里，见本机研究日线。"""
 
     return watchlist_for(sleeve_id, extras)
 

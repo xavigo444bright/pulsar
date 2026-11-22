@@ -113,6 +113,57 @@ class PaperBook:
         self.mark(order.symbol, price)
         return fill
 
+    def apply_recorded(
+        self,
+        *,
+        symbol: str,
+        side: str,
+        quantity: float,
+        price: float,
+        fee: float,
+        asset_class: str,
+        ts: datetime | None = None,
+    ) -> None:
+        """Rebuild the book from a saved fill. Uses the recorded fee, does not invent a new ticket."""
+
+        qty = float(quantity)
+        px = float(price)
+        fee_n = float(fee or 0)
+        if not symbol or qty <= 0:
+            return
+        notional = qty * px
+        signed = qty if str(side).lower() in {"buy", "long"} else -qty
+        pos = self._positions.get(symbol) or Position(
+            symbol=symbol,
+            quantity=0.0,
+            avg_price=px,
+            market_id=self.market_id,
+            asset_class=asset_class,  # type: ignore[arg-type]
+        )
+        realized = 0.0
+        if pos.quantity == 0 or (pos.quantity > 0 and signed > 0) or (pos.quantity < 0 and signed < 0):
+            new_qty = pos.quantity + signed
+            if abs(new_qty) > 1e-12:
+                pos.avg_price = (pos.avg_price * abs(pos.quantity) + px * abs(signed)) / abs(new_qty)
+            pos.quantity = new_qty
+        else:
+            close_qty = min(abs(signed), abs(pos.quantity))
+            realized = (px - pos.avg_price) * close_qty * (1 if pos.quantity > 0 else -1)
+            pos.quantity += signed
+            if abs(pos.quantity) < 1e-12:
+                pos.quantity = 0.0
+                pos.avg_price = 0.0
+        self.day_realized += realized
+        if str(side).lower() in {"buy", "long"}:
+            self.cash -= notional + fee_n
+        else:
+            self.cash += notional - fee_n
+        pos.unrealized_pnl = (px - pos.avg_price) * pos.quantity if abs(pos.quantity) > 1e-12 else 0.0
+        self._positions[symbol] = pos
+        if ts is not None:
+            _ = ts
+        self.mark(symbol, px)
+
 
 def last_close(bars: list[Bar]) -> float:
     if not bars:

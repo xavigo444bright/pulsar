@@ -8,7 +8,7 @@ from pulsar.agents.pulse import PulseAgent
 from pulsar.api.app import create_app
 from pulsar.config import Settings
 from pulsar.llm import LlmEndpoint, resolve_llm
-from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl
+from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl, public_book, public_shares
 from pulsar.runtime import build_runtime
 
 
@@ -38,6 +38,35 @@ def test_ledger_realizes_a_round_trip_and_marks_an_open_book():
     by_symbol = {row["symbol"]: row for row in books}
     assert by_symbol["BTCUSDT"]["unrealized_pnl"] == 2
     assert by_symbol["ETHUSDT"]["net_pnl"] == -4
+
+
+def test_public_book_us_equity_shares_are_whole():
+    assert public_shares("us_equity", 0.5261) == 1.0
+    assert public_shares("us_equity", 1.73) == 2.0
+    assert public_shares("us_equity", 0.16) == 0.0
+    assert public_shares("us_equity", -0.5261) == -1.0
+    assert public_shares("crypto_spot", 0.09) == 0.09
+    assert public_shares("us_future", 1.4) == 1.4
+    book = public_book(
+        {
+            "symbol": "SPY",
+            "quantity": 0.5261,
+            "avg_price": 100.0,
+            "realized_pnl": 1.25,
+            "unrealized_pnl": 2.5,
+            "net_pnl": 3.75,
+            "fees": 0.1,
+            "mark": 110.0,
+        },
+        "us_equity",
+    )
+    assert book["quantity"] == 0.5261
+    assert book["shares"] == 1.0
+    assert book["realized_pnl"] == 1.25
+    assert book["unrealized_pnl"] == 2.5
+    crypto = public_book({"symbol": "BTCUSDT", "quantity": 0.09, "realized_pnl": 0.3}, "crypto_spot")
+    assert crypto["quantity"] == 0.09
+    assert crypto["shares"] == 0.09
 
 
 def test_asteroid_detail_keeps_its_own_fills(tmp_path: Path):

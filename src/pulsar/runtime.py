@@ -141,7 +141,9 @@ from pulsar.research.universe.store import (
 from pulsar.research.failures import kin_of_failures
 from pulsar.research.fills import (
     SLICE_PCT,
+    flatten_us_equity_odd_lot,
     latest_raw_signal,
+    lot_qty,
     net_qty_by_symbol,
     order_slices,
     plan_fill,
@@ -163,7 +165,17 @@ from pulsar.research.report import (
     mining_walk_hypothesis,
 )
 from pulsar.research.harness import HarnessSpec
-from pulsar.research.ledger import attribute_orders, books_by_symbol, mark_pnl, replay_notes, symbol_reads
+from pulsar.research.ledger import (
+    attribute_orders,
+    books_by_symbol,
+    cash_from_orders,
+    equity_from_books,
+    mark_pnl,
+    public_book,
+    public_shares,
+    replay_notes,
+    symbol_reads,
+)
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
 from pulsar.research.picks import pick_symbols, screening_specs, sleeve_factor_picks
 from pulsar.research.rsi.miner import bind_user_horses, candidate_universe
@@ -172,6 +184,7 @@ from pulsar.research.second_sandbox import (
     dump_spec,
     load_spec,
     metrics_from_orders,
+    parse_ts,
     research_freeze_cutoff,
     second_sample,
     walk_intents,
@@ -259,7 +272,9 @@ class Runtime:
     _sentiment: dict[str, Any] = field(default_factory=dict, init=False, repr=False)
     _overnight_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _rsi_run_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+    _sandbox_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
     _rsi_clock_started: bool = field(default=False, init=False, repr=False)
+    _tape_follow_at: float = field(default=0.0, init=False, repr=False)
     _chat_session_id: str | None = field(default=None, init=False, repr=False)
     _worker_depth: int = field(default=0, init=False, repr=False)
     _in_worker: bool = field(default=False, init=False, repr=False)
@@ -268,10 +283,20 @@ class Runtime:
     def __post_init__(self) -> None:
         self.bind_catalog()
         self.retire_kernel_coaching()
+        self.restore_paper_books()
 
     def overview(self) -> dict[str, Any]:
         self.bind_catalog()
         rsi_readouts = self._rsi_readouts()
+        for market in self.markets.all():
+            sleeve = SLEEVE_BY_MARKET.get(market.market_id)
+            book = self.markets.book_for(market.market_id)
+            for pos in list(market.positions()):
+                if sleeve is None:
+                    continue
+                mark = self._symbol_mark(sleeve.id, pos.symbol)
+                if mark is not None:
+                    book.mark(pos.symbol, mark)
         accounts = []
         for market in self.markets.all():
             dump = market.account().model_dump()
@@ -1132,6 +1157,7 @@ class Runtime:
         self._hydrate_asteroid_evidence()
         specs = {spec.id: spec for spec in candidate_universe()}
         board = self._promotion_board()
+        frozen_ids = {str(item.get("asteroid_id") or "") for item in self.db.list_sandbox_freezes()}
         rows: list[dict[str, Any]] = []
         for row in self.db.list_asteroids():
             evidence = _json_obj(row.get("evidence"))
@@ -1166,6 +1192,7 @@ class Runtime:
                     "stop_loss_pct": resolve_stops(row.get("style"), row.get("stop_loss_pct"), row.get("take_profit_pct"))[0],
                     "take_profit_pct": resolve_stops(row.get("style"), row.get("stop_loss_pct"), row.get("take_profit_pct"))[1],
                     "mix": mix,
+                    "frozen": row["id"] in frozen_ids,
                 }
             )
         rank = {"paper": 0, "candidate": 1, "hypothesis": 2, "rejected": 3, "retired": 4}
@@ -1388,17 +1415,68 @@ class Runtime:
             for row in self.db.fetchall("SELECT factor_id, sleeve_id, state FROM promotions")
         }
 
+    def restore_paper_books(self) -> None:
+        """Rebuild in-memory cash and holdings from saved fills after a process restart."""
+
+        rows = self.db.fetchall(
+            """SELECT market_id, sleeve_id, symbol, side, quantity, price, fee, ts
+               FROM orders ORDER BY ts ASC, id ASC"""
+        )
+        for row in rows:
+            sleeve_id = str(row.get("sleeve_id") or "")
+            market_id = str(row.get("market_id") or "")
+            history = "short_paper" if sleeve_id == SHORT_EQUITY_SLEEVE_ID else None
+            if not market_id:
+                sleeve = SLEEVE_BY_ID.get(sleeve_id)
+                market_id = sleeve.market_id if sleeve else ""
+            if not market_id:
+                continue
+            sleeve = SLEEVE_BY_ID.get(sleeve_id) or SLEEVE_BY_MARKET.get(market_id)
+            asset = sleeve.asset_class if sleeve else "us_equity"
+            self.markets.book_for(market_id, history_channel=history).apply_recorded(
+                symbol=str(row.get("symbol") or ""),
+                side=str(row.get("side") or ""),
+                quantity=float(row.get("quantity") or 0),
+                price=float(row.get("price") or 0),
+                fee=float(row.get("fee") or 0),
+                asset_class=asset,
+            )
+
+    def _ledger_from_orders(self, orders: list[dict[str, Any]], sleeve_id: str) -> dict[str, Any]:
+        starting = float(self.settings.starting_cash)
+        symbols = [str(item.get("symbol") or "") for item in orders if item.get("symbol")]
+        marks = {symbol: self._symbol_mark(sleeve_id, symbol) for symbol in dict.fromkeys(symbols)}
+        books = books_by_symbol(orders, marks)
+        cash = cash_from_orders(orders, starting)
+        realized = sum(float(book.get("realized_pnl") or 0) for book in books)
+        fees = sum(float(book.get("fees") or 0) for book in books)
+        unreal_parts = [book.get("unrealized_pnl") for book in books]
+        unrealized = None
+        if any(part is not None for part in unreal_parts):
+            unrealized = sum(float(part or 0) for part in unreal_parts)
+        equity = equity_from_books(cash, books)
+        return {
+            "starting_cash": starting,
+            "cash": cash,
+            "equity": equity,
+            "books": [public_book(book, sleeve_id) for book in books],
+            "realized_pnl": realized,
+            "unrealized_pnl": unrealized,
+            "fees": fees,
+            "net_pnl": equity - starting,
+        }
+
     def _asteroid_orders(self, row: dict[str, Any]) -> list[dict[str, Any]]:
         aid = row["id"]
+        cols = """id, side, quantity, price, fee, ts, mode, symbol, tape, asteroid_id,
+                  sandbox, delay_bars, slippage_bps, mid_price"""
         if is_mix(aid):
             return self.db.fetchall(
-                """SELECT id, side, quantity, price, fee, ts, mode, symbol, tape, asteroid_id
-                   FROM orders WHERE asteroid_id = ? ORDER BY ts ASC""",
+                f"SELECT {cols} FROM orders WHERE asteroid_id = ? ORDER BY ts ASC",
                 (aid,),
             )
         return self.db.fetchall(
-            """SELECT id, side, quantity, price, fee, ts, mode, symbol, tape, asteroid_id
-               FROM orders
+            f"""SELECT {cols} FROM orders
                WHERE asteroid_id = ?
                   OR (asteroid_id IS NULL AND factor_id = ? AND sleeve_id = ?)
                ORDER BY ts ASC""",
@@ -1409,23 +1487,13 @@ class Runtime:
         freezes = []
         pending_n = 0
         sample_n = 0
+        ast_by_id = {row["id"]: row for row in self.db.list_asteroids()}
         for row in self.db.list_sandbox_freezes():
             pending = row.get("pending") if isinstance(row.get("pending"), dict) else {}
             pending_n += sum(1 for item in pending.values() if item)
             n = self._freeze_second_sample_n(row)
             sample_n += n
-            freezes.append(
-                {
-                    "asteroid_id": row.get("asteroid_id"),
-                    "factor_id": row.get("factor_id"),
-                    "sleeve_id": row.get("sleeve_id"),
-                    "cutoff_ts": row.get("cutoff_ts"),
-                    "frozen_at": row.get("frozen_at"),
-                    "last_replay_ts": row.get("last_replay_ts"),
-                    "pending": bool(any(pending.values()) if pending else False),
-                    "second_sample_n": n,
-                }
-            )
+            freezes.append(self._freeze_public_row(row, ast_by_id.get(str(row.get("asteroid_id") or "")), n))
         return {
             "first": "行情通道，只拉K线，不下单",
             "second": "冻住策略后的模拟实盘：延迟、滑点、佣金",
@@ -1433,7 +1501,101 @@ class Runtime:
             "pending_n": pending_n,
             "freeze_n": len(freezes),
             "second_sample_n": sample_n,
+            "auto_follow": bool(self._rsi_clock_started),
         }
+
+    def _freeze_public_row(
+        self,
+        freeze: dict[str, Any],
+        asteroid: dict[str, Any] | None,
+        sample_n: int,
+    ) -> dict[str, Any]:
+        pending = freeze.get("pending") if isinstance(freeze.get("pending"), dict) else {}
+        ast = asteroid or {
+            "id": freeze.get("asteroid_id"),
+            "factor_id": freeze.get("factor_id"),
+            "sleeve_id": freeze.get("sleeve_id"),
+            "name": freeze.get("factor_id"),
+        }
+        all_orders = self._asteroid_orders(ast)
+        cutoff = freeze.get("cutoff_ts")
+        after = [row for row in all_orders if _fill_after_cutoff(row, cutoff)]
+        before = [row for row in all_orders if not _fill_after_cutoff(row, cutoff)]
+        sleeve_id = str(freeze.get("sleeve_id") or ast.get("sleeve_id") or "")
+        live = self._ledger_from_orders(all_orders, sleeve_id)
+        carry = self._ledger_from_orders(before, sleeve_id)
+        carry_books = [
+            book
+            for book in carry["books"]
+            if abs(float(book.get("quantity") or 0)) >= 1e-12
+        ]
+        fills = [
+            {
+                "id": row.get("id"),
+                "symbol": row.get("symbol"),
+                "side": row.get("side"),
+                "quantity": row.get("quantity"),
+                "shares": public_shares(sleeve_id, row.get("quantity")),
+                "price": row.get("price"),
+                "fee": row.get("fee"),
+                "ts": row.get("ts"),
+                "tape": row.get("tape"),
+                "sandbox": row.get("sandbox") or "second",
+                "delay_bars": row.get("delay_bars"),
+                "slippage_bps": row.get("slippage_bps"),
+                "mid_price": row.get("mid_price"),
+            }
+            for row in after
+        ]
+        spec = spec_by_id(str(freeze.get("factor_id") or ""))
+        name = str(ast.get("name") or "") or (spec.name if spec else "") or str(freeze.get("factor_id") or "")
+        return {
+            "asteroid_id": freeze.get("asteroid_id"),
+            "factor_id": freeze.get("factor_id"),
+            "sleeve_id": freeze.get("sleeve_id"),
+            "name": name,
+            "cutoff_ts": freeze.get("cutoff_ts"),
+            "frozen_at": freeze.get("frozen_at"),
+            "last_replay_ts": freeze.get("last_replay_ts"),
+            "pending": bool(any(pending.values()) if pending else False),
+            "second_sample_n": sample_n,
+            "fill_n": len(fills),
+            "fills": fills[-40:],
+            "books": live["books"],
+            "carry": carry_books,
+            "starting_cash": live["starting_cash"],
+            "cash": live["cash"],
+            "equity": live["equity"],
+            "realized_pnl": live["realized_pnl"],
+            "unrealized_pnl": live["unrealized_pnl"],
+            "fees": live["fees"],
+            "net_pnl": live["net_pnl"],
+        }
+
+    def follow_second_sandbox(self, *, extend: bool = False) -> dict[str, Any]:
+        """Walk frozen horses on new research bars. Does not read the short cache."""
+
+        if not self._sandbox_lock.acquire(blocking=False):
+            return {"ok": True, "reason": "busy", "followed": False, "fills": [], "extended": []}
+        extended: list[dict[str, Any]] = []
+        try:
+            if extend:
+                for name, fn in (
+                    ("btcusdt_hourly", self.extend_btcusdt_hourly),
+                    ("mes_daily", self.extend_mes_daily),
+                    ("us_equity_daily", lambda: self.extend_us_equity_daily(limit=12)),
+                ):
+                    try:
+                        row = fn()
+                    except Exception as exc:  # noqa: BLE001
+                        row = {"ok": False, "reason": str(exc)[:180]}
+                    extended.append({"name": name, "ok": bool(row.get("ok")), "reason": row.get("reason")})
+            out = self.advance_second_sandbox()
+            out["followed"] = True
+            out["extended"] = extended
+            return out
+        finally:
+            self._sandbox_lock.release()
 
     def advance_second_sandbox(
         self,
@@ -1516,8 +1678,8 @@ class Runtime:
             return empty
         market = self.markets.get(sleeve.market_id)
         factor_id = paper_legs[0]
-        names = [sleeve.symbol]
-        freeze = self._ensure_sandbox_freeze(ast, paper_legs, specs, names)
+        names = self._paper_symbols(ast["sleeve_id"], legs)
+        freeze = self._ensure_sandbox_freeze(ast, paper_legs, specs, [sleeve.symbol])
         if freeze is None:
             skip = {
                 "asteroid_id": ast["id"],
@@ -1538,14 +1700,68 @@ class Runtime:
         book = self.markets.book_for(sleeve.market_id, history_channel=history_channel)
         costs = costs_for(sleeve)
         out: list[dict[str, Any]] = []
+
+        def _place_urgent(
+            symbol: str,
+            side: str,
+            quantity: float,
+            packed: dict[str, Any],
+            bars: list[Any],
+            reason: str,
+        ) -> bool:
+            quote = quote_fill(
+                side,
+                bars[-1],
+                quantity,
+                costs,
+                urgent=True,
+                tape=str(packed.get("tape") or ""),
+            )
+            placed = self.operator.place(
+                sleeve.market_id,
+                Order(
+                    symbol=symbol,
+                    side=side,
+                    quantity=quantity,
+                    factor_id=factor_id,
+                    asteroid_id=ast["id"],
+                ),
+                live_enabled=False,
+                grokbot_scope="local",
+                quote=quote,
+                urgent=True,
+                history_channel=history_channel,
+            )
+            if not placed.get("ok"):
+                return False
+            fill = placed.get("fill") or {}
+            out.append(
+                {
+                    "factor_id": factor_id,
+                    "sleeve_id": ast["sleeve_id"],
+                    "asteroid_id": ast["id"],
+                    "symbol": symbol,
+                    "side": side,
+                    "quantity": quantity,
+                    "signal": 0,
+                    "price": fill.get("price"),
+                    "tape": fill.get("tape"),
+                    "sandbox": "second",
+                    "reason": reason,
+                }
+            )
+            return True
+
         next_pending: dict[str, Any] = dict(pending_all)
-        last_replay = freeze.get("last_replay_ts")
+        freeze_replay = freeze.get("last_replay_ts")
+        last_replay = freeze_replay
         spec_payload = freeze.get("spec") if isinstance(freeze.get("spec"), dict) else {}
         replay_ids = spec_payload.get("replay_snapshot_ids")
         if not isinstance(replay_ids, dict):
             replay_ids = None
         sample_n = 0
         snapshot_id = freeze.get("spec", {}).get("cutoff_snapshot_id") if isinstance(freeze.get("spec"), dict) else None
+        loaded: list[tuple[str, dict[str, Any], list[Any]]] = []
         for symbol in names:
             packed = self._local_or_sandbox_bars(
                 market,
@@ -1557,6 +1773,31 @@ class Runtime:
             bars = list(packed.get("bars") or [])
             if not bars or bars[-1].close <= 0:
                 continue
+            loaded.append((symbol, packed, bars))
+        if sleeve.id == "us_equity" and loaded and frozen_specs:
+            from pulsar.research.picks import TOP_N, pick_mix_rows, pick_rows
+
+            quotes = [
+                {
+                    "symbol": symbol,
+                    "last": float(bars[-1].close),
+                    "tape": packed.get("tape"),
+                    "change_pct": 0.0,
+                }
+                for symbol, packed, bars in loaded
+            ]
+            bars_map = {symbol: bars for symbol, packed, bars in loaded}
+            if len(frozen_specs) > 1:
+                picked = pick_mix_rows(frozen_specs, quotes, bars_map, style, top_n=TOP_N)
+            else:
+                picked = pick_rows(frozen_specs[0], quotes, bars_map, top_n=TOP_N)
+            pick_set = {str(row.get("symbol") or "") for row in picked if row.get("symbol")}
+            for symbol, qty in held.items():
+                if abs(float(qty or 0)) >= 1e-12:
+                    pick_set.add(str(symbol))
+            loaded = [item for item in loaded if item[0] in pick_set]
+        name_n = max(1, len(loaded))
+        for symbol, packed, bars in loaded:
             sample_n += len(second_sample(bars, freeze.get("cutoff_ts")))
             snapshot_id = packed.get("snapshot_id") or snapshot_id
             listed = (
@@ -1572,13 +1813,25 @@ class Runtime:
                 listed_from=listed,
                 as_of=bar_day(bars[-1]) if bars else None,
             )
+            px = float(bars[-1].close)
+            current = float(held.get(symbol) or 0.0)
+            if sleeve.id == "us_equity":
+                odd = flatten_us_equity_odd_lot(current)
+                if odd is not None:
+                    odd_side, odd_qty = odd
+                    if _place_urgent(symbol, odd_side, odd_qty, packed, bars, "odd_lot"):
+                        held[symbol] = 0.0
+                        current = 0.0
             if not allows_paper_fill(ast["sleeve_id"], fill_verdict):
                 continue
-            unit = max(
-                sleeve.min_qty,
-                (book.equity() * SLICE_PCT * size_mult(style)) / float(bars[-1].close),
-            )
-            current = float(held.get(symbol) or 0.0)
+            notional = book.equity() * SLICE_PCT * size_mult(style)
+            if sleeve.id == "us_equity":
+                unit = lot_qty(sleeve.id, notional / px)
+            else:
+                unit = lot_qty(
+                    sleeve.id,
+                    max(sleeve.min_qty, notional / name_n / px),
+                )
 
             def _signal(prefix: list[Any], _specs=frozen_specs, _style=style) -> float:
                 signs = [
@@ -1591,7 +1844,7 @@ class Runtime:
                 bars,
                 symbol=symbol,
                 cutoff=freeze.get("cutoff_ts"),
-                last_replay=last_replay,
+                last_replay=freeze_replay,
                 pending=pending_all.get(symbol),
                 signal_fn=_signal,
                 asset_class=sleeve.asset_class,
@@ -1643,7 +1896,7 @@ class Runtime:
                     held[symbol] = current + step if intent.side == "buy" else current - step
                     current = float(held.get(symbol) or 0.0)
         self.db.update_sandbox_replay(ast["id"], last_replay, next_pending)
-        wanted = set(names)
+        wanted = {symbol for symbol, _, _ in loaded}
         for symbol, current in list(held.items()):
             if symbol in wanted or abs(current) < 1e-12:
                 continue
@@ -1651,52 +1904,20 @@ class Runtime:
             bars = list(packed_flat.get("bars") or [])
             if not bars or bars[-1].close <= 0:
                 continue
-            unit = max(sleeve.min_qty, (book.equity() * SLICE_PCT * size_mult(style)) / float(bars[-1].close))
+            if sleeve.id == "us_equity":
+                odd = flatten_us_equity_odd_lot(current)
+                if odd is not None:
+                    odd_side, odd_qty = odd
+                    _place_urgent(symbol, odd_side, odd_qty, packed_flat, bars, "odd_lot")
+                    continue
+            unit = max(sleeve.min_qty, abs(float(current)))
             planned = plan_fill(0, current, unit)
             if planned is None:
                 continue
             side, qty = planned
             for step in order_slices(qty, unit):
-                quote = quote_fill(
-                    side,
-                    bars[-1],
-                    step,
-                    costs,
-                    urgent=True,
-                    tape=str(packed_flat.get("tape") or ""),
-                )
-                placed = self.operator.place(
-                    sleeve.market_id,
-                    Order(
-                        symbol=symbol,
-                        side=side,
-                        quantity=step,
-                        factor_id=factor_id,
-                        asteroid_id=ast["id"],
-                    ),
-                    live_enabled=False,
-                    grokbot_scope="local",
-                    quote=quote,
-                    urgent=True,
-                )
-                if not placed.get("ok"):
+                if not _place_urgent(symbol, side, step, packed_flat, bars, "not_in_picks"):
                     break
-                fill = placed.get("fill") or {}
-                out.append(
-                    {
-                        "factor_id": factor_id,
-                        "sleeve_id": sleeve.id,
-                        "asteroid_id": ast["id"],
-                        "symbol": symbol,
-                        "side": side,
-                        "quantity": step,
-                        "signal": 0,
-                        "price": fill.get("price"),
-                        "tape": fill.get("tape"),
-                        "sandbox": "second",
-                        "reason": "not_in_picks",
-                    }
-                )
         skipped: list[dict[str, Any]] = []
         if sample_n == 0 and not out:
             skipped.append(
@@ -1950,45 +2171,45 @@ class Runtime:
 
     def _asteroid_sandbox(self, row: dict[str, Any], symbol: str | None) -> dict[str, Any]:
         freeze = self.db.get_sandbox_freeze(row["id"])
+        following = bool(self._rsi_clock_started)
         if freeze is None:
             return {
                 "first": "行情通道，只拉K线，不下单",
                 "second": "冻住策略后的模拟实盘：延迟、滑点、佣金",
                 "frozen": False,
+                "auto_follow": following,
             }
         sleeve = SLEEVE_BY_ID.get(row["sleeve_id"])
-        sample_n = 0
+        sample_n = self._freeze_second_sample_n(freeze)
         tape = "synthetic"
         if sleeve and symbol:
             local = self._load_local_tape(sleeve.id, symbol)
             bars = list(local.get("bars") or [])
-            sample_n = len(second_sample(bars, freeze.get("cutoff_ts"))) if bars else 0
             tape = str(local.get("tape") or "stored") if bars else "synthetic"
-        pending = freeze.get("pending") if isinstance(freeze.get("pending"), dict) else {}
-        return {
-            "first": "行情通道，只拉K线，不下单",
-            "second": "冻住策略后的模拟实盘：延迟、滑点、佣金",
-            "frozen": True,
-            "frozen_at": freeze.get("frozen_at"),
-            "cutoff_ts": freeze.get("cutoff_ts"),
-            "last_replay_ts": freeze.get("last_replay_ts"),
-            "pending": bool(any(pending.values()) if pending else False),
-            "second_sample_n": sample_n,
-            "tape": tape,
-        }
+        public = self._freeze_public_row(freeze, row, sample_n)
+        public.update(
+            {
+                "first": "行情通道，只拉K线，不下单",
+                "second": "冻住策略后的模拟实盘：延迟、滑点、佣金",
+                "frozen": True,
+                "tape": tape,
+                "auto_follow": following,
+            }
+        )
+        return public
 
     def _paper_symbols(self, sleeve_id: str, legs: list[str]) -> list[str]:
+        _ = legs
         sleeve = resolve_sleeve(sleeve_id) or SLEEVE_BY_ID.get(sleeve_id)
-        names: list[str] = []
-        if sleeve:
-            names.append(sleeve.symbol)
-        universe_id = sleeve.id if sleeve else sleeve_id
-        for symbol in self._backtest_universe(universe_id, legs):
-            if symbol not in names:
-                names.append(symbol)
-            if len(names) >= 4:
-                break
-        return names
+        if sleeve is None:
+            return []
+        from pulsar.research.picking import local_picking_names
+
+        return local_picking_names(
+            sleeve.id,
+            self.settings.pulsar_data_dir,
+            primary=sleeve.symbol,
+        )
 
     def _classify_symbol(self, sleeve_id: str, symbol: str, bars: list[Any] | None = None, tape: str | None = None):
         sleeve = resolve_sleeve(sleeve_id) or SLEEVE_BY_ID.get(sleeve_id)
@@ -3116,7 +3337,7 @@ class Runtime:
             if name and name not in names and symbol_fits_sleeve(sid, name):
                 names.append(name)
         if sid == "us_equity":
-            # 选股宇宙。挖因子宽样本走 mining_universe_as_of，不进晋升/纸面名单。
+            # 关注名单展示上限。美股策略买卖不走这里，走本机研究日线。
             for symbol in selection_universe(sid, extras):
                 if symbol not in names:
                     names.append(symbol)
@@ -3227,9 +3448,9 @@ class Runtime:
             sleeve_id=sleeve.id,
             snapshot_ids=feed,
             conclusion_id=conclusion_id,
-            window=None if primary_key in feed and replay_only else guessed,
-            start=None if replay_only else start,
-            end=None if replay_only else end,
+            window=None if (not replay_only) or primary_key in feed else guessed,
+            start=None,
+            end=None,
         )
         bars = list(packed.get("bars") or [])
         snapshot_id = packed.get("snapshot_id")
@@ -3277,12 +3498,14 @@ class Runtime:
             stop_loss_pct=sl,
             take_profit_pct=tp,
             benchmark_spec=bench,
+            window_start=resolved["start"] if resolved.get("id") != "max" else None,
+            window_end=resolved["end"] if resolved.get("id") != "max" else None,
         )
         pub = public_window(resolved)
         report.metrics.update(pub)
         if bars:
-            actual_start = bars[0].ts.date().isoformat()
-            actual_end = bars[-1].ts.date().isoformat()
+            actual_start = str(report.metrics.get("first_ts") or "")[:10] or bars[0].ts.date().isoformat()
+            actual_end = str(report.metrics.get("last_ts") or "")[:10] or bars[-1].ts.date().isoformat()
             report.metrics["actual_start"] = actual_start
             report.metrics["actual_end"] = actual_end
             req_start = pub.get("start")
@@ -3318,9 +3541,9 @@ class Runtime:
                 sleeve_id=sleeve.id,
                 snapshot_ids=feed,
                 conclusion_id=conclusion_id,
-                window=None if extra_key in feed and replay_only else guessed,
-                start=None if replay_only else start,
-                end=None if replay_only else end,
+                window=None if (not replay_only) or extra_key in feed else guessed,
+                start=None,
+                end=None,
             )
             other = list(other_packed.get("bars") or [])
             other_tape = other_packed.get("tape") or tape
@@ -3355,6 +3578,8 @@ class Runtime:
                 take_profit_pct=tp,
                 include_legs=False,
                 benchmark_spec=bench,
+                window_start=resolved["start"] if resolved.get("id") != "max" else None,
+                window_end=resolved["end"] if resolved.get("id") != "max" else None,
             )
             extra.metrics["snapshot_id"] = other_packed.get("snapshot_id")
             stamp_history(extra.metrics, extra_history)
@@ -4686,6 +4911,14 @@ class Runtime:
                 time.sleep(20)
                 try:
                     self.tick_self_improve_schedule()
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    now = time.time()
+                    extend = self._tape_follow_at <= 0 or (now - self._tape_follow_at) >= 900
+                    if extend:
+                        self._tape_follow_at = now
+                    self.follow_second_sandbox(extend=extend)
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -6091,6 +6324,22 @@ def _public_result_report(report: dict[str, Any] | None) -> dict[str, Any] | Non
         "triggers": report.get("triggers"),
         "mining": (report.get("summary") or {}).get("mining"),
     }
+
+
+def _fill_after_cutoff(row: dict[str, Any], cutoff: object) -> bool:
+    """Second-sandbox fills on or after the freeze cutoff. Older paper fills stay out."""
+
+    if str(row.get("sandbox") or "").lower() == "second":
+        ts = parse_ts(row.get("ts"))
+        edge = parse_ts(cutoff)
+        if ts is None or edge is None:
+            return True
+        return ts >= edge
+    ts = parse_ts(row.get("ts"))
+    edge = parse_ts(cutoff)
+    if ts is None or edge is None:
+        return False
+    return ts >= edge
 
 
 def build_runtime(settings: Settings | None = None, db_path=None) -> Runtime:

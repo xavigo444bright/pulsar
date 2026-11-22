@@ -202,16 +202,14 @@ Spinning is monitor / audit / charts — **not** a second order blotter. RSI rea
 | abort | 中止（思考时） | Quiet creek ghost beside Send; ≥44px; never pepper (pepper = kill / LIVE on) |
 | edit | 用户气泡「改」 | Quiet ghost, ≥44px, not a second Send |
 | ghost | Chips, 取消, 钉到脉冲, 保存假设 | Hairline creek, muted text, hover caustic wash |
-| glass peer | 唤醒递归自我改进（脉冲 composer） | Glass capsule; 44px hit; not creek-700 Send. Wake is Pulse-only, whole-agent (`global`). Asteroid sheet research is only 针对挖掘 |
+| glass peer | 唤醒递归自我改进（脉冲 composer） | Glass capsule; 44px hit; not creek-700 Send. Wake is Pulse-only, whole-agent (`global`). Asteroid sheet has no mine button; research is Pulse wake / 「开始研究」 |
 | meter | 上下文容量 `#pulse-context` | Hollow creek stroke ring, 44px hit, `role="meter"` `tabindex="-1"`. Not a button. `data-pressure` ok = quiet thin stroke; tight = denser stroke; full = solid creek-800 ring, never pepper fill, never OLED. Spinning shrinks the glyph, not the hit |
 | grant | 准许开工 | Creek-700 fill, caustic text, capsule, min-height 44px. Not pepper (pepper = kill / LIVE on) |
-| local mine | 针对挖掘 | Creek wash capsule; local research for this planet |
-| busy capsule | 针对挖掘「挖掘中…」 | Inset pressed liquid, `aria-busy`, no extra chrome |
 | destructive | 确认停机 | Pepper-600 fill, white text |
 | segmented | Mode switch, currency, 策略风格 | Glass track + sliding creek thumb (mode / ccy only). Strategy style is a **static** two-button capsule — pressed fill, no extra thumb motion |
 | expandable row | Factor / market / paper | min-height 44px, `aria-expanded` |
 | thinking | Pulse wait | `html.is-thinking` + `#composer.is-thinking`. Thread `details.thinking#thinking-row` (small `.pulse-spin` + 「思考」 + chevron). Body `.thinking-body` muted prose. Default collapsed. After reply: same fold inside `.bot`, still collapsed |
-| disabled | Busy | Send fades to 0.45 only when actually disabled at rest. 针对挖掘 busy is inset-pressed, not faded |
+| disabled | Busy | Send fades to 0.45 only when actually disabled at rest |
 
 Hover: fill/border only, 180ms. Focus: 2px creek ring, 2px offset. No translateY.
 
@@ -260,6 +258,9 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 - ❌ Dark gold terminal, OLED indigo, purple AI nebula, stagnant pool teal
 - ❌ Flat frosted rectangles; glass intensity as a user setting
 - ❌ Sticky chrome covering the first column title
+- ❌ Sticky opaque `#asteroid-actions` covering freeze book rows; adding `#asteroid-mine` / 针对挖掘 / 重新对照 to the sheet footer
+- ❌ Sleeve badge on every book row next to the buy/sell mark
+- ❌ Independent `max-content` book tables that drift 标的 / 股数 / 成本 columns
 - ❌ Combined P&L used as a trading number
 - ❌ LIVE 开启 as a success chip; any control that enables live
 - ❌ Labeling Recursive Self-Improvement as “RSI”; hanging the outer loop on one asteroid; drawing Grok Bot on the product surface
@@ -293,7 +294,7 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 - [ ] Pulse empty: orb + composer still centered; sessions overlay only 新对话; composer chrome = `#pulse-model` + `#pulse-context` + `#pulse-self-improve`; circle is `role="meter"` `tabindex="-1"`; no coaching panel; wake is composer chrome, not a dashboard
 - [ ] Self-improve dialog: whole-agent quote + scopes + cadence strip (not a settings page) + pending horses + 永不赋予：改停机和限额…; live checkbox unchecked; 准许开工 / 取消 / 暂停定时 / 停这一轮 / 看简报; briefing always openable
 - [ ] Spinning `#self-improve-status` in 因子挖掘与自迭代; not a new module; stages 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 with words, not color-only
-- [ ] Asteroid sheet actions: 钉到脉冲 · 保存 · 针对挖掘 only. No `#asteroid-grokbot`
+- [ ] Asteroid sheet actions: 钉到脉冲 · 保存 only. No `#asteroid-mine`, no 重新对照, no `#asteroid-grokbot`
 - [ ] Pulse empty: equal-size asteroid cards only if `overview.asteroids.length`; else orb + composer
 - [ ] Asteroid cards equal size; sleeve = top-right badge only; title scrolls, no ellipsis
 - [ ] Spinning click expands a highlighted large card (same planet, stronger bulge + 假设 / 策略 / 挖掘 / 复盘); reduced motion keeps the bulge still; empty stays 草案; page still scrolls

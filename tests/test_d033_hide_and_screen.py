@@ -107,14 +107,15 @@ def test_paper_fill_can_use_a_picked_name(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("pulsar.runtime.combine_raw", lambda signs, style: 1.0)
     monkeypatch.setattr(rt, "_paper_symbols", lambda sleeve_id, legs: ["ETHUSDT"])
     ast = next(row for row in rt.db.list_asteroids() if row["id"] == "ast_rsi14_mr_crypto_spot")
-    fills = rt._fill_one_asteroid(
+    row = rt._fill_one_asteroid(
         ast,
         {spec.id: spec for spec in candidate_universe()},
         {("rsi14_mr", "crypto_spot"): "paper"},
     )
+    fills = row.get("fills") or []
     assert fills
-    assert all(row["symbol"] == "ETHUSDT" for row in fills)
-    assert {row["symbol"] for row in rt.db.fetchall("SELECT symbol FROM orders")} == {"ETHUSDT"}
+    assert all(item["symbol"] == "ETHUSDT" for item in fills)
+    assert {item["symbol"] for item in rt.db.fetchall("SELECT symbol FROM orders")} == {"ETHUSDT"}
 
 
 def test_backtest_universe_is_not_only_the_primary(tmp_path: Path):

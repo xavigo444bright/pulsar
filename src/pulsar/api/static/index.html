@@ -126,6 +126,12 @@
       --pulse-context-track: color-mix(in srgb, var(--creek-700) 52%, var(--creek-200));
       --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
       --pulse-context-well: color-mix(in srgb, var(--caustic) 42%, transparent);
+
+      --book-side: 28px;
+      --book-qty: 4em;
+      --book-cols: var(--book-side) minmax(4.8em, 1.15fr) var(--book-qty) minmax(4.6em, 1fr) minmax(4.6em, 1fr) minmax(4.8em, 1fr);
+      --sheet-action-gap: 8px;
+      --sheet-action-pad-x: 12px;
     }
 
     * { box-sizing: border-box; }
@@ -1703,7 +1709,7 @@
     }
 
     .expand-item { border-bottom: 1px solid var(--color-border); }
-    .factor-row, .market-summary, .paper-summary, .extra-toggle {
+    .factor-row, .market-summary, .paper-summary, .extra-toggle, .freeze-row {
       display: flex;
       align-items: center;
       gap: 10px;
@@ -1718,8 +1724,8 @@
       color: inherit;
       border-radius: var(--radius-control);
     }
-    .factor-row:hover, .market-summary:hover, .paper-summary:hover, .extra-toggle:hover,
-    .factor-row:focus-visible, .market-summary:focus-visible, .paper-summary:focus-visible, .extra-toggle:focus-visible {
+    .factor-row:hover, .market-summary:hover, .paper-summary:hover, .extra-toggle:hover, .freeze-row:hover,
+    .factor-row:focus-visible, .market-summary:focus-visible, .paper-summary:focus-visible, .extra-toggle:focus-visible, .freeze-row:focus-visible {
       background: color-mix(in srgb, var(--creek-400) 18%, white);
     }
     .factor-name {
@@ -1754,7 +1760,7 @@
       background: color-mix(in srgb, var(--creek-100) 80%, white);
     }
     .state-chip.live { color: var(--color-live-on); background: color-mix(in srgb, var(--pepper-500) 10%, white); }
-    .factor-row::after, .market-summary::after, .paper-summary::after, .extra-toggle::after {
+    .factor-row::after, .market-summary::after, .paper-summary::after, .extra-toggle::after, .freeze-row::after {
       content: "";
       width: 8px; height: 8px;
       border-right: 2px solid var(--creek-800);
@@ -1768,13 +1774,22 @@
     [aria-expanded="true"].factor-row::after,
     [aria-expanded="true"].market-summary::after,
     [aria-expanded="true"].paper-summary::after,
-    [aria-expanded="true"].extra-toggle::after {
+    [aria-expanded="true"].extra-toggle::after,
+    [aria-expanded="true"].freeze-row::after {
       transform: rotate(-135deg);
     }
-    .factor-detail, .market-detail, .paper-detail, .extra-detail {
+    .factor-detail, .market-detail, .paper-detail, .extra-detail, .freeze-detail {
       padding: 2px 12px 12px;
       overflow-wrap: anywhere;
     }
+    .freeze-pnl {
+      flex: 0 0 auto;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .freeze-detail .pos-line { padding-left: 0; }
     .factor-id {
       display: inline-block;
       margin-top: 6px;
@@ -2150,10 +2165,12 @@
     }
     .sheet-dialog.asteroid-expanded {
       position: relative;
+      display: flex;
+      flex-direction: column;
       max-width: 560px;
-      padding: 0 22px 88px;
-      scroll-padding-top: 56px;
-      scroll-padding-bottom: 72px;
+      max-height: min(92vh, 880px);
+      overflow: hidden;
+      padding: 0;
       box-shadow:
         0 0 0 2px var(--color-background),
         0 0 0 4px var(--color-focus),
@@ -2170,6 +2187,13 @@
     @keyframes asteroid-expand-in {
       from { transform: scale(0.86); opacity: 0.55; }
       to { transform: scale(1); opacity: 1; }
+    }
+    .asteroid-sheet-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      padding: 0 22px 16px;
+      scroll-padding-top: 56px;
     }
     .sheet-head {
       display: flex;
@@ -2244,6 +2268,144 @@
       white-space: pre-wrap;
     }
     .sheet-body.is-draft { color: var(--color-muted-foreground); }
+    .book-stack {
+      display: grid;
+      grid-template-columns: var(--book-cols);
+      column-gap: 10px;
+      width: 100%;
+      margin-top: 8px;
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+    .book-stack > .book-caption,
+    .book-stack > .book-empty,
+    .book-stack > .book-table {
+      grid-column: 1 / -1;
+    }
+    .book-caption,
+    .book-empty {
+      margin: 8px 0 4px;
+      color: var(--color-muted-foreground);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+    .book-empty { margin-bottom: 8px; }
+    .book-table {
+      display: grid;
+      grid-template-columns: var(--book-cols);
+      column-gap: 10px;
+      width: 100%;
+      margin: 0 0 10px;
+      overflow-wrap: normal;
+      word-break: normal;
+    }
+    .freeze-detail,
+    #replay-ledger {
+      overflow-x: auto;
+    }
+    .fill-row .fill-meta {
+      grid-column: 2 / -1;
+      padding: 0 0 6px;
+      margin: 0;
+      color: var(--color-muted-foreground);
+      font-size: 12px;
+    }
+    .book-head, .book-row, .fill-row {
+      display: grid;
+      grid-template-columns: var(--book-cols);
+      grid-column: 1 / -1;
+      width: 100%;
+      column-gap: 10px;
+      align-items: center;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    @supports (grid-template-columns: subgrid) {
+      .book-stack .book-table {
+        grid-template-columns: subgrid;
+      }
+      .book-stack .book-head,
+      .book-stack .book-row,
+      .book-stack .fill-row {
+        grid-template-columns: subgrid;
+        grid-column: 1 / -1;
+      }
+    }
+    .book-head {
+      color: var(--color-muted-foreground);
+      font-weight: 600;
+      padding: 4px 0;
+      min-height: 28px;
+    }
+    .book-row, .fill-row {
+      padding: 4px 0;
+      border-bottom: 1px solid var(--color-border);
+      min-height: var(--hit);
+    }
+    .book-row .sym, .fill-row .sym {
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: var(--color-foreground);
+      white-space: nowrap;
+      overflow: visible;
+      min-width: 0;
+    }
+    .book-row .qty, .fill-row .qty {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      min-width: 0;
+      min-inline-size: 0;
+      color: var(--color-foreground);
+    }
+    .book-row .amt, .fill-row .amt {
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      min-width: 0;
+    }
+    .book-row.is-crumb .qty, .fill-row.is-crumb .qty {
+      font-weight: 500;
+      color: var(--color-muted-foreground);
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.2;
+      font-size: 12px;
+    }
+    .side-mark {
+      display: inline-flex;
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 22px;
+    }
+    .side-mark svg {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .side-mark[data-side="buy"] {
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-400) 22%, white);
+    }
+    .side-mark[data-side="sell"] {
+      color: var(--pepper-700);
+      background: color-mix(in srgb, var(--pepper-500) 16%, white);
+    }
+    .book-head > :nth-child(1),
+    .book-row > .side-mark,
+    .fill-row > .side-mark {
+      justify-self: center;
+    }
+    #replay-ledger { margin-top: 8px; }
     .sheet-field {
       display: grid;
       gap: 4px;
@@ -2262,50 +2424,48 @@
       width: 100%;
     }
     .sheet-field textarea { min-height: 88px; resize: vertical; }
-    .sheet-actions {
-      margin-top: 12px;
+    .sheet-dialog.asteroid-expanded #asteroid-actions {
+      flex: 0 0 auto;
+      position: static;
+      z-index: auto;
+      display: flex;
+      justify-content: flex-end;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      position: sticky;
-      bottom: 0;
-      z-index: 3;
-      padding: 10px 0 2px;
-      background: color-mix(in srgb, var(--white-100) 88%, var(--creek-100));
+      gap: var(--sheet-action-gap);
+      margin: 0;
+      padding: 8px 22px 14px;
+      background: transparent;
+      border-top: 1px solid var(--color-border);
     }
-    #asteroid-actions .sheet-capsule,
-    #asteroid-actions #asteroid-mine {
+    .sheet-dialog.asteroid-expanded #asteroid-actions[hidden] {
+      display: none !important;
+    }
+    .sheet-dialog.asteroid-expanded #asteroid-actions > button {
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      box-sizing: border-box;
       flex: 0 0 auto;
       min-height: var(--hit);
       min-width: var(--hit);
-      padding: 0 16px;
+      height: var(--hit);
+      padding: 0 var(--sheet-action-pad-x);
+      border-width: 1px;
+      border-style: solid;
       border-radius: var(--radius-capsule);
       font: 600 14px/1 var(--font-sans);
       white-space: nowrap;
+      box-shadow: none;
       transition:
         background var(--duration-thumb) var(--ease-liquid),
-        box-shadow var(--duration-thumb) var(--ease-liquid),
         border-color var(--duration-fast) var(--ease-out),
         color var(--duration-fast) var(--ease-out),
         filter var(--duration-fast) var(--ease-out);
     }
-    #asteroid-actions #asteroid-mine {
-      box-shadow:
-        inset 1px 1.5px 0 rgba(255, 255, 255, 0.88),
-        0 4px 10px color-mix(in srgb, var(--creek-700) 10%, transparent);
-    }
-    #asteroid-actions #asteroid-mine:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--creek-400) 40%, var(--white-100));
-    }
-    #asteroid-actions #asteroid-mine:active:not(:disabled),
-    #asteroid-actions #asteroid-mine:disabled {
-      background: color-mix(in srgb, var(--creek-500) 22%, var(--creek-100));
-      box-shadow:
-        inset 0 3px 8px color-mix(in srgb, var(--creek-700) 18%, transparent),
-        inset 0 -1px 0 rgba(255, 255, 255, 0.4);
+    .sheet-dialog.asteroid-expanded #asteroid-actions .btn-ghost {
+      border-color: var(--color-border);
+      background: transparent;
     }
     svg.spark { color: var(--creek-700); margin-top: 8px; }
     #sec-backtest .sheet-kicker { align-items: center; }
@@ -3682,7 +3842,7 @@
             <dd id="mining-n">—</dd>
           </div>
         </dl>
-        <p class="mining-relation" id="mining-relation">宽样本只给挖因子用。选股宇宙仍是关注名单（美股默认 SPY / QQQ / AAPL / NVDA / MSFT / TSLA）。BTC 现货、美股期货不进这一池。</p>
+        <p class="mining-relation" id="mining-relation">宽样本只给挖因子用。策略选股不再锁在关注名单里：本机有日线的名字都可以被它自己挑。没有日线的就不能挑。BTC 现货、美股期货不进这一池。</p>
         <div class="mining-channels" id="mining-channels" role="group" aria-label="历史分档摘要">
           <div class="tape-empty">分档摘要未到。不猜档。</div>
         </div>
@@ -3765,6 +3925,7 @@
   <div class="dialog-root" id="asteroid-dialog" hidden aria-hidden="true">
     <div class="dialog glass sheet-dialog asteroid-expanded" role="dialog" aria-modal="true" aria-labelledby="asteroid-title" aria-describedby="asteroid-desc">
       <button type="button" class="btn-ghost sheet-copy" id="asteroid-close">关闭</button>
+      <div class="asteroid-sheet-body">
       <div class="sheet-head">
         <div class="sheet-hero">
           <div class="asteroid-rock-host asteroid-rock-host--hero" id="asteroid-sheet-planet" aria-hidden="true"></div>
@@ -3847,17 +4008,18 @@
       </section>
       <section class="sheet-section" id="sec-mining">
         <div class="sheet-kicker"><span>挖掘</span><span class="draft" data-draft>草案</span></div>
-        <p class="sheet-body is-draft" data-body>还没有挖掘记录。可在此针对这颗小行星跑一轮，仍会对照现任冠军和噪声。</p>
+        <p class="sheet-body is-draft" data-body>还没有挖掘记录。对照现在最好的那一匹走脉冲唤醒或说「开始研究」，赢了才会写到这里。</p>
       </section>
       <section class="sheet-section" id="sec-replay">
         <div class="sheet-kicker"><span>复盘</span><span class="draft" data-draft>草案</span></div>
-        <p class="sheet-body is-draft" data-body>还没有复盘。入选模拟盘后，成交会出现在这里。三条资产线分账，不是合成盈亏。</p>
+        <p class="sheet-body is-draft" data-body>还没有进模拟实盘对照。赢过现在最好的之后，对照会跟着新 K 线自己往前走。</p>
+        <div id="replay-ledger"></div>
         <div data-spark></div>
       </section>
+      </div>
       <div class="dialog-actions sheet-actions" id="asteroid-actions" hidden>
         <button type="button" class="btn-ghost" id="asteroid-pin" aria-pressed="false">钉到脉冲</button>
         <button type="button" class="btn-ghost" id="asteroid-save">保存</button>
-        <button type="button" class="go-pulse" id="asteroid-mine">针对挖掘</button>
       </div>
     </div>
   </div>
@@ -4133,6 +4295,7 @@
     const expandedFactors = new Set();
     const expandedMarkets = new Set();
     const expandedExtra = new Set();
+    const expandedFreezes = new Set();
     let paperExpanded = false;
     let selectedAsteroidId = "";
     let asteroidSheetId = "";
@@ -4357,15 +4520,19 @@
       const ariaExp = opts.action === "open" ? ` aria-expanded="${expanded}"` : "";
       const pinMark = ast.draft ? "" : `<span class="asteroid-pin" data-asteroid-pin="${esc(ast.id)}" aria-pressed="${ast.pinned ? "true" : "false"}">${ast.pinned ? "已钉" : "钉"}</span>`;
       const mixMark = ast.mix ? `<span class="mix-chip" aria-hidden="true">组合</span>` : "";
+      const fz = ((opts.ov && opts.ov.sandbox && opts.ov.sandbox.freezes) || []).find((row) => row && row.asteroid_id === ast.id);
+      const frozen = !!(ast.frozen || fz);
+      const followMark = frozen ? `<span class="mix-chip" aria-hidden="true">对照${fz && fz.net_pnl != null ? " " + esc(fmtMoney(fz.net_pnl, opts.ov, true)) : ""}</span>` : "";
       const kind = ast.mix ? "组合小行星" : "小行星";
-      return `<button type="button" class="asteroid-card${expanded ? " is-open" : ""}" ${dataAttr} aria-pressed="${pressed}"${ariaExp} aria-label="${action}${kind} ${esc(title)}，${esc(market)}">
+      const pnlHint = fz && fz.net_pnl != null ? "，对照净盈亏 " + fmtMoney(fz.net_pnl, opts.ov, true) : "";
+      return `<button type="button" class="asteroid-card${expanded ? " is-open" : ""}" ${dataAttr} aria-pressed="${pressed}"${ariaExp} aria-label="${action}${kind} ${esc(title)}，${esc(market)}${esc(pnlHint)}">
         ${pinMark}
         <span class="asteroid-badge" data-sleeve="${esc(ast.sleeve_id || "")}" aria-hidden="true">${sleeveBadgeSvg(ast.sleeve_id)}</span>
         ${asteroidRockMarkup(ast, "card")}
         <span class="asteroid-name">${esc(title)}</span>
         <span class="asteroid-card-meta">
           <span class="state-chip ${stateClass(ast.draft ? "draft" : ast.state)}">${esc(state)}</span>
-          ${mixMark}
+          ${followMark}${mixMark}
         </span>
       </button>`;
     }
@@ -4393,6 +4560,7 @@
         stop_loss_pct: raw.stop_loss_pct,
         take_profit_pct: raw.take_profit_pct,
         mix: !!raw.mix,
+        frozen: !!raw.frozen,
       };
     }
     function draftAsteroids() {
@@ -5157,22 +5325,49 @@
         factors: (payload && payload.factors) || inner.factors || [],
         factor_catalog: (payload && payload.factor_catalog) || inner.factor_catalog || [],
         backtest_windows: (payload && payload.backtest_windows) || inner.backtest_windows || [],
+        sandbox: (payload && payload.sandbox) || inner.sandbox || null,
       };
     }
     function miningCopy(detail) {
       const mining = (detail && detail.mining) || {};
-      if (mining.narrative) return "挖掘大脑\n" + String(mining.narrative);
       const ev = (detail && detail.evidence) || {};
-      if (ev.narrative) return String(ev.narrative);
-      if (ev.mining && ev.mining.narrative) return String(ev.mining.narrative);
       const promo = (detail && detail.promotion) || {};
       const lines = [];
+      const narrative = mining.narrative || ev.narrative || (ev.mining && ev.mining.narrative);
+      if (narrative) {
+        lines.push("挖掘大脑");
+        lines.push(String(narrative));
+      }
       const state = ev.state || promo.state;
       if (state) lines.push(STATE_ZH[state] || state);
       if (ev.reason || promo.reason) lines.push(ev.reason || promo.reason);
       if (ev.excess_sharpe != null) lines.push("相对现任冠军超额 Sharpe " + fmt(ev.excess_sharpe, 3));
       if (ev.tape) lines.push("盘口 " + (TAPE_ZH[ev.tape] || ev.tape));
-      if (ev.run_id) lines.push("run " + ev.run_id);
+      const symbols = (detail && detail.symbols) || [];
+      if (symbols.length) {
+        lines.push("标的挖掘");
+        symbols.forEach((row) => {
+          const role = row.primary ? "主标的" : "观察";
+          const gate = row.passed ? "赢过现在最好的" : "没赢过现在最好的";
+          const excess = row.excess_sharpe != null ? "　超额 Sharpe " + fmt(row.excess_sharpe, 3) : "";
+          lines.push((row.symbol || "") + "　" + role + "　" + gate + excess);
+        });
+      }
+      const passes = ((detail && detail.replays) || {}).passes || [];
+      if (passes.length) {
+        lines.push("对照现任冠军");
+        passes.forEach((pass, i) => {
+          const gate = pass.passed ? "赢过" : "没赢过";
+          const excess = pass.excess_sharpe != null ? "　超额 Sharpe " + fmt(pass.excess_sharpe, 3) : "";
+          const tape = pass.tape ? "　" + (TAPE_ZH[pass.tape] || pass.tape) : "";
+          lines.push((i + 1) + ". " + gate + excess + tape);
+        });
+      }
+      const notes = ((detail && detail.replays) || {}).notes || [];
+      notes.forEach((note) => {
+        const text = String(note.narrative || "").trim();
+        if (text) lines.push(text);
+      });
       return lines.join("\n");
     }
     function money(value) {
@@ -5182,68 +5377,39 @@
       const sign = n > 0 ? "+" : "";
       return sign + n.toFixed(2);
     }
+    function freezeFromDetail(detail) {
+      const box = (detail && detail.sandbox) || {};
+      const freezeId = (detail && detail.id) || "";
+      const fromOverview = ((lastOverview && lastOverview.sandbox && lastOverview.sandbox.freezes) || [])
+        .find((row) => row && row.asteroid_id === freezeId);
+      const fz = (box && box.frozen) ? box : (fromOverview || box);
+      return fz;
+    }
     function replayCopy(detail) {
-      const ledger = (detail && detail.ledger) || {};
-      const fills = ledger.fills || [];
-      const replays = (detail && detail.replays) || {};
-      const passes = replays.passes || [];
-      const notes = replays.notes || [];
-      const lines = ["盈亏（只算这颗小行星）"];
-      if (!fills.length && ledger.quantity == null) {
-        lines.push("还没有这颗自己的模拟成交。");
-      } else {
-        lines.push("净盈亏 " + money(ledger.net_pnl) + "　已实现 " + money(ledger.realized_pnl) + "　未实现 " + money(ledger.unrealized_pnl) + "　费用 " + money(ledger.fees).replace("+", ""));
-        const qty = Number(ledger.quantity || 0);
-        if (Math.abs(qty) > 1e-12) {
-          lines.push("持仓 " + qty + " @ " + fmt(ledger.avg_price, 2) + (ledger.mark != null ? "　现价 " + fmt(ledger.mark, 2) : ""));
-        } else {
-          lines.push("当前空仓。");
-        }
-        if (ledger.tape_synthetic) {
-          lines.push("这本仓还停在合成盘口上。新的成交才会走真纸带，不会用现价去平旧仓。");
-        } else if ((ledger.tapes || []).length) {
-          lines.push("成交盘口 " + ledger.tapes.map((tape) => TAPE_ZH[tape] || tape).join("、"));
-        }
-        lines.push("成交");
-        if (!fills.length) lines.push("无");
-        fills.slice(-8).forEach((fill) => {
-          const side = fill.side === "buy" ? "买" : "卖";
-          const sym = fill.symbol ? fill.symbol + " " : "";
-          const tape = fill.tape ? "　" + (TAPE_ZH[fill.tape] || fill.tape) : "";
-          lines.push(side + " " + sym + fill.quantity + " @ " + fmt(fill.price, 2) + "　费用 " + fmt(fill.fee, 4) + tape);
-        });
+      const fz = freezeFromDetail(detail);
+      if (!fz || !fz.frozen) {
+        return "还没有进模拟实盘对照。赢过现在最好的之后才会冻住。对照跟着研究日线（美股、期货）和比特币小时线自己往前走，整台代理的递归自我改进仍走唤醒。";
       }
-      const symbols = (detail && detail.symbols) || [];
-      if (symbols.length) {
-        lines.push("标的挖掘");
-        symbols.forEach((row) => {
-          const role = row.primary ? "主标的" : "观察";
-          const gate = row.passed ? "赢过" : "没赢过";
-          const excess = row.excess_sharpe != null ? "　超额 Sharpe " + fmt(row.excess_sharpe, 3) : "";
-          lines.push((row.symbol || "") + "　" + role + "　" + gate + excess);
-        });
+      const lines = ["这一颗的模拟实盘对照"];
+      if (fz.auto_follow || (lastOverview && lastOverview.sandbox && lastOverview.sandbox.auto_follow)) {
+        lines.push("对照会自行跟着新 K 线走，不用每次口头推进。");
       }
-      const books = ledger.books || [];
-      if (books.length > 1) {
-        lines.push("分标的盈亏");
-        books.forEach((book) => {
-          lines.push((book.symbol || "") + "　净盈亏 " + money(book.net_pnl) + "　持仓 " + (book.quantity || 0));
-        });
+      if (fz.last_replay_ts) lines.push("已经走到 " + String(fz.last_replay_ts));
+      if (fz.cash != null || fz.equity != null) {
+        lines.push("手头现金 " + money(fz.cash) + "　权益 " + money(fz.equity) + "　净盈亏 " + money(fz.net_pnl));
       }
-      lines.push("复盘经过");
-      if (!passes.length && !notes.length) {
-        lines.push("还没有针对这颗的复盘。点「针对挖掘」立刻跑一轮。整台代理的递归自我改进走唤醒。");
-      }
-      passes.forEach((pass, i) => {
-        const gate = pass.passed ? "赢过" : "没赢过";
-        const excess = pass.excess_sharpe != null ? "　超额 Sharpe " + fmt(pass.excess_sharpe, 3) : "";
-        const tape = pass.tape ? "　" + (TAPE_ZH[pass.tape] || pass.tape) : "";
-        lines.push((i + 1) + ". " + gate + excess + tape);
-      });
-      notes.forEach((note) => {
-        lines.push(String(note.narrative || "").trim());
-      });
       return lines.join("\n");
+    }
+    function paintReplayLedger(detail) {
+      const host = document.getElementById("replay-ledger");
+      if (!host) return;
+      const fz = freezeFromDetail(detail);
+      if (!fz || !fz.frozen) {
+        host.innerHTML = "";
+        return;
+      }
+      const sleeveId = (detail && detail.sleeve_id) || fz.sleeve_id || "";
+      host.innerHTML = ledgerBlockHtml(fz, sleeveId, lastOverview);
     }
     let asteroidStyle = "conservative";
     function syncStyleButtons() {
@@ -5415,7 +5581,7 @@
       const display = asteroidCardTitle(merged);
       const state = asteroidStateLabel(merged);
       document.getElementById("asteroid-title").textContent = display;
-      document.getElementById("asteroid-desc").textContent = "假设、策略、回测、挖掘、复盘";
+      document.getElementById("asteroid-desc").textContent = "假设、策略、回测、挖掘、这一颗的模拟实盘对照";
       const stateEl = document.getElementById("asteroid-sheet-state");
       if (stateEl) {
         stateEl.className = "state-chip " + stateClass(merged.draft ? "draft" : merged.state);
@@ -5431,8 +5597,9 @@
       const mine = miningCopy(detail);
       const replay = replayCopy(detail);
       fillSheetSection("sec-hypothesis", hyp, "还没有写下假设。");
-      fillSheetSection("sec-mining", mine, "还没有挖掘记录。可在此针对这颗小行星跑一轮，仍会对照现任冠军和噪声。");
-      fillSheetSection("sec-replay", replay, "还没有复盘。入选模拟盘后，成交会出现在这里。三条资产线分账，不是合成盈亏。");
+      fillSheetSection("sec-mining", mine, "还没有挖掘记录。对照现在最好的那一匹走脉冲唤醒或说「开始研究」，赢了才会写到这里。");
+      fillSheetSection("sec-replay", replay, "还没有进模拟实盘对照。赢过现在最好的之后，对照会跟着新 K 线自己往前走。");
+      paintReplayLedger(detail);
       paintStrategy(merged, detail);
       paintBacktest(detail, isDraftAsteroid(ast && ast.id));
       const draft = isDraftAsteroid(ast && ast.id);
@@ -5449,8 +5616,7 @@
         document.getElementById("asteroid-name").value = title;
         document.getElementById("asteroid-hypothesis").value = hyp;
       }
-      const curve = ((detail.evaluations[0] || {}).metrics || {}).equity_curve;
-      if (sparkHost) sparkHost.innerHTML = draft ? "" : sparkline(curve);
+      if (sparkHost) sparkHost.innerHTML = "";
     }
     async function openAsteroidSheet(id) {
       const ast = findAsteroid(lastOverview || {}, id) || { id, name: "未命名", sleeve_id: "", draft: isDraftAsteroid(id) };
@@ -5764,7 +5930,7 @@
       }
       if (relEl) {
         relEl.textContent = (mining.note || "")
-          + " 选股宇宙仍是关注名单（美股默认 SPY / QQQ / AAPL / NVDA / MSFT / TSLA）。BTC 现货、美股期货不进这一池。";
+          + " 策略选股不再锁在关注名单里：本机有日线的名字都可以被它自己挑。这一池几千只仍只给挖因子估计用，不能自动晋级。没有日线的就不能挑。BTC 现货、美股期货不进这一池。";
       }
       const channels = mining.channels || {};
       const keys = ["five_year", "short_paper", "observe", "exclude", "no_local_tape", "tws_gap", "tws_qualify_abandoned", "tws_history_unavailable", "tws_wrong_contract"]
@@ -6782,6 +6948,138 @@
       if (s === "sell" || s === "short") return "卖";
       return side || "";
     }
+    function fillSideKey(side) {
+      const s = String(side || "").toLowerCase();
+      if (s === "buy" || s === "long") return "buy";
+      if (s === "sell" || s === "short") return "sell";
+      return "";
+    }
+    function qtyUnit(sleeveId) {
+      if (sleeveId === "us_equity") return "股";
+      if (sleeveId === "us_future") return "张";
+      return "";
+    }
+    function qtyHead(sleeveId) {
+      if (sleeveId === "us_equity") return "股数";
+      if (sleeveId === "us_future") return "张数";
+      return "数量";
+    }
+    function bookLiveQty(row) {
+      return Number(row && row.quantity);
+    }
+    function bookQty(row) {
+      if (!row || typeof row !== "object") return NaN;
+      if (row.shares != null && row.shares !== "") {
+        const shares = Number(row.shares);
+        if (Number.isFinite(shares)) return shares;
+      }
+      return Number(row.quantity);
+    }
+    function isEquityCrumb(row, sleeveId) {
+      const live = bookLiveQty(row);
+      const shown = bookQty(row);
+      return sleeveId === "us_equity"
+        && Number.isFinite(live)
+        && Math.abs(live) >= 1e-12
+        && (!Number.isFinite(shown) || Math.round(Math.abs(shown)) < 1);
+    }
+    function fmtShares(n, sleeveId) {
+      const x = Number(n);
+      if (!Number.isFinite(x)) return "—";
+      const abs = Math.abs(x);
+      const unit = qtyUnit(sleeveId);
+      if (sleeveId === "us_equity") {
+        const whole = Math.round(abs);
+        if (whole < 1) return "少于 1 股";
+        return (x < 0 ? "−" : "") + String(whole) + " 股";
+      }
+      let num;
+      if (Math.abs(abs - Math.round(abs)) < 1e-6) num = String(Math.round(abs));
+      else if (abs >= 1) num = abs.toFixed(2);
+      else num = abs.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+      return (x < 0 ? "−" : "") + num + (unit ? " " + unit : "");
+    }
+    function sideMark(side) {
+      const key = fillSideKey(side);
+      const label = fillSideZh(side);
+      const path = key === "buy"
+        ? `<path d="M8 12.4V3.6M4.5 7.1 8 3.6l3.5 3.5"/>`
+        : `<path d="M8 3.6v8.8M4.5 8.9 8 12.4l3.5-3.5"/>`;
+      return `<span class="side-mark" data-side="${esc(key)}" title="${esc(label)}" aria-label="${esc(label)}"><svg viewBox="0 0 16 16" aria-hidden="true">${path}</svg></span>`;
+    }
+    function bookHead(sleeveId) {
+      return `<div class="book-head" aria-hidden="true"><span></span><span>标的</span><span>${esc(qtyHead(sleeveId))}</span><span>成本</span><span>现价</span><span>盈亏</span></div>`;
+    }
+    function bookRowHtml(b, sleeveId, ov, side) {
+      const liveQty = bookLiveQty(b);
+      const qty = bookQty(b);
+      const live = Number.isFinite(liveQty) && Math.abs(liveQty) >= 1e-12;
+      const crumb = isEquityCrumb(b, sleeveId);
+      const pnl = Number(b.net_pnl);
+      const cls = Number.isFinite(pnl) && Math.abs(pnl) >= 0.005 ? (pnl >= 0 ? "pnl-up" : "pnl-down") : "muted";
+      const mark = b.mark != null ? Number(b.mark) : NaN;
+      const cost = b.avg_price != null ? Number(b.avg_price) : NaN;
+      const inferred = !side && live ? (liveQty >= 0 ? "buy" : "sell") : side;
+      return `<div class="book-row${crumb ? " is-crumb" : ""}">
+        ${sideMark(inferred)}
+        <span class="sym">${esc(b.symbol || "")}</span>
+        <span class="qty">${live ? esc(fmtShares(qty, sleeveId)) : "已平"}</span>
+        <span class="amt">${Number.isFinite(cost) && live ? fmtMoney(cost, ov) : "—"}</span>
+        <span class="amt">${Number.isFinite(mark) && live ? fmtMoney(mark, ov) : "—"}</span>
+        <span class="${cls} money amt">${Number.isFinite(pnl) ? fmtMoney(pnl, ov, true) : "—"}</span>
+      </div>`;
+    }
+    function fillTsLabel(ts) {
+      const raw = String(ts || "").replace("T", " ");
+      const full = raw.slice(0, 19);
+      const short = raw.slice(5, 10) || full;
+      return { full, short };
+    }
+    function fillRowHtml(f, sleeveId, ov) {
+      const qty = bookQty(f);
+      const crumb = isEquityCrumb(f, sleeveId);
+      const bits = fillMetaBits(f, ov).filter((bit) => !String(bit).startsWith("佣金"));
+      const meta = bits.length ? `<div class="fill-meta">${esc(bits.join(" · "))}</div>` : "";
+      const when = fillTsLabel(f.ts);
+      return `<div class="fill-row${crumb ? " is-crumb" : ""}">
+        ${sideMark(f.side)}
+        <span class="sym">${esc(f.symbol || "")}</span>
+        <span class="qty">${esc(fmtShares(qty, sleeveId))}</span>
+        <span class="amt">${f.price != null ? fmtMoney(f.price, ov) : "—"}</span>
+        <span class="amt">${f.fee != null ? fmtMoney(f.fee, ov) : "—"}</span>
+        <span class="amt muted" title="${esc(when.full)}">${esc(when.short)}</span>
+        ${meta}
+      </div>`;
+    }
+    function fillHead(sleeveId) {
+      return `<div class="book-head" aria-hidden="true"><span></span><span>标的</span><span>${esc(qtyHead(sleeveId))}</span><span>成交价</span><span>佣金</span><span>时间</span></div>`;
+    }
+    function ledgerBlockHtml(fz, sleeveId, ov) {
+      const fills = freezeFills(fz, ov);
+      const books = Array.isArray(fz.books) ? fz.books.filter((b) => Math.abs(bookLiveQty(b) || 0) >= 1e-12) : [];
+      const carry = Array.isArray(fz.carry) ? fz.carry.filter((b) => Math.abs(bookLiveQty(b) || 0) >= 1e-12) : [];
+      const parts = [];
+      if (carry.length) {
+        parts.push(`<div class="book-caption">冻住时带着的仓</div><div class="book-table">${bookHead(sleeveId)}${carry.map((b) => bookRowHtml(b, sleeveId, ov)).join("")}</div>`);
+      }
+      parts.push(`<div class="book-caption">现在持仓</div>`);
+      if (books.length) {
+        parts.push(`<div class="book-table">${bookHead(sleeveId)}${books.map((b) => bookRowHtml(b, sleeveId, ov)).join("")}</div>`);
+      } else {
+        parts.push(`<div class="book-empty">现在空仓。</div>`);
+      }
+      parts.push(`<div class="book-caption">冻住之后的买卖</div>`);
+      const sellOnly = fills.length && fills.every((f) => fillSideKey(f.side) === "sell");
+      if (carry.length && sellOnly) {
+        parts.push(`<div class="book-empty">冻住前已经买过。买卖时会看手头仓位，所以这里先看到卖。</div>`);
+      }
+      if (fills.length) {
+        parts.push(`<div class="book-table">${fillHead(sleeveId)}${fills.map((f) => fillRowHtml(f, sleeveId, ov)).join("")}</div>`);
+      } else {
+        parts.push(`<div class="book-empty">冻住之后还没有新的买卖。</div>`);
+      }
+      return `<div class="book-stack">${parts.join("")}</div>`;
+    }
     function fmtBp(n) {
       const x = Number(n);
       if (!Number.isFinite(x)) return "";
@@ -6850,17 +7148,80 @@
         return `<div class="pos-line">${esc(f.symbol || "")} ${esc(fillSideZh(f.side))} ${fmtQty(f.quantity)}${px ? " · " + px : ""}${meta}</div>`;
       }).join("");
     }
-    function freezeLines(freezes, catalog) {
+    function tsMs(value) {
+      const t = Date.parse(String(value || ""));
+      return Number.isFinite(t) ? t : NaN;
+    }
+    function afterCutoff(ts, cutoff) {
+      const edge = tsMs(cutoff);
+      if (!Number.isFinite(edge)) return true;
+      const at = tsMs(ts);
+      if (!Number.isFinite(at)) return false;
+      return at >= edge;
+    }
+    function freezeMatch(row, fz) {
+      if (!row || !fz) return false;
+      const id = String(fz.asteroid_id || "");
+      if (id && String(row.asteroid_id || "") === id) return true;
+      const fid = String(fz.factor_id || "");
+      const sid = String(fz.sleeve_id || "");
+      return Boolean(fid && sid && String(row.factor_id || "") === fid && String(row.sleeve_id || "") === sid);
+    }
+    function freezeFills(fz, ov) {
+      const cutoff = fz && (fz.cutoff_ts || fz.frozen_at);
+      let fills = Array.isArray(fz && fz.fills) ? fz.fills.slice() : [];
+      if (ov) {
+        const extra = [].concat(ov.orders || [], ov.fills || []).filter((row) => freezeMatch(row, fz));
+        if (!fills.length) fills = extra;
+        else {
+          const have = new Set(fills.map((row) => String(row.id || "") + "|" + String(row.ts || "") + "|" + String(row.symbol || "")));
+          extra.forEach((row) => {
+            const key = String(row.id || "") + "|" + String(row.ts || "") + "|" + String(row.symbol || "");
+            if (!have.has(key)) fills.push(row);
+          });
+        }
+      }
+      return fills.filter((row) => row && afterCutoff(row.ts, cutoff));
+    }
+    function freezeLines(freezes, catalog, ov) {
       if (!Array.isArray(freezes) || !freezes.length) {
         return `<div class="muted">还没有冻住的策略。赢过现在最好的之后才会冻住，再进第二沙箱。</div>`;
       }
-      return freezes.slice(0, 8).map((fz) => {
+      return freezes.map((fz) => {
+        const id = String(fz.asteroid_id || fz.factor_id || "");
+        const open = expandedFreezes.has(id);
         const sleeve = sleeveOf(fz, catalog);
         const name = fz.name || fz.asteroid_name || fz.asteroid_id || fz.factor_id || "策略";
         const cut = fz.cutoff_ts || fz.frozen_at || "";
-        const cutLine = cut ? "冻住后的新 K 线才算第二段 · " + String(cut) : "冻住后的新 K 线才算第二段";
-        return `<div class="pos-line">${esc(String(name))}${sleeve ? " · " + esc(sleeve.label) : ""}
-          <div class="muted">${esc(cutLine)}</div></div>`;
+        const fills = freezeFills(fz, ov);
+        const net = Number(fz.net_pnl);
+        const colored = Number.isFinite(net) && Math.abs(net) >= 0.005;
+        const pnlCls = colored ? (net >= 0 ? "pnl-up" : "pnl-down") : "muted";
+        const pnlTxt = Number.isFinite(net)
+          ? fmtMoney(net, ov, true)
+          : (fills.length ? `${fills.length} 笔` : "还没有盈亏");
+        const fillN = Number(fz.fill_n != null && fz.fills && fz.fills.length ? fz.fill_n : fills.length);
+        const cutLine = cut ? "冻住之后的新买卖 · " + String(cut) : "冻住之后的新 K 线才算第二段";
+        const cash = Number(fz.cash);
+        const equity = Number(fz.equity);
+        const moneyLine = (Number.isFinite(cash) || Number.isFinite(equity))
+          ? `<div class="pos-line">手头现金 <span class="money">${Number.isFinite(cash) ? fmtMoney(cash, ov) : "—"}</span>
+              　权益 <span class="money">${Number.isFinite(equity) ? fmtMoney(equity, ov) : "—"}</span></div>
+             <div class="muted">这一条策略从 ${fmtMoney(fz.starting_cash != null ? fz.starting_cash : 100000, ov)} 本金，按它自己的买卖推算。</div>`
+          : "";
+        const sleeveId = (sleeve && sleeve.id) || fz.sleeve_id || "";
+        return `<div class="expand-item">
+          <button type="button" class="freeze-row" data-freeze-key="${esc(id)}" aria-expanded="${open}">
+            <span class="factor-name">${esc(String(name))}</span>
+            <span class="factor-market">${sleeve ? esc(sleeve.label) : ""}</span>
+            <span class="freeze-pnl ${pnlCls} money">${esc(pnlTxt)}</span>
+          </button>
+          <div class="freeze-detail" ${open ? "" : "hidden"}>
+            <div class="muted">${esc(cutLine)}${fillN ? " · " + fillN + " 笔" : ""}</div>
+            ${moneyLine}
+            ${ledgerBlockHtml(fz, sleeveId, ov)}
+          </div>
+        </div>`;
       }).join("");
     }
     function paperCount(v) {
@@ -7061,7 +7422,7 @@
             <p class="sandbox-note">${esc(PAPER_SECOND_NOTE)}</p>
             ${secondExtra && secondExtra !== PAPER_SECOND_NOTE ? `<p class="sandbox-note">${esc(secondExtra)}</p>` : ""}
             <div class="muted" style="margin:8px 0 4px">冻住的策略</div>
-            ${freezeLines(box.freezes, catalog)}
+            ${freezeLines(box.freezes, catalog, ov)}
             <div class="muted" style="margin:12px 0 4px">持仓</div>
             ${posHtml}
             <div class="muted" style="margin:12px 0 4px">成交复盘</div>
@@ -7512,32 +7873,6 @@
       await refresh();
       openAsteroidSheet(asteroidSheetId);
     });
-    document.getElementById("asteroid-mine").addEventListener("click", async () => {
-      if (!asteroidSheetId || isDraftAsteroid(asteroidSheetId)) return;
-      const mineBtn = document.getElementById("asteroid-mine");
-      const id = asteroidSheetId;
-      mineBtn.disabled = true;
-      mineBtn.textContent = "挖掘中…";
-      try {
-        const res = await fetch(API + "/v1/research", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ asteroid_id: id }),
-        });
-        if (res.ok) {
-          await refresh();
-          await openAsteroidSheet(id);
-          return;
-        }
-        setSelectedAsteroid(id);
-        closeAsteroidSheet();
-        setMode("pulse");
-        postChat("开始研究");
-      } finally {
-        mineBtn.disabled = false;
-        mineBtn.textContent = "针对挖掘";
-      }
-    });
     document.getElementById("asteroid-close").addEventListener("click", closeAsteroidSheet);
     asteroidDialog.addEventListener("click", (e) => { if (e.target === asteroidDialog) closeAsteroidSheet(); });
     boardEl.addEventListener("click", (e) => {
@@ -7579,6 +7914,20 @@
         if (detail) {
           detail.hidden = !open;
           if (open) detail.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+        return;
+      }
+      const freezeBtn = e.target.closest("[data-freeze-key]");
+      if (freezeBtn) {
+        const key = freezeBtn.getAttribute("data-freeze-key");
+        if (expandedFreezes.has(key)) expandedFreezes.delete(key);
+        else expandedFreezes.add(key);
+        const open = expandedFreezes.has(key);
+        freezeBtn.setAttribute("aria-expanded", String(open));
+        const detail = freezeBtn.parentElement.querySelector(".freeze-detail");
+        if (detail) {
+          detail.hidden = !open;
+          if (open) freezeBtn.scrollIntoView({ block: "nearest", inline: "nearest" });
         }
         return;
       }

@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from pulsar.backtest.gates import GateReport, evaluate_factor, fragility_diagnostic
+from pulsar.backtest.gates import GateReport, evaluate_factor, evaluate_factor_on_names, fragility_diagnostic
 from pulsar.db import Database
 from pulsar.markets.registry import MarketRegistry
 from pulsar.markets.research_snapshot import load_research_bars, research_bar_limit
@@ -166,7 +166,18 @@ class PromotionMachine:
                         )
                     )
                     continue
-                report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
+                bars_for_eval = _selection_bars_for_eval(
+                    sleeve,
+                    bars_by_sleeve[sleeve.id],
+                    data_dir=self.data_dir,
+                    tape_cache=mining_tape_cache,
+                )
+                if len(bars_for_eval) <= 1:
+                    report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
+                    report.metrics["selection_symbols"] = list(bars_for_eval)
+                    report.metrics["selection_n"] = len(bars_for_eval)
+                else:
+                    report = evaluate_factor_on_names(spec, bars_for_eval, sleeve.fee_bps, baseline)
                 market = markets.get(sleeve.market_id)
                 report.metrics["tape"] = tape_by_sleeve[sleeve.id] or getattr(
                     market, "tape_source", "synthetic"
@@ -448,6 +459,26 @@ class PromotionMachine:
             reason += ";live_opt_in_requires_operator"
         self.db.set_promotion(spec.id, promo_id, "paper", reason)
         return PromotionRecord(spec, promo_id, "paper", reason, report)
+
+
+def _selection_bars_for_eval(
+    sleeve: Sleeve,
+    primary_bars: list[Any],
+    *,
+    data_dir,
+    tape_cache: dict[str, dict[str, Any] | None] | None = None,
+) -> dict[str, list[Any]]:
+    """US equity: every local research daily. Other sleeves: the primary only."""
+
+    from pulsar.research.picking import bars_for_picking
+
+    return bars_for_picking(
+        sleeve.id,
+        data_dir,
+        primary=sleeve.symbol,
+        primary_bars=primary_bars,
+        tape_cache=tape_cache,
+    )
 
 
 def _bars_from_snapshot(

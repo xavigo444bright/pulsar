@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from pulsar.markets.offline_daily import EQUITY_VENUE, _pull_one
+from pulsar.markets.offline_daily import EQUITY_VENUE, _pull_one, existing_equity_daily_symbols
 from pulsar.markets.remote import ping_ibkr
 from pulsar.markets.research_snapshot import research_bar_limit
 from pulsar.markets.tapes import TapeStore
@@ -30,6 +30,82 @@ from pulsar.research.universe.store import (
 from pulsar.research.universe.tws_status import tws_abandonment, tws_qualify_blocked
 
 PROGRESS_NAME = "backfill_progress.json"
+
+
+def _common_share_symbol(symbol: str) -> bool:
+    """Prefer ordinary tickers. Five-letter stubs (warrants, rights, units) go last."""
+
+    name = str(symbol or "").strip().upper()
+    if not name or len(name) > 5:
+        return False
+    if len(name) == 5 and name.endswith(("W", "R", "U", "V", "P", "Q")):
+        return False
+    return True
+
+
+def prioritize_backfill_members(members: list[dict[str, Any]], today: datetime | date | str) -> list[dict[str, Any]]:
+    """Long-listed ordinary names first; 1–5 year listings (OKLO/CRWV class) next; brand-new last."""
+
+    from pulsar.research.history_gate import US_EQUITY_YEARS, add_natural_years
+    from pulsar.research.universe.store import parse_as_of
+    from pulsar.sleeves import SCREEN
+
+    day = today.date() if isinstance(today, datetime) else parse_as_of(today)
+    five = add_natural_years(day, -US_EQUITY_YEARS)
+    one = add_natural_years(day, -1)
+    screen = {str(name).upper() for name in (SCREEN.get("us_equity") or ())}
+    established: list[dict[str, Any]] = []
+    seasoned: list[dict[str, Any]] = []
+    brand_new: list[dict[str, Any]] = []
+    other: list[dict[str, Any]] = []
+    for member in members:
+        symbol = str(member.get("symbol") or "").strip().upper()
+        raw = member.get("listed_from")
+        listed = parse_as_of(raw) if raw else None
+        common = _common_share_symbol(symbol)
+        if listed is not None and listed <= five and common:
+            established.append(member)
+        elif listed is not None and listed <= one and common:
+            seasoned.append(member)
+        elif listed is not None and common:
+            brand_new.append(member)
+        else:
+            other.append(member)
+
+    def established_key(member: dict[str, Any]) -> tuple[int, int, int, str]:
+        symbol = str(member.get("symbol") or "").strip().upper()
+        listed = parse_as_of(member.get("listed_from"))
+        return (
+            0 if symbol in screen else 1,
+            0 if len(symbol) <= 4 else 1,
+            listed.toordinal() if listed else 0,
+            symbol,
+        )
+
+    def new_key(member: dict[str, Any]) -> tuple[int, int, str]:
+        symbol = str(member.get("symbol") or "").strip().upper()
+        listed = parse_as_of(member.get("listed_from"))
+        days = (day - listed).days if listed is not None else 0
+        return (-days, 0 if len(symbol) <= 4 else 1, symbol)
+
+    established.sort(key=established_key)
+    seasoned.sort(key=new_key)
+    brand_new.sort(key=new_key)
+    other.sort(key=lambda member: str(member.get("symbol") or ""))
+    out: list[dict[str, Any]] = []
+    old_i = 0
+    new_i = 0
+    while old_i < len(established) or new_i < len(seasoned):
+        for _ in range(2):
+            if old_i < len(established):
+                out.append(established[old_i])
+                old_i += 1
+        if new_i < len(seasoned):
+            out.append(seasoned[new_i])
+            new_i += 1
+    out.extend(brand_new)
+    out.extend(other)
+    return out
 
 
 def _progress_path(data_dir: Path) -> Path:
@@ -110,9 +186,8 @@ def run_mining_universe_backfill(
         }
     today = datetime.now(timezone.utc).date()
     mining = mining_universe_as_of("us_equity", today, data_dir=data_dir)
-    members = list(mining.get("members") or [])
-    if limit is not None:
-        members = members[: max(0, int(limit))]
+    pull_budget = None if limit is None else max(0, int(limit))
+    pulled = 0
     store = TapeStore(data_dir, EQUITY_VENUE)
     equity_limit = research_bar_limit("us_equity")
     progress = load_progress(data_dir)
@@ -120,6 +195,22 @@ def run_mining_universe_backfill(
     rows = list(progress.get("rows") or [])
     failed = list(progress.get("failed") or [])
     skipped = list(progress.get("skipped") or [])
+    local_names = {str(name).upper() for name in existing_equity_daily_symbols(data_dir)}
+    waiting: list[dict[str, Any]] = []
+    for member in list(mining.get("members") or []):
+        symbol = str(member.get("symbol") or "").strip().upper()
+        if not symbol or symbol in done:
+            continue
+        if symbol in local_names:
+            already = None
+            for alias in tape_symbols_for(symbol, data_dir=data_dir):
+                already = _already_five_year(store, alias)
+                if already:
+                    break
+            if already:
+                continue
+        waiting.append(member)
+    members = prioritize_backfill_members(waiting, today)
     known_delisted = [
         row
         for row in tradable_as_of("2018-06-01", data_dir=data_dir)
@@ -197,6 +288,9 @@ def run_mining_universe_backfill(
             progress.update({"done": sorted(done), "failed": failed, "skipped": skipped, "rows": rows})
             save_progress(data_dir, progress)
             continue
+        if pull_budget is not None and pulled >= pull_budget:
+            break
+        pulled += 1
         specs = equity_quote_specs(symbol, as_of=today, data_dir=data_dir)
         row, err = _pull_one(
             store,

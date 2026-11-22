@@ -139,7 +139,13 @@ def test_asteroid_api_and_mcp(tmp_path: Path):
     aid = "ast_rsi14_mr_us_equity"
     body = client.patch(f"/v1/asteroids/{aid}", json={"name": "基线-美股"}).json()
     assert body["asteroid"]["name"] == "基线-美股"
-    started = client.post("/v1/research", json={"asteroid_id": aid}).json()
+    posted = client.post("/v1/research", json={"asteroid_id": aid})
+    assert posted.status_code == 200
+    assert posted.status_code != 410
+    started = posted.json()
+    assert "results" in started
+    assert started["results"]
+    assert started["results"][0]["ok"] is True
     assert started["results"][0]["detail"]["asteroid_id"] == aid
     detail = client.get(f"/v1/asteroids/{aid}").json()
     assert detail["ok"] is True

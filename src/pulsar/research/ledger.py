@@ -106,6 +106,63 @@ def replay_notes(evidence: dict[str, Any], evaluations: list[dict[str, Any]]) ->
     return {"passes": passes, "notes": notes}
 
 
+def cash_from_orders(rows: list[dict[str, Any]], starting_cash: float) -> float:
+    """Cash after these fills, starting from the sleeve's opening cash."""
+
+    cash = float(starting_cash)
+    for row in rows:
+        qty = float(row.get("quantity") or 0)
+        price = float(row.get("price") or 0)
+        fee = float(row.get("fee") or 0)
+        notional = qty * price
+        side = str(row.get("side") or "").lower()
+        if side in {"buy", "long"}:
+            cash -= notional + fee
+        else:
+            cash += notional - fee
+    return cash
+
+
+def equity_from_books(cash: float, books: list[dict[str, Any]]) -> float:
+    total = float(cash)
+    for book in books:
+        qty = float(book.get("quantity") or 0)
+        if abs(qty) < 1e-12:
+            continue
+        mark = book.get("mark")
+        if mark is None:
+            mark = book.get("avg_price") or 0
+        total += qty * float(mark)
+    return total
+
+
+def public_shares(sleeve_id: str, quantity: Any) -> float:
+    """US stocks show whole shares. Cash and PnL still use the raw ledger quantity."""
+
+    qty = float(quantity or 0)
+    if sleeve_id != "us_equity":
+        return qty
+    whole = int(abs(qty) + 0.5)
+    if whole == 0:
+        return 0.0
+    return (1.0 if qty > 0 else -1.0) * float(whole)
+
+
+def public_book(book: dict[str, Any], sleeve_id: str) -> dict[str, Any]:
+    qty = book.get("quantity")
+    return {
+        "symbol": book.get("symbol"),
+        "quantity": qty,
+        "shares": public_shares(sleeve_id, qty),
+        "avg_price": book.get("avg_price"),
+        "realized_pnl": book.get("realized_pnl"),
+        "unrealized_pnl": book.get("unrealized_pnl"),
+        "net_pnl": book.get("net_pnl"),
+        "fees": book.get("fees"),
+        "mark": book.get("mark"),
+    }
+
+
 def books_by_symbol(rows: list[dict[str, Any]], marks: dict[str, float | None]) -> list[dict[str, Any]]:
     """One paper book per symbol. The sleeve total stays a separate blend of the same fills."""
     grouped: dict[str, list[dict[str, Any]]] = {}

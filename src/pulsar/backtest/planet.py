@@ -11,8 +11,10 @@ from pulsar.backtest.engine import (
     extract_trades,
     monthly_returns,
     run_signal,
+    slice_result,
     walk_forward,
 )
+from pulsar.backtest.window import window_indices
 from pulsar.backtest.gates import GateReport
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.market import Bar
@@ -58,6 +60,8 @@ def evaluate_planet(
     take_profit_pct: float | None = None,
     include_legs: bool | None = None,
     benchmark_spec: FactorSpec | None = None,
+    window_start: object | None = None,
+    window_end: object | None = None,
 ) -> GateReport:
     specs = [ALLOWED_FACTORS[fid] for fid in factor_ids if fid in ALLOWED_FACTORS]
     arrays = bars_to_arrays(bars)
@@ -65,6 +69,9 @@ def evaluate_planet(
     chosen = normalize_style(style)
     size = size_mult(chosen)
     sl, tp = resolve_stops(chosen, stop_loss_pct, take_profit_pct)
+    stamps = [bar.ts for bar in bars]
+    i0, i1 = window_indices(stamps, window_start, window_end)
+    body_n = max(0, i1 - i0)
     reasons: list[str] = []
     context = {
         "symbol": symbol,
@@ -72,7 +79,7 @@ def evaluate_planet(
         "timeframe": timeframe,
         "tape": tape,
         "fee_bps": float(fee_bps),
-        "bar_count": int(len(close)),
+        "bar_count": int(body_n),
         "placed_fills": False,
         "primary": primary,
         "style": chosen,
@@ -83,7 +90,7 @@ def evaluate_planet(
     if not specs:
         return GateReport(False, ["no_legs"], context)
     need = 80 if str(timeframe).startswith("1d") else 200
-    if len(close) < need:
+    if body_n < need:
         return GateReport(False, ["insufficient_bars"], context)
     series = [signal_from_spec(spec)(arrays) for spec in specs]
     signal = mix_signal(series, chosen) if len(specs) > 1 else series[0]
@@ -91,19 +98,38 @@ def evaluate_planet(
     bench_label = benchmark_label(baseline_spec)
     base_signal = signal_from_spec(baseline_spec)(arrays)
     periods = 252.0 if str(timeframe).startswith("1d") else float(24 * 365)
-    stamps = [bar.ts for bar in bars]
-    result = run_signal(
-        close, signal, fee_bps, periods_per_year=periods, size=size, stop_loss_pct=sl, take_profit_pct=tp
+    result = slice_result(
+        run_signal(
+            close, signal, fee_bps, periods_per_year=periods, size=size, stop_loss_pct=sl, take_profit_pct=tp
+        ),
+        i0,
+        i1,
+        periods,
     )
-    baseline = run_signal(
-        close, base_signal, fee_bps, periods_per_year=periods, size=size, stop_loss_pct=sl, take_profit_pct=tp
+    baseline = slice_result(
+        run_signal(
+            close, base_signal, fee_bps, periods_per_year=periods, size=size, stop_loss_pct=sl, take_profit_pct=tp
+        ),
+        i0,
+        i1,
+        periods,
     )
-    buy_hold = run_signal(close, np.ones(len(close), dtype=float), fee_bps, periods_per_year=periods)
+    buy_hold = slice_result(
+        run_signal(close, np.ones(len(close), dtype=float), fee_bps, periods_per_year=periods),
+        i0,
+        i1,
+        periods,
+    )
+    close_w = close[i0:i1]
+    signal_w = signal[i0:i1]
+    base_w = base_signal[i0:i1]
+    stamps_w = stamps[i0:i1]
+    bars_w = bars[i0:i1]
     warm = max([warmup_bars(spec) for spec in specs] + [warmup_bars(baseline_spec)])
     embargo = 1
     folds = walk_forward(
-        close,
-        signal,
+        close_w,
+        signal_w,
         fee_bps,
         folds=3,
         periods_per_year=periods,
@@ -114,8 +140,8 @@ def evaluate_planet(
         embargo_bars=embargo,
     )
     base_folds = walk_forward(
-        close,
-        base_signal,
+        close_w,
+        base_w,
         fee_bps,
         folds=3,
         periods_per_year=periods,
@@ -134,8 +160,8 @@ def evaluate_planet(
             {
                 "fold": i,
                 "kind": "slice",
-                "first_ts": _iso(stamps[start]) if start < len(stamps) else None,
-                "last_ts": _iso(stamps[end - 1]) if 0 < end <= len(stamps) else None,
+                "first_ts": _iso(stamps_w[start]) if start < len(stamps_w) else None,
+                "last_ts": _iso(stamps_w[end - 1]) if 0 < end <= len(stamps_w) else None,
                 "bars": cand.bars,
                 "sharpe": cand.sharpe,
                 "baseline_sharpe": base.sharpe,
@@ -147,11 +173,11 @@ def evaluate_planet(
                 "beat_incumbent": cand.sharpe > base.sharpe,
             }
         )
-    test_len = max(80, len(close) // 5)
-    oos_start = len(close) - test_len
+    test_len = max(80, len(close_w) // 5)
+    oos_start = len(close_w) - test_len
     test = run_signal(
-        close[-test_len:],
-        signal[-test_len:],
+        close_w[-test_len:],
+        signal_w[-test_len:],
         fee_bps,
         periods_per_year=periods,
         size=size,
@@ -159,8 +185,8 @@ def evaluate_planet(
         take_profit_pct=tp,
     )
     base_test = run_signal(
-        close[-test_len:],
-        base_signal[-test_len:],
+        close_w[-test_len:],
+        base_w[-test_len:],
         fee_bps,
         periods_per_year=periods,
         size=size,
@@ -169,26 +195,26 @@ def evaluate_planet(
     )
     excess = result.sharpe - baseline.sharpe
     rsi_series = rsi_indicator(close, 14)
-    trade_list, trades_omitted = extract_trades(close, result.pos, stamps, symbol=symbol)
+    trade_list, trades_omitted = extract_trades(close_w, result.pos, stamps_w, symbol=symbol)
     closed = [row for row in trade_list if not row.get("open")]
     wins = [row for row in closed if float(row["pnl_pct"]) > 0]
     losses = [row for row in closed if float(row["pnl_pct"]) < 0]
     win_sum = float(sum(row["pnl_pct"] for row in wins))
     loss_sum = float(abs(sum(row["pnl_pct"] for row in losses)))
-    first_ts = bars[0].ts
-    last_ts = bars[-1].ts
+    first_ts = bars_w[0].ts
+    last_ts = bars_w[-1].ts
     span_sec = max(0.0, (last_ts - first_ts).total_seconds())
     basis = "1d · √252" if periods == 252 else "1h · √(24×365)"
-    oos_first_ts = _iso(stamps[oos_start]) if 0 <= oos_start < len(stamps) else None
-    oos_last_ts = _iso(stamps[-1]) if stamps else None
+    oos_first_ts = _iso(stamps_w[oos_start]) if 0 <= oos_start < len(stamps_w) else None
+    oos_last_ts = _iso(stamps_w[-1]) if stamps_w else None
     oos_bars = int(test_len)
     oos_window = None
     if oos_first_ts or oos_last_ts:
         oos_window = f"{_day(oos_first_ts)} → {_day(oos_last_ts)} · {oos_bars} 根"
     holdout_window = oos_window
-    start = float(close[0]) if float(close[0]) else 1.0
-    price = close / start
-    cash = np.ones(len(close), dtype=float)
+    start = float(close_w[0]) if float(close_w[0]) else 1.0
+    price = close_w / start
+    cash = np.ones(len(close_w), dtype=float)
     curves = downsample_aligned(
         {
             "equity_curve": result.equity,
@@ -204,7 +230,7 @@ def evaluate_planet(
     total_return = float(result.equity[-1] - 1.0) if len(result.equity) else 0.0
     total_return_gross = float(result.equity_gross[-1] - 1.0) if len(result.equity_gross) else 0.0
     buy_hold_return = float(buy_hold.equity[-1] - 1.0) if len(buy_hold.equity) else 0.0
-    months = monthly_returns(stamps, result.returns) if primary else []
+    months = monthly_returns(stamps_w, result.returns) if primary else []
     metrics = {
         **context,
         "sharpe": result.sharpe,
@@ -294,10 +320,10 @@ def evaluate_planet(
         "is_baseline": len(specs) == 1 and specs[0].id == baseline_spec.id,
         "incumbent_id": baseline_spec.id,
         "incumbent_label": bench_label,
-        "rsi_last": float(rsi_series[-1]) if len(rsi_series) else None,
+        "rsi_last": float(rsi_series[i1 - 1]) if 0 < i1 <= len(rsi_series) else None,
         "rsi_period": 14,
-        "first_close": float(close[0]),
-        "last_close": float(close[-1]),
+        "first_close": float(close_w[0]),
+        "last_close": float(close_w[-1]),
         "first_ts": first_ts.isoformat(),
         "last_ts": last_ts.isoformat(),
         "calendar_days": span_sec / 86400.0,
@@ -393,6 +419,8 @@ def evaluate_planet(
                         take_profit_pct=tp,
                         include_legs=False,
                         benchmark_spec=baseline_spec,
+                        window_start=window_start,
+                        window_end=window_end,
                     ),
                     sl,
                     tp,

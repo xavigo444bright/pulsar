@@ -154,6 +154,12 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
   --pulse-context-well: color-mix(in srgb, var(--caustic) 42%, transparent);
 
+  --book-side: 28px;
+  --book-qty: 4em;
+  --book-cols: var(--book-side) minmax(4.8em, 1.15fr) var(--book-qty) minmax(4.6em, 1fr) minmax(4.6em, 1fr) minmax(4.8em, 1fr);
+  --sheet-action-gap: 8px;
+  --sheet-action-pad-x: 12px;
+
   /* backtest month cells · creek paper, not a Bloomberg calendar */
   --backtest-month-gap: 6px;
   --backtest-month-radius: 12px;
@@ -326,7 +332,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 
 ### 展开大卡
 
-点击自转卡：源卡 `is-open` + 焦点环；审视层本身是 **高亮放大卡**（更亮玻璃描边），内嵌同一张行星照片的 `--asteroid-size-hero`（更强投影、边缘光、高光）。关闭回到等大网格。减少动态：无透视倾斜 / 无放大动画，凸面静帧保留。节顺序：假设 / 策略 / 回测 / 挖掘 / 复盘。英雄头随纸卷走（不 sticky），避免把策略簇夹在头与动作条之间。策略簇不加滑动拇指或额外动效。`.sheet-dialog` 预留下方 72px 滚动垫，组成新行星不被粘底动作条挡住。
+点击自转卡：源卡 `is-open` + 焦点环；审视层本身是 **高亮放大卡**（更亮玻璃描边），内嵌同一张行星照片的 `--asteroid-size-hero`（更强投影、边缘光、高光）。关闭回到等大网格。减少动态：无透视倾斜 / 无放大动画，凸面静帧保留。节顺序：假设 / 策略 / 回测 / 挖掘 / 复盘。英雄头随纸卷走（不 sticky），避免把策略簇夹在头与动作条之间。策略簇不加滑动拇指或额外动效。`.sheet-dialog.asteroid-expanded` 竖排 flex：`.asteroid-sheet-body` 滚，`#asteroid-actions` 贴在卡片底。不要 sticky 底栏，也不要给滚动区垫一块假高度来躲挡仓。
 
 复盘曲线仅在 `evaluations[].metrics.equity_curve` 真实存在时画。空节 caption 用 muted +「草案」。回测节是审视纸上的走步报告（`#sec-backtest`），不是仪表盘：四条**净**权益 + 现金发丝，对照现任冠军与买入持有；毛收益只进 `#backtest-stats`，不进图。无 Bloomberg 格网、无十字准星、无第五条毛曲线。
 
@@ -349,10 +355,11 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 - **上下文容量（#pulse-context）：** 必须钩子。溪水描边圆环，坐在模型与唤醒之间，不是按钮、不是设置页、不是 RSI 轨道、不是思考脉冲星。命中 44×44；可见圆环 Pulse 22px / 自转小窗 16px。井底 `--pulse-context-well` 极淡焦散，让空环也看得见，不是实心按钮。`role="meter"` `tabindex="-1"`。`--pulse-context-pct` 画 used/budget；`data-pressure`：`ok` 安静可见细描边、`tight` 描边更实、`full` 实色 `--creek-800` 闭环——禁止灯笼椒底、禁止 OLED、禁止牛油果。`aria-label`「上下文容量 12% · 宽裕」。title 固定「偏紧会让出较早工具结果，不会打开主网。」减少动态：无转圈，数值可瞬时到位。减少透明：track/arc 实色溪水，well 变 `--color-surface`。焦点可跳过 Tab。自转只缩小圆环，不拆成模块卡。
 - **唤醒递归自我改进：** `#pulse-self-improve` 是 composer 右缘玻璃同伴胶囊（与模型同一套 inset 高光），溪水 700 字，命中 ≥44px，不是第二颗发送，也不是仪表盘入口。自转小窗隐藏。对话框 `#self-improve-dialog` 与停机同材料：浓玻璃 sheet + 泡沫遮罩。清单/报价是定义格，不是 Bloomberg。冻结核是发丝边段落，不用灯笼椒底。文案「永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。」`#self-improve-live` 未勾选、disabled、opacity 0.5，不是开主网控件。准许开工溪水 700 填充靠右；取消 ghost 靠左。定时区 `.self-improve-cadence` 坐在控制页脚：开关 + 间隔胶囊同一行，进度再长也看得见，不是设置页、不是偏好表。`#self-improve-standing` 是下一行 44px 勾选，短说明，不写成长篇帮助。`#self-improve-horses` 紧挨定时条。中途介入 `#self-improve-pause` / `#self-improve-stop` 与取消/准许同一动作条。`#self-improve-informed` 是标题旁 ghost「看简报」。`#self-improve-horses` 是待人准许名单，空态一句。阶段简报 `#self-improve-briefing` 与线程 `.self-improve-briefing-card` 同一套紧凑 dl/事实卡，对话框里一直能打开。自转 `#self-improve-status` 是 13px muted 一行按钮（命中 ≥44px），`running` / `unread` 才加 600 + creek-700，文字备份阶段名。禁止把外环画成 RSI 轨道、禁止画成一颗小行星、禁止 OLED、Inter、牛油果、潜湖青绿。
 - **行情（#mod-tape）：** Apple Stocks 行：名称 / 迷你走势 / 最新 / ±%。市场条胶囊 BTC · SPY · QQQ · MES，左条色只标资产线身份。热点按资产线分组。禁止合成组合、禁止终端黑底。
-- **审视层动作：** 「针对挖掘」是本机溪水洗胶囊，命中 ≥44px。钉住 / 保存仍是 ghost。不画 Grok Bot。忙碌：文案「挖掘中…」，凹面按下，`--ease-liquid` 阻尼，不另加进度条。减少透明时玻璃变实色。
+- **审视层动作：** `#asteroid-actions` 是卡片底栏，不是盖在仓上的 sticky 条。只留两颗 ghost 胶囊：钉到脉冲 / 保存。同一套尺寸：`--hit` 44px 高、`--sheet-action-pad-x` 12px 横内边、`--sheet-action-gap` 8px、1px 边框。底栏右对齐、发丝顶边、透明底，不要一条不透明宽工具条，不要 sticky 盖仓。不画「针对挖掘」、不改成「重新对照」、不画 Grok Bot。减少透明时玻璃变实色。
 - **草案角标：** 12px 胶囊，muted，不抢主标题。
 - **因子行（默认折叠）：** 名称 + 资产线 + 一枚状态芯片（模拟实盘 / 拒绝 / 候选）。展开后才见 RSI 参数、门控原因、长 id。行高 ≥ 44px。
 - **市场卡 / 模拟实盘（默认折叠）：** 身份 + RSI(14) + 最新/权益一行。展开：关注列表 + 该资产线模拟成交。
+- **冻住账本（`.book-stack` / `.book-table`）：** 自转冻住小面板与小行星复盘共用。复盘里几张仓表包在一个 `.book-stack` 里，列模板 `--book-cols` 六列：买卖 28px / 标的 / 股数 `--book-qty` 4em / 成本 / 现价 / 盈亏（成交表后三列换成成交价 / 佣金 / 时间）。能 subgrid 就共用轨道，禁止各表 `max-content` 把列撑歪。每行只留 `.side-mark` 买/卖圆箭头；仓表不要再贴 `.asteroid-badge`。标的 `.sym` 完整可见（SPY、GOOGL），禁止 ellipsis。股数 `.qty` 表格数字；美股整数「n 股」。碎股「少于 1 股」在格内折行（`.is-crumb`），`min-width: 0`，不撑列。行高 `--hit` 44px。溪水泡沫底，不是 Bloomberg 黑底。窄面板横向滚，不裁代码。
 
 ---
 
