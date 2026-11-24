@@ -1,10 +1,13 @@
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
-from pulsar.config import Settings
 from pulsar.agents.pulse import TOOLS as PULSE_TOOLS
+from pulsar.config import Settings
+from pulsar.markets.tapes import TapeStore
+from pulsar.ports.market import Bar
 from pulsar.research.decay import cadence_days, confirmation_days, observe_version
 from pulsar.research.report import ReportStore, ResearcherReadOnly
 from pulsar.research.rsi.family import FactorSpec
@@ -231,3 +234,53 @@ def test_not_paper_is_not_watched(tmp_path: Path, monkeypatch):
     out = rt.monitor_decay(force=True)
     assert any(row.get("reason") == "not_paper" for row in out["skipped"])
     assert not out["watched"]
+
+
+def test_unqualified_archive_keeps_the_old_alert(tmp_path: Path, monkeypatch):
+    rt = _runtime(tmp_path, monkeypatch)
+    key = "ast_rsi14_mr_crypto_spot:BTCUSDT"
+    prior = {
+        key: {
+            "asteroid_id": "ast_rsi14_mr_crypto_spot",
+            "strategy_id": "rsi14_mr",
+            "sleeve_id": "crypto_spot",
+            "symbol": "BTCUSDT",
+            "alerted": True,
+            "first_hit": "2026-01-01T00:00:00+00:00",
+            "report_id": "rpt_old",
+            "last_verdict": "factor_failure",
+            "recovered": None,
+            "last_check": None,
+        }
+    }
+    path = tmp_path / "decay" / "watches.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(prior, ensure_ascii=False, indent=2), encoding="utf-8")
+    start = datetime(2026, 11, 20, 10, tzinfo=timezone.utc)
+    TapeStore(tmp_path, "binance_spot").save(
+        "BTCUSDT",
+        "1h",
+        [
+            Bar(ts=start, open=90_000.0, high=90_100.0, low=89_900.0, close=90_000.0, volume=1.0),
+            Bar(
+                ts=start + timedelta(hours=3),
+                open=90_100.0,
+                high=90_200.0,
+                low=90_000.0,
+                close=90_100.0,
+                volume=1.0,
+            ),
+        ],
+        tape="binance_public",
+    )
+    out = rt.monitor_decay(force=True)
+    assert out["watched"] == []
+    assert out["alerts"] == []
+    assert any(row.get("reason") == "unqualified" for row in out["skipped"])
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    row = saved[key]
+    assert row["alerted"] is True
+    assert row["first_hit"] == "2026-01-01T00:00:00+00:00"
+    assert row["report_id"] == "rpt_old"
+    assert row["last_verdict"] == "factor_failure"
+    assert row.get("recovered") is None

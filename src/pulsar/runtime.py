@@ -190,7 +190,7 @@ from pulsar.research.second_sandbox import (
     walk_intents,
 )
 from pulsar.research.sources import source_gap_notes
-from pulsar.markets.quote_stream import QuoteStream, subscription_targets
+from pulsar.markets.quote_stream import QuoteStream, short_cache_last, subscription_targets
 from pulsar.markets.sandbox import costs_for, quote_fill
 from pulsar.db import utcnow
 from pulsar.recursive_self_improvement import Budget, RecursiveSelfImprovement
@@ -413,6 +413,7 @@ class Runtime:
             "fills": orders,
             "sandbox": self.sandbox_public(),
             "self_improve": self.self_improve_public(),
+            "quote_stream": self.quote_stream_status(),
             "champions": {
                 row["sleeve_id"]: {
                     "factor_id": row["factor_id"],
@@ -1678,6 +1679,23 @@ class Runtime:
             return empty
         market = self.markets.get(sleeve.market_id)
         factor_id = paper_legs[0]
+        probe = self._load_local_tape(sleeve.id, sleeve.symbol)
+        if probe.get("qualified") is False:
+            return {
+                "fills": [],
+                "skipped": [
+                    {
+                        "asteroid_id": ast["id"],
+                        "sleeve_id": ast["sleeve_id"],
+                        "symbol": sleeve.symbol,
+                        "factor_id": factor_id,
+                        "reason": "unqualified",
+                        "reasons": list(probe.get("reasons") or []),
+                        "file_report": False,
+                    }
+                ],
+                "walked": None,
+            }
         names = self._paper_symbols(ast["sleeve_id"], legs)
         freeze = self._ensure_sandbox_freeze(ast, paper_legs, specs, [sleeve.symbol])
         if freeze is None:
@@ -1762,6 +1780,7 @@ class Runtime:
         sample_n = 0
         snapshot_id = freeze.get("spec", {}).get("cutoff_snapshot_id") if isinstance(freeze.get("spec"), dict) else None
         loaded: list[tuple[str, dict[str, Any], list[Any]]] = []
+        blocked_names: list[str] = []
         for symbol in names:
             packed = self._local_or_sandbox_bars(
                 market,
@@ -1770,6 +1789,9 @@ class Runtime:
                 snapshot_ids=replay_ids,
                 conclusion_id=f"sandbox_walk_{ast['id']}",
             )
+            if packed.get("qualified") is False:
+                blocked_names.append(symbol)
+                continue
             bars = list(packed.get("bars") or [])
             if not bars or bars[-1].close <= 0:
                 continue
@@ -1919,7 +1941,19 @@ class Runtime:
                 if not _place_urgent(symbol, side, step, packed_flat, bars, "not_in_picks"):
                     break
         skipped: list[dict[str, Any]] = []
-        if sample_n == 0 and not out:
+        unqualified_block = bool(blocked_names and not loaded and not out)
+        if unqualified_block:
+            skipped.append(
+                {
+                    "asteroid_id": ast["id"],
+                    "sleeve_id": ast["sleeve_id"],
+                    "factor_id": factor_id,
+                    "reason": "unqualified",
+                    "symbols": blocked_names[:8],
+                    "file_report": False,
+                }
+            )
+        elif sample_n == 0 and not out:
             skipped.append(
                 {
                     "asteroid_id": ast["id"],
@@ -1940,7 +1974,7 @@ class Runtime:
             "second_sample_n": sample_n,
             "snapshot_id": snapshot_id,
             "reason": skipped[0]["reason"] if skipped else None,
-            "file_report": first_walk or bool(out),
+            "file_report": False if unqualified_block else (first_walk or bool(out)),
         }
         return {"fills": out, "skipped": skipped, "walked": walked}
 
@@ -2009,14 +2043,25 @@ class Runtime:
         data_dir = self.settings.pulsar_data_dir
         if sleeve is None or data_dir is None:
             return {"bars": []}
-        from pulsar.markets.tapes import TapeStore
+        from pulsar.markets.qualify import read_research_archive
 
-        packed = TapeStore(data_dir, sleeve.market_id).load(symbol, quote_timeframe(sleeve_id))
-        if not packed or not packed.get("bars"):
+        archive = read_research_archive(
+            data_dir, sleeve.market_id, symbol, quote_timeframe(sleeve_id)
+        )
+        if archive["state"] == "missing":
             return {"bars": []}
+        if archive["state"] != "ok":
+            return {
+                "bars": [],
+                "qualified": False,
+                "reasons": list(archive.get("reasons") or []),
+                "tape": archive.get("tape"),
+                "snapshot_id": None,
+            }
         return {
-            "bars": list(packed["bars"]),
-            "tape": packed.get("tape") or "stored",
+            "bars": list(archive["bars"]),
+            "tape": archive.get("tape") or "stored",
+            "qualified": True,
             "snapshot_id": None,
         }
 
@@ -2031,6 +2076,8 @@ class Runtime:
         conclusion_id: str | None = None,
     ) -> dict[str, Any]:
         local = self._load_local_tape(sleeve_id, symbol)
+        if local.get("qualified") is False:
+            return local
         if local.get("bars"):
             return local
         sleeve = SLEEVE_BY_ID.get(sleeve_id)
@@ -3452,6 +3499,13 @@ class Runtime:
             start=None,
             end=None,
         )
+        if packed.get("qualified") is False:
+            return {
+                "ok": False,
+                "reason": "unqualified",
+                "reasons": list(packed.get("reasons") or []),
+                "placed_fills": False,
+            }
         bars = list(packed.get("bars") or [])
         snapshot_id = packed.get("snapshot_id")
         tape = packed.get("tape") or getattr(market, "tape_source", "synthetic")
@@ -3545,6 +3599,8 @@ class Runtime:
                 start=None,
                 end=None,
             )
+            if other_packed.get("qualified") is False:
+                continue
             other = list(other_packed.get("bars") or [])
             other_tape = other_packed.get("tape") or tape
             extra_history = (
@@ -4178,6 +4234,7 @@ class Runtime:
                 "cache_root": str(Path(self.settings.pulsar_data_dir) / "realtime")
                 if self.settings.pulsar_data_dir
                 else None,
+                "cache_last": short_cache_last(self.settings.pulsar_data_dir, targets),
                 "wrote_research": False,
             }
         return self._quote_stream.status()

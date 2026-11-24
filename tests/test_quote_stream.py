@@ -2,12 +2,18 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from fastapi.testclient import TestClient
+
 from pulsar.agents.agenda import accept_agenda
+from pulsar.agents.chat import format_overview
+from pulsar.api.app import create_app
 from pulsar.config import Settings
 from pulsar.decision.rules import RuleDecisionPort
 from pulsar.markets.quote_stream import (
+    FIRST_SUBSCRIBE_BARS,
     StreamSession,
     StreamTarget,
+    _binance_catchup,
     _ibkr_fail_reason,
     _open_binance_ws,
     connect_ibkr_stream,
@@ -120,6 +126,18 @@ def _connectors(binance: ScriptedConnector, ibkr: ScriptedConnector) -> dict:
     return {"binance_public": binance, "ibkr": ibkr}
 
 
+def _assert_stream_payload(body: dict, *, running: bool) -> None:
+    assert body["running"] is running
+    assert body["venue_touched"] is False
+    assert body["orders"] is False
+    assert body["wrote_research"] is False
+    assert "subscribed" in body
+    assert "not_subscribed" in body
+    assert body["cache_root"]
+    assert str(body["cache_root"]).endswith("realtime")
+    assert isinstance(body.get("cache_last"), dict)
+
+
 def test_pulse_runtime_can_start_and_stop(tmp_path: Path):
     rt = _runtime(tmp_path)
     btc = _bar(datetime(2026, 11, 19, 12, tzinfo=timezone.utc), 90_100.0)
@@ -146,6 +164,68 @@ def test_pulse_runtime_can_start_and_stop(tmp_path: Path):
     assert bn.stopped is True
     assert ib.stopped is True
     assert cache.last_ts("binance_spot", "BTCUSDT", "1h") == btc.ts
+
+
+def test_quote_stream_http_start_stop_matches_runtime(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    bn = ScriptedConnector()
+    ib = ScriptedConnector()
+    rt.start_quote_stream = lambda connectors=None: rt._get_quote_stream().start(
+        connectors=_connectors(bn, ib)
+    )
+    client = TestClient(create_app(rt))
+
+    idle = client.get("/v1/quote-stream")
+    assert idle.status_code == 200
+    idle_body = idle.json()
+    _assert_stream_payload(idle_body, running=False)
+    assert idle_body["subscribed"] == []
+    assert idle_body["not_subscribed"] == []
+    assert idle_body["running"] == rt.quote_stream_status()["running"]
+
+    started = client.post("/v1/quote-stream/start")
+    assert started.status_code == 200
+    started_body = started.json()
+    _assert_stream_payload(started_body, running=True)
+    names = {row["symbol"] for row in started_body["subscribed"]}
+    assert "BTCUSDT" in names
+    assert "SPY" in names
+    via_rt = rt.quote_stream_status()
+    assert started_body["running"] == via_rt["running"]
+    assert {row["symbol"] for row in started_body["subscribed"]} == {
+        row["symbol"] for row in via_rt["subscribed"]
+    }
+
+    status = client.get("/v1/quote-stream")
+    assert status.status_code == 200
+    status_body = status.json()
+    _assert_stream_payload(status_body, running=True)
+    assert status_body["running"] == rt.quote_stream_status()["running"]
+
+    stopped = client.post("/v1/quote-stream/stop")
+    assert stopped.status_code == 200
+    stopped_body = stopped.json()
+    _assert_stream_payload(stopped_body, running=False)
+    assert bn.stopped is True
+    assert ib.stopped is True
+    assert stopped_body["running"] == rt.quote_stream_status()["running"]
+    assert rt.quote_stream_status()["running"] is False
+
+
+def test_home_quote_stream_button_uses_stream_endpoints_not_research(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    html = TestClient(create_app(rt)).get("/").text
+    assert 'id="pulse-quote-stream"' in html
+    composer = html.split('id="composer"', 1)[1].split('id="asteroid-dialog"', 1)[0]
+    assert 'id="pulse-quote-stream"' in composer
+    actions = html.split('id="asteroid-actions"', 1)[1].split("</div>", 1)[0]
+    assert "pulse-quote-stream" not in actions
+    toggle = html.split("async function toggleQuoteStream", 1)[1].split("async function", 1)[0]
+    assert "/v1/quote-stream/" in toggle
+    assert "/v1/research" not in toggle
+    load = html.split("async function loadQuoteStream", 1)[1].split("async function", 1)[0]
+    assert "/v1/quote-stream" in load
+    assert "/v1/research" not in load
 
 
 def test_rule_chat_routes_subscribe_verbs(tmp_path: Path):
@@ -218,8 +298,13 @@ def test_estimate_report_promote_extend_sandbox_do_not_start_stream(tmp_path: Pa
     rt.pulse_dispatch("extend_btcusdt_hourly", {}, "续小时线", None)
     rt.db.set_promotion("rsi14_mr", "crypto_spot", "paper", "test")
     rt.advance_second_sandbox(asteroid_id="ast_rsi14_mr_crypto_spot")
+    client = TestClient(create_app(rt))
+    assert client.get("/v1/quote-stream").json()["running"] is False
+    assert client.post("/v1/research").status_code == 200
+    assert client.post("/v1/sandbox/advance", json={"asteroid_id": "ast_rsi14_mr_crypto_spot"}).status_code == 200
     assert opened["n"] == 0
     assert rt.quote_stream_status()["running"] is False
+    assert client.get("/v1/quote-stream").json()["running"] is False
 
 
 def test_only_watchlist_not_screen_mining_or_extra_local_tapes(tmp_path: Path):
@@ -670,3 +755,145 @@ def test_subscription_targets_skip_mnq_even_if_listed():
     assert "SPY" in names
     assert "BTCUSDT" in names
     assert "XRPUSDT" in names
+
+
+def _btc_target() -> StreamTarget:
+    return StreamTarget(
+        sleeve_id="crypto_spot",
+        market_id="binance_spot",
+        channel="binance_public",
+        symbol="BTCUSDT",
+        timeframe="1h",
+        tape="binance_public",
+    )
+
+
+def test_binance_catchup_writes_closed_hours_when_cache_empty(monkeypatch):
+    closed = datetime(2026, 11, 20, 15, tzinfo=timezone.utc)
+    forming = closed + timedelta(hours=1)
+    earlier = closed - timedelta(hours=1)
+    monkeypatch.setattr(
+        "pulsar.markets.sleeve_tape_extend.last_completed_crypto_hour",
+        lambda now=None: closed,
+    )
+    fetched: dict = {}
+
+    def fake_fetch(symbol, timeframe="1h", since=None, end=None, limit=500, **_kwargs):
+        fetched.update(symbol=symbol, timeframe=timeframe, since=since, end=end, limit=limit)
+        return [_bar(earlier, 90_000.0), _bar(closed, 90_100.0), _bar(forming, 90_200.0)]
+
+    monkeypatch.setattr("pulsar.markets.remote.fetch_binance_klines", fake_fetch)
+    seen: list[datetime] = []
+    _binance_catchup([_btc_target()], {}, lambda _m, _s, bar: seen.append(bar.ts))
+    assert fetched["since"] is None
+    assert fetched["end"] == closed
+    assert fetched["limit"] == FIRST_SUBSCRIBE_BARS
+    assert seen == [earlier, closed]
+    assert forming not in seen
+
+
+def test_binance_catchup_skips_bars_at_or_before_edge(monkeypatch):
+    closed = datetime(2026, 11, 20, 15, tzinfo=timezone.utc)
+    edge = datetime(2026, 11, 20, 13, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "pulsar.markets.sleeve_tape_extend.last_completed_crypto_hour",
+        lambda now=None: closed,
+    )
+
+    def fake_fetch(symbol, timeframe="1h", since=None, end=None, limit=500, **_kwargs):
+        assert since == edge
+        assert end == closed
+        return [
+            _bar(edge, 1.0),
+            _bar(datetime(2026, 11, 20, 14, tzinfo=timezone.utc), 2.0),
+            _bar(closed, 3.0),
+            _bar(closed + timedelta(hours=1), 4.0),
+        ]
+
+    monkeypatch.setattr("pulsar.markets.remote.fetch_binance_klines", fake_fetch)
+    seen: list[float] = []
+    _binance_catchup(
+        [_btc_target()],
+        {"BTCUSDT": edge},
+        lambda _m, _s, bar: seen.append(bar.close),
+    )
+    assert seen == [2.0, 3.0]
+
+
+def test_idle_overview_reads_existing_short_cache_cursor(tmp_path: Path):
+    ts = datetime(2026, 11, 20, 15, tzinfo=timezone.utc)
+    RealtimeCache(tmp_path).append(
+        "binance_spot",
+        "BTCUSDT",
+        "1h",
+        [_bar(ts, 90_100.0)],
+        "binance_public",
+    )
+    rt = _runtime(tmp_path)
+    opened = {"n": 0}
+
+    def trap(*_args, **_kwargs):
+        opened["n"] += 1
+        raise AssertionError("idle cache cursor must not start the quote stream")
+
+    rt.start_quote_stream = trap
+    status = rt.quote_stream_status()
+    ov = rt.overview()
+    assert status["running"] is False
+    assert ov["quote_stream"]["running"] is False
+    assert status["cache_last"]["BTCUSDT"] == ts.isoformat()
+    assert ov["quote_stream"]["cache_last"]["BTCUSDT"] == ts.isoformat()
+    text = format_overview(ov)
+    assert "BTCUSDT" in text
+    assert "短缓存还没有已收盘K线" not in text
+    assert opened["n"] == 0
+    assert rt.quote_stream_status()["running"] is False
+
+
+def test_overview_speaks_loop_and_does_not_start_stream(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    opened = {"n": 0}
+
+    def trap(*_args, **_kwargs):
+        opened["n"] += 1
+        raise AssertionError("overview must not start the quote stream")
+
+    rt.start_quote_stream = trap
+    ov = rt.overview()
+    assert ov["quote_stream"]["running"] is False
+    assert ov["quote_stream"]["wrote_research"] is False
+    assert isinstance(ov["quote_stream"].get("cache_last"), dict)
+    assert rt.quote_stream_status()["running"] is False
+    text = format_overview(ov)
+    assert "盈透纸面下单和主网都还没开权" in text
+    assert "实时行情没有打开" in text
+    assert "短缓存还没有已收盘K线" in text
+    assert opened["n"] == 0
+
+
+def test_format_overview_mentions_freeze_follow_and_short_cache():
+    text = format_overview(
+        {
+            "live_enabled": False,
+            "kill": {},
+            "accounts": [],
+            "sandbox": {
+                "freezes": [{"name": "RSI(14)"}],
+                "second_sample_n": 8,
+                "auto_follow": True,
+            },
+            "quote_stream": {
+                "running": False,
+                "cache_last": {"BTCUSDT": "2026-11-20T15:00:00+00:00"},
+            },
+            "board": [],
+            "asteroids": [],
+        }
+    )
+    assert "冻住对照 1 条" in text
+    assert "第二段样本 8 根" in text
+    assert "服务会自己跟进对照" in text
+    assert "不会拿去准许盈透纸面" in text
+    assert "实时行情没有打开" in text
+    assert "BTCUSDT" in text
+    assert "短缓存还没有已收盘K线" not in text

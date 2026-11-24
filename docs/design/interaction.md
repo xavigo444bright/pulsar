@@ -20,8 +20,8 @@
 ├ kill/error banner（条件，role=alert）
 └ 代理表面（唯一信息面）
    ├ 空：中心淡溪水光斑（问候球，不是小行星）+ 问候 + 居中玻璃输入
-│     composer 上一行安静 chrome：溪水玻璃胶囊 #pulse-model（Grok/DeepSeek/兼容/本地规则）+ #pulse-context 溪水描边圆环（role=meter，只读）+ #pulse-self-improve「唤醒递归自我改进」
-│     唤醒是整台代理一轮（默认 mode=global），不是一颗小行星。换模型、读容量或唤醒都不会打开主网。圆环不是按钮、不是设置页、不是 RSI 轨道。不要第二仪表盘。
+│     composer 上一行安静 chrome：溪水玻璃胶囊 #pulse-model（Grok/DeepSeek/兼容/本地规则）+ #pulse-context 溪水描边圆环（role=meter，只读）+ #pulse-self-improve「唤醒递归自我改进」+ #pulse-quote-stream「实时行情」
+│     唤醒靠右（margin-left: auto），实时行情紧贴唤醒右侧。唤醒是整台代理一轮（默认 mode=global），不是一颗小行星。换模型、读容量、唤醒或订实时行情都不会打开主网。实时行情只订关注名单、写短缓存，不是准许流、不弹对话框。圆环不是按钮、不是设置页、不是 RSI 轨道。不要第二仪表盘。
    │     调教不是 composer 模块：从对话里的正向经验和调试过程摘取，自动进系统提示。没有钉住 / 退役 / 种类筛。
    │     仅当 overview.asteroids 有项：光斑下静默一排等大小行星卡（点选对准）
    │     数组空 / 缺字段：什么都不加
@@ -74,7 +74,8 @@
 | 停机 | `kill` | **先确认对话框**，再 POST `/v1/chat` | 同左 |
 | 模拟成交 | `paper_trade` | 聊天里没有下单席。赢过现在最好的之后才进第二沙箱买卖实测。 | 两个沙箱：第一只拉真K线，第二才模拟买卖。模块仍无下单席 |
 | 递归自我改进 / 说明书 | `start_improve` / `harness_status` | 全称出现在回复里；一键唤醒走 `#self-improve-dialog`，报备整台代理一轮，准许后才开工 | 因子模块 `#self-improve-status`；无数据则「尚无阶段」 |
-| 总览 / 其他 | `overview` | 文本总览，不在脉冲画三列 | 板块用 overview 字段 |
+| 实时行情 | `start_quote_stream` / `stop_quote_stream` / `quote_stream_status` | 工具保留。composer `#pulse-quote-stream` 点一下开关，不弹对话框。研究路径不许自己打开订阅 | 自转隐藏这颗键。行情模块仍只读关注名单 |
+| 总览 / 其他 | `overview` | 文本总览说清：主网/停机、本机账本、冻住对照根数、实时订阅开没开、盈透纸面和主网都还没开权。不在脉冲画三列，不自己打开订阅 | 板块用 overview 字段 |
 | 小行星 / 策略包 | `list_asteroids` / `get_asteroid` | 空态点等大卡对准；下一句带「关于小行星「name」」 | 点卡展开为大卡审视层 |
 
 聊天**没有**「开启主网」芯片，也不解析成 `enable_live`。
@@ -233,6 +234,10 @@
 - 从唤醒对话框 POST `/v1/research`。
 - 在 composer 里做调教管理面板（钉住 / 退役 / 种类筛）。`#pulse-memory` / `#pulse-memory-filters` / `#pulse-memory-list` / `#pulse-memory-note` 不是必须钩子，不要加回。
 - 把 `#pulse-context` 画成 RSI 轨道、灯笼椒饼图、OLED 底，或拆成自转模块卡。容量圆是必须钩子，只读。
+- 为实时行情弹对话框。订阅不是准许流；点 `#pulse-quote-stream` 一下就开关。
+- 在 chips 里再加一颗「开始订阅」。对话工具仍可说「开始订阅」，界面不另做芯片。
+- 把实时行情开关放到小行星底栏，或做成第二颗发送、第二仪表盘。
+- 研究 / 对照 / 续日线去调 `#pulse-quote-stream`。这颗键只订关注名单、写短缓存，不会改研究档案，不会打开主网。
 
 ### 6. 唤醒递归自我改进（整台代理一轮）
 
@@ -270,7 +275,24 @@
   → 默认「递归自我改进 · 尚无阶段」。不是新模块。
 ```
 
-### 7. 上下文容量圆（脉冲 composer）
+### 7. 实时行情开关（脉冲 composer）
+
+`#pulse-quote-stream` 是唤醒的玻璃同伴胶囊，不是第二颗发送，不是仪表盘，不是准许流。自转 `display: none`，与唤醒一样只留在脉冲。研究 / 对照 / 续日线不调这颗键。
+
+```
+用户点 #pulse-quote-stream
+  → 未订：可见「实时行情」，aria-pressed=false
+  → 已订：可见「已订阅」，aria-pressed=true，凹面按下，字 600 + creek-700，不用灯笼椒、不用活盘绿
+  → 忙碌：订阅中… / 断开中…，同一套凹面，不另加进度条
+  → POST /v1/quote-stream/start 或 /stop；状态 GET /v1/quote-stream 的 running
+  → 不弹对话框，不 POST /v1/research，不打开主网
+  → title / aria-label 固定：只订关注名单，写入短缓存，不会改研究档案，不会打开主网
+唤醒仍 margin-left: auto 靠右；订阅键紧贴唤醒右侧，同一套 inset 高光 / creek-700 / 13px 600 / --hit 44px
+Tab：唤醒之后是实时行情
+减少透明：与 #pulse-self-improve 一起变实色
+```
+
+### 8. 上下文容量圆（脉冲 composer）
 
 `#pulse-context` 是必须钩子。坐在 `#pulse-model` 与 `#pulse-self-improve` 之间。不是第二仪表盘，不是 RSI 轨道，不是按钮。
 
@@ -282,12 +304,12 @@ overview.context 或聊天 result.context {used, budget, pressure, pressure_zh}
   → aria-label / aria-valuetext = 「上下文容量 12% · 宽裕」
   → title 固定「偏紧会让出较早工具结果，不会打开主网。」
 缺字段：保持 0% · 宽裕，不编造预算
-Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
+Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 自转小窗：圆环缩到 16px，命中仍 44px，不拆成模块卡
 减少动态：不转圈。减少透明：描边变实色，不填灯笼椒 / OLED
 ```
 
-### 8. 模拟实盘两个沙箱（自转模块）
+### 9. 模拟实盘两个沙箱（自转模块）
 
 模块 `.mod-paper`「模拟实盘与复盘自进化」。点 `.paper-summary` 展开 `#paper-body`。监控不是下单席。不打开主网。聊天里没有真实下单席。
 
@@ -419,15 +441,15 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 
 ## 无障碍
 
-- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → 币种 → 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → 币种 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。状态图标不进 Tab。容量圆只读，不进 Tab。唤醒钮在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。
+- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → 币种 → 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 → 实时行情 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → 币种 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。状态图标不进 Tab。容量圆只读，不进 Tab。唤醒钮和实时行情在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。
 - 小行星按钮是原生 `button`。脉冲选中用 `aria-pressed`；自转展开用 `aria-expanded`。审视层 `role="dialog"`，Esc / 关闭 / 遮罩退出。角标装饰 `aria-hidden`；市场名只在 `aria-label`。策略风格是两键 `aria-pressed` 分段；止损 / 止盈有可见 label；`.leg-chip` 用原生 checkbox（视觉隐藏、命中整颗胶囊）。组合芯片装饰 `aria-hidden`，卡 `aria-label` 含「组合」。`#backtest-packet` 有报告才进 Tab（文案「下载走步包」，命中 ≥44px）。`#backtest-months` 格内写带符号的净收益，颜色不是唯一通道；月格不进 Tab。
 - 固定顶栏不得挡住焦点（WCAG 2.2 Focus Not Obscured）：`scroll-padding-top` 与 spacer 同步 `--chrome-offset`。审视层底栏同样不得挡住焦点：`#asteroid-actions` 贴在卡片底，不 sticky 盖在仓行上。
-- 分段按钮：`aria-pressed` 匹配可见选中态。Composer chrome 是 `#pulse-model` + `#pulse-context` + `#pulse-self-improve`。容量圆 `role="meter"`，不是按钮，不要 `aria-pressed`。不要为调教再加一层种类钮。
+- 分段按钮：`aria-pressed` 匹配可见选中态。Composer chrome 是 `#pulse-model` + `#pulse-context` + `#pulse-self-improve` + `#pulse-quote-stream`。容量圆 `role="meter"`，不是按钮，不要 `aria-pressed`。实时行情用 `aria-pressed` 表示已订。不要为调教再加一层种类钮。
 - 装饰光斑 / 色点：`aria-hidden="true"`。
 - 停机对话框：`role="alertdialog"`，Esc / 取消关闭，破坏性靠右。
 - 递归自我改进对话框：`role="dialog"`，Esc / 取消 / 遮罩关闭。准许开工靠右，溪水填充，不是灯笼椒。`#self-improve-live` disabled，不进 Tab。定时开关 / 间隔 / 已授权范围内开工 / 暂停 / 停这一轮 / 看简报命中 ≥44px。焦点顺序：标题 → 看简报 → 清单与报价 → 权限 → 定时条 → 待准许名单 → 暂停 / 停这一轮 → 取消 → 准许开工。
 - RSI：轨道旁必须有「RSI(周期) 值 · 超卖/中性/超买」文本。
-- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-model` / `#pulse-self-improve` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
+- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
 - `.send-pulsar` / `.pulse-spin` 装饰 `aria-hidden`。忙碌态用 `aria-busy`。可见标签是「思考」（原生 `details/summary` 宣布展开/折叠）。
 - 命中区 ≥ 44px。焦点环 2px 偏移，对比 ≥ 3:1。
 
@@ -492,6 +514,9 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 | 容量说明 | 偏紧会让出较早工具结果，不会打开主网。 |
 | 唤醒 | 唤醒递归自我改进 |
 | 唤醒说明 | 这一轮对着整台代理。先看资源和权限，准许后才开工。不是针对一颗小行星。 |
+| 实时行情 | 未订「实时行情」；已订「已订阅」 |
+| 实时行情忙碌 | 订阅中… / 断开中… |
+| 实时行情说明 | 只订关注名单，写入短缓存，不会改研究档案，不会打开主网 |
 | 准许 / 取消 | 准许开工 / 取消 |
 | 冻结核 | 永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。 |
 | 主网成交勾选 | 主网成交 · 不会被外环自己打开（保持未勾选） |
@@ -575,6 +600,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 | `POST /v1/self-improve/{id}/stop` | 停这一轮。库里已有 `cancel_requested` |
 | `POST /v1/self-improve/informed` | 人已看简报，清掉 `unseen_briefing` |
 | `overview.llm.provider` | `#pulse-model` 当前底座 grok/deepseek/compatible/rules |
+| `GET /v1/quote-stream` · `POST /v1/quote-stream/start` · `POST /v1/quote-stream/stop` | `#pulse-quote-stream` 读 `running`。只订关注名单，写短缓存。404 时保持未订，不编造活盘 |
+| `overview.quote_stream` | `{running, cache_last}`。总览文本用：开没开、短缓存续到哪。缺字段当没打开、短缓存为空。读总览不得打开订阅 |
 | `overview.context` / 聊天 `result.context` | `{used,budget,pressure,pressure_zh}` → `#pulse-context`。`pressure` = `ok`/`tight`/`full`；`pressure_zh` = 宽裕/偏紧/已满。缺字段保持 0% · 宽裕，不编造预算 |
 | 调教（内核摘取） | 从对话正向经验和调试过程进系统提示。不要接 `#pulse-memory*`。`#pulse-session-search` 仍搜标题 / 摘要 |
 | `evaluations[].metrics.equity_curve` | 回测「这颗」曲线。只在 `GET /v1/asteroids/{id}` 下发即可，总览可继续剥掉 |
@@ -618,7 +645,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 
@@ -626,6 +653,7 @@ CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking
 | --- | --- | --- |
 | `#pulse-context` | `role="meter"` 只读圆；`--pulse-context-pct`、`data-pressure`、`aria-label`「上下文容量 n% · {pressure_zh}」 | `overview.context` 与聊天 `result.context`：`used`/`budget`/`pressure`/`pressure_zh`。`tabindex="-1"`。title 固定「偏紧会让出较早工具结果，不会打开主网。」不是按钮，不打开主网，不是 RSI |
 | `#pulse-self-improve` | 文案固定「唤醒递归自我改进」 | 点击已打开对话框并派发 `pulsar:self-improve-open`（`detail.mode === "global"`，`detail.live === false`） |
+| `#pulse-quote-stream` | 未订「实时行情」；已订 `aria-pressed=true`「已订阅」；忙碌「订阅中…」/「断开中…」 | 点一下开关，不弹对话框。GET `/v1/quote-stream`；POST `/v1/quote-stream/start` 与 `/stop`。读 `running`。不 POST `/v1/research`，不打开主网。研究 / 对照 / 续日线不调这颗键。自转 `display: none` |
 | `#self-improve-abilities` | 文本 | `self_improve.inventory.abilities` |
 | `#self-improve-sources` | 文本 | `self_improve.inventory.sources` |
 | `#self-improve-tools` | 文本 | `self_improve.inventory.tools` |

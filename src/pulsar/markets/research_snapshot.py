@@ -249,15 +249,43 @@ def load_research_bars(
         limit_window = window
     elif window:
         win_id = str(window)
-    if bars is None and market is not None:
-        limit = research_bar_limit(sleeve_id, window=limit_window if win_id not in {"", "max"} else None)
-        try:
-            pulled = list(market.candles(symbol, timeframe=tf, limit=limit) or [])
-        except Exception:  # noqa: BLE001
-            pulled = []
-        tape = str(
-            getattr(market, "tape_source", None) or getattr(market, "_last_tape", None) or tape
-        )
+    if bars is None:
+        from pulsar.markets.qualify import read_research_archive
+
+        archive = read_research_archive(data_dir, venue, symbol, tf)
+        if archive["state"] == "unqualified":
+            return {
+                "ok": False,
+                "qualified": False,
+                "bars": [],
+                "tape": archive.get("tape") or tape,
+                "timeframe": tf,
+                "venue": venue,
+                "symbol": symbol,
+                "feed_key": key,
+                "reasons": list(archive.get("reasons") or []),
+                "snapshot_id": None,
+                "wrote_tape": False,
+            }
+        if archive["state"] == "ok":
+            limit = research_bar_limit(
+                sleeve_id, window=limit_window if win_id not in {"", "max"} else None
+            )
+            pulled = list(archive["bars"])
+            if len(pulled) > limit:
+                pulled = pulled[-limit:]
+            tape = str(archive.get("tape") or tape)
+        elif market is not None:
+            limit = research_bar_limit(
+                sleeve_id, window=limit_window if win_id not in {"", "max"} else None
+            )
+            try:
+                pulled = list(market.candles(symbol, timeframe=tf, limit=limit) or [])
+            except Exception:  # noqa: BLE001
+                pulled = []
+            tape = str(
+                getattr(market, "tape_source", None) or getattr(market, "_last_tape", None) or tape
+            )
     rows = pulled
     if rows and win_id not in {"", "max"}:
         resolved = resolve_window(

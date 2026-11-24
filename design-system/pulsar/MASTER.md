@@ -8,7 +8,7 @@
 
 **Project:** Pulsar
 **Generated:** 2026-10-22
-**Refined:** 2026-11-07 (composer chrome = model + context ring + wake; coaching harvested from conversation, not a panel)
+**Refined:** 2026-11-23 (composer chrome = model + context ring + wake + quote stream; coaching harvested from conversation, not a panel)
 **Category:** Light, fresh agent OS — not a marketing site, not a Bloomberg terminal
 **Design Dials:** Pulse density 2/10 (spacious) · Spinning density 5/10 (medium) · Variance 3/10 · Motion 6/10 (spring morph)
 **Canonical CSS:** `docs/design/visual.md` + `src/pulsar/api/static/index.html` `:root`
@@ -145,7 +145,7 @@ Primitives never appear in components. Components never hardcode hex. Full CSS: 
 
 ### Layer 3 — Component
 
-See `docs/design/visual.md`. Composer, mode switch, pills, dialog, board cards, RSI track, currency switch, expandable rows, planet photograph / equal card / expanded sheet, **策略簇** (`#sec-strategy`: static 保守/激进 capsule, tabular SL/TP, `.leg-chip`, ghost 组成新行星), **回测报告** (`#sec-backtest`: meta line, 200px four-series chart, stats dl, same-sleeve universe rows, compact trades; creek paper, not a blotter), **递归自我改进** (`#pulse-self-improve` glass peer; `#self-improve-dialog` same sheet as kill; `#self-improve-status` quiet Spinning line), **上下文容量** (`#pulse-context` creek stroke ring, `role="meter"`, not RSI). `--chrome-offset` is measured live from the sticky header. `--asteroid-card-w/h` lock equal cells; `--asteroid-size-card/hero/token` size the three photograph scales.
+See `docs/design/visual.md`. Composer, mode switch, pills, dialog, board cards, RSI track, currency switch, expandable rows, planet photograph / equal card / expanded sheet, **策略簇** (`#sec-strategy`: static 保守/激进 capsule, tabular SL/TP, `.leg-chip`, ghost 组成新行星), **回测报告** (`#sec-backtest`: meta line, 200px four-series chart, stats dl, same-sleeve universe rows, compact trades; creek paper, not a blotter), **递归自我改进** (`#pulse-self-improve` glass peer; `#self-improve-dialog` same sheet as kill; `#self-improve-status` quiet Spinning line), **实时行情** (`#pulse-quote-stream` glass peer beside wake; one-click toggle, Pulse only), **上下文容量** (`#pulse-context` creek stroke ring, `role="meter"`, not RSI). `--chrome-offset` is measured live from the sticky header. `--asteroid-card-w/h` lock equal cells; `--asteroid-size-card/hero/token` size the three photograph scales.
 
 ---
 
@@ -170,7 +170,7 @@ The entire viewport is the agent.
 
 - Floating glass chrome: one row, wordmark + **脉冲 Pulse / 自转 Spinning**. No disclaimer. Status icons and USD/CNY sit in a second glass cluster under that row. Not a dashboard header.
 - Centered glass composer (pale greeting orb + field) when the thread is empty. No subtitle, no chips, no input placeholder. After the first message, the composer **docks** to the bottom with a spring morph.
-- Composer chrome (not a second toolbar, not a settings page): one quiet creek-glass row — `#pulse-model` Grok / DeepSeek / 兼容 / 本地规则, `#pulse-context` creek stroke ring (`role="meter"`, used/budget, `data-pressure` ok/tight/full), and `#pulse-self-improve` 「唤醒递归自我改进」 (Pulse only, ≥44px glass peer). The ring is a required hook, not a button, not a settings page, not an RSI track. Switching model, reading capacity, or waking the outer loop does **not** open live. Coaching is harvested from conversation (positive experience + debugging) into the system prompt. Do **not** ship `#pulse-memory` / `#pulse-memory-filters` / `#pulse-memory-list` / `#pulse-memory-note`. Keep `#pulse-session-search`.
+- Composer chrome (not a second toolbar, not a settings page): one quiet creek-glass row — `#pulse-model` Grok / DeepSeek / 兼容 / 本地规则, `#pulse-context` creek stroke ring (`role="meter"`, used/budget, `data-pressure` ok/tight/full), `#pulse-self-improve` 「唤醒递归自我改进」, and `#pulse-quote-stream` 「实时行情」 / 「已订阅」 (both Pulse only, ≥44px glass peers; wake keeps `margin-left: auto`, quote stream sits immediately to its right). The ring is a required hook, not a button, not a settings page, not an RSI track. Switching model, reading capacity, waking the outer loop, or toggling the quote stream does **not** open live. Quote stream is a one-click toggle (no dialog): watchlist only, short cache only; research / 对照 / 续日线 do not call it. Coaching is harvested from conversation (positive experience + debugging) into the system prompt. Do **not** ship `#pulse-memory` / `#pulse-memory-filters` / `#pulse-memory-list` / `#pulse-memory-note`. Keep `#pulse-session-search`.
 - Sessions `#pulse-sessions`: overlay 44px 「新对话」 (`#pulse-session-new`). History list is a fold, not a sidebar dashboard. When open, `#pulse-session-search` filters titles/summaries. Empty Pulse stays centered — the rail does not steal the composer.
 - If `overview.asteroids` has items, a **quiet row of equal-size named asteroid cards** sits under the greeting. Tap to target that strategy in chat (`aria-pressed`). Empty / missing array: show nothing extra.
 - Conversation is the only information surface. Research, why-not-promoted, risk, kill, paper, harness arrive as replies or compact **in-thread** glass fact cards.
@@ -202,7 +202,7 @@ Spinning is monitor / audit / charts — **not** a second order blotter. RSI rea
 | abort | 中止（思考时） | Quiet creek ghost beside Send; ≥44px; never pepper (pepper = kill / LIVE on) |
 | edit | 用户气泡「改」 | Quiet ghost, ≥44px, not a second Send |
 | ghost | Chips, 取消, 钉到脉冲, 保存假设 | Hairline creek, muted text, hover caustic wash |
-| glass peer | 唤醒递归自我改进（脉冲 composer） | Glass capsule; 44px hit; not creek-700 Send. Wake is Pulse-only, whole-agent (`global`). Asteroid sheet has no mine button; research is Pulse wake / 「开始研究」 |
+| glass peer | 唤醒递归自我改进；实时行情（脉冲 composer） | Glass capsule; 44px hit; not creek-700 Send. Both Pulse-only. Wake opens the grant dialog. Quote stream is a one-click toggle (no dialog): 未订「实时行情」 / 已订「已订阅」 (`aria-pressed`), busy 「订阅中…」/「断开中…」 concave, never pepper, never live-green. Watchlist short cache only; never live; never on the asteroid sheet |
 | meter | 上下文容量 `#pulse-context` | Hollow creek stroke ring, 44px hit, `role="meter"` `tabindex="-1"`. Not a button. `data-pressure` ok = quiet thin stroke; tight = denser stroke; full = solid creek-800 ring, never pepper fill, never OLED. Spinning shrinks the glyph, not the hit |
 | grant | 准许开工 | Creek-700 fill, caustic text, capsule, min-height 44px. Not pepper (pepper = kill / LIVE on) |
 | destructive | 确认停机 | Pepper-600 fill, white text |
@@ -278,6 +278,7 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 - ❌ Generic CSS spinner, bouncing dots, 「发送中…」 or 「思考中」 as the wait
 - ❌ Coaching as composer chrome (pin / retire / kind filters); `#pulse-memory*` required hooks
 - ❌ Drawing `#pulse-context` as an RSI track, a pepper/OLED pie, a button, or a Spinning module card
+- ❌ Quote-stream dialog, 「开始订阅」 chip, asteroid-sheet quote switch, or live-green / pepper “on” lamp
 - ❌ Waiting as an orb with no clickable 「思考」
 - ❌ Pepper abort (abort is not kill)
 - ❌ JSON dump / tool-list `ol` for 思考; body is readable prose
@@ -291,7 +292,7 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 - [ ] Pulse wait = small rotating pulsar + clickable collapsed 「思考」 + 中止 + 改; no module grid
 - [ ] Pulse has **no** module grid / market columns / tables / chips / subtitle / placeholder
 - [ ] Pulse greeting orb ≠ asteroid photos (creek glass sphere vs circle-cropped planet)
-- [ ] Pulse empty: orb + composer still centered; sessions overlay only 新对话; composer chrome = `#pulse-model` + `#pulse-context` + `#pulse-self-improve`; circle is `role="meter"` `tabindex="-1"`; no coaching panel; wake is composer chrome, not a dashboard
+- [ ] Pulse empty: orb + composer still centered; sessions overlay only 新对话; composer chrome = `#pulse-model` + `#pulse-context` + `#pulse-self-improve` + `#pulse-quote-stream`; circle is `role="meter"` `tabindex="-1"`; no coaching panel; wake and quote stream are composer chrome, not a dashboard; quote stream has no dialog
 - [ ] Self-improve dialog: whole-agent quote + scopes + cadence strip (not a settings page) + pending horses + 永不赋予：改停机和限额…; live checkbox unchecked; 准许开工 / 取消 / 暂停定时 / 停这一轮 / 看简报; briefing always openable
 - [ ] Spinning `#self-improve-status` in 因子挖掘与自迭代; not a new module; stages 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 with words, not color-only
 - [ ] Asteroid sheet actions: 钉到脉冲 · 保存 only. No `#asteroid-mine`, no 重新对照, no `#asteroid-grokbot`

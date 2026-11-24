@@ -8,7 +8,7 @@ from pulsar.research.knowledge import render_catalog, render_sleeve_card
 
 
 ROUTE_THOUGHT_ZH = {
-    "overview": "这句话像在问总览，先看账本、停机和晋升。",
+    "overview": "这句话像在问总览，先看账本、停机、冻住对照和实时订阅。盈透纸面和主网都还没开权。",
     "list_factors": "这句话在问因子榜，按资产线看晋升状态。",
     "list_asteroids": "这句话在问小行星目录。",
     "why_not_promoted": "这句话在问为什么没赢过现在最好的，只读拒绝原因。",
@@ -42,7 +42,7 @@ ROUTE_THOUGHT_ZH = {
 }
 
 CHAT_TOOLS = {
-    "overview": "Show accounts, risk, and promotion board",
+    "overview": "Show accounts, kill switch, second-sandbox freezes, quote-stream on/off and short-cache cursor. Paper OMS and live are not granted. Does not start the quote stream.",
     "list_factors": "List factors and promotion state",
     "list_asteroids": "List named strategy packs (小行星)",
     "why_not_promoted": "Explain a rejected factor",
@@ -111,7 +111,7 @@ def format_overview(payload: dict[str, Any]) -> str:
     live = "开启" if payload.get("live_enabled") else "关闭"
     kill_line = f"已停机（{kill.get('reason')}）" if kill.get("tripped") else "待命"
     lines = [
-        "Pulsar 默认模拟实盘。大模型不会下主网单。",
+        "Pulsar 默认模拟实盘。大模型不会下主网单。盈透纸面下单和主网都还没开权。",
         f"主网：{live}",
         f"停机：{kill_line}",
     ]
@@ -123,14 +123,34 @@ def format_overview(payload: dict[str, Any]) -> str:
         lines.append(
             f"- {label} {mode} {tape} {broker} 权益={acct['equity']:.2f} 现金={acct['cash']:.2f}"
         )
+    box = payload.get("sandbox") or {}
+    freezes = box.get("freezes") or []
+    if freezes:
+        sample_n = int(box.get("second_sample_n") or 0)
+        lines.append(f"冻住对照 {len(freezes)} 条，第二段样本 {sample_n} 根。对照还在变长，不会拿去准许盈透纸面。")
+        if box.get("auto_follow"):
+            lines.append("服务会自己跟进对照。")
+    else:
+        lines.append("还没有冻住的对照。")
+    stream = payload.get("quote_stream") or {}
+    cache_last = stream.get("cache_last") if isinstance(stream.get("cache_last"), dict) else {}
+    filled = [f"{symbol} 到 {ts}" for symbol, ts in cache_last.items() if ts]
+    if stream.get("running"):
+        lines.append("实时行情已打开，只订关注名单，写入短缓存。")
+    else:
+        lines.append("实时行情没有打开。说「开始订阅」才订关注名单，不会改研究档案。")
+    if filled:
+        lines.append("短缓存：" + "、".join(filled[:6]) + "。")
+    else:
+        lines.append("短缓存还没有已收盘K线。")
     board = payload.get("board") or []
     paper = [b for b in board if b.get("state") == "paper"]
     rejected = [b for b in board if b.get("state") == "rejected"]
     lines.append(f"晋升到模拟实盘 {len(paper)} 条；拒绝 {len(rejected)} 条（键是因子 × 资产线）。")
     asteroids = payload.get("asteroids") or []
     if asteroids:
-        live = [a for a in asteroids if a.get("state") == "paper"]
-        lines.append(f"小行星 {len(asteroids)} 颗（策略包）；其中模拟实盘 {len(live)} 颗。")
+        live_n = [a for a in asteroids if a.get("state") == "paper"]
+        lines.append(f"小行星 {len(asteroids)} 颗（策略包）；其中模拟实盘 {len(live_n)} 颗。")
     return "\n".join(lines)
 
 
@@ -234,9 +254,17 @@ def format_second_sandbox(payload: dict[str, Any]) -> str:
     by_reason: dict[str, list[str]] = {}
     for row in skipped:
         reason = str(row.get("reason") or "skipped")
-        by_reason.setdefault(reason, []).append(
-            str(row.get("sleeve_id") or row.get("asteroid_id") or "")
-        )
+        if reason == "unqualified":
+            named = [str(item) for item in (row.get("symbols") or []) if item]
+            if not named and row.get("symbol"):
+                named = [str(row.get("symbol"))]
+            if named:
+                label = "、".join(named[:6])
+            else:
+                label = str(row.get("sleeve_id") or row.get("asteroid_id") or "")
+        else:
+            label = str(row.get("sleeve_id") or row.get("asteroid_id") or "")
+        by_reason.setdefault(reason, []).append(label)
     if by_reason.get("no_new_bars"):
         lines.append(
             "没有冻结后的新K线，没有编成交：" + "、".join(by_reason["no_new_bars"][:6]) + "。"
@@ -248,6 +276,12 @@ def format_second_sandbox(payload: dict[str, Any]) -> str:
     if by_reason.get("no_local_tape"):
         lines.append(
             "本机没有已存真K线，不成交：" + "、".join(by_reason["no_local_tape"][:6]) + "。"
+        )
+    if by_reason.get("unqualified"):
+        lines.append(
+            "研究档案不合格，没有拿去对照："
+            + "、".join(by_reason["unqualified"][:6])
+            + "。没有改这份已存的K线，也没有补造K线。"
         )
     if not fills and not skipped:
         lines.append("策略已冻住。第二段还没有可成交的新K线，或信号没变。")
@@ -589,6 +623,10 @@ def _yardstick_label(metrics: dict[str, Any]) -> str:
 
 def format_backtest(payload: dict[str, Any]) -> str:
     if not payload.get("ok"):
+        if payload.get("reason") == "unqualified":
+            notes = [str(item.get("note")) for item in (payload.get("reasons") or []) if item.get("note")]
+            detail = "；".join(notes) if notes else "研究档案不合格"
+            return f"回测没有跑成：{detail}。没有改这份已存的K线，也没有补造K线。"
         return f"回测没有跑成：{payload.get('reason') or 'unknown'}。"
     row = payload.get("backtest") or {}
     metrics = row.get("metrics") or row

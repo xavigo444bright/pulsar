@@ -28,7 +28,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "overview",
-            "description": "Accounts, kill switch, promotion counts, pinned asteroids. No secrets.",
+            "description": "Accounts, kill switch, promotion counts, pinned asteroids, second-sandbox freeze progress, quote-stream on/off and short-cache cursor. Paper OMS and live are not granted. Does not start the quote stream. No secrets.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },

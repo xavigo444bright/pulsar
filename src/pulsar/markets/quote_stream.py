@@ -27,6 +27,7 @@ BINANCE_STREAM_URLS = (
 )
 SKIP_FUTURE_ROOTS = frozenset({"MNQ", "MNQ1", "NQ", "ES", "MES1"})
 IBKR_READY_TIMEOUT = 120.0
+FIRST_SUBSCRIBE_BARS = 48
 OnBar = Callable[[str, str, Bar], None]
 Connector = Callable[[list["StreamTarget"], dict[str, datetime], OnBar], "StreamSession"]
 
@@ -230,14 +231,11 @@ class QuoteStream:
 
     def _status_locked(self) -> dict[str, Any]:
         cache_root = str(self.data_dir / "realtime") if self.data_dir is not None else None
-        last_by_symbol = {
-            item.symbol: _iso(self.cache.last_ts(item.market_id, item.symbol, item.timeframe))
-            for item in self._targets
-        }
+        cache_last = short_cache_last(self.data_dir, self._targets, self.cache)
         subscribed = []
         for row in self._subscribed:
             item = dict(row)
-            item["last_ts"] = last_by_symbol.get(str(item.get("symbol") or ""))
+            item["last_ts"] = cache_last.get(str(item.get("symbol") or ""))
             subscribed.append(item)
         return {
             "ok": True,
@@ -249,6 +247,7 @@ class QuoteStream:
             "subscribed": subscribed,
             "not_subscribed": list(self._not_subscribed),
             "cache_root": cache_root,
+            "cache_last": cache_last,
             "wrote_research": False,
         }
 
@@ -472,17 +471,34 @@ def _binance_catchup(
     on_bar: OnBar,
 ) -> None:
     from pulsar.markets.remote import fetch_binance_klines
+    from pulsar.markets.sleeve_tape_extend import last_completed_crypto_hour
 
+    closed = last_completed_crypto_hour()
     for target in targets:
         edge = since_by_symbol.get(target.symbol)
-        if edge is None:
-            continue
         try:
-            rows = fetch_binance_klines(target.symbol, timeframe=target.timeframe, since=edge, limit=500)
+            if edge is None:
+                rows = fetch_binance_klines(
+                    target.symbol,
+                    timeframe=target.timeframe,
+                    end=closed,
+                    limit=FIRST_SUBSCRIBE_BARS,
+                )
+            else:
+                rows = fetch_binance_klines(
+                    target.symbol,
+                    timeframe=target.timeframe,
+                    since=edge,
+                    end=closed,
+                    limit=500,
+                )
         except Exception:  # noqa: BLE001
             continue
         for bar in rows:
-            if bar_ts(bar) <= edge:
+            ts = bar_ts(bar)
+            if ts > closed:
+                continue
+            if edge is not None and ts <= edge:
                 continue
             on_bar(target.market_id, target.symbol, bar)
 
@@ -597,6 +613,20 @@ def _unavailable_reason(channel: str) -> str:
     if channel == "ibkr":
         return "tws_unavailable"
     return "binance_stream_unavailable"
+
+
+def short_cache_last(
+    data_dir: Path | None,
+    targets: list[StreamTarget],
+    cache: RealtimeCache | None = None,
+) -> dict[str, str]:
+    store = cache if cache is not None else RealtimeCache(data_dir)
+    out: dict[str, str] = {}
+    for item in targets:
+        ts = _iso(store.last_ts(item.market_id, item.symbol, item.timeframe))
+        if ts:
+            out[item.symbol] = ts
+    return out
 
 
 def _iso(value: object) -> str | None:

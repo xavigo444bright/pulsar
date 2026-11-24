@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from pulsar.backtest.planet import evaluate_planet
+from pulsar.markets.qualify import read_research_archive
 from pulsar.markets.tapes import TapeStore, is_research_tape
 from pulsar.research.history_gate import (
     CHANNEL_EXCLUDE,
@@ -166,9 +167,24 @@ def load_local_equity_daily(
         return None
     if cache is not None and name in cache:
         return cache[name]
-    packed = TapeStore(data_dir, EQUITY_VENUE).load(name, EQUITY_TIMEFRAME)
-    if packed is not None and not is_research_tape(packed.get("tape")):
-        packed = None
+    archive = read_research_archive(data_dir, EQUITY_VENUE, name, EQUITY_TIMEFRAME)
+    packed = None
+    if archive["state"] == "unqualified":
+        packed = {
+            "bars": [],
+            "tape": archive.get("tape"),
+            "as_of": archive.get("as_of"),
+            "n": archive.get("n"),
+            "qualified": False,
+            "reasons": list(archive.get("reasons") or []),
+        }
+    elif archive["state"] == "ok" and is_research_tape(archive.get("tape")):
+        packed = {
+            "bars": list(archive["bars"]),
+            "tape": archive.get("tape"),
+            "as_of": archive.get("as_of"),
+            "n": archive.get("n"),
+        }
     if cache is not None:
         cache[name] = packed
     return packed
@@ -232,7 +248,7 @@ def collect_mining_tape_digests(
     out: dict[str, dict[str, Any]] = {}
     for member in members:
         symbol, packed = resolve_member_daily(member, data_dir, cache)
-        if not symbol or packed is None:
+        if not symbol or packed is None or packed.get("qualified") is False:
             continue
         digest = local_tape_digest(data_dir, symbol)
         if digest is None:
@@ -261,6 +277,13 @@ def _skip_reason(member: dict[str, Any], packed: dict[str, Any] | None) -> str |
     )
     if refused:
         return refused
+    if packed is not None and packed.get("qualified") is False:
+        notes = [
+            str(item.get("note") or item.get("code") or "")
+            for item in (packed.get("reasons") or [])
+            if isinstance(item, dict) and (item.get("note") or item.get("code"))
+        ]
+        return "；".join(notes) if notes else "研究档案不合格"
     if packed is None:
         if status == "gap":
             return "tws_gap"
@@ -324,12 +347,17 @@ def estimate_factor_on_mining(
         if not symbol:
             continue
         roster_n += 1
-        if packed is not None:
+        if packed is not None and packed.get("qualified") is not False:
             fetched.append(symbol)
         reason = _skip_reason(member, packed)
         if reason is not None:
             skipped.append({"symbol": symbol, "reason": reason, "kept_in_archive": True})
-            channel = reason if reason in TWS_SKIP_REASONS or reason == "tws_gap" else "no_local_tape"
+            if reason in TWS_SKIP_REASONS or reason == "tws_gap":
+                channel = reason
+            elif reason == "local_tape_missing":
+                channel = "no_local_tape"
+            else:
+                channel = reason
             channels[channel] += 1
             continue
         bars = bars_as_of(list((packed or {}).get("bars") or []), day)

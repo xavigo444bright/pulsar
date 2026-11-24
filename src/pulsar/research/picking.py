@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from pulsar.markets.qualify import read_research_archive
 from pulsar.markets.tapes import TapeStore, is_research_tape
 from pulsar.sleeves import SLEEVE_BY_ID, quote_timeframe, resolve_sleeve
 
@@ -32,7 +33,11 @@ def local_picking_names(
     if head and head in names:
         names = [head] + [item for item in names if item != head]
     elif head:
-        names = [head] + names
+        archive = read_research_archive(
+            data_dir, sleeve.market_id, head, quote_timeframe(sleeve.id)
+        )
+        if archive["state"] != "unqualified":
+            names = [head] + names
     return names
 
 
@@ -55,10 +60,10 @@ def list_local_research_symbols(
         symbol = stem[: -len(token)].strip().upper()
         if not symbol or symbol in seen:
             continue
-        packed = store.load(symbol, timeframe)
-        if not packed or not packed.get("bars"):
+        archive = read_research_archive(data_dir, venue, symbol, timeframe)
+        if archive["state"] != "ok":
             continue
-        if not is_research_tape(packed.get("tape")):
+        if not is_research_tape(archive.get("tape")):
             continue
         seen.add(symbol)
         found.append(symbol)

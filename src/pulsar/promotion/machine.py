@@ -69,8 +69,9 @@ class PromotionMachine:
         snap_by_sleeve: dict[str, str | None] = {}
         tape_by_sleeve: dict[str, str] = {}
         history_by_sleeve: dict[str, Any] = {}
+        blocked: dict[str, list[dict[str, Any]]] = {}
         for sleeve in sleeves:
-            bars, snap, tape = _bars_from_snapshot(
+            bars, snap, tape, blocks = _bars_from_snapshot(
                 markets,
                 sleeve,
                 sleeve.symbol,
@@ -80,6 +81,9 @@ class PromotionMachine:
             bars_by_sleeve[sleeve.id] = bars
             snap_by_sleeve[sleeve.id] = snap
             tape_by_sleeve[sleeve.id] = tape
+            if blocks:
+                blocked[sleeve.id] = blocks
+                continue
             history_by_sleeve[sleeve.id] = classify_history(
                 sleeve.id,
                 sleeve.symbol,
@@ -95,9 +99,18 @@ class PromotionMachine:
         reports_by_factor: dict[str, dict[str, GateReport]] = {}
         upserted: set[str] = set()
         for sleeve in sleeves:
-            verdict = history_by_sleeve[sleeve.id]
             bound = _harness_for(sleeve.id, harness, harness_by_sleeve, len(sleeves))
             baseline = self.incumbent_spec(sleeve.id)
+            if sleeve.id in blocked:
+                notes = "；".join(
+                    str(item.get("note") or item.get("code") or "")
+                    for item in blocked[sleeve.id]
+                    if item.get("note") or item.get("code")
+                )
+                state = "rejected" if promote else "hypothesis"
+                records.append(PromotionRecord(baseline, sleeve.id, state, notes or "unqualified", None))
+                continue
+            verdict = history_by_sleeve[sleeve.id]
             if not verdict.admit_eval:
                 state = "rejected" if promote else "hypothesis"
                 reason = verdict.reason if promote else "wide_sample_no_promote"
@@ -261,13 +274,15 @@ class PromotionMachine:
         for symbol in watchlist_for(sleeve.id, extras):
             if symbol == sleeve.symbol:
                 continue
-            bars, snap, tape = _bars_from_snapshot(
+            bars, snap, tape, blocks = _bars_from_snapshot(
                 markets,
                 sleeve,
                 symbol,
                 snapshot_ids,
                 conclusion_id,
             )
+            if blocks:
+                continue
             scan_verdict = classify_history(
                 sleeve.id,
                 symbol,
@@ -487,7 +502,7 @@ def _bars_from_snapshot(
     symbol: str,
     snapshot_ids: dict[str, str],
     conclusion_id: str | None,
-) -> tuple[list[Any], str | None, str]:
+) -> tuple[list[Any], str | None, str, list[dict[str, Any]]]:
     market = markets.get(sleeve.market_id)
     packed = load_research_bars(
         getattr(markets, "data_dir", None),
@@ -499,7 +514,8 @@ def _bars_from_snapshot(
     )
     sid = packed.get("snapshot_id")
     tape = str(packed.get("tape") or getattr(market, "tape_source", "synthetic"))
-    return list(packed.get("bars") or []), (str(sid) if sid else None), tape
+    blocks = list(packed.get("reasons") or []) if packed.get("qualified") is False else []
+    return list(packed.get("bars") or []), (str(sid) if sid else None), tape, blocks
 
 
 def _harness_for(

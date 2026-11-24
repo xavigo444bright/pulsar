@@ -15,7 +15,7 @@ Flexible 2×2 + full-width 资产线 row. Each module carries 「草案」.
 2. 个人资产纵览 — per 资产线; 分账合计 is display-only; amounts follow chrome USD/CNY
 3. **行情** `#mod-tape` — Apple Stocks IA replacing 三条资产线·市场. `#tape-markets` strip BTC / SPY / QQQ / MES; `#tape-watchlist` rows (name, sparkline, last, %); `#tape-movers` 热点. Three 资产线 stay separate (D007). Not a blended portfolio, not a Bloomberg terminal.
 4. 模拟实盘与复盘自进化 — click-to-expand `.mod-paper` / `#paper-body`. **Two sandboxes, never one blended blotter.** First sandbox: 币安公开 K 线 / 盈透 TWS, pull real K only, no orders. Second sandbox: after beating the current best, freeze the rule; newly fallen real K is the second sample; the agent only buys/sells here with delay (next bar after signal), slippage, and commission. No live. Chat still has no order ticket. If `overview.sandbox` is missing, keep the old summary 「成交 n 笔 · 持仓 n · 三条资产线分账」. Harness rollback ≠ fill rollback. Fill rows may show 延迟 / 滑点 / 佣金 / 中间价 when those fields exist.
-5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` as a smaller creek stroke ring in composer chrome. Do not split capacity into a board module, and do not draw it as an RSI track.
+5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` as a smaller creek stroke ring in composer chrome. Hide `#pulse-self-improve` and `#pulse-quote-stream` (`display: none`) — both stay Pulse-only. Do not split capacity into a board module, do not draw it as an RSI track, and do not put the quote-stream switch on the asteroid sheet.
 
 ## Backtest honesty（`#sec-backtest`）
 

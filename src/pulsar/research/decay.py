@@ -122,6 +122,16 @@ def run_decay_monitor(
             skipped.append({"asteroid_id": freeze.get("asteroid_id"), "reason": "cadence"})
             continue
         metrics = observe_version(runtime, freeze, symbol)
+        if metrics.get("qualified") is False:
+            skipped.append(
+                {
+                    "asteroid_id": freeze.get("asteroid_id"),
+                    "symbol": symbol,
+                    "reason": "unqualified",
+                    "reasons": list(metrics.get("reasons") or []),
+                }
+            )
+            continue
         metrics["market_state"] = market_state_from_metrics(metrics)
         limit = drawdown_limit_for_sleeve(sleeve_id, getattr(runtime, "settings", None))
         judgment = judge_drawdown(
@@ -260,6 +270,15 @@ def observe_version(runtime: Any, freeze: dict[str, Any], symbol: str) -> dict[s
                 "bars": [],
                 "snapshot_id": None,
                 "tape": spec_payload.get("tape"),
+            }
+        if packed.get("qualified") is False:
+            return {
+                "qualified": False,
+                "reasons": list(packed.get("reasons") or []),
+                "symbol": symbol,
+                "tape": packed.get("tape") or spec_payload.get("tape"),
+                "versioned": False,
+                "n_intents": 0,
             }
     bars = list(packed.get("bars") or [])
     book = runtime.markets.book_for(sleeve.market_id) if sleeve else None

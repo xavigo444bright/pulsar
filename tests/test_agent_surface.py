@@ -155,6 +155,7 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert 'id="pulse-model"' in home.text
     assert 'id="pulse-context"' in home.text
     assert 'id="pulse-self-improve"' in home.text
+    assert 'id="pulse-quote-stream"' in home.text
     assert 'id="pulse-memory"' not in home.text
     assert 'id="pulse-memory-filters"' not in home.text
     assert 'id="pulse-session-search"' in home.text

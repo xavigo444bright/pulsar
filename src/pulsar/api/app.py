@@ -405,6 +405,18 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             "results": get_runtime().research(asteroid_id=body.asteroid_id, sleeve_ids=sleeve_ids)
         }
 
+    @app.get("/v1/quote-stream")
+    def quote_stream() -> dict[str, Any]:
+        return get_runtime().quote_stream_status()
+
+    @app.post("/v1/quote-stream/start")
+    def quote_stream_start() -> dict[str, Any]:
+        return get_runtime().start_quote_stream()
+
+    @app.post("/v1/quote-stream/stop")
+    def quote_stream_stop() -> dict[str, Any]:
+        return get_runtime().stop_quote_stream()
+
     @app.get("/v1/sessions")
     def sessions(q: str | None = None) -> dict[str, Any]:
         return get_runtime().list_sessions(q)
