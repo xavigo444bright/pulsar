@@ -14,10 +14,14 @@ build/
 *.egg-info/
 data/*.db
 data/*.db-journal
+data/**/*.db
+data/**/*.db-journal
 data/llm.local.json
 data/tapes/
 data/realtime/
 data/dev/
+data/universe/us_equity/research_mining_trial_run/
+artifacts/
 apps/web/node_modules/
 apps/web/.next/
 apps/web/out/

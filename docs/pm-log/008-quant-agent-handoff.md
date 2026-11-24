@@ -35,7 +35,7 @@
 
 **递归自我改进（D035）。** 默认 `global`：三条资产线各自对照现在最好的那一匹。报备带资源预估和权限清单。准许后才开工。可开定时：到点先报备；勾了「已授权范围内定时开工」才在已收权限里跑。目录外公式走 `catalog_propose` / `propose_horse`，人 `grant_horse` 后才会算的才进赛；引擎还不会算的记 `granted_pending`。人可暂停定时、停这一轮、点看简报。主网仍关。
 
-**表面。** `src/pulsar/api/static/index.html`。设计真源 `docs/design/interaction.md`、`visual.md`、`design-system/pulsar/`。设计师不改交易逻辑。
+**表面。** `src/pulsar/api/static/index.html`。设计真源 `docs/design/interaction.md`、`visual.md`、`design-system/pulsar/`。设计师不改交易逻辑。代码管家（`.cursor/agents/steward.md`）审优雅度、重复、死代码、模块边界、技术债、测试，并每次给出质量评估（优 / 合格 / 需改）；每轮收尾调用，只审查不改仓。必须改交回开发子代理改完再收口，主会话不自己改产品代码。收口后附一段给架构师的白话进度，人复制给 Grok Bot 上的项目架构师用；Grok Bot 不替人准许、不开工。2026-11-24 的进度和下一轮见 [cursor-session-handoff-2026-11-24.md](../cursor-session-handoff-2026-11-24.md)。
 
 **代理骨架。** 有 Grok / DeepSeek 钥匙时，脉冲 `converse_events` 自己选工具。先交可见计划，圈数跟计划走，上限 `PULSAR_PULSE_MAX_ROUNDS=24` / `PULSAR_PULSE_MAX_SECONDS=600`。每轮走上下文容量圈。计划可混用工作区工具和账本动词。优胜劣汰走 `run_family_season`：目录里的马挑战现任冠军，RSI(14) 是种子冠军。`grant_self_improve` 与赛季仍是原子工具，shell 不能冒充赛马。同一准许若包含研究且轮次预算至少 2，第一轮写完教训后自动再跑一轮赛季，然后停；不再次报备，不打开主网。定时须人打开。缺约束就 `ask_user`。写工作区 / 终端 / 联网 / 改仓库 / 插件须报备 → 人准许；子代理不能准许、停机、开赛、改仓库。页面用 httpx 验，不是 Playwright。停机和限额仍冻。事实必须来自工具。无钥匙走规则路径，一句话一个工具。
 
@@ -94,6 +94,8 @@
 | 目录算子 | `src/pulsar/research/rsi/family.py`、`indicators.py`、`formula.py` |
 | 第二沙箱成交 | `src/pulsar/markets/sandbox.py`、`src/pulsar/research/second_sandbox.py` |
 | 界面 | `src/pulsar/api/static/index.html` |
+| 设计师子代理 | `.cursor/agents/designer.md` |
+| 代码管家子代理 | `.cursor/agents/steward.md` |
 
 ---
 

@@ -3,7 +3,7 @@ description: Pulsar 冻结约束与新会话入口。动手前先读交接文档
 alwaysApply: true
 ---
 
-新会话先读 `docs/pm-log/008-quant-agent-handoff.md` 和 `docs/pm-log/DIARY.md`（D001–D037），不要从仓库根重新摸一遍。回复用简单朴实的简体中文，不要写「过门」「真宇宙」「风控」。
+新会话先读 `docs/cursor-session-handoff-2026-11-24.md`，再读 `docs/pm-log/008-quant-agent-handoff.md` 和 `docs/pm-log/DIARY.md`（D001–D037）。不要从仓库根重新摸一遍。回复用简单朴实的简体中文，不要写「过门」「真宇宙」「风控」。主会话不写产品代码：没有界面交给开发子代理，有界面或文案先交设计师再交开发。
 
 - 主网关着。目录外公式须报备，人核来源并准许后才进目录；引擎还不会算的不赛马。界面里的 RSI 只指相对强弱指标；外环必须写成「递归自我改进」。RSI(14) 是种子冠军，赛季可以换冠。
 - 晋升键是 `(factor_id, sleeve_id)`。三资产线不混仓、不混因子。
