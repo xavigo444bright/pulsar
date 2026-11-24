@@ -150,7 +150,11 @@ FORBIDDEN = {
     "grant_self_improve",
     "grant_plugin",
     "grant_horse",
+    "grant_external",
+    "grant_assembly_limit",
     "plugin_call",
+    "external_call",
+    "propose_external",
     "spawn_worker",
     "trip_kill",
 }

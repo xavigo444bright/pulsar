@@ -316,9 +316,13 @@ def test_run_picks_sleeve_symbols_and_backtests_mix(tmp_path: Path):
     mix = next(step for step in briefing["steps"] if step["id"] == "multifactor")
     assert mix["status"] == "done"
     assert any(str(aid).startswith("ast_mix_") for aid in (mix.get("asteroid_ids") or []))
+    assert "确认" in str(mix.get("note") or "")
     backtests = briefing["backtests"]
     assert any(str(row.get("asteroid_id") or "").startswith("ast_rsi14_mr") for row in backtests)
-    assert any(row.get("mix") for row in backtests)
+    # 新组组合须脉冲确认后才回测；本阶段只记下未确认，不当真跑通。
+    assert any(row.get("mix") and row.get("reason") == "asteroid_unconfirmed" for row in backtests)
+    assert not any(row.get("mix") and row.get("ok") for row in backtests)
+    assert rt.list_pending_asteroids()["pending_n"] >= 1
     assert out["stage"]["status"] == "done"
     assert out["live_opened_by_loop"] is False
     public = rt.self_improve_public(stage_id)

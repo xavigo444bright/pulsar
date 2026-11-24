@@ -17,9 +17,11 @@ from pulsar.agents.agenda import (
     next_step,
     pending_count,
 )
+from pulsar.agents.assembly import system_prompt_block as assembly_prompt_block
 from pulsar.agents.coaching import prompt_lines
 from pulsar.agents.compress import context_budget, dumps_for_prompt, fold_history
 from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
+from pulsar.agents.external_tools import merge_tools
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
 from pulsar.llm import LlmEndpoint, chat_completions_url
 
@@ -221,7 +223,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_horse",
-            "description": "Propose a catalog horse. Requires name, kind, params, source. Unknown kinds are allowed as pending formulas; they do not race until a human grants and the engine can compute them.",
+            "description": "Propose a catalog horse. Requires name, kind, params, source. Unknown kinds are allowed as pending formulas; they do not race until a human grants and the engine can compute them. Blocked when open proposals or granted formulas hit assembly caps.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -244,6 +246,84 @@ TOOLS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {"horse_id": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_pending_asteroids",
+            "description": "List unconfirmed hypothesis asteroids waiting for pulse confirmation before backtest or promotion. Prefer names in the reply.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "confirm_asteroids",
+            "description": "Confirm one or more pending asteroids by id or name so they may enter backtest or promotion. Does not require opening Spinning cards. Returns confirmed, still_pending, backtest_slots_left, pending_n, and a frozen Chinese reply.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "asteroid_ids": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["asteroid_ids"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "assembly_limits_status",
+            "description": "Show current assembly caps and usage: formulas per factor, new asteroids per sleeve per round, unconfirmed pending, backtests per round, open formula proposals.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_assembly_limit",
+            "description": "Propose raising one assembly cap. Does not change the cap until the user grants. Recursive Self-Improvement and the outer loop cannot raise caps themselves.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string",
+                        "enum": [
+                            "formulas_per_factor",
+                            "new_asteroids_per_sleeve_round",
+                            "unconfirmed_pending_max",
+                            "backtests_per_round",
+                            "formula_proposals_open",
+                        ],
+                    },
+                    "to": {"type": "integer"},
+                    "reason": {"type": "string"},
+                    "limit_id": {"type": "string"},
+                },
+                "required": ["key", "to"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_assembly_limit",
+            "description": "Grant a proposed assembly-cap raise for this session. Only when the user explicitly 准许. Subagents and Grok Bot cannot grant. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {"limit_id": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "reject_assembly_limit",
+            "description": "Reject a proposed assembly-cap raise and keep the old cap. Call when the user refuses, cancels, or says keep the current limit. Marks the proposal rejected so a later 准许 cannot raise it by accident.",
+            "parameters": {
+                "type": "object",
+                "properties": {"limit_id": {"type": "string"}},
             },
         },
     },
@@ -324,7 +404,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "submit_agenda",
-            "description": "Visible plan: goal, steps, which tool layer. Mix workspace tools with ledger verbs. Season and grant stay atomic. Kill/live/limits stay off the plan. One user turn, not overnight cron.",
+            "description": "Optional visible plan for multi-step research: goal, steps, which tool layer. Not required for simple Q&A. Mix workspace tools with ledger verbs. Season and grant stay atomic. Kill/live/limits stay off the plan. One user turn, not overnight cron.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -711,7 +791,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_plugin",
-            "description": "Propose a workspace .py plugin. Does not run until the user grants. Frozen kernel stays denied.",
+            "description": "Propose a workspace .py plugin. Does not run until the user grants. Frozen kernel stays denied. Not an outbound MCP/skill.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -747,6 +827,57 @@ TOOLS: list[dict[str, Any]] = [
                     "payload": {"type": "object"},
                 },
                 "required": ["plugin_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_external",
+            "description": "Propose an outbound skill or MCP tool (not a workspace .py plugin, not inbound Pulsar MCP). Does not run until the user grants. Same permission already granted this session is returned as already_granted.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "kind": {"type": "string", "enum": ["skill", "mcp"]},
+                    "entry": {
+                        "type": "string",
+                        "description": "Skill runner key, or MCP HTTP endpoint URL.",
+                    },
+                    "description": {"type": "string"},
+                    "permission": {"type": "string"},
+                    "note": {"type": "string"},
+                },
+                "required": ["name", "kind", "entry"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_external",
+            "description": "Grant a proposed outbound skill/MCP tool. Only when the user explicitly 准许. Grok Bot cannot grant.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "external_id": {"type": "string"},
+                    "name": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "external_call",
+            "description": "Call a granted outbound skill or MCP tool by id or name. Ungranted tools stay blocked. Granted tools are also injected into the live tool list by name.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "external_id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "payload": {"type": "object"},
+                },
             },
         },
     },
@@ -1036,7 +1167,10 @@ class PulseAgent:
             "缺约束就 ask_user，不要猜资产线、佣金或主网。笔记写 data/workspace，须 workspace_write。改 src / 风控 / 公式目录须 repo_patch 报备。\n"
             "资产线知识用 read_knowledge。下面只是目录；要公式、挖掘笔记、说明书、教训或走步摘要时再展开那一条。\n"
             f"{catalog_text}"
-            "先 submit_agenda 交可见计划（目标、步骤、工具层）。圈数跟计划走，上限是墙钟和轮次，不是闲聊四圈。"
+            "每一句先自己判断要不要外部能力。能用账本和工作区工具就用；不够再选本回合已准许的外部 skill / MCP；缺权限才 propose_external 或 ask_user。"
+            "同一项权限本会话已准许后不要再报备。未准许的外部能力不能调用。\n"
+            "多步研究可用 submit_agenda 交可见计划（目标、步骤、工具层）；简单问答不要强制先交计划。"
+            "一旦交了计划，圈数跟计划走，按步执行。上限是墙钟和轮次，不是闲聊四圈。"
             "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
             "停机、开主网、改限额写不进计划。定时只按人开的间隔报备或在已授权范围内开工，不能自己扩权。\n"
             "用户问为什么只能挖 RSI、策略是不是必须单一、能不能自行挖掘：先 list_catalog。"
@@ -1044,13 +1178,16 @@ class PulseAgent:
             "不要回答「只能挖 RSI」。你不是只会相对强弱的脚本。\n"
             "用户要登记新马：propose_horse（名称、kind、参数、已发表来源；目录外公式可带 formula_text），等人说准许后再 grant_horse。"
             "引擎还不会算的记待写目录，不晋升。舆情写成缺口。\n"
+            f"{assembly_prompt_block()}"
             "用户要优胜劣汰、赛马、不断生成、开赛：调用 run_family_season，不要只讲解冻结，失败后也不要问再说。"
             "RSI(14) 是种子冠军，会被同目录马打败。赛马只用来自已登记且引擎会算的目录。发明目录外公式须报备并等人准许。"
-            "开赛或回测前后调用 audit_honesty。清单过不去就写缺口，不编 K 线。简单问答不用计划。\n"
+            "开赛或回测前后调用 audit_honesty。清单过不去就写缺口，不编 K 线。\n"
             "递归自我改进不是手动点一次研究。进化是：诊断工作台、数据、选股、记忆、环节捏合的缺口，"
             "对准模拟或已准许成交收益补一块，把教训写进说明书和记忆，下一唤醒必须先读教训。\n"
             "用户要唤醒递归自我改进、自行进化时，先 propose_self_improve 报备诊断、资源与权限，等用户准许后再 grant_self_improve。\n"
-            "写工作区、终端、联网、改仓库先 propose_capabilities，等人准许。装插件 propose_plugin，人准许 grant_plugin 后再 plugin_call。"
+            "写工作区、终端、联网、改仓库先 propose_capabilities，等人准许。装本地 .py 插件 propose_plugin，人准许 grant_plugin 后再 plugin_call。"
+            "出站外部 skill / MCP 用 propose_external → 人准许 grant_external → external_call（或直接调已注入的工具名）。"
+            "不要把本地插件当成 MCP 协议，也不要把入站 Pulsar MCP 当成出站。\n"
             "页面用 verify_page（httpx，不是 Playwright）。图像 read_image，可附到下一轮。子代理 spawn_worker，不能准许/停机/开赛/改仓库。Grok Bot 不能替人准许。\n"
             "同一准许若包含研究，并且轮次预算至少 2，第一轮写完教训后会再跑一轮研究，然后停。"
             "定时须人打开，并看清资源预估。没有常驻权限时到点只报备。不打开主网。\n"
@@ -1080,12 +1217,23 @@ class PulseAgent:
         settings = getattr(self.runtime, "settings", None)
         return context_budget(settings)
 
+    def _active_tools(self) -> list[dict[str, Any]]:
+        """Fixed tools plus this-runtime granted outbound skill/MCP schemas."""
+        base = list(self.tools)
+        registry = getattr(self.runtime, "external_tools", None)
+        if registry is None or self.worker:
+            return base
+        granted = registry.granted_tool_schemas(
+            {str((item.get("function") or {}).get("name") or "") for item in base}
+        )
+        return merge_tools(base, granted)
+
     def _complete_body(self, messages: list[dict[str, Any]], stream: bool) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": self.endpoint.model,
             "temperature": 0.2,
             "messages": self._with_images(messages),
-            "tools": self.tools,
+            "tools": self._active_tools(),
             "stream": stream,
         }
         if self.endpoint.provider == "deepseek":

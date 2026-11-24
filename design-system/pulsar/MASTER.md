@@ -8,7 +8,7 @@
 
 **Project:** Pulsar
 **Generated:** 2026-10-22
-**Refined:** 2026-11-23 (composer chrome = model + context ring + wake + quote stream; coaching harvested from conversation, not a panel)
+**Refined:** 2026-11-24 (assembly caps + asteroid confirm = Pulse dialogue only; no Spinning board chrome this round)
 **Category:** Light, fresh agent OS — not a marketing site, not a Bloomberg terminal
 **Design Dials:** Pulse density 2/10 (spacious) · Spinning density 5/10 (medium) · Variance 3/10 · Motion 6/10 (spring morph)
 **Canonical CSS:** `docs/design/visual.md` + `src/pulsar/api/static/index.html` `:root`
@@ -68,10 +68,10 @@ Kept from search (verified):
 
 | Trait | Do | Don't |
 | --- | --- | --- |
-| Precise | 「该因子在美股期货未过门：未击败 RSI(14) 基线。」 | 「策略表现不错。」 / 「该 sleeve 未过门」 |
+| Precise | 「该因子在美股期货没赢过现在最好的那一匹：未击败 RSI(14)。」 | 「策略表现不错。」 / 「该 sleeve 未过门」 / 「过门」「真宇宙」「风控」 |
 | Honest | 「默认模拟实盘。主网不会从聊天打开。」 | 「智能体已为你开启实盘。」 |
 | Fresh | Short sentences. Numbers in tabular. Creek + sunshaft, not gold foil | Hype, nebula gradients, trophy states |
-| Governed | 「停机将拒绝后续下单。这是审计事件。」 | Silent kill, one-click live |
+| Governed | 「停机将拒绝后续下单。这是审计事件。」；组建上限须人准许才抬高 | Silent kill, one-click live, 外环私自调高组建上限 |
 | Named | 「递归自我改进只改研究说明书，不回滚成交。」 | 「RSI 外环」 |
 
 Tone shifts: **error** = direct + recovery; **kill tripped** = urgent, still factual; **empty** = next action through Pulse.

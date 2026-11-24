@@ -139,6 +139,18 @@ CREATE TABLE IF NOT EXISTS asteroids (
   style TEXT NOT NULL DEFAULT 'conservative',
   stop_loss_pct REAL,
   take_profit_pct REAL,
+  confirmed INTEGER NOT NULL DEFAULT 1,
+  assembly_round TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS assembly_limit_proposals (
+  id TEXT PRIMARY KEY,
+  limit_key TEXT NOT NULL,
+  from_value INTEGER NOT NULL,
+  to_value INTEGER NOT NULL,
+  reason TEXT,
+  status TEXT NOT NULL,
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
@@ -776,6 +788,24 @@ class Database:
             self._conn.execute(
                 "ALTER TABLE chat_sessions ADD COLUMN summary_until INTEGER NOT NULL DEFAULT 0"
             )
+        asteroid_cols = self._columns("asteroids")
+        # 已有种子默认视为已确认，避免旧库回测被闸住；新组小行星在 insert 时显式写 0。
+        self._add_column("asteroids", "confirmed", "confirmed INTEGER NOT NULL DEFAULT 1", asteroid_cols)
+        self._add_column("asteroids", "assembly_round", "assembly_round TEXT", asteroid_cols)
+        tables = {row[0] for row in self._conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "assembly_limit_proposals" not in tables:
+            self._conn.execute(
+                """CREATE TABLE assembly_limit_proposals (
+                  id TEXT PRIMARY KEY,
+                  limit_key TEXT NOT NULL,
+                  from_value INTEGER NOT NULL,
+                  to_value INTEGER NOT NULL,
+                  reason TEXT,
+                  status TEXT NOT NULL,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
         self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:
@@ -1275,13 +1305,16 @@ class Database:
         stop_loss_pct: float | None = None,
         take_profit_pct: float | None = None,
         evidence: dict[str, Any] | None = None,
+        confirmed: bool = False,
+        assembly_round: str | None = None,
     ) -> dict[str, Any]:
         now = utcnow()
         self._conn.execute(
             """INSERT INTO asteroids (
                  id, name, sleeve_id, factor_id, hypothesis, evidence,
-                 hypothesis_locked, pinned, legs, style, stop_loss_pct, take_profit_pct, created, updated
-               ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)
+                 hypothesis_locked, pinned, legs, style, stop_loss_pct, take_profit_pct,
+                 confirmed, assembly_round, created, updated
+               ) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET
                  name=excluded.name,
                  legs=excluded.legs,
@@ -1300,6 +1333,8 @@ class Database:
                 style,
                 stop_loss_pct,
                 take_profit_pct,
+                1 if confirmed else 0,
+                assembly_round,
                 now,
                 now,
             ),
@@ -1308,6 +1343,64 @@ class Database:
         row = self.get_asteroid(asteroid_id)
         assert row is not None
         return row
+
+    def set_asteroid_confirmed(self, asteroid_id: str, confirmed: bool = True) -> dict[str, Any] | None:
+        row = self.get_asteroid(asteroid_id)
+        if row is None:
+            return None
+        self._conn.execute(
+            "UPDATE asteroids SET confirmed = ?, updated = ? WHERE id = ?",
+            (1 if confirmed else 0, utcnow(), asteroid_id),
+        )
+        self._conn.commit()
+        return self.get_asteroid(asteroid_id)
+
+    def list_unconfirmed_asteroids(self) -> list[dict[str, Any]]:
+        return self.fetchall(
+            "SELECT * FROM asteroids WHERE confirmed = 0 ORDER BY created ASC"
+        )
+
+    def add_assembly_limit_proposal(
+        self,
+        proposal_id: str,
+        limit_key: str,
+        from_value: int,
+        to_value: int,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO assembly_limit_proposals
+               (id, limit_key, from_value, to_value, reason, status, created, updated)
+               VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?)""",
+            (proposal_id, limit_key, int(from_value), int(to_value), reason, now, now),
+        )
+        self._conn.commit()
+        row = self.get_assembly_limit_proposal(proposal_id)
+        assert row is not None
+        return row
+
+    def get_assembly_limit_proposal(self, proposal_id: str) -> dict[str, Any] | None:
+        return self.fetchone("SELECT * FROM assembly_limit_proposals WHERE id = ?", (proposal_id,))
+
+    def last_assembly_limit_proposal(self, status: str | None = None) -> dict[str, Any] | None:
+        if status:
+            return self.fetchone(
+                "SELECT * FROM assembly_limit_proposals WHERE status = ? ORDER BY updated DESC LIMIT 1",
+                (status,),
+            )
+        return self.fetchone("SELECT * FROM assembly_limit_proposals ORDER BY updated DESC LIMIT 1")
+
+    def patch_assembly_limit_proposal(self, proposal_id: str, status: str) -> dict[str, Any] | None:
+        row = self.get_assembly_limit_proposal(proposal_id)
+        if row is None:
+            return None
+        self._conn.execute(
+            "UPDATE assembly_limit_proposals SET status = ?, updated = ? WHERE id = ?",
+            (status, utcnow(), proposal_id),
+        )
+        self._conn.commit()
+        return self.get_assembly_limit_proposal(proposal_id)
 
     def create_chat_session(self, session_id: str, title: str = "新对话", model: str | None = None) -> dict[str, Any]:
         now = utcnow()

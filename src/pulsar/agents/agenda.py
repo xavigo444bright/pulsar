@@ -28,6 +28,10 @@ AGENDA_TOOLS = (
     "run_family_season",
     "list_catalog",
     "propose_horse",
+    "list_pending_asteroids",
+    "confirm_asteroids",
+    "assembly_limits_status",
+    "propose_assembly_limit",
     "remember",
     "recall",
     "overview",
@@ -51,6 +55,8 @@ AGENDA_TOOLS = (
     "read_image",
     "propose_plugin",
     "plugin_call",
+    "propose_external",
+    "external_call",
 )
 
 FORBIDDEN_PLAN_TOOLS = (
@@ -63,6 +69,12 @@ FORBIDDEN_PLAN_TOOLS = (
     "patch_risk",
     "silent_live",
     "place_live_order",
+    "grant_assembly_limit",
+    "reject_assembly_limit",
+    "grant_horse",
+    "grant_capabilities",
+    "grant_plugin",
+    "grant_external",
 )
 
 

@@ -8,6 +8,24 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pulsar.agents.assembly import (
+    DEFAULT_LIMITS,
+    LIMIT_LABEL_ZH,
+    cap_failure,
+    merge_limits,
+    public_limits,
+    reply_backtest_full,
+    reply_confirm_miss,
+    reply_confirm_ok,
+    reply_confirm_partial,
+    reply_grant_limit,
+    reply_limits_overview,
+    reply_need_confirm,
+    reply_propose_limit,
+    reply_reject_limit,
+    suggest_raise,
+    user_said_grant,
+)
 from pulsar.agents.browse import read_image, verify_page
 from pulsar.agents.coaching import (
     PINNED_CAP,
@@ -44,6 +62,7 @@ from pulsar.agents.chat import (
     format_second_sandbox,
 )
 from pulsar.agents.compress import context_budget, fold_history
+from pulsar.agents.external_tools import ExternalRegistry, reserved_tool_names
 from pulsar.agents.plugins import public_plugin, run_plugin
 from pulsar.agents.workers import WORKER_DENY, run_worker
 from pulsar.agents.workspace import (
@@ -279,11 +298,288 @@ class Runtime:
     _worker_depth: int = field(default=0, init=False, repr=False)
     _in_worker: bool = field(default=False, init=False, repr=False)
     _quote_stream: QuoteStream | None = field(default=None, init=False, repr=False)
+    external_tools: ExternalRegistry = field(default_factory=ExternalRegistry, init=False, repr=False)
+    _assembly_caps: dict[str, int] = field(default_factory=dict, init=False, repr=False)
+    _assembly_round: str = field(default="session", init=False, repr=False)
+    _assembly_new_by_sleeve: dict[str, int] = field(default_factory=dict, init=False, repr=False)
+    _assembly_backtests: int = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.bind_catalog()
         self.retire_kernel_coaching()
         self.restore_paper_books()
+
+    def assembly_caps(self) -> dict[str, int]:
+        return merge_limits(self._assembly_caps)
+
+    def begin_assembly_round(self, round_id: str | None = None) -> str:
+        rid = " ".join(str(round_id or "").split()) or ("round_" + uuid.uuid4().hex[:10])
+        self._assembly_round = rid
+        self._assembly_new_by_sleeve = {}
+        self._assembly_backtests = 0
+        return rid
+
+    def assembly_usage(self) -> dict[str, int]:
+        pending_n = len(self.db.list_unconfirmed_asteroids())
+        open_proposals = len(self.db.list_catalog_horses("proposed"))
+        granted_peak = 0
+        by_kind: dict[str, int] = {}
+        for row in self.db.list_catalog_horses():
+            status = str(row.get("status") or "")
+            if status not in {"granted", "granted_pending"}:
+                continue
+            kind = str(row.get("kind") or "")
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+            granted_peak = max(granted_peak, by_kind[kind])
+        new_peak = max(self._assembly_new_by_sleeve.values(), default=0)
+        return {
+            "formulas_per_factor": granted_peak,
+            "new_asteroids_per_sleeve_round": new_peak,
+            "unconfirmed_pending_max": pending_n,
+            "backtests_per_round": self._assembly_backtests,
+            "formula_proposals_open": open_proposals,
+        }
+
+    def assembly_limits_status(self) -> dict[str, Any]:
+        caps = self.assembly_caps()
+        used = self.assembly_usage()
+        limits = public_limits(
+            caps,
+            {
+                "formulas_per_factor": int(used.get("formulas_per_factor") or 0),
+                "new_asteroids_per_sleeve_round": int(used.get("new_asteroids_per_sleeve_round") or 0),
+                "unconfirmed_pending_max": int(used.get("unconfirmed_pending_max") or 0),
+                "backtests_per_round": int(used.get("backtests_per_round") or 0),
+                "formula_proposals_open": int(used.get("formula_proposals_open") or 0),
+            },
+        )
+        return {
+            "ok": True,
+            "limits": limits,
+            "round_id": self._assembly_round,
+            "reply": reply_limits_overview(caps),
+        }
+
+    def list_pending_asteroids(self) -> dict[str, Any]:
+        self.ensure_seed_asteroids()
+        rows = []
+        for row in self.db.list_unconfirmed_asteroids():
+            rows.append(
+                {
+                    "id": row["id"],
+                    "name": row["name"],
+                    "sleeve_id": row["sleeve_id"],
+                    "created_round": row.get("assembly_round") or None,
+                }
+            )
+        return {"ok": True, "pending": rows, "pending_n": len(rows)}
+
+    def confirm_asteroids(self, asteroid_ids: list[Any] | None = None) -> dict[str, Any]:
+        self.ensure_seed_asteroids()
+        wanted = [str(item).strip() for item in (asteroid_ids or []) if str(item).strip()]
+        pending_rows = self.db.list_unconfirmed_asteroids()
+        pending_by_id = {str(row["id"]): row for row in pending_rows}
+        pending_by_name = {str(row["name"]).strip(): row for row in pending_rows}
+        all_by_id = {str(row["id"]): row for row in self.db.list_asteroids()}
+        all_by_name = {str(row["name"]).strip(): row for row in self.db.list_asteroids()}
+        confirmed: list[dict[str, str]] = []
+        still: list[dict[str, str]] = []
+        seen: set[str] = set()
+        if not wanted:
+            return {
+                "ok": False,
+                "reason": "confirm_miss",
+                "confirmed": [],
+                "still_pending": [],
+                "backtest_slots_left": max(0, self.assembly_caps()["backtests_per_round"] - self._assembly_backtests),
+                "pending_n": len(pending_rows),
+                "reply": reply_confirm_miss(),
+            }
+        for token in wanted:
+            row = pending_by_id.get(token) or pending_by_name.get(token)
+            if row is None:
+                known = all_by_id.get(token) or all_by_name.get(token)
+                if known and bool(known.get("confirmed")):
+                    still.append(
+                        {
+                            "id": str(known["id"]),
+                            "name": str(known["name"]),
+                            "reason": "已确认过",
+                        }
+                    )
+                elif known:
+                    still.append(
+                        {
+                            "id": str(known["id"]),
+                            "name": str(known["name"]),
+                            "reason": "不在挂起名单",
+                        }
+                    )
+                else:
+                    still.append({"id": token, "name": token, "reason": "找不到"})
+                continue
+            aid = str(row["id"])
+            if aid in seen:
+                continue
+            seen.add(aid)
+            self.db.set_asteroid_confirmed(aid, True)
+            confirmed.append({"id": aid, "name": str(row["name"])})
+        pending_n = len(self.db.list_unconfirmed_asteroids())
+        slots = max(0, self.assembly_caps()["backtests_per_round"] - self._assembly_backtests)
+        confirmed_names = [item["name"] for item in confirmed]
+        still_names = [f"{item['name']}（{item['reason']}）" for item in still]
+        if confirmed and not still:
+            reply = reply_confirm_ok(
+                confirmed_names,
+                backtest_slots_left=slots,
+                pending_n=pending_n,
+            )
+            ok = True
+        elif confirmed and still:
+            reply = reply_confirm_partial(confirmed_names, still_names, pending_n=pending_n)
+            ok = True
+        else:
+            reply = reply_confirm_miss()
+            ok = False
+        return {
+            "ok": ok,
+            "confirmed": confirmed,
+            "still_pending": still,
+            "backtest_slots_left": slots,
+            "pending_n": pending_n,
+            "reply": reply,
+            "reason": None if ok else "confirm_miss",
+        }
+
+    def propose_assembly_limit(
+        self,
+        key: str,
+        to_value: int | None = None,
+        *,
+        reason: str | None = None,
+        limit_id: str | None = None,
+    ) -> dict[str, Any]:
+        kid = str(key or "").strip()
+        if kid not in DEFAULT_LIMITS:
+            return {"ok": False, "reason": "unknown_limit_key", "key": kid}
+        try:
+            target = int(to_value) if to_value is not None else suggest_raise(self.assembly_caps()[kid])
+        except (TypeError, ValueError):
+            return {"ok": False, "reason": "bad_to_value"}
+        if target < 1:
+            return {"ok": False, "reason": "bad_to_value"}
+        old = self.assembly_caps()[kid]
+        pid = " ".join(str(limit_id or "").split()) or ("lim_" + uuid.uuid4().hex[:12])
+        why = " ".join(str(reason or "").split())[:240] or "需要更高上限"
+        row = self.db.add_assembly_limit_proposal(pid, kid, old, target, why)
+        label = LIMIT_LABEL_ZH.get(kid, kid)
+        return {
+            "ok": True,
+            "proposal": row,
+            "limit_id": pid,
+            "key": kid,
+            "from": old,
+            "to": target,
+            "reason": why,
+            "need_grant": True,
+            "reply": reply_propose_limit(label=label, old=old, new=target, reason=why),
+        }
+
+    def grant_assembly_limit(self, limit_id: str | None = None) -> dict[str, Any]:
+        row = (
+            self.db.get_assembly_limit_proposal(str(limit_id or ""))
+            if limit_id
+            else self.db.last_assembly_limit_proposal("proposed")
+        )
+        if row is None:
+            return {"ok": False, "reason": "unknown_limit_proposal"}
+        if str(row.get("status") or "") != "proposed":
+            return {"ok": False, "reason": "not_proposed", "proposal": row}
+        key = str(row["limit_key"])
+        if key not in DEFAULT_LIMITS:
+            return {"ok": False, "reason": "unknown_limit_key"}
+        old = int(row["from_value"])
+        new = int(row["to_value"])
+        self._assembly_caps[key] = new
+        patched = self.db.patch_assembly_limit_proposal(str(row["id"]), "granted")
+        label = LIMIT_LABEL_ZH.get(key, key)
+        self.db.audit(
+            "pulse",
+            "grant_assembly_limit",
+            {"id": row["id"], "key": key, "from": old, "to": new},
+        )
+        return {
+            "ok": True,
+            "proposal": patched,
+            "key": key,
+            "from": old,
+            "to": new,
+            "limits": self.assembly_limits_status()["limits"],
+            "reply": reply_grant_limit(label=label, old=old, new=new),
+        }
+
+    def reject_assembly_limit(self, limit_id: str | None = None) -> dict[str, Any]:
+        row = (
+            self.db.get_assembly_limit_proposal(str(limit_id or ""))
+            if limit_id
+            else self.db.last_assembly_limit_proposal("proposed")
+        )
+        if row is None:
+            return {"ok": False, "reason": "unknown_limit_proposal"}
+        if str(row.get("status") or "") != "proposed":
+            return {"ok": False, "reason": "not_proposed", "proposal": row}
+        old = int(row["from_value"])
+        patched = self.db.patch_assembly_limit_proposal(str(row["id"]), "rejected")
+        self.db.audit(
+            "pulse",
+            "reject_assembly_limit",
+            {"id": row["id"], "key": row.get("limit_key"), "from": old, "to": row.get("to_value")},
+        )
+        return {
+            "ok": True,
+            "proposal": patched,
+            "key": row.get("limit_key"),
+            "from": old,
+            "to": int(row["to_value"]),
+            "reply": reply_reject_limit(old=old),
+        }
+
+    def _asteroid_confirmed(self, asteroid_id: str) -> bool:
+        row = self.db.get_asteroid(asteroid_id)
+        if row is None:
+            return False
+        return bool(row.get("confirmed"))
+
+    def _gate_unconfirmed(self, asteroid_id: str) -> dict[str, Any] | None:
+        if self._asteroid_confirmed(asteroid_id):
+            return None
+        pending = self.list_pending_asteroids()["pending"]
+        names = [str(item.get("name") or item.get("id")) for item in pending]
+        if asteroid_id:
+            row = self.db.get_asteroid(asteroid_id)
+            if row and str(row.get("name") or "") not in names:
+                names = [str(row.get("name") or asteroid_id)] + names
+        return {
+            "ok": False,
+            "reason": "asteroid_unconfirmed",
+            "asteroid_id": asteroid_id,
+            "pending": pending,
+            "pending_n": len(pending),
+            "reply": reply_need_confirm(names or [asteroid_id]),
+        }
+
+    def _count_granted_formulas(self, kind: str) -> int:
+        kid = str(kind or "").strip()
+        n = 0
+        for row in self.db.list_catalog_horses():
+            if str(row.get("kind") or "") != kid:
+                continue
+            if str(row.get("status") or "") in {"granted", "granted_pending"}:
+                n += 1
+        return n
+
+    def _count_open_formula_proposals(self) -> int:
+        return len(self.db.list_catalog_horses("proposed"))
 
     def overview(self) -> dict[str, Any]:
         self.bind_catalog()
@@ -424,6 +720,7 @@ class Runtime:
             },
             "context": self._context_meter(),
             "catalog_horses": [public_horse(row) for row in self.db.list_catalog_horses()],
+            "assembly_limits": self.assembly_limits_status().get("limits"),
         }
 
     def _rsi_readouts(self) -> list[dict[str, Any]]:
@@ -713,6 +1010,16 @@ class Runtime:
                         "where": "local",
                         "ok": False,
                         "detail": {"error": "unknown_asteroid", "asteroid_id": asteroid_id},
+                    }
+                ]
+            blocked = self._gate_unconfirmed(asteroid_id)
+            if blocked is not None:
+                return [
+                    {
+                        "kind": "research",
+                        "where": "local",
+                        "ok": False,
+                        "detail": blocked,
                     }
                 ]
             sleeve_ids = (ast["sleeve_id"],)
@@ -1186,6 +1493,8 @@ class Runtime:
                     "excess_sharpe": evidence.get("excess_sharpe"),
                     "hypothesis_locked": bool(row.get("hypothesis_locked")),
                     "pinned": pinned,
+                    "confirmed": bool(row.get("confirmed", 1)),
+                    "assembly_round": row.get("assembly_round"),
                     "mining_next": mining.get("next_action"),
                     "updated": row["updated"],
                     "factor_ids": legs,
@@ -1235,6 +1544,8 @@ class Runtime:
         asteroid["state"] = evidence.get("state") or (promo or {}).get("state") or "hypothesis"
         asteroid["hypothesis_locked"] = bool(row.get("hypothesis_locked"))
         asteroid["pinned"] = bool(row.get("pinned"))
+        asteroid["confirmed"] = bool(row.get("confirmed", 1))
+        asteroid["assembly_round"] = row.get("assembly_round")
         asteroid["default_name"] = seed_name(spec, row["sleeve_id"]) if spec else row["name"]
         asteroid["mining"] = mining
         asteroid["factor_ids"] = factor_ids
@@ -1392,6 +1703,25 @@ class Runtime:
         if len(legs) < 2:
             return {"ok": False, "reason": "need_two_factors"}
         aid = mix_asteroid_id(sleeve_id, legs)
+        existing = self.db.get_asteroid(aid)
+        if existing is not None:
+            return self.get_asteroid(aid)
+        caps = self.assembly_caps()
+        pending_n = len(self.db.list_unconfirmed_asteroids())
+        if pending_n >= caps["unconfirmed_pending_max"]:
+            return cap_failure(
+                "unconfirmed_pending_max",
+                n=pending_n,
+                cap=caps["unconfirmed_pending_max"],
+            )
+        made = int(self._assembly_new_by_sleeve.get(sleeve_id, 0))
+        if made >= caps["new_asteroids_per_sleeve_round"]:
+            return cap_failure(
+                "new_asteroids_per_sleeve_round",
+                n=made,
+                cap=caps["new_asteroids_per_sleeve_round"],
+                sleeve_id=sleeve_id,
+            )
         chosen = normalize_style(style)
         sl, tp = resolve_stops(chosen, stop_loss_pct, take_profit_pct)
         title = name or ("组合 · " + sleeve.label_zh)
@@ -1406,7 +1736,10 @@ class Runtime:
             style=chosen,
             stop_loss_pct=sl,
             take_profit_pct=tp,
+            confirmed=False,
+            assembly_round=self._assembly_round,
         )
+        self._assembly_new_by_sleeve[sleeve_id] = made + 1
         self.db.audit("user", "asteroid_compose", {"id": aid, "legs": legs, "style": chosen})
         return self.get_asteroid(aid)
 
@@ -2522,6 +2855,7 @@ class Runtime:
                 ],
                 "paper": sum(1 for row in ov.get("board") or [] if row.get("state") == "paper"),
                 "pinned": [row.get("name") for row in ov.get("asteroids") or [] if row.get("pinned")],
+                "assembly_limits": ov.get("assembly_limits"),
             }
         if name == "list_asteroids":
             return {
@@ -2742,7 +3076,7 @@ class Runtime:
         if name == "propose_capabilities":
             return self.propose_capabilities(list(args.get("scopes") or []))
         if name == "grant_capabilities":
-            if not any(word in user_text for word in ("准许", "grant", "允许")):
+            if not user_said_grant(user_text):
                 return {"ok": False, "reason": "grant_requires_explicit_user_request"}
             return self.grant_capabilities(str(args.get("grant_id") or "") or None, args.get("scopes"))
         if name == "add_watch":
@@ -2789,11 +3123,32 @@ class Runtime:
                 str(args.get("note") or "") or None,
             )
         if name == "grant_plugin":
-            if not any(word in user_text for word in ("准许", "grant", "允许")):
+            if not user_said_grant(user_text):
                 return {"ok": False, "reason": "grant_requires_explicit_user_request"}
             return self.grant_plugin(str(args.get("plugin_id") or args.get("id") or ""))
         if name == "plugin_call":
             return self.plugin_call(str(args.get("plugin_id") or args.get("id") or ""), args.get("payload"))
+        if name == "propose_external":
+            return self.propose_external(
+                str(args.get("name") or ""),
+                str(args.get("kind") or ""),
+                str(args.get("entry") or args.get("url") or args.get("command") or ""),
+                description=str(args.get("description") or "") or None,
+                permission=str(args.get("permission") or "") or None,
+                note=str(args.get("note") or "") or None,
+            )
+        if name == "grant_external":
+            if not user_said_grant(user_text):
+                return {"ok": False, "reason": "grant_requires_explicit_user_request"}
+            return self.grant_external(
+                str(args.get("external_id") or args.get("id") or "") or None,
+                str(args.get("name") or "") or None,
+            )
+        if name == "external_call":
+            return self.external_call(
+                str(args.get("external_id") or args.get("name") or args.get("id") or ""),
+                args.get("payload") if "payload" in args else args.get("arguments"),
+            )
         if name == "list_catalog":
             return self.list_catalog()
         if name == "propose_horse":
@@ -2806,9 +3161,41 @@ class Runtime:
                 str(args.get("formula_text") or args.get("formula") or "") or None,
             )
         if name == "grant_horse":
-            if not any(word in user_text for word in ("准许", "grant", "允许")):
+            if not user_said_grant(user_text):
                 return {"ok": False, "reason": "grant_requires_explicit_user_request"}
             return self.grant_horse(str(args.get("horse_id") or args.get("id") or ""))
+        if name == "list_pending_asteroids":
+            return self.list_pending_asteroids()
+        if name == "confirm_asteroids":
+            ids = args.get("asteroid_ids") or args.get("ids") or []
+            if isinstance(ids, str):
+                ids = [ids]
+            return self.confirm_asteroids(list(ids))
+        if name == "assembly_limits_status":
+            return self.assembly_limits_status()
+        if name == "propose_assembly_limit":
+            to_raw = args.get("to") if args.get("to") is not None else args.get("to_value")
+            try:
+                to_value = int(to_raw) if to_raw is not None and str(to_raw) != "" else None
+            except (TypeError, ValueError):
+                to_value = None
+            return self.propose_assembly_limit(
+                str(args.get("key") or args.get("limit_key") or ""),
+                to_value,
+                reason=str(args.get("reason") or "") or None,
+                limit_id=str(args.get("limit_id") or args.get("id") or "") or None,
+            )
+        if name == "grant_assembly_limit":
+            if not user_said_grant(user_text):
+                return {"ok": False, "reason": "grant_requires_explicit_user_request"}
+            return self.grant_assembly_limit(str(args.get("limit_id") or args.get("id") or "") or None)
+        if name == "reject_assembly_limit":
+            return self.reject_assembly_limit(str(args.get("limit_id") or args.get("id") or "") or None)
+        if self.external_tools.is_granted_name(name):
+            if getattr(self, "_in_worker", False):
+                return {"ok": False, "reason": "worker_forbidden", "tool": name}
+            payload = args.get("payload") if isinstance(args.get("payload"), dict) else args
+            return self.external_call(name, payload)
         return {"ok": False, "reason": "unknown_tool", "tool": name}
 
     def _ensure_session(self, session_id: str | None, model: str | None = None) -> dict[str, Any]:
@@ -3063,6 +3450,24 @@ class Runtime:
                 "reason": "need_published_source",
                 "note": "登记马必须带来源（论文、书或已发表规则）。目录外公式也可以报备，人核来源并准许后才进目录。",
             }
+        caps = self.assembly_caps()
+        open_n = self._count_open_formula_proposals()
+        if open_n >= caps["formula_proposals_open"]:
+            fail = cap_failure(
+                "formula_proposals_open",
+                n=open_n,
+                cap=caps["formula_proposals_open"],
+            )
+            return {**self.list_catalog(), **fail}
+        granted_n = self._count_granted_formulas(kid)
+        if granted_n >= caps["formulas_per_factor"]:
+            fail = cap_failure(
+                "formulas_per_factor",
+                n=granted_n,
+                cap=caps["formulas_per_factor"],
+                factor_name=label or kid,
+            )
+            return {**self.list_catalog(), **fail}
         computable = kid in COMPUTABLE_KINDS
         formula = " ".join(str(formula_text or "").split())[:800] or None
         if not computable and not formula:
@@ -3124,6 +3529,17 @@ class Runtime:
             row = latest
         if row is None:
             return {**self.list_catalog(), "ok": False, "reason": "unknown_horse"}
+        kid = str(row.get("kind") or "")
+        caps = self.assembly_caps()
+        granted_n = self._count_granted_formulas(kid)
+        if str(row.get("status") or "") == "proposed" and granted_n >= caps["formulas_per_factor"]:
+            fail = cap_failure(
+                "formulas_per_factor",
+                n=granted_n,
+                cap=caps["formulas_per_factor"],
+                factor_name=str(row.get("name") or kid),
+            )
+            return {**self.list_catalog(), **fail}
         card = public_horse(row)
         if not card.get("computable"):
             granted = self.db.set_catalog_horse_status(str(row["id"]), "granted_pending")
@@ -3174,6 +3590,38 @@ class Runtime:
             allowed=True,
             network_ok=self.has_capability("network"),
         )
+
+    def propose_external(
+        self,
+        name: str,
+        kind: str,
+        entry: str,
+        *,
+        description: str | None = None,
+        permission: str | None = None,
+        note: str | None = None,
+    ) -> dict[str, Any]:
+        from pulsar.agents.pulse import TOOLS
+
+        return self.external_tools.propose(
+            name,
+            kind,
+            entry,
+            description=description,
+            permission=permission,
+            note=note,
+            reserved=reserved_tool_names(TOOLS),
+        )
+
+    def grant_external(
+        self,
+        external_id: str | None = None,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        return self.external_tools.grant(external_id, name)
+
+    def external_call(self, name_or_id: str, payload: Any = None) -> dict[str, Any]:
+        return self.external_tools.call(str(name_or_id or ""), payload)
 
     def capability_status(self) -> dict[str, Any]:
         active = self.db.last_capability_grant("granted")
@@ -3468,6 +3916,21 @@ class Runtime:
         row = self.db.get_asteroid(asteroid_id)
         if row is None:
             return {"ok": False, "reason": "unknown_asteroid"}
+        blocked = self._gate_unconfirmed(asteroid_id)
+        if blocked is not None:
+            return blocked
+        caps = self.assembly_caps()
+        if self._assembly_backtests >= caps["backtests_per_round"]:
+            fail = cap_failure(
+                "backtests_per_round",
+                n=self._assembly_backtests,
+                cap=caps["backtests_per_round"],
+            )
+            fail["reply"] = reply_backtest_full(
+                cap=caps["backtests_per_round"],
+                suggest=suggest_raise(caps["backtests_per_round"]),
+            )
+            return fail
         sleeve = resolve_sleeve(row["sleeve_id"])
         if sleeve is None:
             return {"ok": False, "reason": "unknown_sleeve"}
@@ -3693,6 +4156,7 @@ class Runtime:
             sleeve_id=sleeve.id,
             reasons=list(report.reasons or []),
         )
+        self._assembly_backtests += 1
         return {
             "ok": True,
             "placed_fills": False,
@@ -3701,6 +4165,9 @@ class Runtime:
             "honesty": honesty,
             "report": _public_result_report(filed),
             "history": history.as_dict(),
+            "backtest_slots_left": max(
+                0, self.assembly_caps()["backtests_per_round"] - self._assembly_backtests
+            ),
         }
 
     def mining_universe_as_of(self, sleeve_id: str, as_of: str | None = None) -> dict[str, Any]:
@@ -4450,6 +4917,27 @@ class Runtime:
             tool = "grant_self_improve"
         elif any(word in text for word in ("准许这匹马", "准许新马", "准许登记")):
             tool = "grant_horse"
+        elif any(
+            word in text
+            for word in ("不要调高", "先不调", "不调了", "取消调高", "拒绝调高", "维持原上限", "维持现在的上限")
+        ) or (
+            any(word in text for word in ("拒绝", "取消", "不要", "维持"))
+            and any(word in text for word in ("调高", "上限"))
+        ):
+            tool = "reject_assembly_limit"
+        elif any(word in text for word in ("调高", "组建上限")) and user_said_grant(text):
+            tool = "grant_assembly_limit"
+        elif any(word in text for word in ("调高本轮", "调高上限", "把未确认上限", "把每轮", "把同时报备", "公式上限调到")):
+            tool = "propose_assembly_limit"
+        elif any(word in text for word in ("还有哪些没确认", "没确认的", "未确认名单", "挂起小行星")):
+            tool = "list_pending_asteroids"
+        elif any(
+            word in text
+            for word in ("确认这几张", "确认这些", "确认小行星", "准这张进回测", "准「", "可以晋升对照")
+        ) or ("确认" in text and ("小行星" in text or "进回测" in text or "这几" in text)):
+            tool = "confirm_asteroids"
+        elif any(word in text for word in ("组建上限", "现在的组建上限", "assembly_limits")):
+            tool = "assembly_limits_status"
         elif any(word in text for word in ("登记马", "报备新马", "登记因子")):
             tool = "propose_horse"
         elif any(word in text for word in ("阶段简报", "进化简报")):
@@ -4643,6 +5131,65 @@ class Runtime:
         elif tool == "grant_horse":
             payload = self.grant_horse("")
             reply = format_catalog({**self.list_catalog(), **payload})
+        elif tool == "list_pending_asteroids":
+            payload = self.list_pending_asteroids()
+            pending = payload.get("pending") or []
+            if not pending:
+                reply = "现在没有未确认的小行星。"
+            else:
+                names = "、".join(str(item.get("name") or item.get("id")) for item in pending[:12])
+                reply = f"未确认还挂 {payload.get('pending_n')} 张：{names}。可以说「确认这几张」。"
+        elif tool == "confirm_asteroids":
+            pending = self.list_pending_asteroids().get("pending") or []
+            ids: list[str] = []
+            if any(word in text for word in ("确认这几张", "确认这些", "全部确认")):
+                ids = [str(item.get("id")) for item in pending]
+            else:
+                for item in pending:
+                    name = str(item.get("name") or "")
+                    aid = str(item.get("id") or "")
+                    if name and name in text:
+                        ids.append(aid)
+                    elif aid and aid in text:
+                        ids.append(aid)
+            payload = self.confirm_asteroids(ids)
+            reply = str(payload.get("reply") or "")
+        elif tool == "assembly_limits_status":
+            payload = self.assembly_limits_status()
+            reply = str(payload.get("reply") or "")
+        elif tool == "propose_assembly_limit":
+            key = "backtests_per_round"
+            if "未确认" in text:
+                key = "unconfirmed_pending_max"
+            elif "新组" in text or "每轮新组" in text:
+                key = "new_asteroids_per_sleeve_round"
+            elif "公式上限" in text or "因子公式" in text:
+                key = "formulas_per_factor"
+            elif "报备" in text:
+                key = "formula_proposals_open"
+            elif "回测" in text:
+                key = "backtests_per_round"
+            target = None
+            for token in text.replace("，", " ").replace(",", " ").split():
+                digits = "".join(ch for ch in token if ch.isdigit())
+                if digits:
+                    try:
+                        target = int(digits)
+                        break
+                    except ValueError:
+                        continue
+            payload = self.propose_assembly_limit(key, target, reason="脉冲对话调高")
+            reply = str(payload.get("reply") or payload.get("reason") or "")
+        elif tool == "grant_assembly_limit":
+            if not user_said_grant(text):
+                payload = {"ok": False, "reason": "grant_requires_explicit_user_request"}
+                reply = "还没听到准许。说「准许」后才改上限。"
+            else:
+                payload = self.grant_assembly_limit()
+                reply = str(payload.get("reply") or payload.get("reason") or "")
+        elif tool == "reject_assembly_limit":
+            payload = self.reject_assembly_limit()
+            reply = str(payload.get("reply") or payload.get("reason") or "")
         elif tool == "start_improve":
             payload = self.improve()
             reply = format_improve(payload)
@@ -5468,6 +6015,7 @@ class Runtime:
         granted = set(row.get("granted_scopes") or [])
         if not granted:
             return {"ok": False, "reason": "empty_grant", "stage": row}
+        self.begin_assembly_round(str(stage_id))
         sleeves = tuple(row.get("sleeves") or []) or (SLEEVES[0].id,)
         mode = str(row.get("mode") or "thrifty")
         steps: list[dict[str, Any]] = []
@@ -5708,10 +6256,13 @@ class Runtime:
                             "status": "done",
                             "n": len(composed),
                             "asteroid_ids": composed,
-                            "note": "、".join(composed),
+                            "note": "已组好，须在脉冲里确认后才回测：" + "、".join(composed),
                         }
                     )
-                    did.append("组合同资产线行星")
+                    did.append("组合同资产线行星（待确认）")
+                    findings.append(
+                        "新组小行星还没确认，不能进回测。可以说「确认这几张」。"
+                    )
                 else:
                     upsert(
                         {
@@ -5742,6 +6293,17 @@ class Runtime:
                         if len(targets) >= 4:
                             break
                 for aid in targets:
+                    if not self._asteroid_confirmed(aid):
+                        backtests.append(
+                            {
+                                "asteroid_id": aid,
+                                "ok": False,
+                                "reason": "asteroid_unconfirmed",
+                                "passed": False,
+                                "mix": is_mix(aid),
+                            }
+                        )
+                        continue
                     row_bt = self._self_improve_backtest_one(aid)
                     if row_bt:
                         backtests.append(row_bt)
@@ -6152,6 +6714,7 @@ def _slim_asteroid(payload: dict[str, Any]) -> dict[str, Any]:
         "state": ast.get("state"),
         "sleeve_id": ast.get("sleeve_id"),
         "pinned": ast.get("pinned"),
+        "confirmed": bool(ast.get("confirmed", True)),
         "factor_ids": ast.get("factor_ids"),
         "style": ast.get("style"),
         "stop_loss_pct": ast.get("stop_loss_pct"),
