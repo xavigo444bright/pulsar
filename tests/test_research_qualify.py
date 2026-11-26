@@ -1,11 +1,17 @@
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from pulsar.agents.chat import format_backtest, format_second_sandbox
+from pulsar.agents.chat import (
+    format_backtest,
+    format_research_tape,
+    format_second_sandbox,
+    format_tape_extend,
+)
 from pulsar.config import Settings
 from pulsar.markets.qualify import qualify_research_bars, read_research_archive
 from pulsar.markets.realtime_cache import RealtimeCache
 from pulsar.markets.research_snapshot import freeze_research_bars, load_research_bars, research_bar_limit
+from pulsar.markets.sleeve_tape_extend import extend_btcusdt_hourly, extend_mes_daily
 from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Bar
 from pulsar.research.mining_eval import collect_mining_tape_digests, estimate_factor_on_mining
@@ -178,7 +184,10 @@ def test_second_sandbox_does_not_trade_unqualified_archive(tmp_path: Path):
     assert archive["state"] == "unqualified"
     assert RealtimeCache(tmp_path).load("binance_spot", "BTCUSDT", "1h") is not None
     text = format_second_sandbox(out)
-    assert "研究档案不合格，没有拿去对照：BTCUSDT。没有改这份已存的K线，也没有补造K线。" in text
+    assert "研究档案不合格，跳过对照。" in text
+    assert "没有改这份已存的 K 线，也没有补造 K 线。" in text
+    assert "涉及 BTCUSDT。" in text
+    assert "unqualified" not in text
 
 
 def test_qualified_archive_keeps_the_tail_limit(tmp_path: Path):
@@ -211,17 +220,27 @@ def test_user_copy_says_the_archive_was_left_alone():
         {
             "ok": False,
             "reason": "unqualified",
-            "reasons": [{"code": "missing_session", "note": "缺了行情", "count": 1}],
+            "reasons": [{"code": "missing_session", "note": "中间缺了行情", "count": 1}],
         }
     )
     sandbox = format_second_sandbox(
         {
             "fills": [],
-            "skipped": [{"reason": "unqualified", "sleeve_id": "crypto_spot", "symbol": "BTCUSDT"}],
+            "skipped": [
+                {
+                    "reason": "unqualified",
+                    "name": "相对强弱",
+                    "sleeve_id": "crypto_spot",
+                    "symbol": "BTCUSDT",
+                }
+            ],
         }
     )
-    assert backtest == "回测没有跑成：缺了行情。没有改这份已存的K线，也没有补造K线。"
-    assert "研究档案不合格，没有拿去对照：BTCUSDT。没有改这份已存的K线，也没有补造K线。" in sandbox
+    assert backtest == "回测没有跑成：中间缺了行情。没有改这份已存的K线，也没有补造K线。"
+    assert "「相对强弱」BTC 现货：研究档案不合格，跳过对照。" in sandbox
+    assert "没有改这份已存的 K 线，也没有补造 K 线。" in sandbox
+    assert "涉及 BTCUSDT。" in sandbox
+    assert "unqualified" not in sandbox
     assert "原始磁带" not in backtest
     assert "原始磁带" not in sandbox
 
@@ -297,3 +316,137 @@ def test_bad_archive_stays_out_of_mining_tape_digests(tmp_path: Path, monkeypatc
     assert "AAPL" not in out["fetched"]
     assert out["fetched_n"] == len(digests)
     assert path.read_bytes() == before
+
+
+def test_missing_archive_is_not_unqualified(tmp_path: Path):
+    archive = read_research_archive(tmp_path, "ibkr_equity", "SPY", "1d")
+    assert archive["state"] == "missing"
+    assert archive["bars"] == []
+    rt = _runtime(tmp_path)
+    packed = load_research_bars(tmp_path, None, "SPY", sleeve_id="us_equity")
+    assert packed["state"] == "missing"
+    assert packed["ok"] is False
+    assert packed["bars"] == []
+    text = format_research_tape(
+        {"state": "missing", "symbol": "SPY", "sleeve_id": "us_equity"}
+    )
+    assert "本机没有研究档案（缺盘）" in text
+    assert "不合格" not in text
+    assert "missing" not in text
+    diag = rt.diagnose_tape(symbol="SPY", sleeve_id="us_equity")
+    assert diag["state"] == "missing"
+    assert "缺盘" in diag["reply"]
+    assert "missing" not in diag["reply"]
+
+
+def test_diagnose_tape_unqualified_uses_human_reasons(tmp_path: Path):
+    TapeStore(tmp_path, "ibkr_equity").save(
+        "SPY",
+        "1d",
+        [_bar(datetime(2026, 11, 20, tzinfo=timezone.utc), high=1.0, low=3.0)],
+        tape="ibkr",
+    )
+    rt = _runtime(tmp_path)
+    diag = rt.diagnose_tape(symbol="SPY", sleeve_id="us_equity")
+    assert diag["state"] == "unqualified"
+    assert "研究档案不合格，不上送对照" in diag["reply"]
+    assert "高低价写反" in diag["reply"]
+    assert "unqualified" not in diag["reply"]
+    assert "inverted_ohlc" not in diag["reply"]
+
+
+def test_rule_chat_档案_ok_routes_to_diagnose_tape(tmp_path: Path):
+    TapeStore(tmp_path, "ibkr_equity").save(
+        "SPY",
+        "1d",
+        [_bar(datetime(2026, 11, 20, tzinfo=timezone.utc), high=1.0, low=3.0)],
+        tape="ibkr",
+    )
+    rt = _runtime(tmp_path)
+    events = list(rt._rule_chat_events("SPY 档案合格吗"))
+    tools = [event.get("name") for event in events if event.get("type") == "tool"]
+    assert "diagnose_tape" in tools
+    assert "search_archive" not in tools
+    done = next(event for event in events if event.get("type") == "done")
+    result = done.get("result") or {}
+    assert result.get("tool") == "diagnose_tape"
+    reply = str(result.get("reply") or "")
+    assert "研究档案不合格，不上送对照" in reply
+    assert "高低价写反" in reply
+    assert "unqualified" not in reply
+    assert "search_archive" != result.get("tool")
+
+
+def test_load_research_bars_marks_fetch_error(tmp_path: Path):
+    class _Boom:
+        market_id = "ibkr_equity"
+        tape_source = "ibkr"
+
+        def candles(self, symbol: str, timeframe: str = "1h", limit: int = 500):
+            raise RuntimeError("channel down")
+
+    packed = load_research_bars(tmp_path, _Boom(), "SPY", sleeve_id="us_equity")
+    assert packed["state"] == "fetch_error"
+    assert packed["ok"] is False
+    assert packed["bars"] == []
+    assert "channel down" in str(packed.get("error") or "")
+
+
+def test_load_research_bars_does_not_serve_bad_market_candles(tmp_path: Path):
+    class _Bad:
+        market_id = "ibkr_equity"
+        tape_source = "ibkr"
+        calls = 0
+
+        def candles(self, symbol: str, timeframe: str = "1h", limit: int = 500):
+            self.calls += 1
+            ts = datetime(2026, 11, 20, tzinfo=timezone.utc)
+            return [_bar(ts, high=1.0, low=3.0)]
+
+    market = _Bad()
+    packed = load_research_bars(tmp_path, market, "SPY", sleeve_id="us_equity")
+    assert market.calls == 1
+    assert packed["state"] == "unqualified"
+    assert packed["qualified"] is False
+    assert packed["bars"] == []
+    assert list((tmp_path / "research_snapshots").glob("**/*")) == []
+
+
+def test_extend_distinguishes_unqualified_from_missing(tmp_path: Path):
+    TapeStore(tmp_path, "ibkr_futures").save(
+        "MES",
+        "1d",
+        [_bar(datetime(2026, 11, 20, tzinfo=timezone.utc), high=1.0, low=4.0)],
+        tape="ibkr",
+    )
+    bad = extend_mes_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=1,
+        client_id=1,
+        ping={"ok": False},
+    )
+    assert bad["reason"] == "unqualified"
+    assert bad["skipped_by_reason"].get("unqualified") == 1
+    assert "no_local_tape" not in bad["skipped_by_reason"]
+    text = format_tape_extend({**bad, "sleeve_id": "us_future", "symbol": "MES"})
+    assert "研究档案不合格" in text
+    assert "缺盘" not in text
+    assert "unqualified" not in text
+
+    missing = extend_btcusdt_hourly(tmp_path, ping={"ok": False})
+    assert missing["reason"] == "no_local_tape"
+    miss_text = format_tape_extend({**missing, "sleeve_id": "crypto_spot", "symbol": "BTCUSDT"})
+    assert "本机没有可续的研究档案（缺盘）" in miss_text
+    assert "不合格" not in miss_text
+    assert "no_local_tape" not in miss_text
+
+
+def test_overview_rsi_readouts_are_display_only(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    overview = rt.overview()
+    assert overview["rsi_readouts"]
+    for row in overview["rsi_readouts"]:
+        assert row["display_only"] is True
+        assert row["research_archive"] is False
+        assert row["source"] == "market_candles"

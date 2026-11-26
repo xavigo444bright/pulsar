@@ -241,6 +241,8 @@ def load_research_bars(
             snapshot_ids[key] = str(packed["snapshot_id"])
         return packed
 
+    from pulsar.markets.qualify import qualify_research_bars, read_research_archive
+
     pulled: list[Bar] = list(bars) if bars is not None else []
     win_id = "max"
     limit_window: dict[str, Any] | None = None
@@ -249,25 +251,21 @@ def load_research_bars(
         limit_window = window
     elif window:
         win_id = str(window)
+    fetch_error: str | None = None
+    already_qualified = False
     if bars is None:
-        from pulsar.markets.qualify import read_research_archive
-
         archive = read_research_archive(data_dir, venue, symbol, tf)
-        if archive["state"] == "unqualified":
-            return {
-                "ok": False,
-                "qualified": False,
-                "bars": [],
-                "tape": archive.get("tape") or tape,
-                "timeframe": tf,
-                "venue": venue,
-                "symbol": symbol,
-                "feed_key": key,
-                "reasons": list(archive.get("reasons") or []),
-                "snapshot_id": None,
-                "wrote_tape": False,
-            }
-        if archive["state"] == "ok":
+        if archive.get("state") == "unqualified":
+            return _research_load_fail(
+                state="unqualified",
+                tape=archive.get("tape") or tape,
+                timeframe=tf,
+                venue=venue,
+                symbol=symbol,
+                feed_key=key,
+                reasons=list(archive.get("reasons") or []),
+            )
+        if archive.get("state") == "ok":
             limit = research_bar_limit(
                 sleeve_id, window=limit_window if win_id not in {"", "max"} else None
             )
@@ -275,13 +273,15 @@ def load_research_bars(
             if len(pulled) > limit:
                 pulled = pulled[-limit:]
             tape = str(archive.get("tape") or tape)
+            already_qualified = True
         elif market is not None:
             limit = research_bar_limit(
                 sleeve_id, window=limit_window if win_id not in {"", "max"} else None
             )
             try:
                 pulled = list(market.candles(symbol, timeframe=tf, limit=limit) or [])
-            except Exception:  # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
+                fetch_error = str(exc)[:180]
                 pulled = []
             tape = str(
                 getattr(market, "tape_source", None) or getattr(market, "_last_tape", None) or tape
@@ -297,6 +297,37 @@ def load_research_bars(
         )
         if resolved.get("id") != "max":
             rows = slice_bars(rows, resolved["start"], resolved["end"])
+    if not rows:
+        if fetch_error:
+            return _research_load_fail(
+                state="fetch_error",
+                tape=tape,
+                timeframe=tf,
+                venue=venue,
+                symbol=symbol,
+                feed_key=key,
+                error=fetch_error,
+            )
+        return _research_load_fail(
+            state="missing",
+            tape=tape,
+            timeframe=tf,
+            venue=venue,
+            symbol=symbol,
+            feed_key=key,
+        )
+    if not already_qualified:
+        verdict = qualify_research_bars(list(rows), timeframe=tf)
+        if not verdict["ok"]:
+            return _research_load_fail(
+                state="unqualified",
+                tape=tape,
+                timeframe=tf,
+                venue=venue,
+                symbol=symbol,
+                feed_key=key,
+                reasons=list(verdict.get("reasons") or []),
+            )
     packed = freeze_research_bars(
         data_dir,
         symbol=symbol,
@@ -308,9 +339,47 @@ def load_research_bars(
     )
     packed["feed_key"] = key
     packed["timeframe"] = packed.get("timeframe") or tf
+    packed["state"] = "ok"
+    packed["ok"] = True
+    packed["qualified"] = True
     if snapshot_ids is not None and packed.get("snapshot_id"):
         snapshot_ids[key] = str(packed["snapshot_id"])
     return packed
+
+
+def _research_load_fail(
+    *,
+    state: str,
+    tape: str,
+    timeframe: str,
+    venue: str,
+    symbol: str,
+    feed_key: str,
+    reasons: list[Any] | None = None,
+    error: str | None = None,
+) -> dict[str, Any]:
+    """Empty research load. Callers see missing / unqualified / fetch_error."""
+
+    out: dict[str, Any] = {
+        "ok": False,
+        "state": state,
+        "qualified": False if state == "unqualified" else None,
+        "bars": [],
+        "tape": tape,
+        "timeframe": timeframe,
+        "venue": venue,
+        "symbol": symbol,
+        "feed_key": feed_key,
+        "reasons": list(reasons or []),
+        "snapshot_id": None,
+        "wrote_tape": False,
+        "frozen": False,
+    }
+    if error:
+        out["error"] = error
+    if state == "unqualified":
+        out["qualified"] = False
+    return out
 
 
 def _bind_optional(data_dir: Path, snapshot_id: str, conclusion_id: str | None) -> None:

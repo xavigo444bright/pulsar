@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import httpx
 
 from pulsar.agents.agenda import accept_agenda
-from pulsar.agents.external_tools import merge_tools, reserved_tool_names
+from pulsar.agents.external_tools import (
+    OutboundMcpClient,
+    merge_tools,
+    reserved_tool_names,
+)
 from pulsar.agents.pulse import TOOLS, PulseAgent
 from pulsar.config import Settings
 from pulsar.llm import LlmEndpoint
@@ -145,6 +151,180 @@ def test_mcp_outbound_uses_injected_client(tmp_path: Path):
     assert calls == [("https://example.test/mcp", "quote_probe", {"symbol": "BTC"})]
 
 
+def test_mcp_transport_list_then_call_and_inject(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    log: list[str] = []
+
+    def transport(url: str, body: dict) -> dict:
+        assert url == "http://127.0.0.1:9/mcp"
+        method = body.get("method")
+        log.append(str(method))
+        if method == "initialize":
+            return {
+                "jsonrpc": "2.0",
+                "id": body["id"],
+                "result": {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "fake"}},
+            }
+        if method == "notifications/initialized":
+            return {"jsonrpc": "2.0", "result": {}}
+        if method == "tools/list":
+            return {
+                "jsonrpc": "2.0",
+                "id": body["id"],
+                "result": {
+                    "tools": [
+                        {
+                            "name": "get_quote",
+                            "description": "Fetch a quote",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {"symbol": {"type": "string"}},
+                                "required": ["symbol"],
+                            },
+                        }
+                    ]
+                },
+            }
+        if method == "tools/call":
+            params = body.get("params") or {}
+            assert params.get("name") == "get_quote"
+            return {
+                "jsonrpc": "2.0",
+                "id": body["id"],
+                "result": {"content": [{"type": "text", "text": "ok"}], "price": 99},
+            }
+        raise AssertionError("unexpected method " + str(method))
+
+    rt.external_tools.set_mcp_transport(transport)
+    proposed = rt.propose_external(
+        "quote_mcp",
+        "mcp",
+        "http://127.0.0.1:9/mcp",
+        description="Local fake MCP service",
+    )
+    assert "get_quote" not in _active_names(rt)
+    granted = rt.pulse_dispatch(
+        "grant_external",
+        {"external_id": proposed["external"]["id"]},
+        "准许",
+        None,
+    )
+    assert granted["ok"] is True
+    assert any(t.get("name") == "get_quote" for t in granted["external"].get("mcp_tools") or [])
+    assert "get_quote" in _active_names(rt)
+    assert "initialize" in log and "tools/list" in log
+
+    blocked = rt.pulse_dispatch(
+        "external_call",
+        {"name": "get_quote", "payload": {"symbol": "ETH"}},
+        "未准许前的名字现在应已注入",
+        None,
+    )
+    # already granted via service; call by discovered name
+    assert blocked["ok"] is True
+    assert blocked["data"]["price"] == 99
+    assert "tools/call" in log
+
+    by_name = rt.pulse_dispatch("get_quote", {"symbol": "ETH"}, "直接调注入名", None)
+    assert by_name["ok"] is True
+    assert by_name["tool"] == "get_quote"
+
+
+def test_mcp_remote_error_is_visible(tmp_path: Path):
+    rt = _runtime(tmp_path)
+
+    def transport(url: str, body: dict) -> dict:
+        method = body.get("method")
+        if method == "initialize":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {"protocolVersion": "2024-11-05"}}
+        if method == "notifications/initialized":
+            return {"jsonrpc": "2.0", "result": {}}
+        if method == "tools/list":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": [{"name": "boom"}]}}
+        if method == "tools/call":
+            return {
+                "jsonrpc": "2.0",
+                "id": body["id"],
+                "error": {"code": -32000, "message": "tool exploded"},
+            }
+        raise AssertionError(method)
+
+    rt.external_tools.set_mcp_transport(transport)
+    proposed = rt.propose_external("err_mcp", "mcp", "http://127.0.0.1:9/err")
+    rt.grant_external(proposed["external"]["id"])
+    result = rt.external_call("boom", {"x": 1})
+    assert result["ok"] is False
+    assert result["reason"] == "mcp_remote_error"
+    assert result["error"]["message"] == "tool exploded"
+
+
+def test_mcp_timeout_and_bad_json_reasons(tmp_path: Path):
+    rt = _runtime(tmp_path)
+
+    def boom_timeout(url: str, body: dict) -> dict:
+        raise httpx.TimeoutException("timed out")
+
+    rt.external_tools.set_mcp_transport(boom_timeout)
+    proposed = rt.propose_external("slow_mcp", "mcp", "http://127.0.0.1:9/slow")
+    granted = rt.grant_external(proposed["external"]["id"])
+    assert granted["ok"] is True
+    assert granted["external"]["mcp_discover_error"]["reason"] == "mcp_timeout"
+
+    def bad_json(url: str, body: dict) -> dict:
+        raise json.JSONDecodeError("Expecting value", "not-json", 0)
+
+    rt.external_tools.set_mcp_transport(bad_json)
+    # re-discover after swapping transport
+    refreshed = rt.external_tools.refresh_mcp_tools("slow_mcp")
+    assert refreshed["ok"] is False
+    assert refreshed["error"]["reason"] == "mcp_bad_json"
+
+
+def test_mcp_ungranted_stays_blocked_even_with_transport(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    rt.external_tools.set_mcp_transport(
+        lambda url, body: {"jsonrpc": "2.0", "id": body.get("id"), "result": {"tools": []}}
+    )
+    rt.propose_external("locked_mcp", "mcp", "http://127.0.0.1:9/locked")
+    blocked = rt.pulse_dispatch(
+        "external_call",
+        {"name": "locked_mcp", "payload": {}},
+        "未准许",
+        None,
+    )
+    assert blocked["reason"] == "need_external_grant"
+    assert "locked_mcp" not in _active_names(rt)
+
+
+def test_mcp_loopback_http_list_and_call(tmp_path: Path):
+    server = _FakeMcpServer()
+    server.start()
+    try:
+        rt = _runtime(tmp_path)
+        # real HTTP against loopback — no injected transport
+        proposed = rt.propose_external(
+            "loop_mcp",
+            "mcp",
+            server.url,
+            description="Loopback MCP",
+        )
+        granted = rt.pulse_dispatch(
+            "grant_external",
+            {"external_id": proposed["external"]["id"]},
+            "准许",
+            None,
+        )
+        assert granted["ok"] is True
+        names = {t["name"] for t in granted["external"].get("mcp_tools") or []}
+        assert names == {"echo"}
+        assert "echo" in _active_names(rt)
+        result = rt.external_call("echo", {"text": "hi"})
+        assert result["ok"] is True
+        assert result["data"]["echo"] == "hi"
+    finally:
+        server.stop()
+
+
 def test_simple_tool_loop_without_agenda(monkeypatch, tmp_path: Path):
     script = [
         _tool("overview", {}),
@@ -164,6 +344,8 @@ def test_system_prompt_makes_agenda_optional(tmp_path: Path):
     assert "简单问答不要强制先交计划" in prompt
     assert "每一句先自己判断" in prompt
     assert "propose_external" in prompt
+    assert "已准许的 MCP 服务会发现远端工具" in prompt
+    assert "缺权限先报备" in prompt
 
 
 def test_agenda_and_inbound_mcp_keep_external_grants_off_limits():
@@ -224,6 +406,30 @@ def test_worker_cannot_call_granted_external_by_name(tmp_path: Path):
     assert blocked["tool"] == "demo_skill"
 
 
+def test_worker_cannot_call_discovered_mcp_tool(tmp_path: Path):
+    rt = _runtime(tmp_path)
+
+    def transport(url: str, body: dict) -> dict:
+        method = body.get("method")
+        if method == "initialize":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {}}
+        if method == "notifications/initialized":
+            return {"jsonrpc": "2.0", "result": {}}
+        if method == "tools/list":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {"tools": [{"name": "remote_echo"}]}}
+        if method == "tools/call":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {"ok": True}}
+        raise AssertionError(method)
+
+    rt.external_tools.set_mcp_transport(transport)
+    proposed = rt.propose_external("svc", "mcp", "http://127.0.0.1:9/svc")
+    rt.grant_external(proposed["external"]["id"])
+    assert rt.external_tools.is_granted_name("remote_echo")
+    rt._in_worker = True
+    blocked = rt.pulse_dispatch("remote_echo", {"x": 1}, "子代理调远端", None)
+    assert blocked["reason"] == "worker_forbidden"
+
+
 def test_inbound_mcp_cannot_grant_external(tmp_path: Path):
     rt = _runtime(tmp_path)
     for name in ("grant_external", "external_call", "propose_external"):
@@ -232,6 +438,38 @@ def test_inbound_mcp_cannot_grant_external(tmp_path: Path):
             raise AssertionError(name + " must be forbidden")
         except PermissionError:
             pass
+
+
+def test_outbound_client_unit_initialize_list_call():
+    methods: list[str] = []
+
+    def transport(url: str, body: dict) -> dict:
+        methods.append(str(body.get("method")))
+        method = body.get("method")
+        if method == "initialize":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {"protocolVersion": "2024-11-05"}}
+        if method == "notifications/initialized":
+            return {"jsonrpc": "2.0", "result": {}}
+        if method == "tools/list":
+            return {
+                "jsonrpc": "2.0",
+                "id": body["id"],
+                "result": {"tools": [{"name": "ping", "description": "pong"}]},
+            }
+        if method == "tools/call":
+            return {"jsonrpc": "2.0", "id": body["id"], "result": {"pong": True}}
+        raise AssertionError(method)
+
+    client = OutboundMcpClient(transport=transport)
+    listed = client.list_tools("http://example.test/mcp")
+    assert listed["ok"] is True
+    assert listed["tools"][0]["name"] == "ping"
+    called = client.call_tool("http://example.test/mcp", "ping", {})
+    assert called["ok"] is True
+    assert called["data"]["pong"] is True
+    assert methods[0] == "initialize"
+    assert "tools/list" in methods
+    assert "tools/call" in methods
 
 
 def _runtime(tmp_path: Path, **extra):
@@ -329,3 +567,112 @@ def _install(monkeypatch, script: list[list[str]], seen: list[str] | None = None
             raise AssertionError("stream should succeed")
 
     monkeypatch.setattr(httpx, "Client", FakeClient)
+
+
+class _FakeMcpServer:
+    """Minimal loopback JSON-RPC MCP for list → call tests."""
+
+    def __init__(self) -> None:
+        self._ready = False
+        handler = self._handler()
+        self._httpd = HTTPServer(("127.0.0.1", 0), handler)
+        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
+
+    @property
+    def url(self) -> str:
+        host, port = self._httpd.server_address[:2]
+        return f"http://{host}:{port}/mcp"
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._httpd.shutdown()
+        self._thread.join(timeout=2)
+
+    def _handler(self):
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, format, *args):  # noqa: A003
+                return
+
+            def do_POST(self):  # noqa: N802
+                length = int(self.headers.get("Content-Length") or 0)
+                raw = self.rfile.read(length)
+                try:
+                    body = json.loads(raw.decode("utf-8") or "{}")
+                except json.JSONDecodeError:
+                    self._write(400, {"jsonrpc": "2.0", "error": {"code": -32700, "message": "parse error"}})
+                    return
+                method = body.get("method")
+                req_id = body.get("id")
+                if method == "initialize":
+                    server._ready = True
+                    self._write(
+                        200,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": req_id,
+                            "result": {
+                                "protocolVersion": "2024-11-05",
+                                "capabilities": {"tools": {}},
+                                "serverInfo": {"name": "loopback-fake"},
+                            },
+                        },
+                    )
+                    return
+                if method == "notifications/initialized":
+                    self._write(200, {"jsonrpc": "2.0", "result": {}})
+                    return
+                if method == "tools/list":
+                    self._write(
+                        200,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": req_id,
+                            "result": {
+                                "tools": [
+                                    {
+                                        "name": "echo",
+                                        "description": "Echo text",
+                                        "inputSchema": {
+                                            "type": "object",
+                                            "properties": {"text": {"type": "string"}},
+                                        },
+                                    }
+                                ]
+                            },
+                        },
+                    )
+                    return
+                if method == "tools/call":
+                    params = body.get("params") or {}
+                    args = params.get("arguments") or {}
+                    self._write(
+                        200,
+                        {
+                            "jsonrpc": "2.0",
+                            "id": req_id,
+                            "result": {"echo": args.get("text"), "ready": server._ready},
+                        },
+                    )
+                    return
+                self._write(
+                    200,
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "error": {"code": -32601, "message": f"unknown method {method}"},
+                    },
+                )
+
+            def _write(self, status: int, payload: dict) -> None:
+                data = json.dumps(payload).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        return Handler

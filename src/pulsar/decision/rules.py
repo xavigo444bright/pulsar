@@ -202,6 +202,18 @@ class RuleDecisionPort:
             elif any(
                 w in intent
                 for w in (
+                    "档案合格",
+                    "盘口怎么了",
+                    "研究档案",
+                    "为何没续上",
+                    "diagnose_tape",
+                    "缺盘",
+                )
+            ):
+                picked = _prefer(keys, ("diagnose_tape", "overview", "search_archive"))
+            elif any(
+                w in intent
+                for w in (
                     "第二沙箱",
                     "对照推进",
                     "买卖实测",

@@ -56,10 +56,12 @@ from pulsar.agents.chat import (
     format_overview,
     format_rejections,
     format_research,
+    format_research_tape,
     format_risk,
     format_season,
     format_quote_stream,
     format_second_sandbox,
+    format_tape_extend,
 )
 from pulsar.agents.compress import context_budget, fold_history
 from pulsar.agents.external_tools import ExternalRegistry, reserved_tool_names
@@ -303,6 +305,7 @@ class Runtime:
     _assembly_round: str = field(default="session", init=False, repr=False)
     _assembly_new_by_sleeve: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     _assembly_backtests: int = field(default=0, init=False, repr=False)
+    _last_sandbox_skipped: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.bind_catalog()
@@ -724,18 +727,22 @@ class Runtime:
         }
 
     def _rsi_readouts(self) -> list[dict[str, Any]]:
-        """Relative Strength Index(14) only — never the Recursive Self-Improvement loop."""
+        """Relative Strength Index(14) only — never the Recursive Self-Improvement loop.
+
+        Screen display only. Not a research-archive readout; bad tapes must not
+        ride this path into backtest, second sandbox, or mining.
+        """
         readouts: list[dict[str, Any]] = []
         for sleeve in SLEEVES:
+            market = self.markets.get(sleeve.market_id)
             try:
-                bars = self.markets.get(sleeve.market_id).candles(
-                    sleeve.symbol, timeframe=quote_timeframe(sleeve.id), limit=80
-                )
+                bars = market.candles(sleeve.symbol, timeframe=quote_timeframe(sleeve.id), limit=80)
             except Exception:  # noqa: BLE001
                 bars = []
             close = bars_to_arrays(bars)["close"]
             values = rsi_indicator(close, 14) if len(close) else []
             last = float(values[-1]) if len(values) else None
+            tape = getattr(market, "_last_tape", None) or getattr(market, "tape_source", "synthetic")
             readouts.append(
                 {
                     "sleeve_id": sleeve.id,
@@ -745,6 +752,10 @@ class Runtime:
                     "last": last,
                     "oversold": 30,
                     "overbought": 70,
+                    "display_only": True,
+                    "source": "market_candles",
+                    "tape": tape,
+                    "research_archive": False,
                 }
             )
         return readouts
@@ -871,6 +882,9 @@ class Runtime:
                 )
                 quote["custom"] = symbol not in seeds
                 quote["timeframe"] = tf
+                quote["display_only"] = True
+                quote["source"] = "market_candles"
+                quote["research_archive"] = False
                 symbols.append(quote)
                 bars_by_key[(sleeve.id, symbol)] = bars
             rows.append(
@@ -1821,13 +1835,28 @@ class Runtime:
         freezes = []
         pending_n = 0
         sample_n = 0
+        fill_n = 0
+        by_sleeve = {sleeve.id: 0 for sleeve in SLEEVES}
         ast_by_id = {row["id"]: row for row in self.db.list_asteroids()}
         for row in self.db.list_sandbox_freezes():
             pending = row.get("pending") if isinstance(row.get("pending"), dict) else {}
             pending_n += sum(1 for item in pending.values() if item)
             n = self._freeze_second_sample_n(row)
             sample_n += n
-            freezes.append(self._freeze_public_row(row, ast_by_id.get(str(row.get("asteroid_id") or "")), n))
+            public = self._freeze_public_row(row, ast_by_id.get(str(row.get("asteroid_id") or "")), n)
+            freezes.append(public)
+            fill_n += int(public.get("fill_n") or 0)
+            sid = str(public.get("sleeve_id") or row.get("sleeve_id") or "")
+            if sid == SHORT_EQUITY_SLEEVE_ID:
+                sid = "us_equity"
+            if sid in by_sleeve:
+                by_sleeve[sid] += n
+        last_skipped = list(self._last_sandbox_skipped)
+        last_skip_summary: dict[str, int] = {}
+        for item in last_skipped:
+            reason = str(item.get("reason") or "")
+            if reason:
+                last_skip_summary[reason] = last_skip_summary.get(reason, 0) + 1
         return {
             "first": "行情通道，只拉K线，不下单",
             "second": "冻住策略后的模拟实盘：延迟、滑点、佣金",
@@ -1835,6 +1864,10 @@ class Runtime:
             "pending_n": pending_n,
             "freeze_n": len(freezes),
             "second_sample_n": sample_n,
+            "fill_n": fill_n,
+            "by_sleeve": by_sleeve,
+            "last_skip_summary": last_skip_summary,
+            "last_skipped": last_skipped,
             "auto_follow": bool(self._rsi_clock_started),
         }
 
@@ -1960,6 +1993,27 @@ class Runtime:
                 walked.append(row["walked"])
         fills.extend(self._apply_stops(wanted))
         reports = self._file_sandbox_reports(fills, walked=walked, skipped=skipped)
+        for row in skipped:
+            if isinstance(row, dict) and not row.get("name"):
+                aid = str(row.get("asteroid_id") or "")
+                ast = self.db.get_asteroid(aid) if aid else None
+                if ast and ast.get("name"):
+                    row["name"] = ast["name"]
+                elif row.get("factor_id"):
+                    spec = specs.get(str(row.get("factor_id")))
+                    if spec is not None and getattr(spec, "name", None):
+                        row["name"] = spec.name
+        for row in walked:
+            if isinstance(row, dict) and not row.get("name"):
+                aid = str(row.get("asteroid_id") or "")
+                ast = self.db.get_asteroid(aid) if aid else None
+                if ast and ast.get("name"):
+                    row["name"] = ast["name"]
+                elif row.get("factor_id"):
+                    spec = specs.get(str(row.get("factor_id")))
+                    if spec is not None and getattr(spec, "name", None):
+                        row["name"] = spec.name
+        self._last_sandbox_skipped = [dict(row) for row in skipped if isinstance(row, dict)]
         return {
             "ok": True,
             "sandbox": "second",
@@ -1968,6 +2022,7 @@ class Runtime:
             "fills": fills,
             "reports": [_public_result_report(row) for row in reports],
             "skipped": skipped,
+            "walked": walked,
             "freeze_n": len(self.db.list_sandbox_freezes()),
         }
 
@@ -2901,6 +2956,11 @@ class Runtime:
                     take_profit_pct=args.get("take_profit_pct"),
                     hypothesis=args.get("hypothesis"),
                 )
+            )
+        if name == "diagnose_tape":
+            return self.diagnose_tape(
+                symbol=str(args.get("symbol") or "") or None,
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
             )
         if name == "extend_us_equity_daily":
             limit_raw = args.get("limit")
@@ -3962,11 +4022,20 @@ class Runtime:
             start=None,
             end=None,
         )
-        if packed.get("qualified") is False:
+        load_state = str(packed.get("state") or "")
+        if packed.get("qualified") is False or load_state == "unqualified":
             return {
                 "ok": False,
                 "reason": "unqualified",
                 "reasons": list(packed.get("reasons") or []),
+                "placed_fills": False,
+            }
+        if load_state in {"missing", "fetch_error"} and not packed.get("bars"):
+            return {
+                "ok": False,
+                "reason": load_state,
+                "reasons": list(packed.get("reasons") or []),
+                "error": packed.get("error"),
                 "placed_fills": False,
             }
         bars = list(packed.get("bars") or [])
@@ -4573,9 +4642,17 @@ class Runtime:
         from pulsar.markets.equity_daily_extend import extend_us_equity_daily
 
         if self.settings.pulsar_data_dir is None:
-            return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
+            out = {
+                "ok": False,
+                "reason": "missing_data_dir",
+                "extended_n": 0,
+                "promoted": False,
+                "sleeve_id": "us_equity",
+            }
+            out["reply"] = format_tape_extend(out)
+            return out
         equity = self.markets.get("ibkr_equity")
-        return extend_us_equity_daily(
+        out = extend_us_equity_daily(
             self.settings.pulsar_data_dir,
             host=str(getattr(equity, "host", self.settings.ibkr_host)),
             port=int(getattr(equity, "port", self.settings.ibkr_port)),
@@ -4586,6 +4663,9 @@ class Runtime:
             freeze=freeze,
             pause_s=0.4,
         )
+        out["sleeve_id"] = "us_equity"
+        out["reply"] = format_tape_extend(out)
+        return out
 
     def extend_mes_daily(
         self,
@@ -4602,9 +4682,18 @@ class Runtime:
         from pulsar.markets.sleeve_tape_extend import extend_mes_daily
 
         if self.settings.pulsar_data_dir is None:
-            return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
+            out = {
+                "ok": False,
+                "reason": "missing_data_dir",
+                "extended_n": 0,
+                "promoted": False,
+                "sleeve_id": "us_future",
+                "symbol": "MES",
+            }
+            out["reply"] = format_tape_extend(out)
+            return out
         futures = self.markets.get("ibkr_futures")
-        return extend_mes_daily(
+        out = extend_mes_daily(
             self.settings.pulsar_data_dir,
             host=str(getattr(futures, "host", self.settings.ibkr_host)),
             port=int(getattr(futures, "port", self.settings.ibkr_port)),
@@ -4613,6 +4702,10 @@ class Runtime:
             end=end,
             freeze=freeze,
         )
+        out.setdefault("sleeve_id", "us_future")
+        out.setdefault("symbol", "MES")
+        out["reply"] = format_tape_extend(out)
+        return out
 
     def extend_btcusdt_hourly(
         self,
@@ -4629,13 +4722,99 @@ class Runtime:
         from pulsar.markets.sleeve_tape_extend import extend_btcusdt_hourly
 
         if self.settings.pulsar_data_dir is None:
-            return {"ok": False, "reason": "missing_data_dir", "extended_n": 0, "promoted": False}
-        return extend_btcusdt_hourly(
+            out = {
+                "ok": False,
+                "reason": "missing_data_dir",
+                "extended_n": 0,
+                "promoted": False,
+                "sleeve_id": "crypto_spot",
+                "symbol": "BTCUSDT",
+            }
+            out["reply"] = format_tape_extend(out)
+            return out
+        out = extend_btcusdt_hourly(
             self.settings.pulsar_data_dir,
             as_of=as_of,
             end=end,
             freeze=freeze,
         )
+        out.setdefault("sleeve_id", "crypto_spot")
+        out.setdefault("symbol", "BTCUSDT")
+        out["reply"] = format_tape_extend(out)
+        return out
+
+    def diagnose_tape(
+        self,
+        *,
+        symbol: str | None = None,
+        sleeve_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Read one research archive and qualify it. Missing is not unqualified."""
+
+        from pulsar.markets.qualify import read_research_archive
+
+        sid = str(sleeve_id or "").strip()
+        if sid == "us_equity_short":
+            sid = "us_equity"
+        name = str(symbol or "").strip().upper()
+        sleeve = SLEEVE_BY_ID.get(sid) if sid else None
+        if sleeve is None and name:
+            for row in SLEEVES:
+                if str(row.symbol).upper() == name:
+                    sleeve = row
+                    sid = row.id
+                    break
+        if sleeve is None and not name:
+            out = {"ok": False, "reason": "empty_query", "state": "empty_query"}
+            out["reply"] = format_research_tape(out)
+            return out
+        if sleeve is None and sid in {"us_equity", "us_future", "crypto_spot"}:
+            sleeve = SLEEVE_BY_ID.get(sid)
+        if sleeve is None and not name:
+            out = {"ok": False, "reason": "empty_query", "state": "empty_query"}
+            out["reply"] = format_research_tape(out)
+            return out
+        if sleeve is None:
+            sleeve = SLEEVE_BY_ID["us_equity"]
+            sid = "us_equity"
+        if not name:
+            name = str(sleeve.symbol).upper()
+        archive = read_research_archive(
+            self.settings.pulsar_data_dir,
+            sleeve.market_id,
+            name,
+            quote_timeframe(sid or sleeve.id),
+        )
+        out = {
+            "ok": archive.get("state") == "ok",
+            "state": archive.get("state"),
+            "symbol": name,
+            "sleeve_id": sid or sleeve.id,
+            "tape": archive.get("tape"),
+            "as_of": archive.get("as_of"),
+            "n": archive.get("n") or len(archive.get("bars") or []),
+            "reasons": list(archive.get("reasons") or []),
+            "bars": [],
+        }
+        out["reply"] = format_research_tape(out)
+        return out
+
+    def _diagnose_tape_args(self, text: str) -> tuple[str | None, str | None]:
+        """Pull a symbol or sleeve hint from a diagnose question. Keys stay internal."""
+
+        raw = str(text or "")
+        upper = raw.upper()
+        for sleeve in SLEEVES:
+            token = str(sleeve.symbol).upper()
+            if token and token in upper:
+                return token, sleeve.id
+        if any(word in raw for word in ("美股期货", "期货", "MES")):
+            return "MES", "us_future"
+        if any(word in raw for word in ("比特币", "BTC", "加密")):
+            return "BTCUSDT", "crypto_spot"
+        if "美股" in raw:
+            return "SPY", "us_equity"
+        return None, None
 
     def _stream_watchlists(self) -> dict[str, tuple[str, ...]]:
         extras = self._tape_extras()
@@ -4962,6 +5141,18 @@ class Runtime:
             tool = "propose_self_improve"
         elif any(word in text for word in ("知识卡片", "知识库")):
             tool = "read_knowledge"
+        elif any(
+            word in text
+            for word in (
+                "档案合格",
+                "盘口怎么了",
+                "研究档案",
+                "为何没续上",
+                "diagnose_tape",
+                "缺盘",
+            )
+        ):
+            tool = "diagnose_tape"
         elif any(word in text for word in ("档案", "检索", "走步包", "失败原因")):
             tool = "search_archive"
         elif any(word in text for word in ("解释拒绝", "为什么没过", "没过门", "为什么被拒", "为什么没晋升", "未过门")):
@@ -5018,54 +5209,19 @@ class Runtime:
         elif tool == "quote_stream_status":
             payload = self.quote_stream_status()
             reply = format_quote_stream(payload)
+        elif tool == "diagnose_tape":
+            diag_symbol, diag_sleeve = self._diagnose_tape_args(text)
+            payload = self.diagnose_tape(symbol=diag_symbol, sleeve_id=diag_sleeve)
+            reply = str(payload.get("reply") or format_research_tape(payload))
         elif tool == "extend_us_equity_daily":
             payload = self.extend_us_equity_daily()
-            if payload.get("ok"):
-                web_n = int(payload.get("web_used_n") or 0)
-                web_bit = f"其中 {web_n} 只用了纳斯达克公开日线。" if web_n else ""
-                reply = (
-                    f"美股日线增量走完。as_of {payload.get('as_of')}，"
-                    f"续上 {int(payload.get('extended_n') or 0)} 只，"
-                    f"跳过 {int(payload.get('skipped_n') or 0)} 只。"
-                    f"{web_bit}"
-                    "只拉历史，没有下单，没有晋级。"
-                )
-            elif payload.get("reason") == "tws_unavailable":
-                reply = "TWS 没开，公开网页也没补上。续日线机制在，这轮没有假装已经续上。"
-            elif payload.get("reason") == "tws_interrupted":
-                reply = (
-                    f"TWS 中途不可用。已续上 {int(payload.get('extended_n') or 0)} 只，"
-                    f"失败 {int(payload.get('failed_n') or 0)} 只，"
-                    f"未跑到 {len(payload.get('not_reached') or [])} 只。没有假装全部续完。"
-                )
-            else:
-                reply = f"续日线没有跑成：{payload.get('reason')}"
+            reply = str(payload.get("reply") or format_tape_extend(payload))
         elif tool == "extend_mes_daily":
             payload = self.extend_mes_daily()
-            if payload.get("ok"):
-                appended = self._appended_bars(payload)
-                reply = (
-                    f"MES 日线增量走完。as_of {payload.get('as_of')}，"
-                    f"追加 {appended} 根日线。"
-                    "只用纯 MES，没有拼 ES，没有下单。"
-                )
-            elif payload.get("reason") in {"tws_unavailable", "tws_interrupted"}:
-                reply = "TWS 不可用。MES 续日线机制在，这轮没有假装已经续上。"
-            else:
-                reply = f"MES 续日线没有跑成：{payload.get('reason')}"
+            reply = str(payload.get("reply") or format_tape_extend(payload))
         elif tool == "extend_btcusdt_hourly":
             payload = self.extend_btcusdt_hourly()
-            if payload.get("ok"):
-                appended = self._appended_bars(payload)
-                reply = (
-                    f"BTCUSDT 小时线增量走完。as_of {payload.get('as_of')}，"
-                    f"追加 {appended} 根小时线。"
-                    "走币安行情，没有开主网，没有下单。"
-                )
-            elif payload.get("reason") == "binance_unavailable":
-                reply = "币安行情通道不可用。小时线机制在，这轮没有假装已经续上。"
-            else:
-                reply = f"BTCUSDT 小时线没有跑成：{payload.get('reason')}"
+            reply = str(payload.get("reply") or format_tape_extend(payload))
         elif tool == "start_research":
             payload = self.research(asteroid_id=asteroid_id, place_fills=False)
             reply = format_research(payload[0])

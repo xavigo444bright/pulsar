@@ -2,9 +2,136 @@ from __future__ import annotations
 
 from typing import Any
 
+from pulsar.agents.assembly import SLEEVE_ZH
+from pulsar.markets.qualify import reason_notes
 from pulsar.ports.decision import DecisionPort, DecisionRequest, Question
 from pulsar.research.archive import reason_label
 from pulsar.research.knowledge import render_catalog, render_sleeve_card
+
+_SLEEVE_ORDER = ("crypto_spot", "us_equity", "us_future")
+_TAPE_ZH = {
+    "binance_public": "真K线",
+    "ibkr": "TWS",
+    "binance_stored": "已存真K线",
+    "ibkr_stored": "已存真K线",
+    "synthetic": "合成",
+}
+
+
+def _sleeve_zh(sleeve_id: str) -> str:
+    sid = str(sleeve_id or "")
+    if sid == "us_equity_short":
+        sid = "us_equity"
+    return SLEEVE_ZH.get(sid, sid or "资产线")
+
+
+def _row_display_name(row: dict[str, Any]) -> str:
+    return str(row.get("name") or row.get("factor_id") or row.get("asteroid_id") or "对照")
+
+
+def _sandbox_by_sleeve(box: dict[str, Any]) -> dict[str, int]:
+    raw = box.get("by_sleeve")
+    if isinstance(raw, dict) and raw:
+        out = {sid: 0 for sid in _SLEEVE_ORDER}
+        for key, value in raw.items():
+            sid = "us_equity" if str(key) == "us_equity_short" else str(key)
+            if sid in out:
+                out[sid] += int(value or 0)
+        return out
+    out = {sid: 0 for sid in _SLEEVE_ORDER}
+    for row in box.get("freezes") or []:
+        sid = str(row.get("sleeve_id") or "")
+        if sid == "us_equity_short":
+            sid = "us_equity"
+        if sid in out:
+            out[sid] += int(row.get("second_sample_n") or 0)
+    return out
+
+
+def _skip_symbols(row: dict[str, Any]) -> list[str]:
+    named = [str(item) for item in (row.get("symbols") or []) if item]
+    if not named and row.get("symbol"):
+        named = [str(row.get("symbol"))]
+    return named
+
+
+def _format_skip_line(row: dict[str, Any]) -> str:
+    reason = str(row.get("reason") or "")
+    name = _row_display_name(row)
+    sleeve = _sleeve_zh(str(row.get("sleeve_id") or ""))
+    if reason == "no_new_bars":
+        return f"「{name}」{sleeve}：冻住之后还没有新的真 K 线，没有编成交。"
+    if reason == "unqualified":
+        symbols = _skip_symbols(row)
+        base = (
+            f"「{name}」{sleeve}：研究档案不合格，跳过对照。"
+            "没有改这份已存的 K 线，也没有补造 K 线。"
+        )
+        if symbols:
+            return base + f"涉及 {'、'.join(symbols[:6])}。"
+        return base
+    if reason == "not_paper":
+        return f"「{name}」还没晋级到模拟实盘，不成交。"
+    if reason == "no_local_tape":
+        return f"「{name}」{sleeve}：本机没有已存真 K 线，不成交。通道断了也不会编。"
+    if reason == "busy":
+        return "对照正在跟进，这一轮先跳过。"
+    return f"「{name}」{sleeve}：对照本轮跳过。"
+
+
+def _format_walk_line(row: dict[str, Any], fill_n: int) -> str:
+    name = _row_display_name(row)
+    sleeve = _sleeve_zh(str(row.get("sleeve_id") or ""))
+    sample_n = int(row.get("second_sample_n") or 0)
+    line = f"「{name}」{sleeve}：第二段已有 {sample_n} 根真 K 线。"
+    if fill_n > 0:
+        return line + f"本轮模拟成交 {fill_n} 笔。"
+    return line + "信号没变，没有新成交。"
+
+
+def _overview_skip_lines(box: dict[str, Any]) -> list[str]:
+    skipped = [row for row in (box.get("last_skipped") or box.get("skipped") or []) if isinstance(row, dict)]
+    if skipped:
+        lines: list[str] = []
+        seen: set[str] = set()
+        for row in skipped[:12]:
+            text = _format_skip_line(row)
+            if text in seen:
+                continue
+            seen.add(text)
+            lines.append(text)
+        return lines[:6]
+    summary = box.get("last_skip_summary") if isinstance(box.get("last_skip_summary"), dict) else {}
+    lines = []
+    if int(summary.get("no_new_bars") or 0) > 0:
+        lines.append("冻住之后还没有新的真 K 线，没有编成交。")
+    if int(summary.get("unqualified") or 0) > 0:
+        lines.append("研究档案不合格，跳过对照。没有改这份已存的 K 线，也没有补造 K 线。")
+    if int(summary.get("not_paper") or 0) > 0:
+        lines.append("还有策略没晋级到模拟实盘，不成交。")
+    if int(summary.get("no_local_tape") or 0) > 0:
+        lines.append("本机没有已存真 K 线，不成交。通道断了也不会编。")
+    if int(summary.get("busy") or 0) > 0:
+        lines.append("对照正在跟进，这一轮先跳过。")
+    if lines:
+        return lines
+    zero = [
+        row
+        for row in (box.get("freezes") or [])
+        if isinstance(row, dict) and int(row.get("second_sample_n") or 0) == 0
+    ]
+    return [
+        _format_skip_line(
+            {
+                "reason": "no_new_bars",
+                "name": row.get("name"),
+                "factor_id": row.get("factor_id"),
+                "asteroid_id": row.get("asteroid_id"),
+                "sleeve_id": row.get("sleeve_id"),
+            }
+        )
+        for row in zero[:6]
+    ]
 
 
 ROUTE_THOUGHT_ZH = {
@@ -38,6 +165,7 @@ ROUTE_THOUGHT_ZH = {
     "remember": "这句话要把偏好写进长期记忆。",
     "recall": "这句话在读长期记忆。",
     "search_archive": "这句话在检索研究档案：小行星、走步包或失败原因。只读卡片，不拿走步整包。",
+    "diagnose_tape": "这句话在问研究档案或盘口：合格吗、缺盘吗、为何没续上。只出中文短句，不念内部键名。",
     "read_knowledge": "这句话在读资产线知识卡片。目录先看，展开的是当前这一条。走步整包不在卡片里。",
 }
 
@@ -72,6 +200,7 @@ CHAT_TOOLS = {
     "remember": "Write a long-term pulse memory",
     "recall": "List long-term pulse memories",
     "search_archive": "Search research archives by asteroid, walk-forward package, or failure reason. Cards only.",
+    "diagnose_tape": "Diagnose one research archive: ok, missing, or unqualified. Frozen Chinese only. No protocol keys.",
     "read_knowledge": "Read one sleeve knowledge card: family rules, mining notes, plan, lessons, walk-forward summaries. No packet.",
 }
 
@@ -126,12 +255,32 @@ def format_overview(payload: dict[str, Any]) -> str:
     box = payload.get("sandbox") or {}
     freezes = box.get("freezes") or []
     if freezes:
-        sample_n = int(box.get("second_sample_n") or 0)
-        lines.append(f"冻住对照 {len(freezes)} 条，第二段样本 {sample_n} 根。对照还在变长，不会拿去准许盈透纸面。")
+        freeze_n = int(box.get("freeze_n") or len(freezes))
+        by_sleeve = _sandbox_by_sleeve(box)
+        sample_n = int(box.get("second_sample_n") or sum(by_sleeve.values()))
+        fill_n = int(
+            box.get("fill_n")
+            if box.get("fill_n") is not None
+            else sum(int(row.get("fill_n") or 0) for row in freezes if isinstance(row, dict))
+        )
+        lines.append(f"冻住 {freeze_n} 条。")
+        lines.append(
+            f"BTC 现货第二段 {by_sleeve['crypto_spot']} 根 · "
+            f"美股 {by_sleeve['us_equity']} 根 · "
+            f"美股期货 {by_sleeve['us_future']} 根。合计 {sample_n} 根。"
+        )
+        pending_n = int(box.get("pending_n") or 0)
+        if pending_n > 0:
+            lines.append(f"待下一根 {pending_n}。")
+        lines.append(f"第二实测 {fill_n} 笔。")
+        lines.extend(_overview_skip_lines(box))
         if box.get("auto_follow"):
-            lines.append("服务会自己跟进对照。")
+            lines.append("服务会自己跟进对照。还在等下一根真 K 线落下来。")
+        lines.append("对照还在变长，不会拿去准许盈透纸面。第一沙箱只拉行情。未开主网。")
     else:
-        lines.append("还没有冻住的对照。")
+        lines.append(
+            "还没有冻住的对照。赢过现在最好的之后才会冻住，再在新落下的真 K 线上买卖实测。"
+        )
     stream = payload.get("quote_stream") or {}
     cache_last = stream.get("cache_last") if isinstance(stream.get("cache_last"), dict) else {}
     filled = [f"{symbol} 到 {ts}" for symbol, ts in cache_last.items() if ts]
@@ -242,48 +391,50 @@ def format_quote_stream(payload: dict[str, Any]) -> str:
 
 
 def format_second_sandbox(payload: dict[str, Any]) -> str:
+    if payload.get("reason") == "busy":
+        return "对照正在跟进，这一轮先跳过。"
     fills = payload.get("fills") or []
-    skipped = payload.get("skipped") or []
+    skipped = [row for row in (payload.get("skipped") or []) if isinstance(row, dict)]
     reports = payload.get("reports") or []
+    walked = [row for row in (payload.get("walked") or []) if isinstance(row, dict)]
     lines = [
         f"第二沙箱对照走完。模拟成交 {len(fills)} 笔，跳过 {len(skipped)} 条。",
         "第一沙箱只拉行情，没有把单送到币安或盈透，没有开主网。",
     ]
     if reports:
-        lines.append(f"对照简报 {len(reports)} 份，递归自我改进报备仍待人准许。")
-    by_reason: dict[str, list[str]] = {}
-    for row in skipped:
-        reason = str(row.get("reason") or "skipped")
-        if reason == "unqualified":
-            named = [str(item) for item in (row.get("symbols") or []) if item]
-            if not named and row.get("symbol"):
-                named = [str(row.get("symbol"))]
-            if named:
-                label = "、".join(named[:6])
-            else:
-                label = str(row.get("sleeve_id") or row.get("asteroid_id") or "")
-        else:
-            label = str(row.get("sleeve_id") or row.get("asteroid_id") or "")
-        by_reason.setdefault(reason, []).append(label)
-    if by_reason.get("no_new_bars"):
-        lines.append(
-            "没有冻结后的新K线，没有编成交：" + "、".join(by_reason["no_new_bars"][:6]) + "。"
-        )
-    if by_reason.get("not_paper"):
-        lines.append(
-            "还没晋级到模拟实盘，不成交：" + "、".join(by_reason["not_paper"][:6]) + "。"
-        )
-    if by_reason.get("no_local_tape"):
-        lines.append(
-            "本机没有已存真K线，不成交：" + "、".join(by_reason["no_local_tape"][:6]) + "。"
-        )
-    if by_reason.get("unqualified"):
-        lines.append(
-            "研究档案不合格，没有拿去对照："
-            + "、".join(by_reason["unqualified"][:6])
-            + "。没有改这份已存的K线，也没有补造K线。"
-        )
-    if not fills and not skipped:
+        lines.append(f"对照简报 {len(reports)} 份。递归自我改进报备仍待人准许。")
+    fills_by_ast: dict[str, int] = {}
+    for fill in fills:
+        if not isinstance(fill, dict):
+            continue
+        aid = str(fill.get("asteroid_id") or "")
+        fills_by_ast[aid] = fills_by_ast.get(aid, 0) + 1
+    seen_walk: set[str] = set()
+    for row in walked:
+        if row.get("reason"):
+            continue
+        sample_n = int(row.get("second_sample_n") or 0)
+        aid = str(row.get("asteroid_id") or "")
+        fill_n = fills_by_ast.get(aid, 0)
+        if sample_n <= 0 and fill_n <= 0:
+            continue
+        key = aid or f"{row.get('sleeve_id')}:{row.get('factor_id')}"
+        if key in seen_walk:
+            continue
+        seen_walk.add(key)
+        lines.append(_format_walk_line(row, fill_n))
+    seen_skip: set[str] = set()
+    for row in skipped[:12]:
+        text = _format_skip_line(row)
+        if text in seen_skip:
+            continue
+        seen_skip.add(text)
+        lines.append(text)
+        if len(seen_skip) >= 6:
+            break
+    if not fills and not skipped and not any(
+        int(row.get("second_sample_n") or 0) > 0 for row in walked
+    ):
         lines.append("策略已冻住。第二段还没有可成交的新K线，或信号没变。")
     return "\n".join(lines)
 
@@ -623,10 +774,14 @@ def _yardstick_label(metrics: dict[str, Any]) -> str:
 
 def format_backtest(payload: dict[str, Any]) -> str:
     if not payload.get("ok"):
-        if payload.get("reason") == "unqualified":
-            notes = [str(item.get("note")) for item in (payload.get("reasons") or []) if item.get("note")]
-            detail = "；".join(notes) if notes else "研究档案不合格"
+        reason = str(payload.get("reason") or "")
+        if reason == "unqualified":
+            detail = reason_notes(payload.get("reasons")) or "研究档案不合格"
             return f"回测没有跑成：{detail}。没有改这份已存的K线，也没有补造K线。"
+        if reason == "missing":
+            return "回测没有跑成：本机没有研究档案（缺盘）。没有编 K 线，这条线先不跑。"
+        if reason == "fetch_error":
+            return "回测没有跑成：行情通道这次没拉到。没有编 K 线，没有假装已经取到。"
         return f"回测没有跑成：{payload.get('reason') or 'unknown'}。"
     row = payload.get("backtest") or {}
     metrics = row.get("metrics") or row
@@ -736,6 +891,139 @@ def format_backtest(payload: dict[str, Any]) -> str:
         "回测按信号后下一根收盘成交。模拟实盘走第二沙箱：信号后下一根开盘，含滑点与佣金。第一沙箱只拉行情。不打开主网。"
         f"{gap_txt}"
     )
+
+
+def _tape_source_zh(tape: str | None) -> str:
+    raw = str(tape or "").strip()
+    if raw in _TAPE_ZH:
+        return _TAPE_ZH[raw]
+    if raw.endswith("_stored"):
+        return "已存真K线"
+    if raw in {"binance_public", "ibkr"}:
+        return _TAPE_ZH.get(raw, "真K线")
+    return "合成" if raw == "synthetic" else (raw or "合成")
+
+
+def format_research_tape(payload: dict[str, Any]) -> str:
+    """§12b/c research-archive diagnosis. Protocol keys stay internal."""
+
+    if payload.get("reason") == "empty_query":
+        return "要看档案，先说标的或资产线。例如「SPY 档案合格吗」或「美股盘口怎么了」。"
+    symbol = str(payload.get("symbol") or "").strip() or "—"
+    sleeve = _sleeve_zh(str(payload.get("sleeve_id") or ""))
+    state = str(payload.get("state") or payload.get("reason") or "")
+    if state in {"missing", "no_local_tape"}:
+        return f"「{symbol}」{sleeve}：本机没有研究档案（缺盘）。没有编 K 线，这条线先不跑。"
+    if state == "unqualified":
+        why = reason_notes(payload.get("reasons")) or "研究档案不合格"
+        return (
+            f"「{symbol}」{sleeve}：研究档案不合格，不上送对照。"
+            f"原因：{why}。没有改这份已存的 K 线，也没有补造。"
+        )
+    if state == "ok":
+        n = int(payload.get("n") or len(payload.get("bars") or []) or 0)
+        as_of = str(payload.get("as_of") or "")[:19] or "—"
+        source = _tape_source_zh(str(payload.get("tape") or ""))
+        line = f"「{symbol}」{sleeve}：研究档案合格。共 {n} 根，最后一根到 {as_of}。盘源 {source}。"
+        if source == "已存真K线" or str(payload.get("tape") or "").endswith("_stored"):
+            line += "通道断了才用已存，并写明过时。不当成此刻成交价。"
+        return line
+    if state == "fetch_error":
+        return f"「{symbol}」{sleeve}：行情通道这次没拉到。没有编 K 线，没有假装已经取到。"
+    return f"「{symbol}」{sleeve}：研究档案状态未明。"
+
+
+def format_tape_extend(payload: dict[str, Any]) -> str:
+    """§12e extend result copy. Does not recite protocol keys."""
+
+    reason = str(payload.get("reason") or "")
+    sleeve_id = str(payload.get("sleeve_id") or "")
+    sleeve = _sleeve_zh(sleeve_id) if sleeve_id else ""
+    skipped = payload.get("skipped_by_reason") if isinstance(payload.get("skipped_by_reason"), dict) else {}
+    extended_n = int(payload.get("extended_n") or 0)
+    failed_n = int(payload.get("failed_n") or 0)
+    skipped_n = int(payload.get("skipped_n") or 0)
+    as_of = str(payload.get("as_of") or "")[:19]
+    looks_batch = (
+        sleeve_id == "us_equity"
+        or "web_used_n" in payload
+        or (
+            "extended_n" in payload
+            and "skipped_n" in payload
+            and not payload.get("symbol")
+            and sleeve_id not in {"us_future", "crypto_spot"}
+        )
+    )
+    if reason == "unqualified":
+        symbol = str(payload.get("symbol") or "—")
+        why = reason_notes(payload.get("reasons")) or "研究档案不合格"
+        line_sleeve = sleeve or "资产线"
+        return (
+            f"「{symbol}」{line_sleeve}：研究档案不合格，不上送对照。"
+            f"原因：{why}。没有改这份已存的 K 线，也没有补造。"
+        )
+    if looks_batch:
+        failed = [str(row.get("symbol") or "") for row in (payload.get("failed") or []) if isinstance(row, dict)]
+        named = "、".join(item for item in failed[:6] if item)
+        fail_bit = f"失败点名 {named}。" if named else ""
+        if reason == "tws_unavailable":
+            return "美股 / 美股期货续线要人开 TWS。现在通道不可用，没有假装续上。"
+        if reason == "missing_data_dir":
+            return "本机数据目录还没接上，没法续写。"
+        if reason in {"tws_interrupted", "extend_failed", "extend_incomplete"} and extended_n == 0 and failed_n:
+            err = ""
+            first = next((row for row in (payload.get("failed") or []) if isinstance(row, dict)), None)
+            if first and first.get("error"):
+                err = f"：{str(first.get('error'))[:80]}"
+            if reason == "extend_incomplete":
+                needed = str(payload.get("needed_through") or "")
+                return f"美股 续写没续全：目标到 {needed}，这次没有追加到目标。缺口已记下。"
+            return f"美股 续写失败{err}。缺口已记下，没有编价格，没有假装续上。"
+        return (
+            f"美股日线：续上 {extended_n} 只，失败 {failed_n} 只，跳过 {skipped_n} 只。"
+            f"{fail_bit}没有开纸面，没有晋级。"
+        )
+    label = sleeve or "资产线"
+    if extended_n > 0 and reason in {"ok", ""}:
+        appended = 0
+        for row in payload.get("extended") or []:
+            if isinstance(row, dict):
+                appended += int(row.get("appended") or 0)
+                if not sleeve_id and str(row.get("symbol") or "").upper() == "MES":
+                    label = _sleeve_zh("us_future")
+                elif not sleeve_id and "BTC" in str(row.get("symbol") or "").upper():
+                    label = _sleeve_zh("crypto_spot")
+        n = appended or extended_n
+        return f"{label} 续上了：追加 {n} 根，续到 {as_of or '—'}。没有开主网，没有晋级。"
+    if reason == "up_to_date" or (reason in {"ok", ""} and extended_n == 0 and int(skipped.get("up_to_date") or 0) > 0):
+        return f"{label} 已经续到最新已完成交易日（或小时），不用再拉。"
+    if reason == "no_local_tape":
+        return f"{label} 本机没有可续的研究档案（缺盘）。先要有一段已存真 K 线，才能往后追加。没有编。"
+    if reason == "tws_unavailable":
+        return "美股 / 美股期货续线要人开 TWS。现在通道不可用，没有假装续上。"
+    if reason == "binance_unavailable":
+        return (
+            "币安小时线通道不可用，没有假装续上。"
+            "本机有已存就仍用已存并写明过时；没有已存这条线先不跑。"
+        )
+    if reason == "extend_failed":
+        err = ""
+        first = next((row for row in (payload.get("failed") or []) if isinstance(row, dict)), None)
+        if first and first.get("error"):
+            err = f"：{str(first.get('error'))[:80]}"
+        elif payload.get("error"):
+            err = f"：{str(payload.get('error'))[:80]}"
+        return f"{label} 续写失败{err}。缺口已记下，没有编价格，没有假装续上。"
+    if reason == "extend_incomplete":
+        needed = str(payload.get("needed_through") or "")
+        return f"{label} 续写没续全：目标到 {needed}，这次没有追加到目标。缺口已记下。"
+    if reason == "research_archive_protected":
+        return "研究档案受保护，这次追加没有写进去。没有覆盖已有棒。"
+    if reason == "mes_must_not_splice":
+        return "MES 必须纯 MES，不能和 ES 拼。这次没有续。"
+    if reason == "missing_data_dir":
+        return "本机数据目录还没接上，没法续写。"
+    return f"{label} 续写没有跑成。缺口已记下，没有编价格，没有假装续上。"
 
 
 def format_archive(payload: dict[str, Any]) -> str:

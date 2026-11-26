@@ -878,8 +878,17 @@ def test_format_overview_mentions_freeze_follow_and_short_cache():
             "kill": {},
             "accounts": [],
             "sandbox": {
-                "freezes": [{"name": "RSI(14)"}],
+                "freezes": [
+                    {
+                        "name": "RSI(14)",
+                        "sleeve_id": "crypto_spot",
+                        "second_sample_n": 8,
+                        "fill_n": 0,
+                    }
+                ],
+                "by_sleeve": {"crypto_spot": 8, "us_equity": 0, "us_future": 0},
                 "second_sample_n": 8,
+                "fill_n": 0,
                 "auto_follow": True,
             },
             "quote_stream": {
@@ -890,10 +899,13 @@ def test_format_overview_mentions_freeze_follow_and_short_cache():
             "asteroids": [],
         }
     )
-    assert "冻住对照 1 条" in text
-    assert "第二段样本 8 根" in text
-    assert "服务会自己跟进对照" in text
+    assert "冻住 1 条" in text
+    assert "BTC 现货第二段 8 根" in text
+    assert "合计 8 根" in text
+    assert "服务会自己跟进对照。还在等下一根真 K 线落下来" in text
     assert "不会拿去准许盈透纸面" in text
+    assert "第一沙箱只拉行情" in text
+    assert "未开主网" in text
     assert "实时行情没有打开" in text
     assert "BTCUSDT" in text
     assert "短缓存还没有已收盘K线" not in text

@@ -15,20 +15,40 @@ from pulsar.ports.market import Bar
 
 DAILY_GAP_DAYS = 5
 REASON_NOTE = {
-    "duplicate_ts": "重复时间",
+    "empty": "没有 K 线",
+    "duplicate_ts": "有重复时间",
     "out_of_order": "时间倒序",
     "inverted_ohlc": "高低价写反",
     "non_positive": "价格不是正数",
     "missing_timezone": "没有时区",
-    "missing_session": "缺了行情",
+    "missing_session": "中间缺了行情",
 }
+
+
+def reason_notes(reasons: list[dict[str, Any]] | None, *, limit: int = 4) -> str:
+    """Human notes for unqualified archives. Never emits protocol keys."""
+
+    bits: list[str] = []
+    for item in reasons or []:
+        if not isinstance(item, dict):
+            continue
+        note = str(item.get("note") or REASON_NOTE.get(str(item.get("code") or ""), "")).strip()
+        if not note:
+            continue
+        count = item.get("count")
+        if isinstance(count, int) and count > 1:
+            note = f"{note}（约 {count} 处）"
+        bits.append(note)
+        if len(bits) >= limit:
+            break
+    return "；".join(bits)
 
 
 def qualify_research_bars(bars: list[Bar], *, timeframe: str) -> dict[str, Any]:
     """Return the same bars when they pass. Never drop a bad bar and keep the rest."""
 
     if not bars:
-        return {"ok": False, "reasons": [_reason("empty", "没有 K 线", 1)]}
+        return {"ok": False, "reasons": [_reason("empty", REASON_NOTE["empty"], 1)]}
     totals: dict[str, int] = {}
     examples: dict[str, list[str]] = {}
 

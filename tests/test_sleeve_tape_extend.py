@@ -452,8 +452,10 @@ def test_rule_chat_mes_and_btc_not_overview(tmp_path: Path, monkeypatch):
     mes_done = next(event for event in mes_events if event.get("type") == "done")
     assert mes_done["result"]["tool"] == "extend_mes_daily"
     assert "总览" not in str(mes_done["result"].get("reply") or "")
-    assert "追加 3 根日线" in str(mes_done["result"].get("reply") or "")
+    assert "续上了：追加 3 根" in str(mes_done["result"].get("reply") or "")
+    assert "没有开主网" in str(mes_done["result"].get("reply") or "")
     btc_events = list(rt._rule_chat_events("请续上比特币小时线"))
     btc_done = next(event for event in btc_events if event.get("type") == "done")
     assert btc_done["result"]["tool"] == "extend_btcusdt_hourly"
-    assert "追加 12 根小时线" in str(btc_done["result"].get("reply") or "")
+    assert "续上了：追加 12 根" in str(btc_done["result"].get("reply") or "")
+    assert "没有开主网" in str(btc_done["result"].get("reply") or "")

@@ -13,6 +13,7 @@ MAX_STEPS = 24
 AGENDA_TOOLS = (
     "read_knowledge",
     "search_archive",
+    "diagnose_tape",
     "get_asteroid",
     "list_asteroids",
     "backtest_asteroid",

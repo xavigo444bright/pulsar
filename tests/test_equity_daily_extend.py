@@ -369,6 +369,46 @@ def test_rule_chat_calls_extend_not_overview(tmp_path: Path, monkeypatch):
     assert called["n"] == 1
 
 
+def test_extend_us_equity_skips_unqualified_not_as_missing(tmp_path: Path, monkeypatch):
+    store = TapeStore(tmp_path, "ibkr_equity")
+    store.save(
+        "AAPL",
+        "1d",
+        [
+            Bar(
+                ts=datetime(2026, 11, 13, tzinfo=timezone.utc),
+                open=100.0,
+                high=1.0,
+                low=3.0,
+                close=100.0,
+                volume=1.0,
+            )
+        ],
+        tape="ibkr",
+    )
+    path = tmp_path / "tapes" / "ibkr_equity" / "AAPL_1d.json"
+    before = path.read_bytes()
+
+    def _names(*_args, **_kwargs):
+        return [{"symbol": "AAPL", "listed_from": "1980-12-12"}]
+
+    monkeypatch.setattr("pulsar.markets.equity_daily_extend.research_mining_names", _names)
+    out = extend_us_equity_daily(
+        tmp_path,
+        host="127.0.0.1",
+        port=7497,
+        client_id=1,
+        as_of="2026-11-13",
+        end="2026-11-14",
+        ping={"ok": False},
+        fetch_public_bars=None,
+    )
+    assert out["skipped_by_reason"].get("unqualified") == 1
+    assert "no_local_tape" not in out["skipped_by_reason"]
+    assert out["extended_n"] == 0
+    assert path.read_bytes() == before
+
+
 def test_tws_drop_midway_records_not_reached(tmp_path: Path, monkeypatch):
     store = TapeStore(tmp_path, "ibkr_equity")
     end = date(2026, 11, 13)

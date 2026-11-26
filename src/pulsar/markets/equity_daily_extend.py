@@ -102,6 +102,9 @@ def extend_us_equity_daily(
         if blocked:
             _skip(str(blocked.get("reason") or "tws_qualify_abandoned"))
             continue
+        if packed is not None and packed.get("qualified") is False:
+            _skip("unqualified")
+            continue
         if packed is None or not packed.get("bars"):
             _skip("no_local_tape")
             continue

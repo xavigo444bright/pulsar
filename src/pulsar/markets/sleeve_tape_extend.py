@@ -77,8 +77,22 @@ def extend_mes_daily(
     root = Path(data_dir)
     needed_through = parse_bar_day(end) or last_completed_us_equity_session(now)
     store = TapeStore(root, MES_VENUE)
-    packed = store.load(MES_SYMBOL, MES_TIMEFRAME)
-    if packed is None or not packed.get("bars"):
+    from pulsar.markets.qualify import read_research_archive
+
+    archive = read_research_archive(root, MES_VENUE, MES_SYMBOL, MES_TIMEFRAME)
+    if archive["state"] == "unqualified":
+        return _done(
+            ok=True,
+            reason="unqualified",
+            as_of=needed_through.isoformat(),
+            needed_through=needed_through.isoformat(),
+            skipped_by_reason={"unqualified": 1},
+            skipped_n=1,
+            reasons=list(archive.get("reasons") or []),
+            symbol=MES_SYMBOL,
+            sleeve_id="us_future",
+        )
+    if archive["state"] != "ok" or not archive.get("bars"):
         return _done(
             ok=True,
             reason="no_local_tape",
@@ -87,6 +101,7 @@ def extend_mes_daily(
             skipped_by_reason={"no_local_tape": 1},
             skipped_n=1,
         )
+    packed = {"bars": list(archive["bars"]), "tape": archive.get("tape")}
     existing = list(packed.get("bars") or [])
     last = bar_day(existing[-1])
     as_of_day = parse_bar_day(as_of) or last or needed_through
@@ -241,8 +256,23 @@ def extend_btcusdt_hourly(
     root = Path(data_dir)
     needed_through = parse_bar_ts(end) or last_completed_crypto_hour(now)
     store = TapeStore(root, BTC_VENUE)
-    packed = store.load(BTC_SYMBOL, BTC_TIMEFRAME)
-    if packed is None or not packed.get("bars"):
+    from pulsar.markets.qualify import read_research_archive
+
+    archive = read_research_archive(root, BTC_VENUE, BTC_SYMBOL, BTC_TIMEFRAME)
+    if archive["state"] == "unqualified":
+        return _done(
+            ok=True,
+            reason="unqualified",
+            as_of=needed_through.isoformat(),
+            needed_through=needed_through.isoformat(),
+            skipped_by_reason={"unqualified": 1},
+            skipped_n=1,
+            timeframe=BTC_TIMEFRAME,
+            reasons=list(archive.get("reasons") or []),
+            symbol=BTC_SYMBOL,
+            sleeve_id="crypto_spot",
+        )
+    if archive["state"] != "ok" or not archive.get("bars"):
         return _done(
             ok=True,
             reason="no_local_tape",
@@ -252,6 +282,7 @@ def extend_btcusdt_hourly(
             skipped_n=1,
             timeframe=BTC_TIMEFRAME,
         )
+    packed = {"bars": list(archive["bars"]), "tape": archive.get("tape")}
     existing = list(packed.get("bars") or [])
     last = _bar_ts(existing[-1])
     as_of_ts = parse_bar_ts(as_of) or last or needed_through
@@ -401,6 +432,9 @@ def _done(
     snapshot_id: str | None = None,
     timeframe: str | None = None,
     history_channel: str | None = None,
+    reasons: list[Any] | None = None,
+    symbol: str | None = None,
+    sleeve_id: str | None = None,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {
         "ok": ok,
@@ -424,6 +458,12 @@ def _done(
         out["timeframe"] = timeframe
     if history_channel:
         out["history_channel"] = history_channel
+    if reasons is not None:
+        out["reasons"] = list(reasons)
+    if symbol:
+        out["symbol"] = symbol
+    if sleeve_id:
+        out["sleeve_id"] = sleeve_id
     return out
 
 

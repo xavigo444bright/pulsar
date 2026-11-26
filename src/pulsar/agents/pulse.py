@@ -461,6 +461,23 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "diagnose_tape",
+            "description": "Diagnose one research archive: ok, missing, or unqualified. Use when the user asks 盘口怎么了 / 档案合格吗 / 为何没续上. Returns frozen Chinese in reply. Do not recite protocol keys. Not a research panel. Does not invent bars.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "symbol": {"type": "string", "description": "Ticker such as SPY, MES, BTCUSDT"},
+                    "sleeve_id": {
+                        "type": "string",
+                        "description": "crypto_spot, us_equity, or us_future",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "forget",
             "description": "Delete one long-term pulse memory by id.",
             "parameters": {
@@ -1164,11 +1181,13 @@ class PulseAgent:
             "调教从人的纠正、称赞和调试过程摘取并钉住，不是单独管理页。忘掉就退役。propose_coaching 只补写摘漏的。remember 仍可写便签。\n"
             "每轮看上下文容量。偏紧让出较早工具结果，已满再折早段。钉住的调教不让出。\n"
             "研究档案用 search_archive，按小行星、走步包、失败原因或自由词 q 检索调教与会话标题。返回的是卡片，走步整包不在上下文里。\n"
+            "盘口 / 档案合格 / 缺盘 / 为何没续上用 diagnose_tape。只用返回里的中文 reply，不要念 missing、unqualified 这类键名。缺盘不是不合格。\n"
             "缺约束就 ask_user，不要猜资产线、佣金或主网。笔记写 data/workspace，须 workspace_write。改 src / 风控 / 公式目录须 repo_patch 报备。\n"
             "资产线知识用 read_knowledge。下面只是目录；要公式、挖掘笔记、说明书、教训或走步摘要时再展开那一条。\n"
             f"{catalog_text}"
             "每一句先自己判断要不要外部能力。能用账本和工作区工具就用；不够再选本回合已准许的外部 skill / MCP；缺权限才 propose_external 或 ask_user。"
-            "同一项权限本会话已准许后不要再报备。未准许的外部能力不能调用。\n"
+            "同一项权限本会话已准许后不要再报备。未准许的外部能力不能调用。"
+            "已准许的 MCP 服务会发现远端工具并注入本回合工具表，可直接调用；缺权限先报备。\n"
             "多步研究可用 submit_agenda 交可见计划（目标、步骤、工具层）；简单问答不要强制先交计划。"
             "一旦交了计划，圈数跟计划走，按步执行。上限是墙钟和轮次，不是闲聊四圈。"
             "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
@@ -1186,7 +1205,7 @@ class PulseAgent:
             "对准模拟或已准许成交收益补一块，把教训写进说明书和记忆，下一唤醒必须先读教训。\n"
             "用户要唤醒递归自我改进、自行进化时，先 propose_self_improve 报备诊断、资源与权限，等用户准许后再 grant_self_improve。\n"
             "写工作区、终端、联网、改仓库先 propose_capabilities，等人准许。装本地 .py 插件 propose_plugin，人准许 grant_plugin 后再 plugin_call。"
-            "出站外部 skill / MCP 用 propose_external → 人准许 grant_external → external_call（或直接调已注入的工具名）。"
+            "出站外部 skill / MCP 用 propose_external → 人准许 grant_external → external_call（或直接调已注入的远端工具名）。"
             "不要把本地插件当成 MCP 协议，也不要把入站 Pulsar MCP 当成出站。\n"
             "页面用 verify_page（httpx，不是 Playwright）。图像 read_image，可附到下一轮。子代理 spawn_worker，不能准许/停机/开赛/改仓库。Grok Bot 不能替人准许。\n"
             "同一准许若包含研究，并且轮次预算至少 2，第一轮写完教训后会再跑一轮研究，然后停。"
