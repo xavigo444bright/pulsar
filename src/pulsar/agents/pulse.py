@@ -17,6 +17,12 @@ from pulsar.agents.agenda import (
     next_step,
     pending_count,
 )
+from pulsar.agents.thought_chain import (
+    AGENDA_STATE_TOOLS,
+    CHAIN_TOOLS,
+    ThoughtChain,
+    strip_reply_markup,
+)
 from pulsar.agents.assembly import system_prompt_block as assembly_prompt_block
 from pulsar.agents.coaching import prompt_lines
 from pulsar.agents.compress import context_budget, dumps_for_prompt, fold_history
@@ -72,6 +78,20 @@ TOOLS: list[dict[str, Any]] = [
                     "factor_ids": {"type": "array", "items": {"type": "string"}},
                 },
                 "required": ["asteroid_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "retire_asteroid",
+            "description": "Set one asteroid to retired so the board hides it unless it is pinned. Does not delete fills or freeze records, and does not unpin. If the name matches more than one, ask and do not retire. Cannot trip kill, change limits, or enable live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "asteroid_id": {"type": "string"},
+                    "name": {"type": "string"},
+                },
             },
         },
     },
@@ -354,7 +374,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "trip_kill",
-            "description": "Trip the kill switch. Only if the user explicitly asked to halt.",
+            "description": "Refused on the execution beat. Kill, limits, live, and orders stay unreachable from this turn.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
@@ -720,6 +740,68 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "note_check",
+            "description": "Split this turn into 弄清 or 动手 items. Not a tool list. Call again to revise. Do not put the reply here.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "maxItems": 8,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {"type": "string", "enum": ["弄清", "动手"]},
+                                "what": {"type": "string"},
+                            },
+                            "required": ["kind", "what"],
+                        },
+                    }
+                },
+                "required": ["items"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "note_evidence",
+            "description": "Write what this turn is checking, in the model's own words. Amounts must already be in a tool result. Not a tool list.",
+            "parameters": {
+                "type": "object",
+                "properties": {"text": {"type": "string"}},
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "note_reading",
+            "description": "Explain what the tools showed. Amounts must already be in a tool result. Can revise the check. Execution waits until this exists. Not the user-facing reply.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "kind": {"type": "string", "enum": ["弄清", "动手"]},
+                                "what": {"type": "string"},
+                            },
+                            "required": ["kind", "what"],
+                        },
+                    },
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "audit_honesty",
             "description": "Code-owned honesty checklist: fees, next-bar clock, warmup, embargo, tape, sentiment, sleeve mix. Call before a season or after a backtest. Gaps stay gaps.",
             "parameters": {
@@ -983,6 +1065,7 @@ class PulseAgent:
         last_data: Any = None
         trace: list[dict[str, Any]] = []
         agenda: dict[str, Any] | None = None
+        chain = ThoughtChain(text)
         ctx: dict[str, Any] = manage_context(messages, budget)
         messages[0]["content"] = rebuild_system(ctx)
         rounds = 0
@@ -1022,9 +1105,25 @@ class PulseAgent:
                     messages.append({"role": "user", "content": nudge})
                     yield {"type": "thought", "text": nudge + "\n"}
                     continue
-                reply = scratch
+                if not scratch:
+                    raise RuntimeError("empty_model_reply")
+                held = chain.hold_reply()
+                if held:
+                    messages.append({"role": "assistant", "content": scratch})
+                    messages.append({"role": "user", "content": held})
+                    trace.append({"kind": "thought", "text": held})
+                    yield {"type": "thought", "text": held + "\n"}
+                    continue
+                reply = strip_reply_markup(scratch).strip()
                 if not reply:
                     raise RuntimeError("empty_model_reply")
+                rejected = chain.reject_reply(reply)
+                if rejected:
+                    messages.append({"role": "assistant", "content": scratch})
+                    messages.append({"role": "user", "content": rejected})
+                    trace.append({"kind": "thought", "text": rejected})
+                    yield {"type": "thought", "text": rejected + "\n"}
+                    continue
                 self.runtime.db.audit(
                     "pulse",
                     last_tool,
@@ -1053,29 +1152,48 @@ class PulseAgent:
                 }
             )
             asked = False
+            bounced = ""
             for call in calls:
                 name, args, call_id = _parse_call(call)
                 last_tool = name or last_tool
+                beat = ""
                 if name == "submit_agenda" and not self.worker:
                     last_data, agenda, max_rounds = _take_agenda(
                         args, agenda, rounds, max_rounds, pulse_rounds
                     )
+                elif name in CHAIN_TOOLS:
+                    last_data, beat = chain.apply(name, args)
                 elif agenda is not None:
-                    expected = next_step(agenda)
-                    if expected is None:
-                        last_data = {"ok": False, "reason": "agenda_complete"}
-                    elif name != expected.get("tool"):
-                        last_data = {
-                            "ok": False,
-                            "reason": "agenda_next",
-                            "expected": expected.get("tool"),
-                            "called": name,
-                        }
+                    denial = chain.block(name) if name in AGENDA_STATE_TOOLS else None
+                    if denial is not None:
+                        last_data = denial
+                        beat = str(denial.get("detail") or "")
+                    else:
+                        expected = next_step(agenda)
+                        if expected is None:
+                            last_data = {"ok": False, "reason": "agenda_complete"}
+                        elif name != expected.get("tool"):
+                            last_data = {
+                                "ok": False,
+                                "reason": "agenda_next",
+                                "expected": expected.get("tool"),
+                                "called": name,
+                            }
+                        else:
+                            last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                            mark_done(agenda, name)
+                            chain.observe(name, last_data, execution=name in AGENDA_STATE_TOOLS)
+                else:
+                    denial = chain.block(name)
+                    if denial is not None:
+                        last_data = denial
+                        beat = str(denial.get("detail") or "")
                     else:
                         last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
-                        mark_done(agenda, name)
-                else:
-                    last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                        chain.observe(name, last_data, execution=True)
+                if beat:
+                    trace.append({"kind": "thought", "text": beat})
+                    yield {"type": "thought", "text": beat if beat.endswith("\n") else beat + "\n"}
                 if name == "read_image" and isinstance(last_data, dict) and last_data.get("data_url"):
                     self._images.append(str(last_data["data_url"]))
                     self._images = self._images[-2:]
@@ -1090,10 +1208,29 @@ class PulseAgent:
                 )
                 ctx = manage_context(messages, budget)
                 if isinstance(last_data, dict) and last_data.get("ask_user"):
+                    ambiguous = str(last_data.get("reason") or "") == "ambiguous"
+                    question = strip_reply_markup(str(last_data.get("question") or "")).strip()
+                    if ambiguous:
+                        asked = True
+                        break
+                    held = chain.hold_reply()
+                    if held:
+                        bounced = held
+                    else:
+                        bounced = chain.reject_reply(question) or ""
+                    if bounced:
+                        chain.asked = False
+                        break
                     asked = True
                     break
+            if bounced:
+                messages.append({"role": "user", "content": bounced})
+                trace.append({"kind": "thought", "text": bounced})
+                yield {"type": "thought", "text": bounced + "\n"}
+                continue
             if asked:
-                question = str((last_data or {}).get("question") or "").strip() or "需要你补一句约束。"
+                raw_question = str((last_data or {}).get("question") or "")
+                question = strip_reply_markup(raw_question).strip() or "需要你补一句约束。"
                 self.runtime.db.audit(
                     "pulse",
                     last_tool,
@@ -1192,6 +1329,17 @@ class PulseAgent:
             "一旦交了计划，圈数跟计划走，按步执行。上限是墙钟和轮次，不是闲聊四圈。"
             "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
             "停机、开主网、改限额写不进计划。定时只按人开的间隔报备或在已授权范围内开工，不能自己扩权。\n"
+            "闲聊、不查不改就能答的，直接回复。\n"
+            "要查或要改状态时，先用 note_check 把这件事拆开：每件只写弄清或动手，不要事先排工具。\n"
+            "弄清是 note_evidence 写下要核对的点，再用 overview、get_asteroid 这些现成工具读，然后 note_reading 解释。"
+            "解释可以改核对、加一件，或改成问人。动手必须已经写在核对里，而且要在相关解释之后才执行。回复放在最后。\n"
+            "核对里没有的动作不要临时加，要加就先改核对。问模拟盘亏赚要读账，不要用档案检索代替这笔账。\n"
+            "名字对上多颗就问人，不要猜，这一问停住。执行完再看结果：说成了但状态没变，就是没做成，回复不能说已经删了或已经退役。\n"
+            "回复里的金额必须来自这一问的工具结果或解释。解释里的金额必须来自工具结果。对不上就改，不要发出去。四舍五入到元可以。\n"
+            "解释里净盈亏是正的，就不要把整本账说成大亏，除非讲明少的是现金。人已经说了删除或退役，即使并没有大亏，解释之后仍然要做，回复里把账的实情讲清。\n"
+            "一件成了、一件被拒，两件都要说清。停机、限额、主网、下单，执行碰不到。\n"
+            "退役小行星只把状态改成退役，不删成交，不删冻结记录，不摘钉。钉住了收不起就说还在。不能借它停机、开主网或改限额。\n"
+            "可见计划只排长研究要调用的工具，不要把核对、解释、回复写进计划步骤。\n"
             "用户问为什么只能挖 RSI、策略是不是必须单一、能不能自行挖掘：先 list_catalog。"
             "挖掘不是 RSI 专场。目录覆盖相对强弱、动量、趋势、波动、振荡、量能；人可以按已发表来源登记新马。"
             "不要回答「只能挖 RSI」。你不是只会相对强弱的脚本。\n"
@@ -1214,7 +1362,7 @@ class PulseAgent:
             "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
             "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。衰减监控走 monitor_decay，默认两周，到期才跑，只告警。\n"
             "实时行情长连接须用户显式 start_quote_stream / stop_quote_stream。估计、报备、晋级、增量加载、第二沙箱推进都不得自己打开订阅，也不得往短缓存写。\n"
-            "不要把拧 memory_topk 当成进化。只有用户明确说停机时才调用 trip_kill。\n"
+            "不要把拧 memory_topk 当成进化。停机、限额、主网、下单不走执行，调用也会被拒。\n"
             f"{capacity_text}"
             f"{summary_text}"
             f"当前对准的小行星：{focus}。\n"
@@ -1444,6 +1592,8 @@ def _public_args(args: dict[str, Any]) -> dict[str, Any]:
         "glob",
         "zone",
         "stage_id",
+        "text",
+        "items",
     )
     return {key: args[key] for key in keep if key in args}
 

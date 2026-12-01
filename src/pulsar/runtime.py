@@ -5,8 +5,9 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from pulsar.agents.assembly import (
     DEFAULT_LIMITS,
@@ -80,6 +81,7 @@ from pulsar.agents.workspace import (
 )
 from pulsar.agents.operator import Operator
 from pulsar.agents.pulse import PulseAgent
+from pulsar.agents.thought_chain import drop_negated_retire
 from pulsar.agents.researcher import Researcher
 from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.agents.validator import Validator
@@ -1390,6 +1392,8 @@ class Runtime:
             metrics = _json_obj(ev.get("metrics") if ev else None)
             aid = asteroid_id(spec.id, promo["sleeve_id"])
             current = _json_obj((existing.get(aid) or {}).get("evidence"))
+            if current.get("retired") or str(current.get("state") or "") == "retired":
+                continue
             run_id = (ev or {}).get("run_id") or metrics.get("run_id")
             if current.get("state") == promo["state"] and current.get("run_id") == run_id and current.get("reason") == promo["reason"]:
                 continue
@@ -1442,6 +1446,8 @@ class Runtime:
             aid = asteroid_id(spec.id, rec.sleeve_id)
             existing = self.db.get_asteroid(aid)
             previous = _json_obj((existing or {}).get("evidence"))
+            if previous.get("retired") or str(previous.get("state") or "") == "retired":
+                continue
             metrics = rec.report.metrics if rec.report else {}
             merged: dict[str, Any] = {
                 "state": rec.state,
@@ -1487,7 +1493,8 @@ class Runtime:
             mining = evidence.get("mining") if isinstance(evidence.get("mining"), dict) else {}
             legs = parse_legs(row)
             mix = is_mix(row["id"])
-            state = mix_board_state(legs, row["sleeve_id"], board) if mix else (evidence.get("state") or "hypothesis")
+            derived = mix_board_state(legs, row["sleeve_id"], board) if mix else (evidence.get("state") or "hypothesis")
+            state = _state_from_evidence(evidence, str(derived))
             pinned = bool(row.get("pinned"))
             hidden = str(state) in {"rejected", "retired"} and not pinned
             if hidden and not include_hidden:
@@ -1555,7 +1562,6 @@ class Runtime:
         mining = evidence.get("mining") if isinstance(evidence.get("mining"), dict) else {}
         asteroid = dict(row)
         asteroid["evidence"] = evidence
-        asteroid["state"] = evidence.get("state") or (promo or {}).get("state") or "hypothesis"
         asteroid["hypothesis_locked"] = bool(row.get("hypothesis_locked"))
         asteroid["pinned"] = bool(row.get("pinned"))
         asteroid["confirmed"] = bool(row.get("confirmed", 1))
@@ -1567,8 +1573,12 @@ class Runtime:
         asteroid["stop_loss_pct"] = row.get("stop_loss_pct")
         asteroid["take_profit_pct"] = row.get("take_profit_pct")
         asteroid["mix"] = is_mix(row["id"])
-        if asteroid["mix"]:
-            asteroid["state"] = mix_board_state(asteroid["factor_ids"], row["sleeve_id"], self._promotion_board())
+        derived = (
+            mix_board_state(asteroid["factor_ids"], row["sleeve_id"], self._promotion_board())
+            if asteroid["mix"]
+            else (evidence.get("state") or (promo or {}).get("state") or "hypothesis")
+        )
+        asteroid["state"] = _state_from_evidence(evidence, str(derived))
         sl, tp = resolve_stops(asteroid["style"], asteroid["stop_loss_pct"], asteroid["take_profit_pct"])
         asteroid["stop_loss_pct"] = sl
         asteroid["take_profit_pct"] = tp
@@ -1639,15 +1649,21 @@ class Runtime:
             )
         return saved
 
-    def _symbol_mark(self, sleeve_id: str, symbol: str) -> float | None:
-        sleeve = SLEEVE_BY_ID.get(sleeve_id)
-        if sleeve is None or not symbol:
+    def _last_local_bar(self, sleeve_id: str, symbol: str) -> Any | None:
+        """研究档案最后一根。没有就返回空。"""
+
+        if SLEEVE_BY_ID.get(sleeve_id) is None or not symbol:
             return None
-        local = self._load_local_tape(sleeve_id, symbol)
-        bars = list(local.get("bars") or [])
+        bars = list(self._load_local_tape(sleeve_id, symbol).get("bars") or [])
         if not bars:
             return None
-        return float(bars[-1].close)
+        return bars[-1]
+
+    def _symbol_mark(self, sleeve_id: str, symbol: str) -> float | None:
+        bar = self._last_local_bar(sleeve_id, symbol)
+        if bar is None:
+            return None
+        return float(bar.close)
 
     def _sleeve_mark(self, sleeve_id: str) -> float | None:
         sleeve = SLEEVE_BY_ID.get(sleeve_id)
@@ -1697,6 +1713,78 @@ class Runtime:
             touched.append("pinned")
         self.db.audit("user", "asteroid_patch", {"id": asteroid_id, "fields": touched})
         return self.get_asteroid(asteroid_id)
+
+    def retire_asteroid(
+        self,
+        asteroid_id: str | None = None,
+        name: str | None = None,
+        user_text: str = "",
+    ) -> dict[str, Any]:
+        """把一颗小行星标成退役。不删成交，不删冻结记录，不摘钉。"""
+
+        self.ensure_seed_asteroids()
+        rows = self.list_asteroids(include_hidden=True)
+        kept = drop_negated_retire(user_text)
+        spoken = _spoken_asteroids(rows, kept)
+        if len(spoken) > 1:
+            return _retire_ask(spoken)
+        if len(spoken) == 1:
+            return self._mark_asteroid_retired(str(spoken[0]["id"]))
+        if _spoken_asteroids(rows, user_text) and not spoken:
+            return _retire_miss("这句话没有要退役。")
+        aid = " ".join(str(asteroid_id or "").split())
+        label = " ".join(str(name or "").split())
+        if aid:
+            chosen = [row for row in rows if str(row.get("id") or "") == aid]
+            if not chosen:
+                return _retire_miss("没有这颗小行星。")
+            twins = [row for row in rows if row.get("name") == chosen[0].get("name")]
+            if len(twins) > 1:
+                return _retire_ask(twins)
+            return self._mark_asteroid_retired(str(chosen[0]["id"]))
+        if label:
+            chosen = [row for row in rows if row.get("name") == label or str(row.get("id") or "") == label]
+            if len(chosen) > 1:
+                return _retire_ask(chosen)
+            if len(chosen) == 1:
+                return self._mark_asteroid_retired(str(chosen[0]["id"]))
+            return _retire_miss("没有这颗小行星。")
+        return _retire_ask([])
+
+    def _mark_asteroid_retired(self, asteroid_id: str) -> dict[str, Any]:
+        row = self.db.get_asteroid(asteroid_id)
+        if row is None:
+            return _retire_miss("没有这颗小行星。")
+        evidence = _json_obj(row.get("evidence"))
+        evidence["state"] = "retired"
+        evidence["retired"] = True
+        if self.db.update_asteroid(asteroid_id, {"evidence": evidence}) is None:
+            return _retire_miss("没有这颗小行星。")
+        again = self.get_asteroid(asteroid_id)
+        asteroid = again.get("asteroid") or {}
+        state = str(asteroid.get("state") or "")
+        pinned = bool(asteroid.get("pinned"))
+        if state != "retired":
+            return {
+                "ok": False,
+                "done": False,
+                "reason": "没做成",
+                "state": state or None,
+                "pinned": pinned,
+                "id": asteroid_id,
+                "detail": "状态没有变成退役。",
+            }
+        detail = "钉住了，棋盘上还在。" if pinned else "已退役，棋盘上收起。历史成交和冻结记录还在。"
+        return {
+            "ok": True,
+            "done": True,
+            "state": "retired",
+            "pinned": pinned,
+            "still_on_board": pinned,
+            "id": asteroid_id,
+            "name": asteroid.get("name") or row.get("name"),
+            "detail": detail,
+        }
 
     def compose_asteroid(
         self,
@@ -1916,7 +2004,7 @@ class Runtime:
         ]
         spec = spec_by_id(str(freeze.get("factor_id") or ""))
         name = str(ast.get("name") or "") or (spec.name if spec else "") or str(freeze.get("factor_id") or "")
-        return {
+        public = {
             "asteroid_id": freeze.get("asteroid_id"),
             "factor_id": freeze.get("factor_id"),
             "sleeve_id": freeze.get("sleeve_id"),
@@ -1927,7 +2015,7 @@ class Runtime:
             "pending": bool(any(pending.values()) if pending else False),
             "second_sample_n": sample_n,
             "fill_n": len(fills),
-            "fills": fills[-40:],
+            "fills": fills,
             "books": live["books"],
             "carry": carry_books,
             "starting_cash": live["starting_cash"],
@@ -1938,6 +2026,25 @@ class Runtime:
             "fees": live["fees"],
             "net_pnl": live["net_pnl"],
         }
+        mark_day = self._held_mark_day(sleeve_id, live["books"])
+        if mark_day:
+            public["mark_day"] = mark_day
+        return public
+
+    def _held_mark_day(self, sleeve_id: str, books: list[dict[str, Any]]) -> str:
+        """还拿着的仓，现价那根研究档案 K 线的日期。平仓和没有档案的不算。"""
+
+        days: list[date] = []
+        for book in books:
+            if abs(float(book.get("quantity") or 0)) < 1e-12:
+                continue
+            bar = self._last_local_bar(sleeve_id, str(book.get("symbol") or ""))
+            if bar is None:
+                continue
+            day = bar_day(bar)
+            if day is not None:
+                days.append(day)
+        return mark_day_label(days)
 
     def follow_second_sandbox(self, *, extend: bool = False) -> dict[str, Any]:
         """Walk frozen horses on new research bars. Does not read the short cache."""
@@ -2897,17 +3004,42 @@ class Runtime:
             return {"ok": False, "reason": "worker_forbidden", "tool": name}
         if name == "overview":
             ov = self.overview()
+            starting = float(self.settings.starting_cash)
+            accounts = []
+            for row in ov.get("accounts") or []:
+                equity = row.get("equity")
+                net = None
+                if equity is not None:
+                    try:
+                        net = float(equity) - starting
+                    except (TypeError, ValueError):
+                        net = None
+                accounts.append(
+                    {
+                        "sleeve_id": row.get("sleeve_id") or row.get("market_id"),
+                        "equity": equity,
+                        "cash": row.get("cash"),
+                        "net_pnl": net,
+                    }
+                )
+            books = []
+            for row in ((ov.get("sandbox") or {}).get("freezes") or [])[:12]:
+                books.append(
+                    {
+                        "name": row.get("name"),
+                        "sleeve_id": row.get("sleeve_id"),
+                        "asteroid_id": row.get("asteroid_id"),
+                        "cash": row.get("cash"),
+                        "net_pnl": row.get("net_pnl"),
+                        "unrealized_pnl": row.get("unrealized_pnl"),
+                        "realized_pnl": row.get("realized_pnl"),
+                    }
+                )
             return {
                 "live_enabled": ov.get("live_enabled"),
                 "kill": ov.get("kill"),
-                "accounts": [
-                    {
-                        "sleeve_id": row.get("sleeve_id") or row.get("market_id"),
-                        "equity": row.get("equity"),
-                        "cash": row.get("cash"),
-                    }
-                    for row in ov.get("accounts") or []
-                ],
+                "accounts": accounts,
+                "sandbox_books": books,
                 "paper": sum(1 for row in ov.get("board") or [] if row.get("state") == "paper"),
                 "pinned": [row.get("name") for row in ov.get("asteroids") or [] if row.get("pinned")],
                 "assembly_limits": ov.get("assembly_limits"),
@@ -3251,6 +3383,12 @@ class Runtime:
             return self.grant_assembly_limit(str(args.get("limit_id") or args.get("id") or "") or None)
         if name == "reject_assembly_limit":
             return self.reject_assembly_limit(str(args.get("limit_id") or args.get("id") or "") or None)
+        if name == "retire_asteroid":
+            return self.retire_asteroid(
+                str(args.get("asteroid_id") or "") or None,
+                str(args.get("name") or "") or None,
+                user_text,
+            )
         if self.external_tools.is_granted_name(name):
             if getattr(self, "_in_worker", False):
                 return {"ok": False, "reason": "worker_forbidden", "tool": name}
@@ -7025,6 +7163,92 @@ def _harness_public(spec: HarnessSpec) -> dict[str, Any]:
     return data
 
 
+def _state_from_evidence(evidence: dict[str, Any], derived: str) -> str:
+    if evidence.get("retired") or str(evidence.get("state") or "") == "retired":
+        return "retired"
+    return derived
+
+
+def _ascii_id(ch: str) -> bool:
+    return bool(ch) and (ch.isascii() and (ch.isalnum() or ch == "_"))
+
+
+def _has_token(text: str, token: str) -> bool:
+    if not token or not text:
+        return False
+    start = 0
+    while True:
+        at = text.find(token, start)
+        if at < 0:
+            return False
+        before = text[at - 1] if at else ""
+        after_at = at + len(token)
+        after = text[after_at] if after_at < len(text) else ""
+        if not _ascii_id(before) and not _ascii_id(after):
+            return True
+        start = at + 1
+
+
+def _spoken_asteroids(rows: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+    """原话里的名字或编号。同名多颗都算上，不靠工具参数猜。"""
+
+    by_id: list[dict[str, Any]] = []
+    by_name: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for row in rows:
+        aid = str(row.get("id") or "")
+        name = str(row.get("name") or "").strip()
+        if aid and aid not in seen_ids and _has_token(text, aid):
+            seen_ids.add(aid)
+            by_id.append(row)
+        if name and _has_token(text, name):
+            by_name.append(row)
+    if by_id:
+        return by_id
+    named: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for row in by_name:
+        aid = str(row.get("id") or "")
+        if aid in seen:
+            continue
+        seen.add(aid)
+        named.append(row)
+    return named
+
+
+def _retire_miss(detail: str) -> dict[str, Any]:
+    return {"ok": False, "done": False, "reason": "没做成", "detail": detail}
+
+
+def _retire_ask(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    if not rows:
+        question = "要退役哪一颗？请点名字或编号。"
+    else:
+        bits = []
+        for row in rows:
+            sid = str(row.get("sleeve_id") or "")
+            sleeve = SLEEVE_BY_ID.get(sid)
+            label = sleeve.label_zh if sleeve else sid
+            bits.append(f"{row.get('id')} {row.get('name')} {label}".strip())
+        title = str(rows[0].get("name") or "这个策略")
+        question = f"有多颗都叫「{title}」，要退役哪一颗？" + "；".join(bits)
+    return {
+        "ok": False,
+        "done": False,
+        "ask_user": True,
+        "reason": "ambiguous",
+        "question": question[:800],
+        "candidates": [
+            {
+                "id": row.get("id"),
+                "name": row.get("name"),
+                "sleeve_id": row.get("sleeve_id"),
+            }
+            for row in rows
+        ],
+    }
+
+
 def _json_obj(raw: Any) -> dict[str, Any]:
     if isinstance(raw, dict):
         return dict(raw)
@@ -7100,6 +7324,21 @@ def _public_result_report(report: dict[str, Any] | None) -> dict[str, Any] | Non
         "triggers": report.get("triggers"),
         "mining": (report.get("summary") or {}).get("mining"),
     }
+
+
+def mark_day_label(days: Iterable[date | None]) -> str:
+    """几个日期收成一句。同一天写当天，跨天从早到晚。没有日期就空。"""
+
+    kept = sorted({
+        day for day in days if isinstance(day, date) and not isinstance(day, datetime)
+    })
+    if not kept:
+        return ""
+    first = kept[0].isoformat()
+    last = kept[-1].isoformat()
+    if first == last:
+        return first
+    return f"{first} 至 {last}"
 
 
 def _fill_after_cutoff(row: dict[str, Any], cutoff: object) -> bool:

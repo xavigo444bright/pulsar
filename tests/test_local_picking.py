@@ -110,6 +110,56 @@ def test_sandbox_public_freeze_lists_fills_and_pnl(tmp_path: Path, monkeypatch):
     assert listed["frozen"] is True
 
 
+def test_freeze_public_row_lists_every_fill_after_cutoff(tmp_path: Path, monkeypatch):
+    rt = _runtime(tmp_path)
+    rt.ensure_seed_asteroids()
+    aid = "ast_rsi14_mr_crypto_spot"
+    cutoff = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    rt.db.upsert_sandbox_freeze(aid, "rsi14_mr", "crypto_spot", {}, cutoff.isoformat())
+
+    def _order(oid: str, ts: datetime) -> None:
+        rt.db.add_order(
+            {
+                "id": oid,
+                "market_id": "binance_spot",
+                "symbol": "BTCUSDT",
+                "side": "buy",
+                "quantity": 0.01,
+                "price": 100.0,
+                "fee": 0.0,
+                "mode": "sim",
+                "factor_id": "rsi14_mr",
+                "sleeve_id": "crypto_spot",
+                "asteroid_id": aid,
+                "tape": "binance_stored",
+                "ts": ts.isoformat(),
+                "sandbox": "second",
+            }
+        )
+
+    _order("before-cutoff", cutoff - timedelta(hours=1))
+    n = 45
+    expected = [f"after-{i:03d}" for i in range(n)]
+    for i, oid in enumerate(expected):
+        _order(oid, cutoff + timedelta(hours=i + 1))
+
+    monkeypatch.setattr(rt, "_load_local_tape", lambda sleeve_id, symbol: {"bars": []})
+    monkeypatch.setattr(rt, "_sleeve_mark", lambda sleeve_id: None)
+
+    row = next(item for item in rt.sandbox_public()["freezes"] if item["asteroid_id"] == aid)
+    assert row["fill_n"] == n
+    assert len(row["fills"]) == row["fill_n"]
+    assert [item["id"] for item in row["fills"]] == expected
+    assert row["fills"][0]["ts"] < row["fills"][-1]["ts"]
+    assert "before-cutoff" not in {item["id"] for item in row["fills"]}
+
+    detail = rt.get_asteroid(aid)["sandbox"]
+    assert detail["fill_n"] == n
+    assert len(detail["fills"]) == detail["fill_n"]
+    assert [item["id"] for item in detail["fills"]] == expected
+    assert detail["fills"][0]["id"] == expected[0]
+
+
 def test_freeze_panel_keeps_carry_cash_and_holdings(tmp_path: Path):
     rt = _runtime(tmp_path)
     rt.ensure_seed_asteroids()
