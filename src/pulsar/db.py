@@ -161,7 +161,8 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   created TEXT NOT NULL,
   updated TEXT NOT NULL,
   summary TEXT,
-  summary_until INTEGER NOT NULL DEFAULT 0
+  summary_until INTEGER NOT NULL DEFAULT 0,
+  pending TEXT
 );
 CREATE TABLE IF NOT EXISTS chat_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -788,6 +789,7 @@ class Database:
             self._conn.execute(
                 "ALTER TABLE chat_sessions ADD COLUMN summary_until INTEGER NOT NULL DEFAULT 0"
             )
+        self._add_column("chat_sessions", "pending", "pending TEXT", session_cols)
         asteroid_cols = self._columns("asteroids")
         # 已有种子默认视为已确认，避免旧库回测被闸住；新组小行星在 insert 时显式写 0。
         self._add_column("asteroids", "confirmed", "confirmed INTEGER NOT NULL DEFAULT 1", asteroid_cols)
@@ -1483,6 +1485,14 @@ class Database:
         self._conn.execute(
             "UPDATE chat_sessions SET summary = ?, summary_until = ?, updated = ? WHERE id = ?",
             (summary, int(until_id), utcnow(), session_id),
+        )
+        self._conn.commit()
+
+    def set_chat_pending(self, session_id: str, pending: str | None) -> None:
+        stored = pending.strip() if isinstance(pending, str) else ""
+        self._conn.execute(
+            "UPDATE chat_sessions SET pending = ?, updated = ? WHERE id = ?",
+            (stored or None, utcnow(), session_id),
         )
         self._conn.commit()
 

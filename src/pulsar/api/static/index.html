@@ -1522,8 +1522,49 @@
     .thinking-tool {
       display: block;
       margin: 0.75em 0 0;
+      font-weight: 500;
+      color: var(--creek-700);
+    }
+    .thinking-progress {
+      display: block;
+      position: relative;
+      margin: 0.65em 0 0;
+      padding-left: 14px;
       font-weight: 400;
-      color: var(--color-muted-foreground);
+      color: var(--creek-700);
+      font-variant-numeric: tabular-nums;
+    }
+    .thinking-progress::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0.55em;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--creek-500);
+      opacity: 0.85;
+      animation: thinking-progress-dot 1.8s var(--ease-liquid, ease-in-out) infinite;
+    }
+    @keyframes thinking-progress-dot {
+      0%, 100% { opacity: 0.4; }
+      50% { opacity: 1; }
+    }
+    .thinking-stall {
+      display: block;
+      margin: 0.75em 0 0;
+      font-weight: 500;
+      color: var(--stone-600);
+    }
+    .thinking-fail {
+      display: block;
+      margin: 0.75em 0 0;
+      font-weight: 500;
+      color: var(--pepper-700);
+    }
+    .thinking[data-phase="failed"] > summary,
+    .thinking[data-phase="failed"] .thinking-label {
+      color: var(--pepper-700);
     }
     .bot > .thinking {
       display: block;
@@ -1544,6 +1585,10 @@
       }
       .thinking > summary::after {
         transition: none;
+      }
+      .thinking-progress::before {
+        animation: none;
+        opacity: 0.85;
       }
       #pulse-sessions { transition: none; }
     }
@@ -4405,6 +4450,10 @@
       propose_horse: "报备新马",
       grant_horse: "准许新马",
       run_family_season: "族内赛季",
+      advance_second_sandbox: "第二沙箱推进",
+      extend_us_equity_daily: "续美股日线",
+      extend_mes_daily: "续 MES 日线",
+      extend_btcusdt_hourly: "续比特币小时线",
     };
 
     const htmlEl = document.documentElement;
@@ -6889,14 +6938,22 @@
       sendEl.setAttribute("aria-label", on ? "脉冲在转" : "发送");
       sendAbortEl.hidden = !on;
     }
+    const THINKING_LABEL = {
+      thinking: "思考中",
+      running: "执行中",
+      stalled: "执行中",
+      failed: "已停住",
+      done: "思考",
+    };
     function showThinking() {
       hideThinking();
       const el = document.createElement("details");
       el.className = "thinking is-thinking";
       el.id = "thinking-row";
-      el.innerHTML = `<summary aria-label="思考">
+      el.dataset.phase = "thinking";
+      el.innerHTML = `<summary aria-label="思考中">
           <span class="pulse-spin" aria-hidden="true"></span>
-          <span class="thinking-label">思考</span>
+          <span class="thinking-label">思考中</span>
         </summary>
         <div class="thinking-body"></div>`;
       logEl.appendChild(el);
@@ -6915,24 +6972,99 @@
       if (!row) return null;
       return row.matches("details.thinking") ? row : row.querySelector("details.thinking");
     }
+    function setThinkingPhase(phase) {
+      const details = thinkingDetails();
+      if (!details || !THINKING_LABEL[phase]) return;
+      const cur = details.dataset.phase;
+      if (cur === "failed" && phase !== "failed" && phase !== "done") return;
+      if (cur === "running" && phase === "thinking") return;
+      details.dataset.phase = phase;
+      const label = details.querySelector(".thinking-label");
+      const text = THINKING_LABEL[phase];
+      if (label) label.textContent = text;
+      const summary = details.querySelector("summary");
+      if (summary) summary.setAttribute("aria-label", text);
+      if (phase === "failed" || phase === "done") {
+        const spin = details.querySelector(".pulse-spin");
+        if (spin) spin.remove();
+      }
+    }
     function revealThinking() {
       const details = thinkingDetails();
       if (details) details.open = true;
     }
+    function clearThinkingStall() {
+      const body = thinkingBody();
+      if (!body) return;
+      body.querySelectorAll(".thinking-stall").forEach((n) => n.remove());
+    }
     function appendThought(text) {
       const body = thinkingBody();
       if (!body || !text) return;
+      const details = thinkingDetails();
+      if (details && details.dataset.phase === "failed") return;
       body.appendChild(document.createTextNode(text));
+      setThinkingPhase("thinking");
       revealThinking();
       logEl.scrollTop = logEl.scrollHeight;
     }
     function appendThoughtTool(name) {
       const body = thinkingBody();
       if (!body || !name) return;
+      clearThinkingStall();
       const line = document.createElement("div");
       line.className = "thinking-tool";
       line.textContent = "调用 " + (TOOL_ZH[name] || name);
       body.appendChild(line);
+      setThinkingPhase("running");
+      revealThinking();
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function appendThoughtProgress(ev) {
+      const body = thinkingBody();
+      if (!body) return;
+      const tool = ev && (ev.tool || ev.name) || "";
+      const detail = (ev && (ev.text || ev.detail) || "").trim();
+      if (!tool && !detail) return;
+      clearThinkingStall();
+      let line = tool
+        ? body.querySelector(`.thinking-progress[data-tool="${CSS.escape(tool)}"]`)
+        : body.querySelector(".thinking-progress:not([data-tool])");
+      if (!line) {
+        line = document.createElement("div");
+        line.className = "thinking-progress";
+        if (tool) line.dataset.tool = tool;
+        body.appendChild(line);
+      }
+      const nameZh = tool ? (TOOL_ZH[tool] || tool) : "";
+      line.textContent = nameZh && detail ? (nameZh + " · " + detail) : (detail || nameZh);
+      setThinkingPhase("running");
+      revealThinking();
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function appendThoughtStall(ev) {
+      const body = thinkingBody();
+      if (!body) return;
+      clearThinkingStall();
+      const line = document.createElement("div");
+      line.className = "thinking-stall";
+      line.textContent = ((ev && ev.text) || "还在跑，暂时没有新输出").trim();
+      body.appendChild(line);
+      setThinkingPhase("stalled");
+      revealThinking();
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    function appendThoughtFail(ev) {
+      const body = thinkingBody();
+      if (!body) return;
+      clearThinkingStall();
+      if (body.querySelector(".thinking-fail")) return;
+      const reason = ((ev && ev.text) || "原因未说明").trim();
+      const line = document.createElement("div");
+      line.className = "thinking-fail";
+      line.textContent = reason.startsWith("停住") ? reason : ("停住：" + reason);
+      body.appendChild(line);
+      setThinkingPhase("failed");
       revealThinking();
       logEl.scrollTop = logEl.scrollHeight;
     }
@@ -6941,10 +7073,14 @@
       if (!row) return null;
       const details = row.matches("details.thinking") ? row : row.querySelector("details.thinking");
       if (details) {
-        details.open = false;
+        const failed = details.dataset.phase === "failed";
+        details.open = failed;
         details.classList.remove("is-thinking");
-        const spin = details.querySelector(".pulse-spin");
-        if (spin) spin.remove();
+        if (!failed) setThinkingPhase("done");
+        else {
+          const spin = details.querySelector(".pulse-spin");
+          if (spin) spin.remove();
+        }
         if (details.id === "thinking-row") details.removeAttribute("id");
         details.remove();
       }
@@ -6970,6 +7106,9 @@
           try { ev = JSON.parse(dataLine); } catch (err) { continue; }
           if (ev.type === "thought") appendThought(ev.text || "");
           else if (ev.type === "tool") appendThoughtTool(ev.name);
+          else if (ev.type === "progress") appendThoughtProgress(ev);
+          else if (ev.type === "stall") appendThoughtStall(ev);
+          else if (ev.type === "fail") appendThoughtFail(ev);
           else if (ev.type === "done") result = ev.result || {};
           else if (ev.type === "error") throw new Error(ev.text || "chat error");
         }

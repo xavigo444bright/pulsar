@@ -109,8 +109,6 @@ def test_grokbot_queue_has_no_secrets_and_validate_runs(tmp_path: Path):
     assert done["ok"] is True
     assert done["job"]["status"] == "done"
     assert rt.work_grokbot()["reason"] == "empty"
-    chat = rt.handle_chat("交给 grok 研究", asteroid_id="ast_rsi14_slope_crypto_spot")
-    assert chat["tool"] == "propose_self_improve"
 
 
 def test_planet_grokbot_research_is_folded(tmp_path: Path):

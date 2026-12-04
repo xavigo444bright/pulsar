@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+import socket
 import threading
 import time
 import uuid
@@ -8,6 +10,9 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlparse
+
+import httpx
 
 from pulsar.agents.assembly import (
     DEFAULT_LIMITS,
@@ -2895,6 +2900,7 @@ class Runtime:
     ):
         session = self._ensure_session(session_id, model)
         sid = session["id"]
+        unfinished = str(session.get("pending") or "").strip()
         chosen = (model or session.get("model") or "").strip()
         prior = str(session.get("summary") or "")
         prior_until = int(session.get("summary_until") or 0)
@@ -2967,6 +2973,7 @@ class Runtime:
             return
         if endpoint is not None:
             try:
+                saw_done = False
                 for event in PulseAgent(self, endpoint).converse_events(
                     text,
                     asteroid_id,
@@ -2975,18 +2982,32 @@ class Runtime:
                     coaching=self.db.list_coaching(status="pinned", limit=PINNED_CAP),
                     summary=summary,
                     summary_until=until,
+                    unfinished=unfinished,
                 ):
-                    yield _persist(event)
+                    persisted = _persist(event)
+                    if persisted.get("type") == "done":
+                        saw_done = True
+                    yield persisted
+                if saw_done and unfinished:
+                    self.db.set_chat_pending(sid, None)
                 return
             except Exception as exc:  # noqa: BLE001
-                note = _pulse_failure(exc) + "先用本地规则。"
-                yield {"type": "thought", "text": note + "\n"}
-                for event in self._rule_chat_events(text, asteroid_id):
-                    if event.get("type") == "done":
-                        routed = event["result"]
-                        routed["reply"] = note + "\n" + routed["reply"]
-                        routed["model"] = "rules"
-                    yield _persist(event)
+                # LLM 路径已起：连不上或跑不动都停住，不回退本地规则。
+                self._keep_unfinished(sid, text)
+                note = _pulse_failure(exc, str(endpoint.base_url or ""))
+                yield {"type": "fail", "text": note}
+                yield _persist(
+                    {
+                        "type": "done",
+                        "result": {
+                            "tool": "",
+                            "reply": note,
+                            "data": None,
+                            "model": endpoint.label,
+                            "trace": [{"kind": "thought", "text": note}],
+                        },
+                    }
+                )
                 return
         for event in self._rule_chat_events(text, asteroid_id):
             yield _persist(event)
@@ -2997,6 +3018,7 @@ class Runtime:
         args: dict[str, Any],
         user_text: str,
         asteroid_id: str | None,
+        on_progress: Any = None,
     ) -> dict[str, Any]:
         args = args or {}
         target = str(args.get("asteroid_id") or asteroid_id or "")
@@ -3395,6 +3417,17 @@ class Runtime:
             payload = args.get("payload") if isinstance(args.get("payload"), dict) else args
             return self.external_call(name, payload)
         return {"ok": False, "reason": "unknown_tool", "tool": name}
+
+    def _keep_unfinished(self, session_id: str, text: str) -> None:
+        """LLM 路径停住时记下这句。已经有未完成的，后来的失败不覆盖。"""
+
+        clean = text.strip()
+        if not clean:
+            return
+        row = self.db.get_chat_session(session_id)
+        if row is None or str(row.get("pending") or "").strip():
+            return
+        self.db.set_chat_pending(session_id, clean)
 
     def _ensure_session(self, session_id: str | None, model: str | None = None) -> dict[str, Any]:
         if session_id:
@@ -7294,16 +7327,114 @@ def _factor_display_params(spec_raw: Any) -> dict[str, Any]:
     }
 
 
-def _pulse_failure(exc: Exception) -> str:
-    response = getattr(exc, "response", None)
-    status = getattr(response, "status_code", None)
-    if status == 404:
-        return "这个地址没有对话接口。"
-    if status in (401, 403):
-        return "这把钥匙对话被拒绝。"
-    if status:
-        return f"对话接口返回 HTTP {status}。"
-    return "模型没连上。"
+def _exception_chain(exc: BaseException) -> list[BaseException]:
+    found: list[BaseException] = []
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        found.append(current)
+        cause = current.__cause__
+        if isinstance(cause, BaseException):
+            current = cause
+            continue
+        context = current.__context__
+        if isinstance(context, BaseException) and not current.__suppress_context__:
+            current = context
+            continue
+        current = None
+    return found
+
+
+def _http_status(exc: BaseException) -> int | None:
+    for item in _exception_chain(exc):
+        response = getattr(item, "response", None)
+        status = getattr(response, "status_code", None)
+        if isinstance(status, int):
+            return status
+        matched = re.search(r"stream_(\d{3})", str(item))
+        if matched:
+            return int(matched.group(1))
+    return None
+
+
+def _endpoint_host(base_url: str) -> str:
+    host = (urlparse(base_url or "").hostname or "").strip()
+    return host or "这个地址"
+
+
+_NAME_MARKERS = (
+    "nodename nor servname",
+    "name or service not known",
+    "getaddrinfo",
+    "name resolution",
+    "temporary failure in name resolution",
+    "no address associated with hostname",
+    "nodename not known",
+)
+
+
+def _is_name_failure(exc: BaseException) -> bool:
+    for item in _exception_chain(exc):
+        if isinstance(item, (socket.gaierror, httpx.InvalidURL, httpx.UnsupportedProtocol)):
+            return True
+        text = str(item).lower()
+        if any(mark in text for mark in _NAME_MARKERS):
+            return True
+    return False
+
+
+def _is_connect_failure(exc: BaseException) -> bool:
+    kinds = (
+        httpx.TimeoutException,
+        httpx.ConnectError,
+        httpx.NetworkError,
+        httpx.ProxyError,
+        TimeoutError,
+        ConnectionError,
+    )
+    return any(isinstance(item, kinds) for item in _exception_chain(exc))
+
+
+def _model_unreachable(exc: BaseException) -> bool:
+    if _http_status(exc) is not None:
+        return True
+    for item in _exception_chain(exc):
+        if isinstance(item, (httpx.HTTPError, httpx.InvalidURL, TimeoutError, ConnectionError, socket.gaierror)):
+            return True
+    return False
+
+
+def _pulse_failure(exc: Exception, base_url: str = "") -> str:
+    """LLM 路径失败文案：连不上 vs 跑不动。不拼「先用本地规则」。"""
+
+    if _model_unreachable(exc):
+        status = _http_status(exc)
+        if status in (401, 403):
+            return "这把钥匙对话被拒绝。这句话没有执行。"
+        if status == 404:
+            return "这个地址没有对话接口。这句话没有执行。"
+        if status:
+            return f"对话接口返回 HTTP {status}。这句话没有执行。"
+        host = _endpoint_host(base_url)
+        if _is_name_failure(exc):
+            return f"模型没连上。解析不了 {host}。这句话没有执行。"
+        if _is_connect_failure(exc):
+            return (
+                f"模型没连上。连 {host} 超时。"
+                "若你用代理，请给运行脉冲的进程设置 https_proxy 或 HTTPS_PROXY。"
+                "这句话没有执行。"
+            )
+        return "模型没连上。这句话没有执行。"
+    kind = str(exc).strip()
+    if kind == "tool_loop_exceeded":
+        return "这句话跑不动了：轮次用尽。"
+    if kind == "empty_model_reply":
+        return "这句话跑不动了：空转。"
+    if kind == "repeated_idle":
+        return "这句话跑不动了：重复空转。"
+    brief = kind[:80] if kind else type(exc).__name__
+    return f"这句话跑不动了。{brief}"
 
 
 def _mark_price(rows: list[dict[str, Any]]) -> float | None:

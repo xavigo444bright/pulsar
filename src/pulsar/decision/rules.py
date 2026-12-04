@@ -155,8 +155,6 @@ class RuleDecisionPort:
             intent = str(state.get("intent", blob)).lower()
             if any(w in intent for w in ("kill", "停机", "halt")):
                 picked = _prefer(keys, ("kill", "risk_status"))
-            elif any(w in intent for w in ("grok", "grokbot", "云端")):
-                picked = _prefer(keys, ("propose_self_improve", "start_research"))
             elif any(w in intent for w in ("假设", "成立", "下一步", "改不改", "退役", "笔记")):
                 picked = _prefer(keys, ("read_asteroid", "why_not_promoted", "list_asteroids"))
             elif any(w in intent for w in ("解释拒绝", "没过门", "未过门", "为什么被拒", "为什么没过")):

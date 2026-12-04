@@ -8,7 +8,7 @@
 
 **Project:** Pulsar
 **Generated:** 2026-10-22
-**Refined:** 2026-11-24 (assembly caps + asteroid confirm = Pulse dialogue only; no Spinning board chrome this round)
+**Refined:** 2026-12-04 (Pulse thinking: progress / stall / fail visibility inside details.thinking; no dashboard bar)
 **Category:** Light, fresh agent OS — not a marketing site, not a Bloomberg terminal
 **Design Dials:** Pulse density 2/10 (spacious) · Spinning density 5/10 (medium) · Variance 3/10 · Motion 6/10 (spring morph)
 **Canonical CSS:** `docs/design/visual.md` + `src/pulsar/api/static/index.html` `:root`
@@ -208,7 +208,7 @@ Spinning is monitor / audit / charts — **not** a second order blotter. RSI rea
 | destructive | 确认停机 | Pepper-600 fill, white text |
 | segmented | Mode switch, currency, 策略风格 | Glass track + sliding creek thumb (mode / ccy only). Strategy style is a **static** two-button capsule — pressed fill, no extra thumb motion |
 | expandable row | Factor / market / paper | min-height 44px, `aria-expanded` |
-| thinking | Pulse wait | `html.is-thinking` + `#composer.is-thinking`. Thread `details.thinking#thinking-row` (small `.pulse-spin` + 「思考」 + chevron). Body `.thinking-body` muted prose. Default collapsed. After reply: same fold inside `.bot`, still collapsed |
+| thinking | Pulse wait + long-task visibility | `html.is-thinking` + `#composer.is-thinking`. Thread `details.thinking#thinking-row` (small `.pulse-spin` + `.thinking-label` + chevron). `data-phase`: thinking→「思考中」 / running|stalled→「执行中」 / failed→「已停住」 / done→「思考」. Body one timeline: thought · `.thinking-tool` · `.thinking-progress` · `.thinking-stall` · `.thinking-fail`. Default collapsed; first content opens; stall/fail force-open once. After success: fold inside `.bot` collapsed; after fail: stay open with 「已停住」. No dashboard progress bar |
 | disabled | Busy | Send fades to 0.45 only when actually disabled at rest |
 
 Hover: fill/border only, 180ms. Focus: 2px creek ring, 2px offset. No translateY.
@@ -245,7 +245,7 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 
 - Pulse ↔ Spinning: View Transitions on `agent-surface` (420ms spring). Fallback: 280ms opacity if API missing.
 - Empty Pulse → first message: composer docks (same named element).
-- Thinking pulsar: orb core still; lighthouse beam 1.8s `--ease-liquid`. Not a spinner ring. Thread wait is a **「思考」 disclosure**, not an orb alone.
+- Thinking pulsar: orb core still; lighthouse beam 1.8s `--ease-liquid`. Not a spinner ring. Thread wait is a **「思考中 / 执行中 / 已停住」 disclosure** with progress/stall/fail rows inside, not an orb alone and not a dashboard bar.
 - Expand/collapse: 180ms chevron; instant if reduced motion. `details.thinking` collapsed by default (wait and after reply).
 - `prefers-reduced-motion: reduce` → no VT, no orb breathe, pulsar beams freeze (star stays), RSI needle sits at last. `#pulse-context` never spins; value changes snap.
 - `prefers-reduced-transparency: reduce` → glass becomes opaque `--color-surface`; ignore blur. `#pulse-context` track/arc become solid creek, not a filled disc.
@@ -289,7 +289,7 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 
 ## Pre-delivery checklist
 
-- [ ] Pulse wait = small rotating pulsar + clickable collapsed 「思考」 + 中止 + 改; no module grid
+- [ ] Pulse wait = small rotating pulsar + clickable collapsed 「思考中/执行中/已停住」 + progress/stall/fail rows + 中止 + 改; no module grid / no dashboard progress bar
 - [ ] Pulse has **no** module grid / market columns / tables / chips / subtitle / placeholder
 - [ ] Pulse greeting orb ≠ asteroid photos (creek glass sphere vs circle-cropped planet)
 - [ ] Pulse empty: orb + composer still centered; sessions overlay only 新对话; composer chrome = `#pulse-model` + `#pulse-context` + `#pulse-self-improve` + `#pulse-quote-stream`; circle is `role="meter"` `tabindex="-1"`; no coaching panel; wake and quote stream are composer chrome, not a dashboard; quote stream has no dialog

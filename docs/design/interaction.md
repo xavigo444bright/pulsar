@@ -111,13 +111,27 @@
   → html 与 #composer 加上 is-thinking；#composer aria-busy=true
   → #send 藏起 .send-label「发送」，露出 .send-pulsar（问候光斑同族的脉冲星 + 旋转灯塔束）
        不是 CSS 圈、不是三点跳动、不是「发送中…」/「思考中」
-  → 线程出现 details.thinking#thinking-row（默认无 open）
-       summary：小 .pulse-spin + 「思考」 + Cursor 式 chevron，命中 ≥44px
-       .thinking-body：muted 散文，white-space: pre-wrap；不是 JSON，不是工具 ol
-       等待中可点开/收起；父级把 thought 文本追加进 .thinking-body
+  → 线程出现 details.thinking#thinking-row（默认无 open；data-phase=thinking）
+       summary：小 .pulse-spin + .thinking-label「思考中」+ Cursor 式 chevron，命中 ≥44px
+       .thinking-body：同一时间线，分层行，不是 JSON、不是仪表盘、不是第二套面板
+         · 想：thought 散文（文本节点 / 可选 .thinking-thought）
+         · 做：.thinking-tool「调用 …」
+         · 进度：.thinking-progress（长工具心跳；同工具可就地改写，勿刷屏）
+         · 还在跑：.thinking-stall（N 秒无输出；整块只留一行，新 stall 覆盖旧的）
+         · 停住原因：.thinking-fail（收口；只出现一次）
+       等待中可点开/收起。首条 thought / tool / progress 自动展开一次。
+       stall / fail 若当前是收起，强制展开一次，免得人以为卡死。
+  → summary 文案随 data-phase 变（只改 .thinking-label，不另造状态条）：
+       thinking →「思考中」
+       running（出现 tool 或 progress）→「执行中」
+       stalled（收到 stall）→ 仍「执行中」（「还在跑」只写在 body 行里）
+       failed（收到 fail）→「已停住」；卸掉 .pulse-spin
+       done（正常收口）→ 挪进 .bot 后改回「思考」，折叠，无星
   → #send-abort「中止」出现（溪水 ghost，命中 ≥44px）。胡椒只留给停机 / LIVE 开，中止不是杀
   → POST /v1/chat Accept: text/event-stream；AbortController 可中止
-  → 去掉 is-thinking；父级把同一 details.thinking 挪到 .bot 顶部并保持折叠
+       流式事件：thought / tool / progress / stall / fail / done / error（后三者为长任务可见性）
+  → 正常 done：去掉 is-thinking；同一 details 挪到 .bot 顶部并折叠；label「思考」
+  → fail 后：details 保持展开、label「已停住」、.thinking-fail 可见；再配机器人错误泡或 error 文案
   → 机器人气泡：思考折叠 + 答案 + 事实卡。折叠样式在 .bot 内同样成立
   → 刷新 overview：只更新 pills；脉冲仍无网格
 失败：机器人气泡展示错误；横幅 role=alert「确认 pulsar serve 后刷新」
@@ -125,7 +139,9 @@
 改：点用户泡「改」→ 中止进行中的回复、删掉该泡及其后内容、原文回到输入框，可重发
 ```
 
-`prefers-reduced-motion`：束不转，脉冲星静帧仍在，「思考」仍可点。`prefers-reduced-transparency`：composer 玻璃与等待中的 #thinking-row 变实色。
+长任务必须靠 thinking 块内的 progress / stall 让人看见还在跑；禁止另开仪表盘进度条。空转硬停是另一条产品逻辑，不要混进进度条。
+
+`prefers-reduced-motion`：束不转，脉冲星静帧仍在，「思考中/执行中/已停住」仍可点；进度行前导点不呼吸。`prefers-reduced-transparency`：composer 玻璃与等待中的 #thinking-row 变实色。
 
 ### 2. 解释未晋升
 
@@ -730,7 +746,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 - 钩子：`html.is-thinking` 与 `#composer.is-thinking`（两处都要）。
 - `#send` 内 `.send-label` 隐藏、`.send-pulsar` 显示。发送键不抢焦点、不褪成 disabled 淡片。
 - `#send-abort` 去掉 `hidden`，CSS 才显示「中止」。
-- 线程 `details.thinking#thinking-row.is-thinking`：summary 可见「思考」，默认折叠。`.thinking-body` 收散文，不收 JSON。
+- 线程 `details.thinking#thinking-row.is-thinking`：summary 可见「思考中」→「执行中」→（失败）「已停住」，默认折叠。`.thinking-body` 收想/做/进度/还在跑/停住原因，不收 JSON。
 - 刷新 overview 每 8s，不打断正在输入。
 
 ### 玻璃（不是用户设置）
@@ -773,7 +789,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 - 递归自我改进对话框：`role="dialog"`，Esc / 取消 / 遮罩关闭。准许开工靠右，溪水填充，不是灯笼椒。`#self-improve-live` disabled，不进 Tab。定时开关 / 间隔 / 已授权范围内开工 / 暂停 / 停这一轮 / 看简报命中 ≥44px。焦点顺序：标题 → 看简报 → 清单与报价 → 权限 → 定时条 → 待准许名单 → 暂停 / 停这一轮 → 取消 → 准许开工。
 - RSI：轨道旁必须有「RSI(周期) 值 · 超卖/中性/超买」文本。
 - `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
-- `.send-pulsar` / `.pulse-spin` 装饰 `aria-hidden`。忙碌态用 `aria-busy`。可见标签是「思考」（原生 `details/summary` 宣布展开/折叠）。
+- `.send-pulsar` / `.pulse-spin` 装饰 `aria-hidden`。忙碌态用 `aria-busy`。可见标签是 `.thinking-label` 当前态（思考中 / 执行中 / 已停住 / 思考）；原生 `details/summary` 宣布展开/折叠。`.thinking-stall` / `.thinking-fail` 用可见文字，不只靠颜色。
 - 命中区 ≥ 44px。焦点环 2px 偏移，对比 ≥ 3:1。
 
 ---
@@ -797,7 +813,11 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 发送 | 发送（等待时换成脉冲星，不用「发送中…」/「思考中」） |
 | 中止 | 中止（溪水 ghost，不是停机） |
 | 改 | 改（用户气泡，改完重发） |
-| 思考 | 思考（details.thinking 默认折叠；点开看模型思路散文） |
+| 思考 summary | 思考中 / 执行中 / 已停住（进行中）；收口进气泡后成功态改回「思考」，失败态保留「已停住」 |
+| 思考·做 | 调用 {工具中文名}（.thinking-tool） |
+| 思考·进度 | {短说明}（.thinking-progress；字段来自 progress 事件，不写死模型回复模板） |
+| 思考·还在跑 | 还在跑，暂时没有新输出（.thinking-stall；可用事件 text 覆盖） |
+| 思考·停住 | 停住：{原因}（.thinking-fail；原因来自 fail.text） |
 | 展开 | 展开到脉冲 Pulse |
 | 币种 | 脉冲与自转：顶栏下玻璃簇 $ / ¥ |
 | 资产线 | BTC 现货 / 美股 / 美股期货（下挂 `crypto_spot` 等 id，muted） |
@@ -949,7 +969,19 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 **展示字段：** `overview.asteroids[].default_name` 判断种子名并剥掉资产线后缀。`GET /v1/asteroids/{id}` 的 `mining.narrative` 填挖掘节；尚无挖掘记录时回退 evidence/promotion，空态指向脉冲唤醒 / 「开始研究」。复盘读这一颗的 `sandbox`（冻住后的模拟实盘），不把挖掘对照现任冠军写进复盘。`hypothesis_locked` 总览和详情都有。聊天 `asteroid_id` 已附带。缺失不编造券商盘口。界面不再画 Grok Bot。
 
-聊天 POST `/v1/chat` `{message, asteroid_id?}` 返回 `{tool, reply, data, trace?}`，也可 SSE：`thought` 文本追加进 `.thinking-body`，`tool` 写成句子（如「调用 …」）而不是列表。脉冲用 `tool`+`data` 画线程内事实卡。调教从对话正向经验和调试过程摘取，自动进系统提示；界面不渲染列表，也不提供钉住 / 退役。若仍下发 `memory` 展示字段则忽略，不要铺进 composer。不要把原始 JSON 铺进气泡。不要提供从聊天打开 LIVE 的字段或按钮。
+聊天 POST `/v1/chat` `{message, asteroid_id?}` 返回 `{tool, reply, data, trace?}`，也可 SSE。事件 → DOM（只定 UI 骨架，不写死模型回复模板）：
+
+| `type` | DOM | 备注 |
+| --- | --- | --- |
+| `thought` | 追加文本到 `.thinking-body` | 已有；`data-phase=thinking`（若尚未 running） |
+| `tool` | `.thinking-tool`「调用 {中文名}」 | 已有；切 `running` |
+| `progress` | `.thinking-progress`（`data-tool` 就地改写） | 长工具心跳；文案用 `text`（可拼 `name`）；切 `running`；清掉 stall |
+| `stall` | `.thinking-stall` 单行覆盖 | 默认「还在跑，暂时没有新输出」；可用 `text`；`data-phase=stalled`；强制展开 |
+| `fail` | `.thinking-fail`「停住：{text}」 | 切 `failed`；卸星；强制展开；只写一次 |
+| `done` | 收口挪进 `.bot` | label「思考」、折叠 |
+| `error` | 抛错 → 机器人错误泡 | 与现网一致 |
+
+脉冲用 `tool`+`data` 画线程内事实卡。调教从对话正向经验和调试过程摘取，自动进系统提示；界面不渲染列表，也不提供钉住 / 退役。若仍下发 `memory` 展示字段则忽略，不要铺进 composer。不要把原始 JSON 铺进气泡。不要提供从聊天打开 LIVE 的字段或按钮。
 
 父级待加的展示字段（不改晋升数学）：
 
@@ -1028,7 +1060,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 

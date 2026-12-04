@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import queue
+import threading
 import time
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import httpx
@@ -30,6 +33,76 @@ from pulsar.agents.context_loop import manage as manage_context, prompt_line as 
 from pulsar.agents.external_tools import merge_tools
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
 from pulsar.llm import LlmEndpoint, chat_completions_url
+
+# 长工具：执行期间用线程心跳冒 progress，安静超过阈值冒 stall。
+STALL_AFTER_SECONDS = 12.0
+# 工具环防空转：连续无工具/只催计划，或同工具同参无进展，超过阈值就停。
+IDLE_EMPTY_LIMIT = 3
+IDLE_REPEAT_LIMIT = 3
+LONG_TOOLS = frozenset(
+    {
+        "run_family_season",
+        "advance_second_sandbox",
+        "paper_trade",
+        "start_research",
+        "extend_us_equity_daily",
+        "extend_mes_daily",
+        "extend_btcusdt_hourly",
+        "propose_self_improve",
+        "start_improve",
+    }
+)
+
+
+def iter_tool_heartbeats(
+    run: Callable[[Callable[[str], None]], Any],
+    *,
+    tool: str,
+    stall_after: float | None = None,
+) -> Iterator[dict[str, Any]]:
+    """在后台跑工具；把 on_progress 文案变成 progress，安静过久变成 stall。
+
+    最后一条是 ``{"type": "_result", "data": ...}``，或抛出工具异常。
+    """
+
+    delay = STALL_AFTER_SECONDS if stall_after is None else max(0.5, float(stall_after))
+    box: queue.Queue[dict[str, Any]] = queue.Queue()
+
+    def on_progress(text: str) -> None:
+        detail = str(text or "").strip()
+        if not detail:
+            return
+        box.put({"type": "progress", "tool": tool, "text": detail})
+
+    def work() -> None:
+        try:
+            data = run(on_progress)
+            box.put({"type": "_result", "data": data})
+        except BaseException as exc:  # noqa: BLE001 — 交回调用方
+            box.put({"type": "_error", "exc": exc})
+
+    worker = threading.Thread(target=work, name=f"pulse-{tool}", daemon=True)
+    worker.start()
+    last = time.monotonic()
+    while True:
+        try:
+            item = box.get(timeout=0.25)
+        except queue.Empty:
+            if time.monotonic() - last >= delay:
+                yield {"type": "stall"}
+                last = time.monotonic()
+            continue
+        kind = item.get("type")
+        if kind == "_error":
+            worker.join(timeout=1.0)
+            raise item["exc"]
+        if kind == "_result":
+            worker.join(timeout=1.0)
+            yield item
+            return
+        last = time.monotonic()
+        yield item
+
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -1018,6 +1091,7 @@ class PulseAgent:
         coaching: list[dict[str, Any]] | None = None,
         summary: str | None = None,
         summary_until: int = 0,
+        unfinished: str | None = None,
     ):
         budget = self._context_chars()
         pulse_rounds, pulse_seconds = self._pulse_limits()
@@ -1028,6 +1102,8 @@ class PulseAgent:
             summary_until,
             budget_chars=budget,
         )
+        pending_note = str(unfinished or "").strip()
+
         def rebuild_system(ctx: dict[str, Any] | None = None) -> str:
             return self._system(
                 asteroid_id,
@@ -1036,6 +1112,7 @@ class PulseAgent:
                 coaching,
                 context=ctx,
                 worker=self.worker,
+                unfinished=pending_note,
             )
 
         system = rebuild_system()
@@ -1070,6 +1147,10 @@ class PulseAgent:
         messages[0]["content"] = rebuild_system(ctx)
         rounds = 0
         max_rounds = pulse_rounds
+        idle_empty_streak = 0
+        repeat_sig: str | None = None
+        repeat_fp: str | None = None
+        repeat_streak = 0
         while rounds < max_rounds:
             if time.monotonic() - started > pulse_seconds:
                 raise RuntimeError("tool_loop_exceeded")
@@ -1100,6 +1181,10 @@ class PulseAgent:
                 yield {"type": "thought", "text": scratch}
             if not calls:
                 if agenda and pending_count(agenda):
+                    # 只催计划不调工具：计入空转，到阈值就停，不无限 continue。
+                    idle_empty_streak += 1
+                    if idle_empty_streak >= IDLE_EMPTY_LIMIT:
+                        raise RuntimeError("empty_model_reply")
                     messages.append({"role": "assistant", "content": scratch})
                     nudge = _agenda_nudge(agenda)
                     messages.append({"role": "user", "content": nudge})
@@ -1107,6 +1192,7 @@ class PulseAgent:
                     continue
                 if not scratch:
                     raise RuntimeError("empty_model_reply")
+                idle_empty_streak = 0
                 held = chain.hold_reply()
                 if held:
                     messages.append({"role": "assistant", "content": scratch})
@@ -1144,6 +1230,7 @@ class PulseAgent:
                     },
                 }
                 return
+            idle_empty_streak = 0
             messages.append(
                 {
                     "role": "assistant",
@@ -1157,6 +1244,18 @@ class PulseAgent:
                 name, args, call_id = _parse_call(call)
                 last_tool = name or last_tool
                 beat = ""
+                public_args = _public_args(args)
+                trace.append({"kind": "tool", "name": name, "args": public_args})
+                yield {"type": "tool", "name": name, "args": public_args}
+
+                tool_name = name
+                tool_args = args
+
+                def _dispatch(on_progress: Callable[[str], None] | None = None) -> Any:
+                    return self.runtime.pulse_dispatch(
+                        tool_name, tool_args, text, asteroid_id, on_progress=on_progress
+                    )
+
                 if name == "submit_agenda" and not self.worker:
                     last_data, agenda, max_rounds = _take_agenda(
                         args, agenda, rounds, max_rounds, pulse_rounds
@@ -1180,7 +1279,15 @@ class PulseAgent:
                                 "called": name,
                             }
                         else:
-                            last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                            if name in LONG_TOOLS:
+                                last_data = None
+                                for ev in iter_tool_heartbeats(_dispatch, tool=name):
+                                    if ev.get("type") == "_result":
+                                        last_data = ev.get("data")
+                                    else:
+                                        yield ev
+                            else:
+                                last_data = _dispatch()
                             mark_done(agenda, name)
                             chain.observe(name, last_data, execution=name in AGENDA_STATE_TOOLS)
                 else:
@@ -1189,16 +1296,32 @@ class PulseAgent:
                         last_data = denial
                         beat = str(denial.get("detail") or "")
                     else:
-                        last_data = self.runtime.pulse_dispatch(name, args, text, asteroid_id)
+                        if name in LONG_TOOLS:
+                            last_data = None
+                            for ev in iter_tool_heartbeats(_dispatch, tool=name):
+                                if ev.get("type") == "_result":
+                                    last_data = ev.get("data")
+                                else:
+                                    yield ev
+                        else:
+                            last_data = _dispatch()
                         chain.observe(name, last_data, execution=True)
                 if beat:
                     trace.append({"kind": "thought", "text": beat})
                     yield {"type": "thought", "text": beat if beat.endswith("\n") else beat + "\n"}
+                sig = _tool_signature(name, args)
+                fp = _result_fingerprint(last_data)
+                if sig == repeat_sig and fp == repeat_fp:
+                    repeat_streak += 1
+                else:
+                    repeat_sig = sig
+                    repeat_fp = fp
+                    repeat_streak = 1
+                if repeat_streak >= IDLE_REPEAT_LIMIT:
+                    raise RuntimeError("repeated_idle")
                 if name == "read_image" and isinstance(last_data, dict) and last_data.get("data_url"):
                     self._images.append(str(last_data["data_url"]))
                     self._images = self._images[-2:]
-                trace.append({"kind": "tool", "name": name, "args": _public_args(args)})
-                yield {"type": "tool", "name": name, "args": _public_args(args)}
                 messages.append(
                     {
                         "role": "tool",
@@ -1261,6 +1384,7 @@ class PulseAgent:
         coaching: list[dict[str, Any]] | None = None,
         context: dict[str, Any] | None = None,
         worker: bool = False,
+        unfinished: str | None = None,
     ) -> str:
         focus = asteroid_id or "未对准"
         rows = []
@@ -1296,6 +1420,9 @@ class PulseAgent:
             catalog_text = render_catalog(knowledge_catalog(self.runtime.db)) + "\n"
         except Exception:  # noqa: BLE001
             catalog_text = ""
+        unfinished_text = ""
+        if unfinished and str(unfinished).strip():
+            unfinished_text = f"还有一句没做成，接着做：{str(unfinished).strip()}\n"
         if worker:
             return (
                 "你是 Pulsar 的脉冲子代理。只完成这一件，用简体中文。事实只能来自工具。\n"
@@ -1365,6 +1492,7 @@ class PulseAgent:
             "不要把拧 memory_topk 当成进化。停机、限额、主网、下单不走执行，调用也会被拒。\n"
             f"{capacity_text}"
             f"{summary_text}"
+            f"{unfinished_text}"
             f"当前对准的小行星：{focus}。\n"
             f"小行星目录：\n{catalog}\n"
             f"钉住的调教：\n{coaching_block}\n"
@@ -1440,8 +1568,14 @@ class PulseAgent:
     def _complete_stream(self, messages: list[dict[str, Any]]):
         try:
             yield from self._iter_stream(messages)
-        except Exception:
-            message = self._complete(messages)
+        except Exception as stream_exc:
+            try:
+                message = self._complete(messages)
+            except Exception as fallback_exc:
+                # 流式失败常常只有 stream_400 这种没有响应体的错。后面再连不上时把状态码留在原因里。
+                if fallback_exc is not stream_exc:
+                    raise fallback_exc from stream_exc
+                raise
             thought = _thought(message)
             if thought:
                 yield {"type": "thought", "text": thought}
@@ -1621,6 +1755,22 @@ def _agenda_nudge(agenda: dict[str, Any]) -> str:
     extra = f"：{detail}" if detail else ""
     left = pending_count(agenda)
     return f"议程还剩 {left} 步。现在执行 {tool}{extra}。不要停在中途。"
+
+
+def _tool_signature(name: str, args: dict[str, Any]) -> str:
+    payload = _public_args(args) if isinstance(args, dict) else {}
+    return f"{name}|{json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)}"
+
+
+def _result_fingerprint(data: Any) -> str:
+    """同参空转：失败看 reason；成功看压缩后的稳定摘要。"""
+
+    if isinstance(data, dict):
+        if data.get("ok") is False:
+            reason = str(data.get("reason") or data.get("error") or "fail")
+            return f"fail:{reason}"
+        return _compact(data, 400)
+    return _compact(data, 400)
 
 
 def _compact(payload: Any, limit: int | None = None) -> str:

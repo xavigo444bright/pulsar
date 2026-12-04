@@ -63,7 +63,9 @@ def test_agenda_runs_past_four_tool_rounds(monkeypatch, tmp_path: Path):
 
 
 def test_chat_without_agenda_still_stops_at_four_rounds(monkeypatch, tmp_path: Path):
-    script = [_tool("overview", {}) for _ in range(5)]
+    # 换工具避免先撞上同参重复空转；无议程时仍按轮次上限停。
+    names = ["overview", "risk_status", "list_asteroids", "search_archive"]
+    script = [_tool(name, {}) for name in names]
     _install(monkeypatch, script)
     try:
         list(_agent(tmp_path, pulsar_pulse_max_rounds=4).converse_events("看一下总览"))

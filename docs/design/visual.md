@@ -344,7 +344,13 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 - **Composer：** 玻璃 sheet 半径 28px；内场同心 16px；胶囊发送。等待时 `#send` 换成脉冲星（问候光斑同族球体 + 灯塔束），旁边溪水 ghost「中止」。
 - **脉冲星：** `.send-pulsar` 20px、线程等待 `.thinking .pulse-spin` 18px（`--pulsar-size-think`）。核心与 `.pulse-orb` 同一套溪水径向高光；`::before` 是穿过球心的焦散束，`--ease-liquid` 阻尼旋转。不是描边圈、不是三点。减少动态：束停在 −28°，星仍可见。
 - **对话气泡：** 用户右侧 creek-200 实心；右下安静「改」（ghost，≥44px，不是第二颗发送）。机器人左侧不透明表面 + 发丝边。工具名 12px `--creek-700`。
-- **思考：** 等待行就是 `details.thinking#thinking-row`，无气泡壳。summary：小脉冲星 + 「思考」 + Cursor 式chevron（收起 ▾、展开 ▴），溪水 muted，命中 ≥44px。默认折叠。`.thinking-body` 是可读 muted 散文（`white-space: pre-wrap`），不是 JSON，不是工具 `ol`。回复后同一折叠坐在 `.bot` 答案上方，仍默认折叠；星不再转。减少透明：等待行实色表面。禁止 Cursor 深色主题、禁止牛油果绿。
+- **思考：** 等待行就是 `details.thinking#thinking-row`，无气泡壳，不另造进度面板。summary：小脉冲星 + `.thinking-label` + Cursor 式 chevron，溪水 muted，命中 ≥44px。默认折叠。label 随 `data-phase`：`thinking`「思考中」/ `running|stalled`「执行中」/ `failed`「已停住」；成功收口进 `.bot` 后改回「思考」并折叠。`.thinking-body` 是同一条时间线（`white-space: pre-wrap`），不是 JSON、不是工具 `ol`、不是仪表盘：
+  - **想** 散文：`--color-muted-foreground` 400
+  - **做** `.thinking-tool`：同色系略实，`--creek-700` 500，「调用 …」
+  - **进度** `.thinking-progress`：`--creek-700` 400；左侧 4px 圆点 `--creek-500`；数字 `tabular-nums`；同工具心跳就地改写。圆点可极轻 opacity 呼吸（1.8s）；`prefers-reduced-motion` 静帧
+  - **还在跑** `.thinking-stall`：`--stone-600` 500；一句提示，整块只一行
+  - **停住** `.thinking-fail`：`--pepper-700` 500；前缀「停住：」+ 原因；颜色不是唯一通道
+  禁止进度条轨道、禁止第二层玻璃卡、禁止 Cursor 深色主题、禁止牛油果绿。减少透明：等待行实色表面。
 - **事实卡：** 线程里允许小块玻璃（控制层的延伸），不是第三套仪表盘。
 - **对话框：** 玻璃 sheet + 泡沫遮罩 `color-mix(abyss-950 28%, transparent)`。不是暗色 OLED 模态。
 - **小行星卡：** 固定 140×168。右上角标 + 80px 圆形行星照片 + 一行可滚标题 + 可选状态芯片。`mix: true` 时状态芯片旁一枚 11px 「组合」胶囊（`--creek-700` 字 / creek-100 底），同一行，不换行、不挤高。点开变成高亮展开大卡，英雄位是同一张照片。
@@ -374,6 +380,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 | 发送等待 | 小脉冲星（18px）在「思考」旁；球心静止，灯塔束 1.8s `--ease-liquid` 旋转；减少动态则静帧。禁止只留一颗星、没有「思考」 |
 | 行展开 | 高度/透明度 180ms；减少动态则瞬时 |
 | 思考折叠 | summary chevron 180ms ▾→▴；减少动态则瞬时。默认折叠，等待中与回复后都可点开 |
+| 进度心跳点 | `.thinking-progress::before` opacity 1.8s 轻呼吸；减少动态则静帧，点仍在 |
 | 控件 hover | 180ms color/border/fill |
 | 审视胶囊忙碌 | 540ms `--ease-liquid` 凹面按下；减少动态则瞬时 |
 | 实时行情按下 | `#pulse-quote-stream` 已订 / 忙碌：540ms `--ease-liquid` 凹面；字仍 creek-700，无进度条；减少动态则瞬时 |
