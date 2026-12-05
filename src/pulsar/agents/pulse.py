@@ -288,7 +288,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "replay_frozen_execution",
-            "description": "Replay each frozen strategy from its saved freeze time through the last closed minute. Does not move the freeze time. The starting list uses only research bars already visible at that time, and is stored by factor and sleeve. Pull closed 1-minute bars for that list only. Do not write the minute still forming, do not read watchlist hourly cache, and do not start the quote stream. A name with no closed minute after the freeze time does not trade and is not filled at the daily open. When those minutes are in hand, walk the execution clock from the freeze time rather than the old daily last_replay: the signal is the previous closed minute and the fill is the next minute's open plus the existing slippage. After that walk finishes, the post-freeze book counts only these minute fills; positions from before the freeze time stay. If the walk does not finish, the old post-freeze fills stay on the book. Do not delete them. Do not open live. Do not change promotion.",
+            "description": "Replay each frozen strategy from its saved freeze time through the last closed minute. Requires the session goal to be running (propose_goal then user 准许). Does not move the freeze time. The starting list uses only research bars already visible at that time, and is stored by factor and sleeve. Pull closed 1-minute bars for that list only. Do not write the minute still forming, do not read watchlist hourly cache, and do not start the quote stream. A name with no closed minute after the freeze time does not trade and is not filled at the daily open. When those minutes are in hand, walk the execution clock from the freeze time rather than the old daily last_replay: the signal is the previous closed minute and the fill is the next minute's open plus the existing slippage. After that walk finishes, the post-freeze book counts only these minute fills; positions from before the freeze time stay. If the walk does not finish, the old post-freeze fills stay on the book. Do not delete them. Do not open live. Do not change promotion.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -296,6 +296,77 @@ TOOLS: list[dict[str, Any]] = [
                     "sleeve_id": {"type": "string"},
                 },
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_goal",
+            "description": "Propose a long-lived session goal (e.g. replay from freeze). Does not start until the user grants. Short Q&A must not call this. Cannot open live, change kill/limits, or grant Recursive Self-Improvement.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "checklist": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "text": {"type": "string"},
+                                "done": {"type": "boolean"},
+                            },
+                        },
+                    },
+                    "resources": {"type": "object"},
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_goal",
+            "description": "Grant the proposed session goal so heavy tools may run. Only when the user explicitly 准许. Cannot open live, change kill/limits, or grant the outer loop.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "pause_goal",
+            "description": "Pause the running session goal and keep a thin checkpoint (tool name + short progress).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "checkpoint": {"type": "object"},
+                    "reason": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "resume_goal",
+            "description": "Resume a paused session goal. Injects the saved checkpoint. Same budget slice rules; does not open live.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "clear_goal",
+            "description": "Clear the session goal and return to ordinary one-shot turns.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "goal_status",
+            "description": "Show the current session goal, status, checklist, and checkpoint.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
     {
@@ -1107,6 +1178,7 @@ class PulseAgent:
         summary: str | None = None,
         summary_until: int = 0,
         unfinished: str | None = None,
+        goal: dict[str, Any] | None = None,
     ):
         budget = self._context_chars()
         pulse_rounds, pulse_seconds = self._pulse_limits()
@@ -1118,8 +1190,18 @@ class PulseAgent:
             budget_chars=budget,
         )
         pending_note = str(unfinished or "").strip()
+        goal_box = goal if isinstance(goal, dict) else None
 
         def rebuild_system(ctx: dict[str, Any] | None = None) -> str:
+            live_goal = goal_box
+            getter = getattr(self.runtime, "goal_status", None)
+            if callable(getter):
+                try:
+                    live = getter()
+                    if isinstance(live, dict) and isinstance(live.get("goal"), dict):
+                        live_goal = live.get("goal")
+                except Exception:  # noqa: BLE001
+                    pass
             return self._system(
                 asteroid_id,
                 memories,
@@ -1128,6 +1210,7 @@ class PulseAgent:
                 context=ctx,
                 worker=self.worker,
                 unfinished=pending_note,
+                goal=live_goal,
             )
 
         system = rebuild_system()
@@ -1400,6 +1483,7 @@ class PulseAgent:
         context: dict[str, Any] | None = None,
         worker: bool = False,
         unfinished: str | None = None,
+        goal: dict[str, Any] | None = None,
     ) -> str:
         focus = asteroid_id or "未对准"
         rows = []
@@ -1438,6 +1522,7 @@ class PulseAgent:
         unfinished_text = ""
         if unfinished and str(unfinished).strip():
             unfinished_text = f"还有一句没做成，接着做：{str(unfinished).strip()}\n"
+        goal_text = _goal_prompt(goal)
         if worker:
             return (
                 "你是 Pulsar 的脉冲子代理。只完成这一件，用简体中文。事实只能来自工具。\n"
@@ -1471,6 +1556,9 @@ class PulseAgent:
             "一旦交了计划，圈数跟计划走，按步执行。上限是墙钟和轮次，不是闲聊四圈。"
             "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
             "停机、开主网、改限额写不进计划。定时只按人开的间隔报备或在已授权范围内开工，不能自己扩权。\n"
+            "长目标用 propose_goal 立项，人说准许后 grant_goal 才可跑 replay_frozen_execution 等重工具。"
+            "超预算或空转会暂停目标，人说继续后再 resume_goal。短问答不要立项。"
+            "会话目标准许不能开主网、不能改停机限额、不能替外环准许递归自我改进。\n"
             "闲聊、不查不改就能答的，直接回复。\n"
             "要查或要改状态时，先用 note_check 把这件事拆开：每件只写弄清或动手，不要事先排工具。\n"
             "弄清是 note_evidence 写下要核对的点，再用 overview、get_asteroid 这些现成工具读，然后 note_reading 解释。"
@@ -1503,12 +1591,14 @@ class PulseAgent:
             "外环目标只有一个：优化量化策略，在模拟实盘里得到收益。"
             "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
             "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。衰减监控走 monitor_decay，默认两周，到期才跑，只告警。\n"
-            "人要说从冻结时点重跑、重放分钟或第二沙箱重跑时，调用 replay_frozen_execution。不要改冻结时点，也不要用 advance_second_sandbox 把研究日线往前推。没有那段已收完的分钟，就不能当成已经重跑。\n"
+            "人要说从冻结时点重跑、重放分钟或第二沙箱重跑时，先 propose_goal；准许后且目标 running 才调用 replay_frozen_execution。"
+            "不要改冻结时点，也不要用 advance_second_sandbox 把研究日线往前推。没有那段已收完的分钟，就不能当成已经重跑。\n"
             "实时行情长连接须用户显式 start_quote_stream / stop_quote_stream。估计、报备、晋级、增量加载、第二沙箱推进都不得自己打开订阅，也不得往短缓存写。\n"
             "不要把拧 memory_topk 当成进化。停机、限额、主网、下单不走执行，调用也会被拒。\n"
             f"{capacity_text}"
             f"{summary_text}"
             f"{unfinished_text}"
+            f"{goal_text}"
             f"当前对准的小行星：{focus}。\n"
             f"小行星目录：\n{catalog}\n"
             f"钉住的调教：\n{coaching_block}\n"
@@ -1656,6 +1746,33 @@ class PulseAgent:
         if tool_calls:
             message["tool_calls"] = [tool_calls[idx] for idx in sorted(tool_calls)]
         yield {"type": "message", "message": message}
+
+
+def _goal_prompt(goal: dict[str, Any] | None) -> str:
+    if not isinstance(goal, dict) or not goal.get("text"):
+        return "当前会话目标：无。短问答不必立项。\n"
+    status = str(goal.get("status") or "")
+    label = {
+        "proposed": "待准许",
+        "running": "运行中",
+        "paused": "已暂停",
+        "done": "已完成",
+    }.get(status, status or "?")
+    lines = [f"当前会话目标（{label}）：{goal.get('text')}"]
+    if status == "proposed":
+        lines.append("等人说准许后才可调重工具。")
+    elif status == "paused":
+        lines.append("等人说继续后再跑。")
+    elif status == "running":
+        lines.append("可调已立项的重工具；超预算会暂停。")
+    checkpoint = goal.get("checkpoint") if isinstance(goal.get("checkpoint"), dict) else None
+    if checkpoint:
+        tool = str(checkpoint.get("tool") or "").strip()
+        progress = str(checkpoint.get("progress") or checkpoint.get("note") or "").strip()
+        bits = [part for part in (tool, progress) if part]
+        if bits:
+            lines.append("检查点：" + " · ".join(bits))
+    return "\n".join(lines) + "\n"
 
 
 def _parse_call(call: dict[str, Any]) -> tuple[str, dict[str, Any], str]:

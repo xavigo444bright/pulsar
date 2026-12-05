@@ -341,6 +341,63 @@ def _two_minutes(fill_open: float):
     return signal, fill, bars
 
 
+def test_off_screen_holding_is_flattened_and_not_reopened(tmp_path: Path, monkeypatch):
+    daily = _daily(date(2021, 11, 16), 1827, close=100.0)
+    store = TapeStore(tmp_path, "ibkr_equity")
+    store.save("AAA", "1d", daily, tape="ibkr")
+    store.save("WIDE", "1d", daily, tape="ibkr")
+    store.save("SPY", "1d", daily, tape="ibkr")
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "AAA"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    signal = datetime(2026, 12, 1, 10, 30, tzinfo=ET)
+    fill = signal + timedelta(minutes=1)
+    RealtimeCache(tmp_path).append(
+        "ibkr_equity",
+        "AAA",
+        "1m",
+        [_minute(signal, 108.0), _minute(fill, 110.0)],
+        "ibkr",
+    )
+    rt = _runtime(tmp_path)
+    _freeze(rt, "us_equity", monkeypatch)
+    rt.db.add_order(
+        {
+            "id": "wide-carry",
+            "market_id": "ibkr_equity",
+            "symbol": "WIDE",
+            "side": "buy",
+            "quantity": 3,
+            "price": 50.0,
+            "fee": 0.0,
+            "mode": "sim",
+            "ts": "2026-11-18T00:00:00+00:00",
+            "factor_id": "rsi14_mr",
+            "sleeve_id": "us_equity",
+            "asteroid_id": "ast_rsi14_mr_us_equity",
+            "tape": "ibkr",
+            "sandbox": "second",
+        }
+    )
+    out = rt.advance_second_sandbox(
+        asteroid_id="ast_rsi14_mr_us_equity",
+        now=datetime(2026, 12, 1, 16, 0, tzinfo=ET),
+        execution_minute=fill,
+    )
+    flat = [row for row in out["fills"] if row.get("reason") == "not_in_picks"]
+    assert flat
+    assert all(row.get("symbol") == "WIDE" for row in flat)
+    assert all(row.get("side") == "sell" for row in flat)
+    assert sum(float(row.get("quantity") or 0) for row in flat) == 3.0
+    assert not any(row.get("symbol") == "WIDE" and row.get("side") == "buy" for row in out["fills"])
+    opens = [row for row in out["fills"] if row.get("reason") == "signal"]
+    assert opens
+    assert all(row.get("symbol") == "AAA" for row in opens)
+
+
 def test_odd_lot_is_not_booked(tmp_path: Path, monkeypatch):
     _signal, fill, bars = _two_minutes(110.0)
     rt = _spy_minutes(tmp_path, monkeypatch, bars)

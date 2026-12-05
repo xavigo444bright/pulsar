@@ -1,7 +1,10 @@
 import inspect
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from pulsar.markets.minute_screen import (
+    _names,
     last_closed_minute,
     load_minute_screen,
     pull_closed_minute_bars,
@@ -258,6 +261,39 @@ def test_long_hole_is_recorded_once_and_not_filled(tmp_path):
     assert int(out["gaps"][0]["n"]) > 24 * 60
 
 
+def test_hyphen_share_class_keeps_listing_form_for_cache_and_fetch(tmp_path, monkeypatch):
+    TapeStore(tmp_path, "ibkr_equity").save("BRK-B", "1d", _daily(date(2018, 1, 1), 210), tape="ibkr")
+    TapeStore(tmp_path, "ibkr_equity").save("AAA", "1d", _daily(date(2018, 1, 1), 210), tape="ibkr")
+    assert _names(["BRK-A", "BRK-B", "BRKB", "BRKA", "AAA"]) == ["BRK-A", "BRK-B", "AAA"]
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "BRK-B"}, {"symbol": "AAA"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    saved = record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    assert saved["symbols"] == ["BRK-B", "AAA"]
+    seen: list[str] = []
+
+    def fetch(symbol, *, timeframe, since, end):
+        seen.append(symbol)
+        return [_minute(10, 0, close=12)]
+
+    pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=datetime(2026, 12, 1, 10, 5, tzinfo=timezone.utc),
+        fetch=fetch,
+    )
+    assert seen == ["BRK-B", "AAA"]
+    packed = RealtimeCache(tmp_path).load("ibkr_equity", "BRK-B", "1m")
+    assert packed is not None
+    assert RealtimeCache(tmp_path).load("ibkr_equity", "BRKB", "1m") is None
+    path = RealtimeCache(tmp_path).path_for("ibkr_equity", "BRK-B", "1m")
+    assert path is not None
+    assert "BRK-B_1m" in path.name
+
+
 def test_default_pull_asks_for_one_minute_without_opening_a_channel(tmp_path, monkeypatch):
     TapeStore(tmp_path, "ibkr_equity").save("AAA", "1d", _daily(date(2018, 1, 1), 210), tape="ibkr")
     TapeStore(tmp_path, "binance_spot").save(
@@ -340,6 +376,17 @@ def test_watchlist_hour_fetch_stays_hourly():
     assert minute["barSizeSetting"] == "1 min"
     assert minute["durationStr"] == "1 D"
     assert minute["endDateTime"] == ""
+    minute_day = ibkr_history_request("1m", 5000, end=date(2026, 11, 20))
+    assert minute_day["barSizeSetting"] == "1 min"
+    assert minute_day["durationStr"] == "1 D"
+    assert minute_day["endDateTime"] == "20261120 16:00:00"
+    minute_ts = ibkr_history_request(
+        "1m",
+        5000,
+        end=datetime(2026, 12, 1, 15, 4, tzinfo=timezone.utc),
+    )
+    assert minute_ts["durationStr"] == "1 D"
+    assert minute_ts["endDateTime"] == "20261201 10:04:00"
     assert ibkr_history_request("15m", 10)["barSizeSetting"] == "1 day"
 
 
@@ -511,6 +558,64 @@ def test_empty_pick_list_does_not_keep_a_held_name(tmp_path: Path):
     disk = load_minute_screen(tmp_path, "us_equity", "rsi14_mr")
     assert disk is not None
     assert disk["symbols"] == []
+
+
+def test_ibkr_minute_pull_loops_gap_days_and_skips_cached(tmp_path: Path, monkeypatch):
+    _equity_names(tmp_path, ["CLX", "ZZZ"])
+    calls: list[dict] = []
+    notes: list[str] = []
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "CLX"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    saved = record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    assert saved["symbols"] == ["CLX"]
+    seeded = [
+        Bar(
+            ts=datetime(2026, 11, 20, 15, 0, tzinfo=ZoneInfo("America/New_York")),
+            open=10,
+            high=11,
+            low=9,
+            close=10,
+            volume=1,
+        )
+    ]
+    RealtimeCache(tmp_path).append("ibkr_equity", "CLX", "1m", seeded, "ibkr")
+
+    def fetch(symbol, *, timeframe, since, end):
+        calls.append({"symbol": symbol, "timeframe": timeframe, "since": since, "end": end})
+        assert symbol == "CLX"
+        assert timeframe == "1m"
+        day = end.astimezone(ZoneInfo("America/New_York")).date()
+        if day == date(2026, 11, 23):
+            raise ConnectionError("down")
+        ts = datetime(day.year, day.month, day.day, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+        return [_px(ts, close=12)]
+
+    out = pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=datetime(2026, 11, 24, 12, 0, tzinfo=ZoneInfo("America/New_York")),
+        since=datetime(2026, 11, 20, 9, 30, tzinfo=ZoneInfo("America/New_York")),
+        fetch=fetch,
+        on_progress=notes.append,
+    )
+
+    ends = [row["end"].astimezone(ZoneInfo("America/New_York")).date() for row in calls]
+    assert "ZZZ" not in {row["symbol"] for row in calls}
+    assert date(2026, 11, 20) not in ends
+    assert ends == [date(2026, 11, 23), date(2026, 11, 24)]
+    assert notes == ["CLX 补 11-23", "CLX 补 11-24"]
+    assert out["failed"] == [{"symbol": "CLX", "reason": "down"}]
+    assert any(row["symbol"] == "CLX" for row in out["gaps"])
+    packed = RealtimeCache(tmp_path).load("ibkr_equity", "CLX", "1m")
+    assert packed is not None
+    days = {bar.ts.astimezone(ZoneInfo("America/New_York")).date() for bar in packed["bars"]}
+    assert date(2026, 11, 20) in days
+    assert date(2026, 11, 23) not in days
+    assert date(2026, 11, 24) in days
 
 
 def test_public_fill_reads_signal_ts_only_when_it_was_stored(tmp_path: Path):

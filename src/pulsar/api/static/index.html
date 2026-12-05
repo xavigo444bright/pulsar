@@ -1027,6 +1027,112 @@
     html[data-mode="spinning"] .composer-chrome {
       margin-bottom: 6px;
     }
+
+    /* Session goal strip — Pulse only; detail progress stays in #thinking-row */
+    #pulse-goal {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-md);
+      margin: 0 0 8px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--color-border);
+      border-radius: var(--radius-control);
+      background: color-mix(in srgb, var(--white-100) 42%, transparent);
+      box-shadow: inset 1px 1px 0 var(--glass-spec);
+    }
+    #pulse-goal[hidden] { display: none !important; }
+    html[data-mode="spinning"] #pulse-goal { display: none !important; }
+    .pulse-goal-main {
+      min-width: 0;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .pulse-goal-kicker {
+      font: 600 12px/1.2 var(--font-sans);
+      color: var(--color-muted-foreground);
+      letter-spacing: 0.02em;
+    }
+    #pulse-goal-title {
+      margin: 0;
+      font: 600 14px/1.35 var(--font-sans);
+      color: var(--color-foreground);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    #pulse-goal-summary {
+      margin: 0;
+      font: 400 13px/1.4 var(--font-sans);
+      color: var(--creek-700);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #pulse-goal-summary[hidden] { display: none !important; }
+    .pulse-goal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+    .pulse-goal-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: var(--hit);
+      min-width: var(--hit);
+      padding: 0 var(--sheet-action-pad-x, 12px);
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      font: 600 14px/1 var(--font-sans);
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 62%, transparent);
+      box-shadow: inset 1px 1.5px 0 var(--glass-spec);
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out);
+    }
+    .pulse-goal-btn:hover,
+    .pulse-goal-btn:focus-visible {
+      color: var(--color-foreground);
+      border-color: var(--creek-500);
+      background: color-mix(in srgb, var(--creek-400) 18%, var(--white-100));
+    }
+    .pulse-goal-btn.is-primary {
+      border-color: transparent;
+      color: var(--color-on-cta);
+      background: var(--creek-700);
+      box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--caustic) 35%, transparent),
+        0 6px 16px color-mix(in srgb, var(--creek-700) 22%, transparent);
+    }
+    .pulse-goal-btn.is-primary:hover,
+    .pulse-goal-btn.is-primary:focus-visible {
+      color: var(--color-on-cta);
+      background: var(--creek-800);
+      border-color: transparent;
+    }
+    .pulse-goal-btn.is-ghost {
+      color: var(--color-muted-foreground);
+      background: transparent;
+      box-shadow: none;
+    }
+    .pulse-goal-btn[hidden] { display: none !important; }
+    .pulse-goal-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    /* Visibility contract: JS sets button[hidden] from data-state
+       proposed → grant+clear · running → pause+clear · paused → resume+clear · done/none → strip hidden */
     #pulse-model {
       order: 1;
       flex: 0 1 auto;
@@ -3912,6 +4018,13 @@
         --pulse-context-well: var(--color-surface);
         background: transparent;
       }
+      #pulse-goal,
+      .pulse-goal-btn:not(.is-primary):not(.is-ghost) {
+        background: var(--color-surface);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
+      }
       #pulse-sessions,
       html[data-mode="pulse"].is-empty #pulse-sessions.is-open,
       #pulse-self-improve,
@@ -4099,6 +4212,19 @@
           </div>
           <button type="button" id="pulse-self-improve" aria-haspopup="dialog" aria-controls="self-improve-dialog" aria-label="唤醒递归自我改进，不会打开主网" title="唤醒不会打开主网">唤醒递归自我改进</button>
           <button type="button" id="pulse-quote-stream" aria-pressed="false" aria-label="只订关注名单，写入短缓存，不会改研究档案，不会打开主网" title="只订关注名单，写入短缓存，不会改研究档案，不会打开主网">实时行情</button>
+        </div>
+        <div id="pulse-goal" class="pulse-goal" hidden data-state="" aria-live="polite" aria-label="本会话目标 · 准许只开本会话长跑，不会打开主网">
+          <div class="pulse-goal-main">
+            <span class="pulse-goal-kicker">目标</span>
+            <p id="pulse-goal-title"></p>
+            <p id="pulse-goal-summary" hidden></p>
+          </div>
+          <div class="pulse-goal-actions" role="group" aria-label="目标操作">
+            <button type="button" id="pulse-goal-grant" class="pulse-goal-btn is-primary" data-action="grant" hidden title="准许只开本会话长跑，不会打开主网">准许</button>
+            <button type="button" id="pulse-goal-resume" class="pulse-goal-btn is-primary" data-action="resume" hidden title="继续本会话长跑，不会打开主网">继续</button>
+            <button type="button" id="pulse-goal-pause" class="pulse-goal-btn" data-action="pause" hidden>暂停</button>
+            <button type="button" id="pulse-goal-clear" class="pulse-goal-btn is-ghost" data-action="clear" hidden>清除</button>
+          </div>
         </div>
         <div class="composer-status" id="composer-status">
           <div class="asteroid-target" id="asteroid-target" hidden></div>
@@ -4478,6 +4604,13 @@
     const sendEl = document.getElementById("send");
     const sendAbortEl = document.getElementById("send-abort");
     const composerEl = document.getElementById("composer");
+    const pulseGoalEl = document.getElementById("pulse-goal");
+    const pulseGoalTitleEl = document.getElementById("pulse-goal-title");
+    const pulseGoalSummaryEl = document.getElementById("pulse-goal-summary");
+    const pulseGoalGrantEl = document.getElementById("pulse-goal-grant");
+    const pulseGoalResumeEl = document.getElementById("pulse-goal-resume");
+    const pulseGoalPauseEl = document.getElementById("pulse-goal-pause");
+    const pulseGoalClearEl = document.getElementById("pulse-goal-clear");
     const killDialog = document.getElementById("kill-dialog");
     const asteroidDialog = document.getElementById("asteroid-dialog");
     const pulseAsteroidsEl = document.getElementById("pulse-asteroids");
@@ -6455,8 +6588,10 @@
           body: JSON.stringify({ model: (document.getElementById("pulse-model") || {}).value || undefined }),
         })).json();
         currentSessionId = (data.session && data.session.id) || "";
+        setPulseGoal({ status: "cleared" });
       } catch (err) {
         currentSessionId = "";
+        setPulseGoal({ status: "cleared" });
       }
       logEl.innerHTML = "";
       if (currentSessionId) localStorage.setItem(SESSION_CUR, currentSessionId);
@@ -6480,6 +6615,8 @@
         pulseMemories = data.memories || pulseMemories;
         paintPulseModel(lastOverview);
         paintPulseContext(data.context);
+        if (data.session_goal) setPulseGoal(data.session_goal);
+        else setPulseGoal({ status: "cleared" });
       } catch (err) {
         return;
       }
@@ -6497,6 +6634,8 @@
             replayMessages(data.messages || []);
             pulseMemories = data.memories || pulseMemories;
             paintPulseContext(data.context);
+            if (data.session_goal) setPulseGoal(data.session_goal);
+            else setPulseGoal({ status: "cleared" });
           }
         } catch (err) {}
       } else {
@@ -6504,6 +6643,7 @@
         localStorage.removeItem(SESSION_CUR);
         logEl.innerHTML = "";
         updateEmpty();
+        setPulseGoal({ status: "cleared" });
       }
       paintSessions();
     }
@@ -7005,6 +7145,109 @@
         if (spin) spin.remove();
       }
     }
+
+    const GOAL_STATE_ZH = {
+      proposed: "待准许",
+      running: "进行中",
+      paused: "已暂停",
+      done: "已完成",
+      cleared: "已清除",
+    };
+    let sessionGoalId = "";
+    /** Paint `#pulse-goal` from SSE / overview.session_goal / session goal actions. */
+    function setPulseGoal(goal) {
+      if (!pulseGoalEl) return;
+      const status = String((goal && (goal.status || goal.state)) || "").trim();
+      const hide = !goal || !status || status === "done" || status === "cleared";
+      if (hide) {
+        pulseGoalEl.hidden = true;
+        pulseGoalEl.dataset.state = "";
+        sessionGoalId = "";
+        if (pulseGoalTitleEl) pulseGoalTitleEl.textContent = "";
+        if (pulseGoalSummaryEl) {
+          pulseGoalSummaryEl.textContent = "";
+          pulseGoalSummaryEl.hidden = true;
+        }
+        [pulseGoalGrantEl, pulseGoalResumeEl, pulseGoalPauseEl, pulseGoalClearEl].forEach((btn) => {
+          if (btn) btn.hidden = true;
+        });
+        return;
+      }
+      sessionGoalId = String(goal.id || sessionGoalId || "");
+      const title = String(goal.title || goal.goal || "").trim();
+      let summary = String(goal.summary || goal.progress_text || "").trim();
+      if (!summary && status === "proposed") summary = "准许后才会接着跑";
+      pulseGoalEl.hidden = false;
+      pulseGoalEl.dataset.state = status;
+      pulseGoalEl.setAttribute(
+        "aria-label",
+        `本会话目标 · ${GOAL_STATE_ZH[status] || status} · 准许只开本会话长跑，不会打开主网`
+      );
+      if (pulseGoalTitleEl) pulseGoalTitleEl.textContent = title;
+      if (pulseGoalSummaryEl) {
+        pulseGoalSummaryEl.textContent = summary;
+        pulseGoalSummaryEl.hidden = !summary;
+      }
+      if (pulseGoalGrantEl) pulseGoalGrantEl.hidden = status !== "proposed";
+      if (pulseGoalResumeEl) pulseGoalResumeEl.hidden = status !== "paused";
+      if (pulseGoalPauseEl) pulseGoalPauseEl.hidden = status !== "running";
+      if (pulseGoalClearEl) pulseGoalClearEl.hidden = !(status === "proposed" || status === "running" || status === "paused");
+    }
+    function syncPulseGoalSummary(text) {
+      if (!pulseGoalEl || pulseGoalEl.hidden || pulseGoalEl.dataset.state !== "running") return;
+      const line = String(text || "").trim();
+      if (!line || !pulseGoalSummaryEl) return;
+      pulseGoalSummaryEl.textContent = line;
+      pulseGoalSummaryEl.hidden = false;
+    }
+    function dispatchGoalAction(action) {
+      document.dispatchEvent(new CustomEvent("pulsar:goal-" + action, {
+        detail: { goal_id: sessionGoalId || null, live: false, action },
+      }));
+    }
+    function setGoalButtonsBusy(busy) {
+      [pulseGoalGrantEl, pulseGoalResumeEl, pulseGoalPauseEl, pulseGoalClearEl].forEach((btn) => {
+        if (!btn) return;
+        btn.disabled = !!busy;
+        if (busy) btn.setAttribute("aria-busy", "true");
+        else btn.removeAttribute("aria-busy");
+      });
+    }
+    async function postGoalAction(action) {
+      if (!currentSessionId || !action) return;
+      dispatchGoalAction(action);
+      setGoalButtonsBusy(true);
+      try {
+        const res = await fetch(
+          API + "/v1/sessions/" + encodeURIComponent(currentSessionId) + "/goal/" + encodeURIComponent(action),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ live: false }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const detail = (data && (data.detail || data.reason)) || ("HTTP " + res.status);
+          add("bot", "目标操作没做成：" + detail);
+          const refresh = await fetch(
+            API + "/v1/sessions/" + encodeURIComponent(currentSessionId) + "/goal"
+          ).then((r) => r.json()).catch(() => null);
+          if (refresh && (refresh.session_goal || refresh.goal)) setPulseGoal(refresh.session_goal || refresh.goal);
+          else if (refresh && refresh.session_goal == null) setPulseGoal({ status: "cleared" });
+          return;
+        }
+        if (action === "clear" || (data.goal && data.goal.status === "cleared") || data.goal == null) {
+          setPulseGoal(data.goal || { status: "cleared", id: currentSessionId });
+        } else {
+          setPulseGoal(data.session_goal || data.goal);
+        }
+      } catch (err) {
+        add("bot", "目标操作没连上服务。");
+      } finally {
+        setGoalButtonsBusy(false);
+      }
+    }
     function revealThinking() {
       const details = thinkingDetails();
       if (details) details.open = true;
@@ -7055,6 +7298,7 @@
       const nameZh = tool ? (TOOL_ZH[tool] || tool) : "";
       line.textContent = nameZh && detail ? (nameZh + " · " + detail) : (detail || nameZh);
       setThinkingPhase("running");
+      syncPulseGoalSummary(line.textContent);
       revealThinking();
       logEl.scrollTop = logEl.scrollHeight;
     }
@@ -7125,7 +7369,11 @@
           else if (ev.type === "progress") appendThoughtProgress(ev);
           else if (ev.type === "stall") appendThoughtStall(ev);
           else if (ev.type === "fail") appendThoughtFail(ev);
-          else if (ev.type === "done") result = ev.result || {};
+          else if (ev.type === "goal") setPulseGoal(ev);
+          else if (ev.type === "done") {
+            result = ev.result || {};
+            if (result.goal || (ev.goal)) setPulseGoal(result.goal || ev.goal);
+          }
           else if (ev.type === "error") throw new Error(ev.text || "chat error");
         }
       }
@@ -7897,7 +8145,10 @@
         renderAsteroidTarget(lastOverview);
       }).catch(() => {});
       try {
-        const ov = await (await fetch(API + "/v1/overview")).json();
+        const ovUrl = currentSessionId
+          ? (API + "/v1/overview?session_id=" + encodeURIComponent(currentSessionId))
+          : (API + "/v1/overview");
+        const ov = await (await fetch(ovUrl)).json();
         lastOverview = ov;
         if (ov.ui && Array.isArray(ov.ui.modes) && ov.ui.modes.length) {
           /* parent may publish modes; UI still only morphs pulse|spinning */
@@ -7906,6 +8157,16 @@
         renderSpinning(ov);
         paintPulseModel(ov);
         paintPulseContext((ov && ov.context) || {});
+        if (ov.session_goal) setPulseGoal(ov.session_goal);
+        else if (currentSessionId) {
+          try {
+            const g = await (await fetch(API + "/v1/sessions/" + encodeURIComponent(currentSessionId) + "/goal")).json();
+            if (g && (g.session_goal || g.goal)) setPulseGoal(g.session_goal || g.goal);
+            else setPulseGoal({ status: "cleared" });
+          } catch (err) {}
+        } else {
+          setPulseGoal({ status: "cleared" });
+        }
         loadQuoteStream();
         syncSelectedFromOverview(ov);
         syncCurrencyButtons();
@@ -7981,11 +8242,13 @@
             if (step.kind === "thought") appendThought(step.text);
             else if (step.name) appendThoughtTool(step.name);
           });
+          if (data.goal || data.session_goal) setPulseGoal(data.goal || data.session_goal);
         }
         const thinking = takeThinkingDetails();
         const who = data.model && data.model !== "rules" ? data.model + "\n" : "";
         add("bot", who + (data.reply || JSON.stringify(data)), data.tool, data.data, { thinking });
         if (data.context) paintPulseContext(data.context);
+        if (data.goal || data.session_goal) setPulseGoal(data.goal || data.session_goal);
         if (data.session_id) {
           currentSessionId = data.session_id;
           localStorage.setItem(SESSION_CUR, currentSessionId);
@@ -8706,6 +8969,15 @@
     document.getElementById("pulse-self-improve").addEventListener("click", openSelfImprove);
     const quoteStreamEl = quoteStreamButton();
     if (quoteStreamEl) quoteStreamEl.addEventListener("click", toggleQuoteStream);
+    if (pulseGoalEl) {
+      pulseGoalEl.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
+        if (!btn || !pulseGoalEl.contains(btn) || btn.disabled) return;
+        const action = btn.getAttribute("data-action");
+        if (!action) return;
+        postGoalAction(action);
+      });
+    }
     document.getElementById("self-improve-status").addEventListener("click", openSelfImprove);
     document.getElementById("self-improve-cancel").addEventListener("click", closeSelfImprove);
     document.getElementById("self-improve-grant").addEventListener("click", async () => {

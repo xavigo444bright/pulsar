@@ -844,6 +844,26 @@ def ibkr_end_datetime(end: date | datetime | str | None) -> str:
     return f"{day:%Y%m%d} 16:00:00"
 
 
+def ibkr_minute_end_datetime(end: date | datetime | str | None) -> str:
+    """1 分钟历史的截止时刻。有具体时点用时点；只有日期用美东收盘。空串表示此刻。"""
+
+    if end is None or end == "":
+        return ""
+    if isinstance(end, datetime):
+        moment = end if end.tzinfo is not None else end.replace(tzinfo=timezone.utc)
+        try:
+            from zoneinfo import ZoneInfo
+
+            local = moment.astimezone(ZoneInfo("America/New_York"))
+        except Exception:  # noqa: BLE001
+            local = moment.astimezone(timezone.utc)
+        return f"{local:%Y%m%d %H:%M:%S}"
+    day = parse_bar_day(end)
+    if day is None:
+        return ""
+    return f"{day:%Y%m%d} 16:00:00"
+
+
 def ibkr_looks_disconnected(exc: BaseException) -> bool:
     """True when TWS dropped, not when a single contract has no bars."""
 
@@ -895,22 +915,29 @@ def ibkr_history_request(
     end_day = parse_bar_day(end)
     if minute:
         duration = "1 D"
+        end_text = ibkr_minute_end_datetime(end)
     elif daily and since_day is not None:
         duration = ibkr_gap_duration(since_day, end_day) if end_day is not None else "1 M"
+        end_text = ibkr_end_datetime(end_day)
     elif daily:
         duration = ibkr_daily_duration(want)
+        end_text = ibkr_end_datetime(end_day)
     elif want < 120:
         duration = "5 D"
+        end_text = ""
     elif want < 400:
         duration = "2 M"
+        end_text = ""
     elif want < 900:
         duration = "6 M"
+        end_text = ""
     else:
         duration = "1 Y"
+        end_text = ""
     return {
         "barSizeSetting": size,
         "durationStr": duration,
-        "endDateTime": ibkr_end_datetime(end_day) if daily else "",
+        "endDateTime": end_text,
         "useRTH": True if daily else False,
         "whatToShow": "TRADES",
         "formatDate": 1,

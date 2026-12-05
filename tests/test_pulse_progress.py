@@ -163,6 +163,8 @@ def test_rules_replay_stream_includes_progress(tmp_path: Path):
         pulsar_sentiment=False,
     )
     rt = build_runtime(settings, db_path=settings.pulsar_db_path)
+    list(rt._rule_chat_events("从冻结时点重跑"))
+    list(rt._rule_chat_events("准许"))
     events = list(rt._rule_chat_events("从冻结时点重跑"))
     kinds = [ev.get("type") for ev in events]
     assert "tool" in kinds

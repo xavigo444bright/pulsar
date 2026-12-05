@@ -133,19 +133,40 @@ def load_hyphen_share_classes(data_dir: Path | None = None) -> dict[str, dict[st
     return dict(rows)
 
 
+def listing_symbol_for(symbol: str, data_dir: Path | None = None) -> str:
+    """名单写法。连字符类股保留连字符；BRKB 收成 BRK-B。"""
+
+    name = str(symbol or "").strip().upper()
+    if not name:
+        return ""
+    cleaned = "".join(ch for ch in name if ch.isalnum() or ch == "-").strip("-")
+    if not cleaned:
+        return ""
+    rows = load_hyphen_share_classes(data_dir)
+    if cleaned in rows:
+        return cleaned
+    compact = "".join(ch for ch in cleaned if ch.isalnum())
+    for key in rows:
+        if "".join(ch for ch in key if ch.isalnum()) == compact:
+            return key
+    return cleaned
+
+
 def ibkr_symbol_for(symbol: str, data_dir: Path | None = None) -> str:
     name = str(symbol or "").strip().upper()
     if not name:
         return ""
-    hyphen = load_hyphen_share_classes(data_dir).get(name)
+    listing = listing_symbol_for(name, data_dir)
+    hyphen = load_hyphen_share_classes(data_dir).get(listing)
     if hyphen and hyphen.get("ibkr_symbol"):
         return str(hyphen["ibkr_symbol"])
-    mapped = IBKR_SYMBOL.get(name)
+    compact = "".join(ch for ch in listing if ch.isalnum())
+    mapped = IBKR_SYMBOL.get(listing) or IBKR_SYMBOL.get(compact) or IBKR_SYMBOL.get(name)
     if mapped:
         return mapped
-    if "-" in name:
-        return name.replace("-", " ")
-    return name
+    if "-" in listing:
+        return listing.replace("-", " ")
+    return listing
 
 
 def is_excluded_share(symbol: str, notes: str, data_dir: Path | None = None) -> bool:

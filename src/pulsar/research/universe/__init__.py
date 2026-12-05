@@ -6,6 +6,7 @@ indicator is RS Index(14).
 
 from pulsar.research.universe.membership import (
     ibkr_symbol_for,
+    listing_symbol_for,
     load_membership_instruments,
     membership_dir,
     membership_stats,
@@ -26,6 +27,7 @@ __all__ = [
     "equity_quote_specs",
     "ibkr_symbol_for",
     "known_members",
+    "listing_symbol_for",
     "load_membership_instruments",
     "member_for_symbol",
     "membership_dir",

@@ -134,11 +134,19 @@ def test_hyphen_common_shares_included_preferreds_excluded():
     assert "BBBYW" not in now
     assert ibkr_symbol_for("BRK-B") == "BRK B"
     assert ibkr_symbol_for("BRK-A") == "BRK A"
+    assert ibkr_symbol_for("BRKB") == "BRK B"
+    assert ibkr_symbol_for("BRKA") == "BRK A"
+    from pulsar.research.universe.membership import listing_symbol_for
+
+    assert listing_symbol_for("BRKB") == "BRK-B"
+    assert listing_symbol_for("BRKA") == "BRK-A"
+    assert listing_symbol_for("BRK-B") == "BRK-B"
     brk_b = equity_quote_specs("BRK-B", as_of="2026-11-14")
     assert brk_b[0]["ibkr_symbol"] == "BRK B"
     plan = ibkr_equity_qualify_plan("BRK-B", as_of="2026-11-14")
     assert plan[0][0] == "BRK B"
     assert plan[0][0] != "BRK-B"
+    assert ibkr_equity_qualify_plan("BRKB", as_of="2026-11-14")[0][0] == "BRK B"
 
 
 def test_watchlist_and_spy_listing_and_dataset_end_unchanged():

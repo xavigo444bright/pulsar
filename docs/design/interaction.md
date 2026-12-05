@@ -27,6 +27,9 @@
    │     数组空 / 缺字段：什么都不加
    └ 有对话：线程（回复 + 线程内事实卡）
       └ 底部停靠玻璃输入
+         ├ #pulse-goal 目标常驻条（有目标才出现；不是第二仪表盘）
+         │    目标标题 + 一行进度摘要 + 按状态显隐：准许 / 继续 / 暂停 / 清除
+         │    细部进度 / 还在跑 / 停住仍走 #thinking-row，不另造进度面板
          ├ 若已对准：一枚可取消的「对准 {name}」标记（不是建议芯片）
          └ 输入 + 发送
             等待时：#send 换成旋转脉冲星；旁边出现溪水 ghost「中止」
@@ -142,6 +145,48 @@
 长任务（如分钟重放十几二十分钟）必须靠 thinking 块内的 progress / stall 让人看见还在跑；禁止另开仪表盘进度条，禁止把卡住做成第 3 步空转硬停产品逻辑（那是别轮）。
 
 `prefers-reduced-motion`：束不转，脉冲星静帧仍在，「思考中/执行中/已停住」仍可点；进度行前导点不呼吸。`prefers-reduced-transparency`：composer 玻璃与等待中的 #thinking-row 变实色。
+
+### 1b. 目标常驻（脉冲 · 会话长跑）
+
+本会话可挂一条长跑目标（研究计划、多步对照等）。条贴在 composer 玻璃里，**不是**模块网格、不是第二仪表盘、不是递归自我改进对话框。细部心跳仍只走 `#thinking-row` 的 progress / stall / fail。
+
+```
+代理报备目标（或人说清长跑意图）
+  → #pulse-goal 揭开；data-state=proposed
+  → 标题写目标短句；进度摘要可空或写「准许后才会接着跑」
+  → 动作：准许 · 清除（继续 / 暂停 隐藏）
+  → 人点「准许」→ 派发 pulsar:goal-grant（本会话长跑开/续；detail.live === false）
+       不暗示开主网；文案永远是「准许」，不要写 Allow / 批准主网
+  → 开工后 data-state=running
+       显示一行进度摘要（最新 progress 短句或 goal.summary）
+       动作：暂停 · 清除
+  → 人点「暂停」→ pulsar:goal-pause → data-state=paused
+       可保留上次进度摘要
+       动作：继续 · 清除
+  → 人点「继续」→ pulsar:goal-resume → 回到 running
+  → 人点「清除」→ pulsar:goal-clear → 卸目标；条 hidden / 收起
+  → 自然完成 data-state=done → 条 hidden / 收起（可先闪一句「已完成」再收，≤1.2s；减少动态则立刻收）
+  → 无目标：#pulse-goal 保持 hidden
+```
+
+| `data-state` | 条 | 进度摘要 | 可见按钮 |
+| --- | --- | --- | --- |
+| （无 / 空） | `hidden` | — | — |
+| `proposed` | 显示 | 可选「准许后才会接着跑」 | **准许** · **清除** |
+| `running` | 显示 | 必显一行最新摘要 | **暂停** · **清除** |
+| `paused` | 显示 | 可显上次摘要 | **继续** · **清除** |
+| `done` | 收起 / `hidden` | — | — |
+
+分工：
+
+| 表面 | 负责 | 禁止 |
+| --- | --- | --- |
+| `#pulse-goal` | 目标标题、一行摘要、准许/继续/暂停/清除 | 进度条轨道、工具列表、三资产线、开主网、Allow 文案 |
+| `#thinking-row` | 想 / 做 / progress / stall / fail 时间线 | 被目标条替代；另造第二套进度面板 |
+
+自转：`#pulse-goal` `display: none`（小 Pulse 窗不挂长跑条；要管目标先回脉冲）。
+
+焦点：条出现时焦点仍留在输入框；按钮命中 ≥44px。清除不必二次确认（人可再报备）。准许 / 继续 / 暂停 忙碌时 `disabled` + `aria-busy`，不要换成胡椒色。
 
 ### 2. 解释未晋升
 
@@ -747,6 +792,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 - `#send` 内 `.send-label` 隐藏、`.send-pulsar` 显示。发送键不抢焦点、不褪成 disabled 淡片。
 - `#send-abort` 去掉 `hidden`，CSS 才显示「中止」。
 - 线程 `details.thinking#thinking-row.is-thinking`：summary 可见「思考中」→「执行中」→（失败）「已停住」，默认折叠。`.thinking-body` 收想/做/进度/还在跑/停住原因，不收 JSON。
+- 有会话长跑时 `#pulse-goal` 常驻在 composer 内：一行摘要跟着最新 progress；细部仍只在 thinking。不要另开仪表盘进度条。
 - 刷新 overview 每 8s，不打断正在输入。
 
 ### 玻璃（不是用户设置）
@@ -787,8 +833,9 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 - 装饰光斑 / 色点：`aria-hidden="true"`。
 - 停机对话框：`role="alertdialog"`，Esc / 取消关闭，破坏性靠右。
 - 递归自我改进对话框：`role="dialog"`，Esc / 取消 / 遮罩关闭。准许开工靠右，溪水填充，不是灯笼椒。`#self-improve-live` disabled，不进 Tab。定时开关 / 间隔 / 已授权范围内开工 / 暂停 / 停这一轮 / 看简报命中 ≥44px。焦点顺序：标题 → 看简报 → 清单与报价 → 权限 → 定时条 → 待准许名单 → 暂停 / 停这一轮 → 取消 → 准许开工。
+- `#pulse-goal`：`aria-live="polite"`；`aria-label` 含「本会话目标」与状态中文，并写明「准许只开本会话长跑，不会打开主网」。按钮命中 ≥44px。按 `data-state` 显隐，隐藏钮不进 Tab（`hidden`）。自转整条 `display: none`。
 - RSI：轨道旁必须有「RSI(周期) 值 · 超卖/中性/超买」文本。
-- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
+- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈；`done` 收目标条立刻收。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-goal`、`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
 - `.send-pulsar` / `.pulse-spin` 装饰 `aria-hidden`。忙碌态用 `aria-busy`。可见标签是 `.thinking-label` 当前态（思考中 / 执行中 / 已停住 / 思考）；原生 `details/summary` 宣布展开/折叠。`.thinking-stall` / `.thinking-fail` 用可见文字，不只靠颜色。
 - 命中区 ≥ 44px。焦点环 2px 偏移，对比 ≥ 3:1。
 
@@ -818,6 +865,13 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 思考·进度 | {短说明}（.thinking-progress；字段来自 progress 事件，不写死模型回复模板） |
 | 思考·还在跑 | 还在跑，暂时没有新输出（.thinking-stall；可用事件 text 覆盖） |
 | 思考·停住 | 停住：{原因}（.thinking-fail；原因来自 fail.text） |
+| 目标条 kicker | 目标 |
+| 目标·待准许摘要 | 准许后才会接着跑（可选；`proposed`） |
+| 目标·准许 | 准许（本会话长跑开/续；不会打开主网。禁止 Allow / 批准主网） |
+| 目标·继续 | 继续 |
+| 目标·暂停 | 暂停 |
+| 目标·清除 | 清除 |
+| 目标·aria | 本会话目标 · {状态中文} · 准许只开本会话长跑，不会打开主网 |
 | 展开 | 展开到脉冲 Pulse |
 | 币种 | 脉冲与自转：顶栏下玻璃簇 $ / ¥ |
 | 资产线 | BTC 现货 / 美股 / 美股期货（下挂 `crypto_spot` 等 id，muted） |
@@ -975,11 +1029,33 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | --- | --- | --- |
 | `thought` | 追加文本到 `.thinking-body` | 已有；`data-phase=thinking`（若尚未 running） |
 | `tool` | `.thinking-tool`「调用 {中文名}」 | 已有；切 `running` |
-| `progress` | `.thinking-progress`（`data-tool` 就地改写） | 长工具心跳；文案用 `text`（可拼 `name`）；切 `running`；清掉 stall |
+| `progress` | `.thinking-progress`（`data-tool` 就地改写） | 长工具心跳；文案用 `text`（可拼 `name`）；切 `running`；清掉 stall；若本会话有目标，同步一行到 `#pulse-goal-summary`（不替代 thinking） |
 | `stall` | `.thinking-stall` 单行覆盖 | 默认「还在跑，暂时没有新输出」；可用 `text`；`data-phase=stalled`；强制展开 |
 | `fail` | `.thinking-fail`「停住：{text}」 | 切 `failed`；卸星；强制展开；只写一次 |
-| `done` | 收口挪进 `.bot` | label「思考」、折叠 |
+| `goal` | `#pulse-goal` 状态机 | 见下表；与 thinking 并行，不合并成仪表盘 |
+| `done` | 收口挪进 `.bot` | label「思考」、折叠；若附带 `goal.status=done` 则收起目标条 |
 | `error` | 抛错 → 机器人错误泡 | 与现网一致 |
+
+**`goal` SSE / 快照字段（期望；不改晋升数学、不开主网）**
+
+| 字段 | 类型 | 用途 |
+| --- | --- | --- |
+| `type` | `"goal"` | SSE 事件名；也可嵌在 `done.data.goal` / overview |
+| `id` | string | 本会话目标 id；清除后作废 |
+| `status` | `proposed` \| `running` \| `paused` \| `done` \| `cleared` | → `#pulse-goal[data-state]`；`cleared`/`done` → `hidden` |
+| `title` 或 `goal` | string | `#pulse-goal-title`；≤80 字为人话短句 |
+| `summary` | string? | `#pulse-goal-summary` 一行；`running`/`paused` 用；`proposed` 可空或「准许后才会接着跑」 |
+| `progress_text` | string? | 与最新 `progress.text` 同义时可省；有则优先写入摘要 |
+| `updated_at` | string? | ISO；仅调试，界面不念 |
+
+前端动作（骨架 `data-action`；开发接线）：
+
+| 按钮 | `data-action` | 自定义事件 | 期望 |
+| --- | --- | --- | --- |
+| `#pulse-goal-grant` | `grant` | `pulsar:goal-grant` | `{goal_id, live:false}`；本会话长跑开/续 |
+| `#pulse-goal-resume` | `resume` | `pulsar:goal-resume` | `{goal_id, live:false}` |
+| `#pulse-goal-pause` | `pause` | `pulsar:goal-pause` | `{goal_id}` |
+| `#pulse-goal-clear` | `clear` | `pulsar:goal-clear` | `{goal_id}`；条收起 |
 
 脉冲用 `tool`+`data` 画线程内事实卡。调教从对话正向经验和调试过程摘取，自动进系统提示；界面不渲染列表，也不提供钉住 / 退役。若仍下发 `memory` 展示字段则忽略，不要铺进 composer。不要把原始 JSON 铺进气泡。不要提供从聊天打开 LIVE 的字段或按钮。
 
@@ -997,6 +1073,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `GET /v1/quote-stream` · `POST /v1/quote-stream/start` · `POST /v1/quote-stream/stop` | `#pulse-quote-stream` 读 `running`。只订关注名单，写短缓存。404 时保持未订，不编造活盘 |
 | `overview.quote_stream` | `{running, cache_last}`。总览文本用：开没开、短缓存续到哪。缺字段当没打开、短缓存为空。读总览不得打开订阅 |
 | `overview.context` / 聊天 `result.context` | `{used,budget,pressure,pressure_zh}` → `#pulse-context`。`pressure` = `ok`/`tight`/`full`；`pressure_zh` = 宽裕/偏紧/已满。缺字段保持 0% · 宽裕，不编造预算 |
+| `overview.session_goal` 或聊天 / SSE `goal` | `{id,status,title|goal,summary?}` → `#pulse-goal`。`status`=`proposed`/`running`/`paused`/`done`/`cleared`。缺字段保持条 `hidden`。准许只开本会话长跑，`live` 恒 false |
 | 调教（内核摘取） | 从对话正向经验和调试过程进系统提示。不要接 `#pulse-memory*`。`#pulse-session-search` 仍搜标题 / 摘要 |
 | `evaluations[].metrics.equity_curve` | 回测「这颗」曲线。只在 `GET /v1/asteroids/{id}` 下发即可，总览可继续剥掉 |
 | `evaluations[].metrics.baseline_equity_curve` | 回测 RSI(14) 对照。缺则只画这颗 |
@@ -1060,7 +1137,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 
@@ -1092,3 +1169,15 @@ CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking
 | `#self-improve-stop` | 停这一轮 | 派发 `pulsar:self-improve-stop`。进行中才可点。不是取消对话框 |
 | `#self-improve-horses` | 待人准许的新公式 / 新马 | `self_improve.pending_horses[]` 或 `catalog_horses` 里 `proposed`。模型不能自己准许。缺则空态句 |
 | `#self-improve-informed` | 「看简报」 | 揭开 `#self-improve-briefing`，派发 `pulsar:self-improve-informed`。定时跑完后清掉「有简报未看」 |
+
+**目标常驻钩子**（脉冲 composer；骨架可先无后端。不改晋升数学，不打开主网。细部 progress/stall/fail 仍走 `#thinking-row`。）
+
+| 钩子 | 填 | 字段 / 事件 |
+| --- | --- | --- |
+| `#pulse-goal` | 去掉 `hidden`；`data-state`=`proposed`/`running`/`paused`；`done`/`cleared`/无目标 → `hidden` | `overview.session_goal` 或 SSE `goal`：`{id,status,title\|goal,summary?}` |
+| `#pulse-goal-title` | 目标短句 | `title` 或 `goal` |
+| `#pulse-goal-summary` | 一行摘要；`proposed` 可写「准许后才会接着跑」或 `hidden` | `summary` / `progress_text`；也可跟最新 `progress.text` |
+| `#pulse-goal-grant` | 「准许」；仅 `proposed` | `data-action="grant"` → `pulsar:goal-grant`，`detail.live === false` |
+| `#pulse-goal-resume` | 「继续」；仅 `paused` | `data-action="resume"` → `pulsar:goal-resume`，`detail.live === false` |
+| `#pulse-goal-pause` | 「暂停」；仅 `running` | `data-action="pause"` → `pulsar:goal-pause` |
+| `#pulse-goal-clear` | 「清除」；`proposed`/`running`/`paused` | `data-action="clear"` → `pulsar:goal-clear` |

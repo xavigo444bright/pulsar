@@ -151,8 +151,9 @@ def test_replay_phrase_does_not_push_the_daily_book(tmp_path: Path, monkeypatch)
         events = list(rt._rule_chat_events(text))
         tools = [event.get("name") for event in events if event.get("type") == "tool"]
         done = next(event for event in events if event.get("type") == "done")
-        assert tools == ["replay_frozen_execution"]
-        assert done["result"]["tool"] == "replay_frozen_execution"
+        assert tools == ["propose_goal"]
+        assert done["result"]["tool"] == "propose_goal"
+        assert done["result"]["data"]["need_grant"] is True
         assert called == []
     events = list(rt._rule_chat_events("买卖实测"))
     assert [event.get("name") for event in events if event.get("type") == "tool"] == ["paper_trade"]
@@ -243,7 +244,8 @@ def test_bars_after_the_freeze_do_not_change_the_starting_list(tmp_path: Path, m
     assert saved["factor_id"] == "rsi14_mr"
     assert saved["sleeve_id"] == "us_equity"
     assert parse_ts(saved.get("as_of")) == cutoff
-    assert seen == ["AAA"]
+    assert seen
+    assert set(seen) == {"AAA"}
     assert "BBB" not in seen
     assert out["fills"] == []
     assert REPLAY_NO_MINUTE in out["reply"]
@@ -496,6 +498,41 @@ def test_old_daily_fill_does_not_change_replay_size_or_later_minutes(tmp_path: P
     assert after["frozen_at"] == before["frozen_at"]
 
 
+def test_one_missing_minute_does_not_block_the_ready_name(tmp_path: Path, monkeypatch):
+    long_bars = _daily(date(2021, 11, 16), 1827, close=100.0)
+    cutoff = long_bars[-1].ts
+    store = TapeStore(tmp_path, "ibkr_equity")
+    store.save("AAA", "1d", long_bars, tape="ibkr")
+    store.save("BBB", "1d", long_bars, tape="ibkr")
+    rt = _runtime(tmp_path)
+    _forbid_remote(monkeypatch, rt)
+    before = _freeze(rt, cutoff, monkeypatch)
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "AAA"}, {"symbol": "BBB"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    _signal, _fill, _later, minutes, _now = _flat_minutes(datetime(2026, 12, 1, 10, 33, tzinfo=ET))
+
+    def fetch(symbol, *, timeframe, since, end):
+        assert timeframe == "1m"
+        if symbol == "BBB":
+            return []
+        return minutes
+
+    out = rt.replay_frozen_execution(asteroid_id=AID, now=datetime(2026, 12, 1, 10, 33, tzinfo=ET), fetch=fetch)
+    assert out["fills"]
+    assert all(row.get("symbol") == "AAA" for row in out["fills"])
+    assert "BBB" in out["missing"]
+    assert "AAA" not in out["missing"]
+    assert "BBB 没有这段分钟" in out["reply"]
+    assert "分钟成交" in out["reply"]
+    after = rt.db.get_sandbox_freeze(AID)
+    assert after["cutoff_ts"] == before["cutoff_ts"]
+    assert after["frozen_at"] == before["frozen_at"]
+    assert (after.get("spec") or {}).get("minute_replay", {}).get("done") is True
+
+
 def test_short_archive_does_not_block_replay_or_duplicate_the_fill(tmp_path: Path, monkeypatch):
     long_bars = _daily(date(2021, 11, 16), 1827, close=100.0)
     short_bars = _daily(date(2018, 1, 1), 210, close=80.0)
@@ -533,3 +570,69 @@ def test_short_archive_does_not_block_replay_or_duplicate_the_fill(tmp_path: Pat
     after = rt.db.get_sandbox_freeze(AID)
     assert after["cutoff_ts"] == before["cutoff_ts"]
     assert after["frozen_at"] == before["frozen_at"]
+
+
+def test_resume_replay_continues_from_last_replay_ts(tmp_path: Path, monkeypatch):
+    daily = _daily(date(2021, 11, 16), 1827, close=100.0)
+    cutoff = daily[-1].ts
+    TapeStore(tmp_path, "ibkr_equity").save("SPY", "1d", daily, tape="ibkr")
+    rt = _runtime(tmp_path)
+    _forbid_remote(monkeypatch, rt)
+    _freeze(rt, cutoff, monkeypatch)
+    _signal, _fill, later, minutes, _now = _flat_minutes(datetime(2026, 12, 1, 10, 33, tzinfo=ET))
+
+    def fetch(symbol, *, timeframe, since, end):
+        return minutes
+
+    first = rt.replay_frozen_execution(asteroid_id=AID, now=datetime(2026, 12, 1, 10, 33, tzinfo=ET), fetch=fetch)
+    assert first["fills"]
+    freeze = rt.db.get_sandbox_freeze(AID)
+    pointer = parse_ts(freeze["last_replay_ts"])
+    assert pointer is not None
+    assert pointer > cutoff
+    assert (freeze.get("spec") or {}).get("minute_replay", {}).get("done") is True
+
+    seen_starts: list[object] = []
+
+    def spy_walk(bars, **kwargs):
+        seen_starts.append(kwargs.get("last_replay"))
+        return [], None, kwargs.get("last_replay")
+
+    monkeypatch.setattr("pulsar.runtime.walk_intents", spy_walk)
+    notes: list[str] = []
+    second = rt.replay_frozen_execution(
+        asteroid_id=AID,
+        now=datetime(2026, 12, 1, 10, 33, tzinfo=ET),
+        fetch=fetch,
+        on_progress=notes.append,
+    )
+    assert second["ok"] is True
+    assert second["fills"] == []
+    assert seen_starts
+    assert all(parse_ts(item) == pointer for item in seen_starts)
+    assert any("从上次重放点继续" in note for note in notes)
+
+
+def test_missing_minutes_do_not_claim_a_replay_cursor(tmp_path: Path, monkeypatch):
+    daily = _daily(date(2021, 11, 16), 1827, close=100.0)
+    cutoff = daily[-1].ts
+    TapeStore(tmp_path, "ibkr_equity").save("SPY", "1d", daily, tape="ibkr")
+    rt = _runtime(tmp_path)
+    _forbid_remote(monkeypatch, rt)
+    before = _freeze(rt, cutoff, monkeypatch)
+    daily_pointer = before["last_replay_ts"]
+    assert daily_pointer
+
+    def fetch(symbol, *, timeframe, since, end):
+        return []
+
+    out = rt.replay_frozen_execution(
+        asteroid_id=AID,
+        now=datetime(2026, 12, 1, 10, 33, tzinfo=ET),
+        fetch=fetch,
+    )
+    after = rt.db.get_sandbox_freeze(AID)
+    assert REPLAY_NO_MINUTE in out["reply"]
+    assert out["fills"] == []
+    assert after["last_replay_ts"] == daily_pointer
+    assert not (after.get("spec") or {}).get("minute_replay")

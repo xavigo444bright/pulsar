@@ -155,6 +155,10 @@ class SelfImproveScheduleIn(BaseModel):
     standing_scopes: list[str] | None = None
 
 
+class GoalActionIn(BaseModel):
+    live: bool = False
+
+
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
@@ -206,8 +210,8 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         return {"venues": get_runtime().venue_status(force=True)}
 
     @app.get("/v1/overview")
-    def overview() -> dict[str, Any]:
-        return get_runtime().overview()
+    def overview(session_id: str | None = None) -> dict[str, Any]:
+        return get_runtime().overview(session_id=session_id)
 
     @app.get("/v1/llm")
     def llm_settings() -> dict[str, Any]:
@@ -432,6 +436,33 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if not payload.get("ok"):
             raise HTTPException(status_code=404, detail=payload.get("reason") or "unknown_session")
         return payload
+
+    @app.get("/v1/sessions/{session_id}/goal")
+    def get_session_goal(session_id: str) -> dict[str, Any]:
+        rt = get_runtime()
+        if rt.db.get_chat_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="unknown_session")
+        snap = rt.goal_public(session_id)
+        return {"ok": True, "session_goal": snap, "goal": snap, "live": False}
+
+    @app.post("/v1/sessions/{session_id}/goal/{action}")
+    def session_goal_action(
+        session_id: str,
+        action: str,
+        payload: Annotated[GoalActionIn | None, Body()] = None,
+    ) -> dict[str, Any]:
+        body = payload or GoalActionIn()
+        if body.live:
+            raise HTTPException(status_code=400, detail="live_forbidden")
+        rt = get_runtime()
+        if rt.db.get_chat_session(session_id) is None:
+            raise HTTPException(status_code=404, detail="unknown_session")
+        result = rt.apply_goal_action(action, session_id, live=False)
+        if not result.get("ok"):
+            reason = str(result.get("reason") or "goal_action_failed")
+            status = 404 if reason in {"no_session", "no_goal", "unknown_session"} else 400
+            raise HTTPException(status_code=status, detail=reason)
+        return result
 
     @app.patch("/v1/sessions/{session_id}")
     def patch_session(session_id: str, payload: Annotated[SessionIn, Body()]) -> dict[str, Any]:

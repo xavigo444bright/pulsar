@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import json
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from pulsar.markets.equity_daily_extend import NYSE_TZ
 from pulsar.markets.qualify import read_research_archive
 from pulsar.markets.realtime_cache import RealtimeCache
 from pulsar.ports.market import Bar
@@ -26,6 +27,7 @@ from pulsar.sleeves import SLEEVE_BY_ID, Sleeve, quote_timeframe, resolve_sleeve
 MINUTE_TIMEFRAME = "1m"
 _LOCK = threading.Lock()
 MinuteFetch = Callable[..., list[Bar] | None]
+ProgressFn = Callable[[str], None]
 
 
 def last_closed_minute(now: datetime | None = None) -> datetime:
@@ -109,11 +111,15 @@ def pull_closed_minute_bars(
     since: datetime | str | None = None,
     orders: list[dict[str, Any]] | None = None,
     fetch: MinuteFetch | None = None,
+    on_progress: ProgressFn | None = None,
     host: str = "127.0.0.1",
     port: int = 7497,
     client_id: int = 1,
 ) -> dict[str, Any]:
-    """只为这份初筛名单追加已经收完的 1 分钟。还在走的不写。缺的记缺口。"""
+    """只为这份初筛名单追加已经收完的 1 分钟。还在走的不写。缺的记缺口。
+
+    美股/期货按缺口交易日分段要约一天的 1 分钟；已有短缓存的日子跳过。
+    """
 
     root = Path(data_dir) if data_dir is not None else None
     sleeve = _sleeve(sleeve_id)
@@ -139,11 +145,29 @@ def pull_closed_minute_bars(
     appended: dict[str, int] = {}
     gaps: list[dict[str, Any]] = []
     failed: list[dict[str, str]] = []
+    by_day = sleeve.id != "crypto_spot"
     for symbol in names:
         previous = cache.last_ts(sleeve.market_id, symbol, MINUTE_TIMEFRAME)
         fetch_since = previous
         if floor is not None and (fetch_since is None or _minute(fetch_since) < floor):
             fetch_since = floor
+        if by_day:
+            got, day_gaps, day_failed = _pull_symbol_by_day(
+                symbol,
+                sleeve=sleeve,
+                cache=cache,
+                caller=caller,
+                cutoff=cutoff,
+                floor=floor,
+                fetch_since=fetch_since,
+                previous=previous,
+                on_progress=on_progress,
+            )
+            gaps.extend(day_gaps)
+            failed.extend(day_failed)
+            if got:
+                appended[symbol] = got
+            continue
         try:
             raw = caller(symbol, timeframe=MINUTE_TIMEFRAME, since=fetch_since, end=cutoff)
         except Exception as exc:  # noqa: BLE001
@@ -155,14 +179,7 @@ def pull_closed_minute_bars(
         closed = _closed_bars(list(raw), cutoff)
         if floor is not None:
             closed = _after(closed, floor)
-        stamps: list[datetime] = []
-        anchor = previous
-        if floor is not None and (anchor is None or _minute(anchor) < floor):
-            anchor = floor
-        if anchor is not None:
-            stamps.append(anchor)
-        stamps.extend(bar_ts(bar) for bar in closed)
-        gaps.extend(_gap_rows(symbol, stamps))
+        gaps.extend(_symbol_gaps(symbol, closed, previous=previous, floor=floor))
         fresh = _after(closed, previous)
         if not fresh:
             continue
@@ -193,6 +210,158 @@ def pull_closed_minute_bars(
         "failed": failed,
         "orders": False,
         "wrote_research": False,
+    }
+
+
+def _pull_symbol_by_day(
+    symbol: str,
+    *,
+    sleeve: Sleeve,
+    cache: RealtimeCache,
+    caller: MinuteFetch,
+    cutoff: datetime,
+    floor: datetime | None,
+    fetch_since: datetime | None,
+    previous: datetime | None,
+    on_progress: ProgressFn | None,
+) -> tuple[int, list[dict[str, Any]], list[dict[str, str]]]:
+    """按缺口交易日向盈透要约一天的 1 分钟。已有缓存的日子跳过。"""
+
+    have = _cached_session_days(cache, sleeve.market_id, symbol, sleeve.id)
+    start = _range_start_day(floor, previous, cutoff, sleeve.id)
+    stop = _session_day(cutoff, sleeve.id)
+    gaps: list[dict[str, Any]] = []
+    failed: list[dict[str, str]] = []
+    fresh_all: list[Bar] = []
+    for day in _weekday_range(start, stop):
+        day_end = _day_pull_end(day, cutoff, sleeve.id)
+        if day in have and day < stop:
+            # 已经拉过的历史交易日不再重复要约。
+            continue
+        if day in have and day == stop and previous is not None and _minute(previous) >= cutoff:
+            continue
+        day_since = fetch_since
+        if day in have and previous is not None:
+            # 截止日已有部分分钟：从上一根之后接着补。
+            day_since = previous
+            if floor is not None and _minute(day_since) < floor:
+                day_since = floor
+        _progress(on_progress, f"{symbol} 补 {day.month}-{day.day:02d}")
+        try:
+            raw = caller(symbol, timeframe=MINUTE_TIMEFRAME, since=day_since, end=day_end)
+        except Exception as exc:  # noqa: BLE001
+            failed.append({"symbol": symbol, "reason": _fail_reason(exc)})
+            gaps.append(_day_gap_row(symbol, day, day_end))
+            continue
+        if raw is None:
+            failed.append({"symbol": symbol, "reason": "通道没拉到"})
+            gaps.append(_day_gap_row(symbol, day, day_end))
+            continue
+        closed = _closed_bars(list(raw), min(cutoff, day_end))
+        if floor is not None:
+            closed = _after(closed, floor)
+        closed = [bar for bar in closed if _session_day(bar_ts(bar), sleeve.id) == day]
+        if not closed:
+            # 假期或当天无成交：不编棒；跨日空洞留给后面的缺口汇总。
+            continue
+        fresh_all.extend(closed)
+        have.add(day)
+    packed = cache.load(sleeve.market_id, symbol, MINUTE_TIMEFRAME) or {}
+    existing = list(packed.get("bars") or [])
+    merged_view = existing + fresh_all
+    gaps.extend(_symbol_gaps(symbol, merged_view, previous=previous, floor=floor))
+    fresh = _after(fresh_all, previous)
+    if not fresh:
+        return 0, gaps, failed
+    written = cache.append(sleeve.market_id, symbol, MINUTE_TIMEFRAME, fresh, _tape(sleeve))
+    return (len(fresh) if written is not None else 0), gaps, failed
+
+
+def _symbol_gaps(
+    symbol: str,
+    bars: list[Bar],
+    *,
+    previous: datetime | None,
+    floor: datetime | None,
+) -> list[dict[str, Any]]:
+    stamps: list[datetime] = []
+    anchor = previous
+    if floor is not None and (anchor is None or _minute(anchor) < floor):
+        anchor = floor
+    if anchor is not None:
+        stamps.append(anchor)
+    stamps.extend(bar_ts(bar) for bar in bars)
+    return _gap_rows(symbol, stamps)
+
+
+def _progress(on_progress: ProgressFn | None, text: str) -> None:
+    if on_progress is None:
+        return
+    detail = str(text or "").strip()
+    if detail:
+        on_progress(detail)
+
+
+def _cached_session_days(
+    cache: RealtimeCache,
+    market_id: str,
+    symbol: str,
+    sleeve_id: str,
+) -> set[date]:
+    packed = cache.load(market_id, symbol, MINUTE_TIMEFRAME) or {}
+    days: set[date] = set()
+    for bar in packed.get("bars") or []:
+        days.add(_session_day(bar_ts(bar), sleeve_id))
+    return days
+
+
+def _range_start_day(
+    floor: datetime | None,
+    previous: datetime | None,
+    cutoff: datetime,
+    sleeve_id: str,
+) -> date:
+    if floor is not None:
+        return _session_day(floor, sleeve_id)
+    if previous is not None:
+        return _session_day(previous, sleeve_id)
+    return _session_day(cutoff, sleeve_id)
+
+
+def _weekday_range(start: date, stop: date) -> list[date]:
+    if stop < start:
+        return []
+    out: list[date] = []
+    cur = start
+    while cur <= stop:
+        if cur.weekday() < 5:
+            out.append(cur)
+        cur += timedelta(days=1)
+    return out
+
+
+def _session_day(ts: datetime, sleeve_id: str) -> date:
+    moment = _minute(ts)
+    if sleeve_id == "crypto_spot":
+        return moment.date()
+    return moment.astimezone(NYSE_TZ).date()
+
+
+def _day_pull_end(day: date, cutoff: datetime, sleeve_id: str) -> datetime:
+    if day < _session_day(cutoff, sleeve_id):
+        return datetime(day.year, day.month, day.day, 16, 0, tzinfo=NYSE_TZ)
+    return cutoff
+
+
+def _day_gap_row(symbol: str, day: date, day_end: datetime) -> dict[str, Any]:
+    first = datetime(day.year, day.month, day.day, 0, 0, tzinfo=NYSE_TZ).astimezone(timezone.utc)
+    last = _minute(day_end)
+    span = max(1, int((last - first).total_seconds() // 60))
+    return {
+        "symbol": symbol,
+        "ts": first.isoformat(),
+        "through": last.isoformat(),
+        "n": span,
     }
 
 
@@ -408,10 +577,14 @@ def _held_names(
 
 
 def _names(symbols: list[str]) -> list[str]:
+    """名单符号。连字符类股保留 BRK-B；BRKB 收成 BRK-B，和短缓存、研究档案对齐。"""
+
+    from pulsar.research.universe.membership import listing_symbol_for
+
     out: list[str] = []
     seen: set[str] = set()
     for raw in symbols:
-        name = "".join(ch for ch in str(raw or "").upper() if ch.isalnum())
+        name = listing_symbol_for(str(raw or ""))
         if not name or name in seen:
             continue
         seen.add(name)

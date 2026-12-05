@@ -162,7 +162,8 @@ CREATE TABLE IF NOT EXISTS chat_sessions (
   updated TEXT NOT NULL,
   summary TEXT,
   summary_until INTEGER NOT NULL DEFAULT 0,
-  pending TEXT
+  pending TEXT,
+  goal TEXT
 );
 CREATE TABLE IF NOT EXISTS chat_messages (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -309,6 +310,56 @@ def _message_public(row: dict[str, Any]) -> dict[str, Any]:
             out["data"] = {"raw": raw}
     elif raw in (None, ""):
         out["data"] = None
+    return out
+
+
+GOAL_STATUSES = frozenset({"proposed", "running", "paused", "done"})
+
+
+def _parse_chat_goal(raw: Any) -> dict[str, Any] | None:
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, dict):
+        data = dict(raw)
+    elif isinstance(raw, str):
+        try:
+            loaded = json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(loaded, dict):
+            return None
+        data = loaded
+    else:
+        return None
+    text = " ".join(str(data.get("text") or "").split())
+    status = str(data.get("status") or "").strip()
+    if not text or status not in GOAL_STATUSES:
+        return None
+    checklist = data.get("checklist")
+    if not isinstance(checklist, list):
+        checklist = []
+    checkpoint = data.get("checkpoint")
+    if checkpoint is not None and not isinstance(checkpoint, dict):
+        checkpoint = {"note": str(checkpoint)}
+    resources = data.get("resources")
+    if not isinstance(resources, dict):
+        resources = {}
+    updated = str(data.get("updated") or "").strip()
+    return {
+        "text": text[:480],
+        "status": status,
+        "checklist": checklist,
+        "checkpoint": checkpoint,
+        "resources": resources,
+        "updated": updated,
+    }
+
+
+def _chat_session_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    out = dict(row)
+    out["goal"] = _parse_chat_goal(row.get("goal"))
     return out
 
 
@@ -790,6 +841,7 @@ class Database:
                 "ALTER TABLE chat_sessions ADD COLUMN summary_until INTEGER NOT NULL DEFAULT 0"
             )
         self._add_column("chat_sessions", "pending", "pending TEXT", session_cols)
+        self._add_column("chat_sessions", "goal", "goal TEXT", session_cols)
         asteroid_cols = self._columns("asteroids")
         # 已有种子默认视为已确认，避免旧库回测被闸住；新组小行星在 insert 时显式写 0。
         self._add_column("asteroids", "confirmed", "confirmed INTEGER NOT NULL DEFAULT 1", asteroid_cols)
@@ -1425,13 +1477,14 @@ class Database:
         return row
 
     def get_chat_session(self, session_id: str) -> dict[str, Any] | None:
-        return self.fetchone("SELECT * FROM chat_sessions WHERE id = ?", (session_id,))
+        return _chat_session_public(self.fetchone("SELECT * FROM chat_sessions WHERE id = ?", (session_id,)))
 
     def list_chat_sessions(self, limit: int = 40) -> list[dict[str, Any]]:
-        return self.fetchall(
+        rows = self.fetchall(
             "SELECT * FROM chat_sessions ORDER BY updated DESC LIMIT ?",
             (limit,),
         )
+        return [_chat_session_public(row) or row for row in rows]
 
     def patch_chat_session(self, session_id: str, title: str | None = None, model: str | None = None) -> dict[str, Any] | None:
         row = self.get_chat_session(session_id)
@@ -1502,6 +1555,35 @@ class Database:
         self._conn.execute(
             "UPDATE chat_sessions SET pending = ?, updated = ? WHERE id = ?",
             (stored or None, utcnow(), session_id),
+        )
+        self._conn.commit()
+
+    def get_chat_goal(self, session_id: str) -> dict[str, Any] | None:
+        row = self.fetchone("SELECT goal FROM chat_sessions WHERE id = ?", (session_id,))
+        if row is None:
+            return None
+        return _parse_chat_goal(row.get("goal"))
+
+    def set_chat_goal(self, session_id: str, goal: dict[str, Any] | None) -> dict[str, Any] | None:
+        if goal is None:
+            self.clear_chat_goal(session_id)
+            return None
+        parsed = _parse_chat_goal(goal)
+        if parsed is None:
+            raise ValueError("invalid_chat_goal")
+        if not parsed.get("updated"):
+            parsed["updated"] = utcnow()
+        self._conn.execute(
+            "UPDATE chat_sessions SET goal = ?, updated = ? WHERE id = ?",
+            (json.dumps(parsed, ensure_ascii=False, default=str), utcnow(), session_id),
+        )
+        self._conn.commit()
+        return parsed
+
+    def clear_chat_goal(self, session_id: str) -> None:
+        self._conn.execute(
+            "UPDATE chat_sessions SET goal = NULL, updated = ? WHERE id = ?",
+            (utcnow(), session_id),
         )
         self._conn.commit()
 
