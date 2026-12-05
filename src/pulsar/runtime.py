@@ -8,6 +8,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Iterable
 from urllib.parse import urlparse
@@ -85,7 +86,7 @@ from pulsar.agents.workspace import (
     write_workspace,
 )
 from pulsar.agents.operator import Operator
-from pulsar.agents.pulse import PulseAgent
+from pulsar.agents.pulse import PulseAgent, iter_tool_heartbeats
 from pulsar.agents.thought_chain import drop_negated_retire
 from pulsar.agents.researcher import Researcher
 from pulsar.agents.risk_officer import RiskOfficer
@@ -1664,6 +1665,31 @@ class Runtime:
             return None
         return bars[-1]
 
+    def _close_at_cutoff(self, sleeve_id: str, symbol: str, cutoff: object) -> float | None:
+        """冻结时点当时能看见的研究 K 线收盘。更晚的档案不拿来定股数。"""
+
+        edge = parse_ts(cutoff)
+        bars = list(self._load_local_tape(sleeve_id, symbol).get("bars") or [])
+        visible = []
+        for bar in bars:
+            ts = parse_ts(getattr(bar, "ts", None))
+            if ts is None or (edge is not None and ts > edge):
+                continue
+            visible.append(bar)
+        if not visible:
+            return None
+        return float(visible[-1].close)
+
+    def _equity_for_orders(self, orders: list[dict[str, Any]], sleeve_id: str, cutoff: object) -> float:
+        """用这组成交重算权益。现价停在冻结时点，不看内存账。"""
+
+        starting = float(self.settings.starting_cash)
+        symbols = list(dict.fromkeys(str(row.get("symbol") or "") for row in orders if row.get("symbol")))
+        marks = {symbol: self._close_at_cutoff(sleeve_id, symbol, cutoff) for symbol in symbols}
+        books = books_by_symbol(orders, marks)
+        cash = cash_from_orders(orders, starting)
+        return equity_from_books(cash, books)
+
     def _symbol_mark(self, sleeve_id: str, symbol: str) -> float | None:
         bar = self._last_local_bar(sleeve_id, symbol)
         if bar is None:
@@ -1860,10 +1886,17 @@ class Runtime:
         """Rebuild in-memory cash and holdings from saved fills after a process restart."""
 
         rows = self.db.fetchall(
-            """SELECT market_id, sleeve_id, symbol, side, quantity, price, fee, ts
+            """SELECT id, market_id, sleeve_id, symbol, side, quantity, price, fee, ts
                FROM orders ORDER BY ts ASC, id ASC"""
         )
+        dropped: set[str] = set()
+        for freeze in self.db.list_sandbox_freezes():
+            ids = _minute_replay_ids(freeze)
+            if ids:
+                dropped.update(ids)
         for row in rows:
+            if str(row.get("id") or "") in dropped:
+                continue
             sleeve_id = str(row.get("sleeve_id") or "")
             market_id = str(row.get("market_id") or "")
             history = "short_paper" if sleeve_id == SHORT_EQUITY_SLEEVE_ID else None
@@ -1910,7 +1943,7 @@ class Runtime:
     def _asteroid_orders(self, row: dict[str, Any]) -> list[dict[str, Any]]:
         aid = row["id"]
         cols = """id, side, quantity, price, fee, ts, mode, symbol, tape, asteroid_id,
-                  sandbox, delay_bars, slippage_bps, mid_price"""
+                  sandbox, delay_bars, slippage_bps, mid_price, signal_ts"""
         if is_mix(aid):
             return self.db.fetchall(
                 f"SELECT {cols} FROM orders WHERE asteroid_id = ? ORDER BY ts ASC",
@@ -1979,18 +2012,26 @@ class Runtime:
         }
         all_orders = self._asteroid_orders(ast)
         cutoff = freeze.get("cutoff_ts")
-        after = [row for row in all_orders if _fill_after_cutoff(row, cutoff)]
         before = [row for row in all_orders if not _fill_after_cutoff(row, cutoff)]
+        post = [row for row in all_orders if _fill_after_cutoff(row, cutoff)]
+        dropped = _minute_replay_ids(freeze)
+        if dropped is None:
+            after = post
+            book_orders = all_orders
+        else:
+            after = [row for row in post if str(row.get("id") or "") not in dropped]
+            book_orders = before + after
         sleeve_id = str(freeze.get("sleeve_id") or ast.get("sleeve_id") or "")
-        live = self._ledger_from_orders(all_orders, sleeve_id)
+        live = self._ledger_from_orders(book_orders, sleeve_id)
         carry = self._ledger_from_orders(before, sleeve_id)
         carry_books = [
             book
             for book in carry["books"]
             if abs(float(book.get("quantity") or 0)) >= 1e-12
         ]
-        fills = [
-            {
+        fills = []
+        for row in after:
+            item = {
                 "id": row.get("id"),
                 "symbol": row.get("symbol"),
                 "side": row.get("side"),
@@ -2005,8 +2046,10 @@ class Runtime:
                 "slippage_bps": row.get("slippage_bps"),
                 "mid_price": row.get("mid_price"),
             }
-            for row in after
-        ]
+            signal_ts = row.get("signal_ts")
+            if signal_ts:
+                item["signal_ts"] = signal_ts
+            fills.append(item)
         spec = spec_by_id(str(freeze.get("factor_id") or ""))
         name = str(ast.get("name") or "") or (spec.name if spec else "") or str(freeze.get("factor_id") or "")
         public = {
@@ -2052,7 +2095,7 @@ class Runtime:
         return mark_day_label(days)
 
     def follow_second_sandbox(self, *, extend: bool = False) -> dict[str, Any]:
-        """Walk frozen horses on new research bars. Does not read the short cache."""
+        """Walk frozen horses. A saved screening list uses its closed 1-minute bars."""
 
         if not self._sandbox_lock.acquire(blocking=False):
             return {"ok": True, "reason": "busy", "followed": False, "fills": [], "extended": []}
@@ -2076,11 +2119,213 @@ class Runtime:
         finally:
             self._sandbox_lock.release()
 
+    def replay_frozen_execution(
+        self,
+        *,
+        asteroid_id: str | None = None,
+        sleeve_id: str | None = None,
+        now: datetime | None = None,
+        fetch: Any = None,
+        on_progress: Any = None,
+    ) -> dict[str, Any]:
+        """从冻结时点重放已经收完的分钟。冻结时点不动。没有这段分钟就不成交。"""
+
+        def progress(text: str) -> None:
+            if on_progress is None:
+                return
+            detail = str(text or "").strip()
+            if detail:
+                on_progress(detail)
+
+        self.ensure_seed_asteroids()
+        known = set(SLEEVE_BY_ID) | {SHORT_EQUITY_SLEEVE_ID}
+        if sleeve_id and sleeve_id not in known:
+            progress("没有这条资产线")
+            return {
+                "ok": False,
+                "reason": "unknown_sleeve",
+                "replay": True,
+                "sandbox": "second",
+                "venue_touched": False,
+                "fills": [],
+                "missing": [],
+                "reply": "没有这条资产线。",
+            }
+        from pulsar.markets.minute_screen import last_closed_minute
+
+        clock = last_closed_minute(now)
+        chosen = []
+        for freeze in self.db.list_sandbox_freezes():
+            if asteroid_id and str(freeze.get("asteroid_id") or "") != asteroid_id:
+                continue
+            if sleeve_id and str(freeze.get("sleeve_id") or "") != sleeve_id:
+                continue
+            chosen.append(freeze)
+        total = len(chosen)
+        if total == 0:
+            progress("没有已冻住的策略")
+        else:
+            progress(f"开始重放，共 {total} 条")
+        fills: list[dict[str, Any]] = []
+        missing: list[str] = []
+        walked_all = bool(chosen)
+        for index, freeze in enumerate(chosen, start=1):
+            sleeve_key = str(freeze.get("sleeve_id") or "")
+            sleeve = resolve_sleeve(sleeve_key)
+            label = sleeve.label_zh if sleeve is not None else (sleeve_key or "策略")
+            progress(f"{label}正在走 {index}/{total}")
+            row = self._replay_one_freeze(freeze, now=now, fetch=fetch, clock=clock)
+            fills.extend(row.get("fills") or [])
+            missing.extend(row.get("missing") or [])
+            if not row.get("walked"):
+                walked_all = False
+            progress(f"{label}已走完 {index}/{total}")
+        reply = _replay_reply(chosen, missing, fills, walked_all)
+        return {
+            "ok": True,
+            "replay": True,
+            "sandbox": "second",
+            "venue_touched": False,
+            "fills": fills,
+            "missing": missing,
+            "reply": reply,
+            "freeze_n": len(chosen),
+        }
+
+    def _replay_one_freeze(
+        self,
+        freeze: dict[str, Any],
+        *,
+        now: datetime | None,
+        fetch: Any,
+        clock: datetime,
+    ) -> dict[str, Any]:
+        """一条已冻住的策略。先按冻结时点选名单，再拉分钟。分钟不齐就不走。"""
+
+        from pulsar.markets.minute_screen import (
+            _names,
+            pull_closed_minute_bars,
+            record_minute_screen,
+        )
+        from pulsar.markets.realtime_cache import RealtimeCache
+        from pulsar.research.execution_clock import clip_execution_bars, minute_fill_is_next
+
+        aid = str(freeze.get("asteroid_id") or "")
+        factor_id = str(freeze.get("factor_id") or "")
+        sleeve_key = str(freeze.get("sleeve_id") or "")
+        cutoff = freeze.get("cutoff_ts")
+        sleeve = resolve_sleeve(sleeve_key)
+        empty = {"fills": [], "missing": [], "walked": False}
+        if sleeve is None or not cutoff or self.settings.pulsar_data_dir is None:
+            return empty
+        ast = self.db.get_asteroid(aid) or {
+            "id": aid,
+            "factor_id": factor_id,
+            "sleeve_id": sleeve_key,
+            "name": factor_id,
+            "style": "conservative",
+        }
+        recorded = record_minute_screen(
+            factor_id,
+            sleeve.id,
+            self.settings.pulsar_data_dir,
+            as_of=cutoff,
+        )
+        if not recorded.get("ok"):
+            return empty
+        symbols = _names(list(recorded.get("symbols") or []))
+        pull_closed_minute_bars(
+            factor_id,
+            sleeve.id,
+            self.settings.pulsar_data_dir,
+            now=now,
+            since=cutoff,
+            fetch=fetch,
+        )
+        cache = RealtimeCache(self.settings.pulsar_data_dir)
+        edge = parse_ts(cutoff)
+        missing: list[str] = []
+        for symbol in symbols:
+            packed = cache.load(sleeve.market_id, symbol, "1m") or {}
+            visible = clip_execution_bars(
+                list(packed.get("bars") or []),
+                clock=clock,
+                sleeve_id=sleeve.id,
+            )
+            usable = []
+            for bar in visible:
+                ts = parse_ts(getattr(bar, "ts", None))
+                if ts is None or (edge is not None and ts <= edge):
+                    continue
+                usable.append(bar)
+            if not usable:
+                missing.append(symbol)
+        if missing or not symbols:
+            return {"fills": [], "missing": missing, "walked": False}
+        spec_blob = dict(freeze.get("spec") or {}) if isinstance(freeze.get("spec"), dict) else {}
+        frozen_specs = [item for item in (load_spec(row) for row in (spec_blob.get("legs") or [])) if item]
+        if not frozen_specs:
+            spec = spec_by_id(factor_id)
+            frozen_specs = [spec] if spec is not None else []
+        if not frozen_specs:
+            return {"fills": [], "missing": symbols, "walked": False}
+        style = normalize_style(spec_blob.get("style") or ast.get("style"))
+        costs = costs_for(sleeve)
+        history_channel = "short_paper" if sleeve_key == SHORT_EQUITY_SLEEVE_ID else None
+        orders = self._asteroid_orders(ast)
+        saved_drop = _minute_replay_ids(freeze)
+        if saved_drop is None:
+            dropped = [
+                str(row.get("id") or "")
+                for row in orders
+                if row.get("id")
+                and _fill_after_cutoff(row, cutoff)
+                and not minute_fill_is_next(row.get("signal_ts"), row.get("ts"))
+            ]
+        else:
+            dropped = sorted(saved_drop)
+        ban = set(dropped)
+        counted = [row for row in orders if str(row.get("id") or "") not in ban]
+        held = net_qty_by_symbol(counted)
+        known = {
+            _minute_fill_key(row.get("symbol"), row.get("side"), row.get("signal_ts"), row.get("ts"))
+            for row in orders
+        }
+        notional = self._equity_for_orders(counted, sleeve.id, cutoff) * SLICE_PCT * size_mult(style)
+        screen = {"symbols": symbols, "factor_id": factor_id, "sleeve_id": sleeve.id}
+        result = self._fill_screen_minutes(
+            ast,
+            sleeve,
+            factor_id,
+            frozen_specs,
+            style,
+            freeze,
+            screen,
+            held,
+            {},
+            costs,
+            history_channel,
+            now=now,
+            execution_minute=None,
+            from_cutoff=True,
+            require_clock_minute=False,
+            known_fills=known,
+            replay_notional=notional,
+        )
+        if result.get("place_blocked"):
+            return {"fills": list(result.get("fills") or []), "missing": [], "walked": False}
+        spec_blob["minute_replay"] = {"done": True, "dropped_ids": dropped}
+        self.db.update_sandbox_freeze_spec(aid, spec_blob)
+        self.db.update_sandbox_replay(aid, result.get("last_replay"), result.get("pending") or {})
+        return {"fills": list(result.get("fills") or []), "missing": [], "walked": True}
+
     def advance_second_sandbox(
         self,
         *,
         sleeve_ids: tuple[str, ...] | None = None,
         asteroid_id: str | None = None,
+        now: datetime | None = None,
+        execution_minute: datetime | str | None = None,
     ) -> dict[str, Any]:
         self.ensure_seed_asteroids()
         board = self._promotion_board()
@@ -2097,7 +2342,12 @@ class Runtime:
             if ast["sleeve_id"] not in wanted:
                 continue
             row = self._fill_one_asteroid(
-                ast, specs, board, requested=bool(asteroid_id)
+                ast,
+                specs,
+                board,
+                requested=bool(asteroid_id),
+                now=now,
+                execution_minute=execution_minute,
             )
             fills.extend(row.get("fills") or [])
             skipped.extend(row.get("skipped") or [])
@@ -2150,6 +2400,8 @@ class Runtime:
         board: dict[tuple[str, str], str],
         *,
         requested: bool = False,
+        now: datetime | None = None,
+        execution_minute: datetime | str | None = None,
     ) -> dict[str, Any]:
         empty: dict[str, Any] = {"fills": [], "skipped": [], "walked": None}
         sleeve = resolve_sleeve(ast["sleeve_id"])
@@ -2213,10 +2465,29 @@ class Runtime:
         pending_all = freeze.get("pending") if isinstance(freeze.get("pending"), dict) else {}
         first_walk = freeze.get("last_replay_ts") is None
         orders = self._asteroid_orders(ast)
-        held = net_qty_by_symbol(orders)
+        held = net_qty_by_symbol(_without_dropped(orders, freeze))
         history_channel = "short_paper" if ast["sleeve_id"] == SHORT_EQUITY_SLEEVE_ID else None
         book = self.markets.book_for(sleeve.market_id, history_channel=history_channel)
         costs = costs_for(sleeve)
+        from pulsar.markets.minute_screen import load_minute_screen
+
+        screen = load_minute_screen(self.settings.pulsar_data_dir, sleeve.id, factor_id)
+        if screen is not None:
+            return self._fill_screen_minutes(
+                ast,
+                sleeve,
+                factor_id,
+                frozen_specs,
+                style,
+                freeze,
+                screen,
+                held,
+                pending_all,
+                costs,
+                history_channel,
+                now=now,
+                execution_minute=execution_minute,
+            )
         out: list[dict[str, Any]] = []
 
         def _place_urgent(
@@ -2477,6 +2748,225 @@ class Runtime:
             "file_report": False if unqualified_block else (first_walk or bool(out)),
         }
         return {"fills": out, "skipped": skipped, "walked": walked}
+
+    def _fill_screen_minutes(
+        self,
+        ast: dict[str, Any],
+        sleeve: Any,
+        factor_id: str,
+        frozen_specs: list[Any],
+        style: str,
+        freeze: dict[str, Any],
+        screen: dict[str, Any],
+        held: dict[str, float],
+        pending_all: dict[str, Any],
+        costs: Any,
+        history_channel: str | None,
+        *,
+        now: datetime | None,
+        execution_minute: datetime | str | None,
+        from_cutoff: bool = False,
+        require_clock_minute: bool = True,
+        known_fills: set[tuple[str, str, str, str]] | None = None,
+        replay_notional: float | None = None,
+    ) -> dict[str, Any]:
+        """对照只读这份初筛名单上已收完的 1 分钟。缺了就不退回日线开盘。
+
+        from_cutoff 从冻结时点重走，不接着日线对照的 last_replay。
+        数量按信号那根的收盘定，更晚一根的收盘不参加这一笔。
+        """
+
+        from pulsar.markets.minute_screen import _names
+        from pulsar.markets.realtime_cache import RealtimeCache
+        from pulsar.research.execution_clock import (
+            clip_execution_bars,
+            has_clock_minute,
+            minute_fill_can_book,
+            minute_fill_is_next,
+            resolve_execution_clock,
+        )
+
+        clock = resolve_execution_clock(execution_minute, now)
+        names = _names(list(screen.get("symbols") or []))
+        cache = RealtimeCache(self.settings.pulsar_data_dir)
+        out: list[dict[str, Any]] = []
+        next_pending: dict[str, Any] = {} if from_cutoff else dict(pending_all)
+        last_replay = freeze.get("last_replay_ts")
+        freeze_replay = freeze.get("cutoff_ts") if from_cutoff else last_replay
+        seen_fills = known_fills or set()
+        walked_symbols: list[str] = []
+        place_blocked = False
+        if replay_notional is not None:
+            notional = replay_notional
+        else:
+            counted = _without_dropped(self._asteroid_orders(ast), freeze)
+            notional = (
+                self._equity_for_orders(counted, sleeve.id, freeze.get("cutoff_ts"))
+                * SLICE_PCT
+                * size_mult(style)
+            )
+        for symbol in names:
+            if sleeve.id != "crypto_spot":
+                research = self._load_local_tape(sleeve.id, symbol)
+                research_bars = list(research.get("bars") or [])
+                if research.get("qualified") is False or not research_bars:
+                    continue
+                listed = (
+                    listed_from_for_symbol(symbol, data_dir=self.settings.pulsar_data_dir)
+                    if sleeve.id == "us_equity"
+                    else None
+                )
+                verdict = classify_history(
+                    sleeve.id,
+                    symbol,
+                    research_bars,
+                    tape=str(research.get("tape") or ""),
+                    listed_from=listed,
+                    as_of=bar_day(research_bars[-1]),
+                )
+                if not allows_paper_fill(ast["sleeve_id"], verdict):
+                    continue
+            packed = cache.load(sleeve.market_id, symbol, "1m")
+            visible = clip_execution_bars(
+                list((packed or {}).get("bars") or []),
+                clock=clock,
+                sleeve_id=sleeve.id,
+            )
+            if not visible:
+                continue
+            if require_clock_minute and not has_clock_minute(visible, clock):
+                continue
+            px = float(visible[-1].close)
+            if px <= 0:
+                continue
+            current = float(held.get(symbol) or 0.0)
+            if sleeve.id == "us_equity":
+                unit = lot_qty(sleeve.id, notional / px)
+            else:
+                unit = lot_qty(sleeve.id, max(sleeve.min_qty, notional / max(1, len(names)) / px))
+            unit_fn = None
+            if from_cutoff:
+                unit_fn = partial(_minute_unit, sleeve=sleeve, notional=notional, names=max(1, len(names)))
+
+            def _signal(prefix: list[Any], _specs=frozen_specs, _style=style) -> float:
+                signs = [
+                    float(tradable_sign(latest_raw_signal(spec, prefix), sleeve.asset_class))
+                    for spec in _specs
+                ]
+                return float(combine_raw(signs, _style))
+
+            walked_symbols.append(symbol)
+            intents, waiting, replay_ts = walk_intents(
+                visible,
+                symbol=symbol,
+                cutoff=freeze.get("cutoff_ts"),
+                last_replay=freeze_replay,
+                pending=None if from_cutoff else pending_all.get(symbol),
+                signal_fn=_signal,
+                asset_class=sleeve.asset_class,
+                costs=costs,
+                current_qty=current,
+                unit=unit,
+                unit_fn=unit_fn,
+                tape=str((packed or {}).get("tape") or ""),
+                accept_fill=lambda signal_ts, fill_ts: minute_fill_is_next(signal_ts, fill_ts),
+                accept_book=lambda side, size, quote, bar: minute_fill_can_book(
+                    sleeve.id,
+                    side,
+                    size,
+                    size,
+                    quote,
+                    bar,
+                    costs,
+                ),
+            )
+            next_pending[symbol] = waiting
+            last_replay = replay_ts or last_replay
+            for intent in intents:
+                fill_key = _minute_fill_key(
+                    symbol,
+                    intent.side,
+                    intent.quote.signal_ts,
+                    intent.quote.fill_ts,
+                )
+                if fill_key in seen_fills:
+                    continue
+                slice_unit = intent.quantity if from_cutoff else unit
+                for step in order_slices(intent.quantity, slice_unit):
+                    placed = self.operator.place(
+                        sleeve.market_id,
+                        Order(
+                            symbol=symbol,
+                            side=intent.side,
+                            quantity=step,
+                            factor_id=factor_id,
+                            asteroid_id=ast["id"],
+                        ),
+                        live_enabled=False,
+                        grokbot_scope="local",
+                        quote=intent.quote,
+                        history_channel=history_channel,
+                    )
+                    if not placed.get("ok"):
+                        place_blocked = True
+                        break
+                    fill = placed.get("fill") or {}
+                    out.append(
+                        {
+                            "factor_id": factor_id,
+                            "sleeve_id": ast["sleeve_id"],
+                            "asteroid_id": ast["id"],
+                            "symbol": symbol,
+                            "side": intent.side,
+                            "quantity": step,
+                            "signal": intent.signal,
+                            "price": fill.get("price"),
+                            "tape": fill.get("tape"),
+                            "sandbox": "second",
+                            "delay_bars": fill.get("delay_bars"),
+                            "slippage_bps": fill.get("slippage_bps"),
+                            "mid_price": fill.get("mid_price"),
+                            "signal_ts": fill.get("signal_ts"),
+                            "ts": fill.get("ts"),
+                            "reason": intent.reason,
+                        }
+                    )
+                    held[symbol] = current + step if intent.side == "buy" else current - step
+                    current = float(held.get(symbol) or 0.0)
+        if not from_cutoff:
+            self.db.update_sandbox_replay(ast["id"], last_replay, next_pending)
+        skipped: list[dict[str, Any]] = []
+        if not out:
+            skipped.append(
+                {
+                    "asteroid_id": ast["id"],
+                    "sleeve_id": ast["sleeve_id"],
+                    "factor_id": factor_id,
+                    "reason": "no_minute",
+                    "cutoff_ts": freeze.get("cutoff_ts"),
+                    "as_of": last_replay,
+                    "file_report": False,
+                }
+            )
+        walked = {
+            "asteroid_id": ast["id"],
+            "sleeve_id": ast["sleeve_id"],
+            "factor_id": factor_id,
+            "cutoff_ts": freeze.get("cutoff_ts"),
+            "second_sample_n": 0,
+            "snapshot_id": None,
+            "reason": skipped[0]["reason"] if skipped else None,
+            "file_report": bool(out),
+        }
+        return {
+            "fills": out,
+            "skipped": skipped,
+            "walked": walked,
+            "walked_symbols": walked_symbols,
+            "place_blocked": place_blocked,
+            "last_replay": last_replay,
+            "pending": next_pending,
+        }
 
     def _ensure_sandbox_freeze(
         self,
@@ -2788,6 +3278,8 @@ class Runtime:
         )
 
     def _apply_stops(self, sleeves: set[str]) -> list[dict[str, Any]]:
+        from pulsar.markets.minute_screen import load_minute_screen
+
         fills: list[dict[str, Any]] = []
         for ast in self.db.list_asteroids():
             if ast["sleeve_id"] not in sleeves:
@@ -2801,6 +3293,13 @@ class Runtime:
             sl, tp = resolve_stops(ast.get("style"), ast.get("stop_loss_pct"), ast.get("take_profit_pct"))
             legs = parse_legs(ast)
             factor_id = legs[0] if legs else ast["factor_id"]
+            screen = load_minute_screen(
+                self.settings.pulsar_data_dir,
+                sleeve.id,
+                str(factor_id),
+            )
+            if screen is not None:
+                continue
             history_channel = "short_paper" if ast["sleeve_id"] == SHORT_EQUITY_SLEEVE_ID else None
             by_symbol: dict[str, list[dict[str, Any]]] = {}
             for row in orders:
@@ -3162,6 +3661,13 @@ class Runtime:
             return self.advance_second_sandbox(
                 asteroid_id=target or None,
                 sleeve_ids=(str(args.get("sleeve_id")),) if str(args.get("sleeve_id") or "") in SLEEVE_BY_ID else None,
+            )
+        if name == "replay_frozen_execution":
+            sid = str(args.get("sleeve_id") or "").strip()
+            return self.replay_frozen_execution(
+                asteroid_id=target or None,
+                sleeve_id=sid or None,
+                on_progress=on_progress,
             )
         if name == "monitor_decay":
             return self.monitor_decay()
@@ -5358,6 +5864,16 @@ class Runtime:
         elif any(
             word in text
             for word in (
+                "从冻结时点重跑",
+                "重放分钟",
+                "第二沙箱重跑",
+                "replay_frozen_execution",
+            )
+        ):
+            tool = "replay_frozen_execution"
+        elif any(
+            word in text
+            for word in (
                 "第二沙箱",
                 "对照推进",
                 "买卖实测",
@@ -5426,6 +5942,20 @@ class Runtime:
         elif tool == "kill":
             payload = self.trip("chat_kill")
             reply = "已停机。后续下单将被拒绝。不能从对话打开主网。"
+        elif tool == "replay_frozen_execution":
+            payload = None
+            for ev in iter_tool_heartbeats(
+                lambda on_p: self.replay_frozen_execution(
+                    asteroid_id=asteroid_id, on_progress=on_p
+                ),
+                tool="replay_frozen_execution",
+            ):
+                if ev.get("type") == "_result":
+                    payload = ev.get("data")
+                else:
+                    yield ev
+            payload = payload or {}
+            reply = str(payload.get("reply") or "")
         elif tool == "paper_trade":
             payload = self.advance_second_sandbox(asteroid_id=asteroid_id)
             reply = format_second_sandbox(payload)
@@ -7470,6 +8000,75 @@ def mark_day_label(days: Iterable[date | None]) -> str:
     if first == last:
         return first
     return f"{first} 至 {last}"
+
+
+REPLAY_NO_MINUTE = "从冻结时点重放已收完的分钟。冻结时点没改。没有这段分钟，没有用日线代替。"
+
+
+def _minute_unit(prefix: list, *, sleeve: Any, notional: float, names: int) -> float:
+    """数量只看信号这根已经收完的收盘。后面那根的收盘不参加。"""
+
+    if not prefix:
+        return 0.0
+    mark = float(getattr(prefix[-1], "close", 0) or 0)
+    if mark <= 0:
+        return 0.0
+    width = max(1, int(names))
+    if getattr(sleeve, "id", "") == "us_equity":
+        return lot_qty(sleeve.id, notional / mark)
+    return lot_qty(sleeve.id, max(float(getattr(sleeve, "min_qty", 0) or 0), notional / width / mark))
+
+
+def _minute_fill_key(symbol: object, side: object, signal_ts: object, fill_ts: object) -> tuple[str, str, str, str]:
+    signal = parse_ts(signal_ts)
+    fill = parse_ts(fill_ts)
+    return (
+        str(symbol or ""),
+        str(side or ""),
+        signal.isoformat() if signal is not None else "",
+        fill.isoformat() if fill is not None else "",
+    )
+
+
+def _minute_replay_ids(freeze: dict[str, Any]) -> set[str] | None:
+    """重放走完后，要排除的是重放前那些冻住之后的旧日线成交。
+
+    没走完返回空，旧账仍算在里面。走完之后冻结前的仓和后来的分钟成交都留着。
+    """
+
+    spec = freeze.get("spec") if isinstance(freeze.get("spec"), dict) else {}
+    replay = spec.get("minute_replay") if isinstance(spec, dict) else None
+    if not isinstance(replay, dict) or not replay.get("done"):
+        return None
+    return {str(item) for item in (replay.get("dropped_ids") or []) if item}
+
+
+def _without_dropped(orders: list[dict[str, Any]], freeze: dict[str, Any]) -> list[dict[str, Any]]:
+    dropped = _minute_replay_ids(freeze)
+    if not dropped:
+        return orders
+    return [row for row in orders if str(row.get("id") or "") not in dropped]
+
+
+def _replay_reply(
+    chosen: list[dict[str, Any]],
+    missing: list[str],
+    fills: list[dict[str, Any]],
+    walked_all: bool,
+) -> str:
+    if not chosen:
+        return "没有已冻住的策略。冻结时点没改。"
+    if fills or walked_all:
+        return f"从冻结时点重放已收完的分钟。冻结时点没改。分钟成交 {len(fills)} 笔。"
+    names: list[str] = []
+    seen: set[str] = set()
+    for name in missing:
+        if name and name not in seen:
+            seen.add(name)
+            names.append(name)
+    if names:
+        return f"{REPLAY_NO_MINUTE}{'、'.join(names)} 没有这段分钟。"
+    return REPLAY_NO_MINUTE
 
 
 def _fill_after_cutoff(row: dict[str, Any], cutoff: object) -> bool:

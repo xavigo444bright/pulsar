@@ -136,91 +136,40 @@ def test_tool_loop_fail_does_not_fall_back_to_rules(tmp_path: Path, monkeypatch)
     assert called["propose"] == 0
 
 
-def test_long_tool_progress_streams_via_fake_dispatch(tmp_path: Path, monkeypatch):
-    """长工具走心跳框架时，假 on_progress 文案会冒成 progress 事件。"""
-
-    from pulsar.agents.pulse import LONG_TOOLS, PulseAgent
-    from pulsar.llm import LlmEndpoint
-
-    # 挑不进思考链拦网的长工具，只测心跳框架。
-    tool = "start_research"
-    assert tool in LONG_TOOLS
+def test_replay_progress_callback_is_invoked(tmp_path: Path):
+    settings = Settings(
+        pulsar_db_path=tmp_path / "p.db",
+        pulsar_data_dir=tmp_path,
+        ibkr_enabled=False,
+        pulsar_chat_backend="rules",
+        pulsar_remote_tape=False,
+        pulsar_sentiment=False,
+    )
+    rt = build_runtime(settings, db_path=settings.pulsar_db_path)
     notes: list[str] = []
+    out = rt.replay_frozen_execution(on_progress=notes.append)
+    assert out["ok"] is True
+    assert out["freeze_n"] == 0
+    assert notes == ["没有已冻住的策略"]
 
-    def fake_dispatch(_self, name, args, user_text, asteroid_id, on_progress=None):
-        assert name == tool
-        if on_progress is not None:
-            on_progress("假进度一")
-            notes.append("假进度一")
-            on_progress("假进度二")
-            notes.append("假进度二")
-        return {"ok": True, "tool": name}
 
-    monkeypatch.setattr("pulsar.runtime.Runtime.pulse_dispatch", fake_dispatch)
-
-    payload = {
-        "choices": [
-            {
-                "delta": {
-                    "tool_calls": [
-                        {
-                            "index": 0,
-                            "id": "c1",
-                            "function": {"name": tool, "arguments": "{}"},
-                        }
-                    ]
-                }
-            }
-        ]
-    }
-    first = ["data: " + __import__("json").dumps(payload, ensure_ascii=False), "data: [DONE]"]
-    second = [
-        'data: {"choices":[{"delta":{"content":"做完了。"}}]}',
-        "data: [DONE]",
-    ]
-    queue = [first, second]
-
-    class FakeStream:
-        def __init__(self, lines):
-            self.status_code = 200
-            self._lines = lines
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def iter_lines(self):
-            return iter(self._lines)
-
-    class FakeClient:
-        def __init__(self, timeout=None):
-            self.timeout = timeout
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc):
-            return False
-
-        def stream(self, method, url, headers=None, json=None):  # noqa: A002
-            if not queue:
-                raise AssertionError("script exhausted")
-            return FakeStream(queue.pop(0))
-
-    monkeypatch.setattr("pulsar.agents.pulse.httpx.Client", FakeClient)
-    rt = _runtime(tmp_path, pulsar_chat_backend="rules")
-    agent = PulseAgent(rt, LlmEndpoint("compatible", HOST, "test-key", "grok-4", "Grok"))
-    events = list(agent.converse_events("跑长工具"))
+def test_rules_replay_stream_includes_progress(tmp_path: Path):
+    settings = Settings(
+        pulsar_db_path=tmp_path / "p.db",
+        pulsar_data_dir=tmp_path,
+        ibkr_enabled=False,
+        pulsar_chat_backend="rules",
+        pulsar_remote_tape=False,
+        pulsar_sentiment=False,
+    )
+    rt = build_runtime(settings, db_path=settings.pulsar_db_path)
+    events = list(rt._rule_chat_events("从冻结时点重跑"))
     kinds = [ev.get("type") for ev in events]
+    assert "tool" in kinds
     assert "progress" in kinds
+    assert "done" in kinds
     progress = [ev for ev in events if ev.get("type") == "progress"]
-    assert progress[0]["tool"] == tool
-    assert progress[0]["text"] == "假进度一"
-    assert progress[1]["text"] == "假进度二"
-    assert notes == ["假进度一", "假进度二"]
+    assert progress[0]["tool"] == "replay_frozen_execution"
+    assert "没有已冻住的策略" in progress[0]["text"]
     assert kinds.index("tool") < kinds.index("progress")
     assert STALL_AFTER_SECONDS >= 1.0
-    assert events[-1]["type"] == "done"
-    assert events[-1]["result"]["reply"] == "做完了。"

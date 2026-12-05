@@ -25,6 +25,7 @@ AGENDA_TOOLS = (
     "quote_stream_status",
     "start_research",
     "advance_second_sandbox",
+    "replay_frozen_execution",
     "monitor_decay",
     "run_family_season",
     "list_catalog",

@@ -2517,9 +2517,24 @@
       min-width: 0;
     }
     .fill-row .amt.when {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
       min-width: 10ch;
       white-space: normal;
-      line-height: 1.15;
+      line-height: 1.2;
+    }
+    .fill-row .when-moment {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .fill-row .when-kind {
+      margin-right: 0.35em;
+      font-size: 12px;
+      white-space: nowrap;
     }
     .fill-row .when-day,
     .fill-row .when-clock {
@@ -4450,6 +4465,7 @@
       propose_horse: "报备新马",
       grant_horse: "准许新马",
       run_family_season: "族内赛季",
+      replay_frozen_execution: "从冻结时点重放",
       advance_second_sandbox: "第二沙箱推进",
       extend_us_equity_daily: "续美股日线",
       extend_mes_daily: "续 MES 日线",
@@ -7423,23 +7439,34 @@
         ${group.rows.map((row) => fillRowHtml(row, sleeveId, ov)).join("")}
       </div>`;
     }
+    function fillMomentHtml(label, ts) {
+      const when = fillTsText(ts);
+      if (!when) return "";
+      const parts = when.match(/^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}(?::\d{2})?))?$/);
+      const stamp = parts && parts[2]
+        ? `<span class="when-day">${esc(parts[1])}</span> <span class="when-clock">${esc(parts[2])}</span>`
+        : esc(when);
+      return `<span class="when-moment"><span class="when-kind">${esc(label)}</span>${stamp}</span>`;
+    }
+    function fillWhenHtml(row) {
+      const fill = fillMomentHtml("成交时刻", row && row.ts);
+      const raw = row && row.signal_ts;
+      const signal = raw != null && String(raw).trim() ? fillMomentHtml("信号时刻", raw) : "";
+      if (!fill && !signal) return "—";
+      return fill + signal;
+    }
     function fillRowHtml(f, sleeveId, ov) {
       const qty = bookQty(f);
       const crumb = isEquityCrumb(f, sleeveId);
       const bits = fillMetaBits(f, ov).filter((bit) => !String(bit).startsWith("佣金"));
       const meta = bits.length ? `<div class="fill-meta">${esc(bits.join(" · "))}</div>` : "";
-      const when = fillTsText(f.ts);
-      const parts = when.match(/^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}(?::\d{2})?))?$/);
-      const whenHtml = parts && parts[2]
-        ? `<span class="when-day">${esc(parts[1])}</span> <span class="when-clock">${esc(parts[2])}</span>`
-        : esc(when || "—");
       return `<div class="fill-row${crumb ? " is-crumb" : ""}">
         ${sideMark(f.side)}
         <span class="sym">${esc(f.symbol || "")}</span>
         <span class="qty">${esc(fmtShares(qty, sleeveId))}</span>
         <span class="amt">${f.price != null ? fmtMoney(f.price, ov) : "—"}</span>
         <span class="amt">${f.fee != null ? fmtMoney(f.fee, ov) : "—"}</span>
-        <span class="amt when muted">${whenHtml}</span>
+        <span class="amt when muted">${fillWhenHtml(f)}</span>
         ${meta}
       </div>`;
     }

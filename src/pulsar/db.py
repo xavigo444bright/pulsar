@@ -1106,6 +1106,15 @@ class Database:
         )
         self._conn.commit()
 
+    def update_sandbox_freeze_spec(self, asteroid_id: str, spec: dict[str, Any]) -> None:
+        """换冻结说明里的附注。不改冻结时点，也不改冻结时刻。"""
+
+        self._conn.execute(
+            "UPDATE sandbox_freezes SET spec = ? WHERE asteroid_id = ?",
+            (json.dumps(spec, default=str), asteroid_id),
+        )
+        self._conn.commit()
+
     def add_risk_event(self, book: str, kind: str, detail: dict[str, Any]) -> None:
         self._conn.execute(
             "INSERT INTO risk_events (ts, book, kind, detail) VALUES (?, ?, ?, ?)",

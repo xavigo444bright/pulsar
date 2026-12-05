@@ -41,6 +41,7 @@ IDLE_EMPTY_LIMIT = 3
 IDLE_REPEAT_LIMIT = 3
 LONG_TOOLS = frozenset(
     {
+        "replay_frozen_execution",
         "run_family_season",
         "advance_second_sandbox",
         "paper_trade",
@@ -273,7 +274,21 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "advance_second_sandbox",
-            "description": "Walk frozen paper horses on new research bars at the next open with slippage, impact, and commission. The running server also follows those tapes on its own. US equity and MES walk the research daily archive; BTCUSDT walks the research hourly archive. Does not read the realtime short cache or watchlist hourly. Estimate, proposal, promotion, and incremental load still do not fill by themselves. Does not send orders to Binance or IBKR. Does not open live. Does not start the quote stream.",
+            "description": "Walk frozen paper horses with slippage, impact, and commission. When that factor's screening list is on disk, fill only from its closed 1-minute bars: the signal is the previous minute, the fill is the next minute's open, and a minute later than this strategy's clock is ignored. A missing minute is skipped and is not replaced by the daily open or by watchlist hourly. Without that list, equity and MES still walk the research daily archive and BTCUSDT the research hourly archive. Does not read watchlist hourly from the short cache. Estimate, proposal, promotion, and incremental load still do not fill by themselves. Does not send orders to Binance or IBKR. Does not open live. Does not start the quote stream.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "asteroid_id": {"type": "string"},
+                    "sleeve_id": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "replay_frozen_execution",
+            "description": "Replay each frozen strategy from its saved freeze time through the last closed minute. Does not move the freeze time. The starting list uses only research bars already visible at that time, and is stored by factor and sleeve. Pull closed 1-minute bars for that list only. Do not write the minute still forming, do not read watchlist hourly cache, and do not start the quote stream. A name with no closed minute after the freeze time does not trade and is not filled at the daily open. When those minutes are in hand, walk the execution clock from the freeze time rather than the old daily last_replay: the signal is the previous closed minute and the fill is the next minute's open plus the existing slippage. After that walk finishes, the post-freeze book counts only these minute fills; positions from before the freeze time stay. If the walk does not finish, the old post-freeze fills stay on the book. Do not delete them. Do not open live. Do not change promotion.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -1488,6 +1503,7 @@ class PulseAgent:
             "外环目标只有一个：优化量化策略，在模拟实盘里得到收益。"
             "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
             "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。衰减监控走 monitor_decay，默认两周，到期才跑，只告警。\n"
+            "人要说从冻结时点重跑、重放分钟或第二沙箱重跑时，调用 replay_frozen_execution。不要改冻结时点，也不要用 advance_second_sandbox 把研究日线往前推。没有那段已收完的分钟，就不能当成已经重跑。\n"
             "实时行情长连接须用户显式 start_quote_stream / stop_quote_stream。估计、报备、晋级、增量加载、第二沙箱推进都不得自己打开订阅，也不得往短缓存写。\n"
             "不要把拧 memory_topk 当成进化。停机、限额、主网、下单不走执行，调用也会被拒。\n"
             f"{capacity_text}"

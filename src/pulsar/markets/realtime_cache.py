@@ -1,7 +1,9 @@
 """Realtime short cache for an explicit quote stream.
 
 This is not the research archive under ``tapes/``. Incremental load,
-research experiments, and the second sandbox must not read or write here.
+research experiments, and promotion must not read or write here.
+The frozen comparison may read closed 1-minute bars for its own
+screening list. It must not read watchlist hourly bars from here.
 Saves merge by timestamp and only append. Same timestamp keeps the bar
 already on disk. Frozen research snapshots are never rewritten.
 """

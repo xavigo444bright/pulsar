@@ -233,9 +233,17 @@ def walk_intents(
     costs: SandboxCosts,
     current_qty: float,
     unit: float,
+    unit_fn: Callable[[list[Bar]], float] | None = None,
     tape: str | None = None,
+    accept_fill: Callable[[str, datetime], bool] | None = None,
+    accept_book: Callable[[str, float, SandboxQuote, Bar], bool] | None = None,
 ) -> tuple[list[SandboxIntent], dict[str, Any] | None, str | None]:
-    """Causal walk: signal on bar t, fill on t+delay at that bar's open plus costs."""
+    """    信号看完这根，成交在后面那根的开盘。
+
+    accept_fill 和 accept_book 只给分钟对照用。没通过就不追加意图，也不改数量。
+    unit_fn 按信号这根已经收完的收盘定数量。后面那根的收盘不参加这一笔。
+    研究日线那条不传，行为不变。
+    """
     delay = max(1, int(costs.delay_bars))
     edge = parse_ts(cutoff)
     replayed = parse_ts(last_replay)
@@ -254,15 +262,22 @@ def walk_intents(
                     side = str(waiting.get("side") or "")
                     size = float(waiting.get("qty") or 0)
                     sign = int(waiting.get("sign") or 0)
-                    if side and size > 0:
+                    signal_ts = str(waiting.get("signal_ts") or "")
+                    take = bool(side and size > 0)
+                    if take and accept_fill is not None and not accept_fill(signal_ts, bar_ts(bar)):
+                        take = False
+                    if take:
                         quote = quote_fill(
                             side,
                             bar,
                             size,
                             costs,
-                            signal_ts=str(waiting.get("signal_ts") or ""),
+                            signal_ts=signal_ts,
                             tape=tape,
                         )
+                        if accept_book is not None and not accept_book(side, size, quote, bar):
+                            take = False
+                    if take:
                         intents.append(
                             SandboxIntent(
                                 symbol=symbol,
@@ -278,9 +293,11 @@ def walk_intents(
             continue
         if waiting:
             continue
-        raw = float(signal_fn(bars[: i + 1]))
+        prefix = bars[: i + 1]
+        raw = float(signal_fn(prefix))
         sign = tradable_sign(raw, asset_class)
-        planned = plan_fill(sign, qty, unit)
+        size_unit = float(unit_fn(prefix)) if unit_fn is not None else unit
+        planned = plan_fill(sign, qty, size_unit)
         if planned is None:
             continue
         side, size = planned

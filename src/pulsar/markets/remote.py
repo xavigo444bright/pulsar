@@ -868,6 +868,98 @@ def ping_ibkr(host: str, port: int, client_id: int, timeout: float = 6.0) -> dic
     return _run_ibkr(_go, timeout)
 
 
+def ibkr_history_bar_size(timeframe: str) -> str:
+    """历史 K 线的粗细。日线和小时保持原样。只有明确要 1 分钟才用 1 min。"""
+
+    text = str(timeframe or "")
+    if text in {"1m", "1min"}:
+        return "1 min"
+    if text.endswith("h"):
+        return "1 hour"
+    return "1 day"
+
+
+def ibkr_history_request(
+    timeframe: str,
+    limit: int,
+    since: date | datetime | str | None = None,
+    end: date | datetime | str | None = None,
+) -> dict[str, str | bool | int]:
+    """盈透历史请求参数。日线、小时的时长和截止方式不改。"""
+
+    size = ibkr_history_bar_size(timeframe)
+    minute = size == "1 min"
+    daily = size == "1 day"
+    want = int(limit)
+    since_day = parse_bar_day(since)
+    end_day = parse_bar_day(end)
+    if minute:
+        duration = "1 D"
+    elif daily and since_day is not None:
+        duration = ibkr_gap_duration(since_day, end_day) if end_day is not None else "1 M"
+    elif daily:
+        duration = ibkr_daily_duration(want)
+    elif want < 120:
+        duration = "5 D"
+    elif want < 400:
+        duration = "2 M"
+    elif want < 900:
+        duration = "6 M"
+    else:
+        duration = "1 Y"
+    return {
+        "barSizeSetting": size,
+        "durationStr": duration,
+        "endDateTime": ibkr_end_datetime(end_day) if daily else "",
+        "useRTH": True if daily else False,
+        "whatToShow": "TRADES",
+        "formatDate": 1,
+    }
+
+
+def clip_ibkr_history_bars(
+    bars: list[Bar],
+    timeframe: str,
+    since: date | datetime | str | None,
+    end: date | datetime | str | None,
+    limit: int,
+) -> list[Bar]:
+    """裁掉窗口外的 K 线。1 分钟按时间戳裁，日线和小时仍按交易日裁。"""
+
+    if ibkr_history_bar_size(timeframe) == "1 min":
+        since_ts = parse_bar_ts(since)
+        end_ts = parse_bar_ts(end)
+        kept: list[Bar] = []
+        for bar in bars:
+            ts = bar.ts if bar.ts.tzinfo is not None else bar.ts.replace(tzinfo=timezone.utc)
+            ts = ts.astimezone(timezone.utc)
+            if since_ts is not None and ts <= since_ts:
+                continue
+            if end_ts is not None and ts > end_ts:
+                continue
+            kept.append(bar)
+        if since_ts is None and end_ts is None:
+            return kept[-max(int(limit), 1) :]
+        return kept
+    since_day = parse_bar_day(since)
+    end_day = parse_bar_day(end)
+    if since_day is not None or end_day is not None:
+        from pulsar.research.history_gate import bar_day
+
+        clipped: list[Bar] = []
+        for bar in bars:
+            day = bar_day(bar)
+            if day is None:
+                continue
+            if since_day is not None and day <= since_day:
+                continue
+            if end_day is not None and day > end_day:
+                continue
+            clipped.append(bar)
+        return clipped
+    return list(bars)[-max(int(limit), 1) :]
+
+
 def fetch_ibkr_bars(
     symbol: str,
     asset: str,
@@ -944,30 +1036,15 @@ def fetch_ibkr_bars(
             if not qualified:
                 detail = ", ".join(tried) if tried else root
                 raise ValueError(f"ibkr: cannot qualify {root} (tried {detail})")
-            daily = not str(timeframe or "").endswith("h")
-            size = "1 day" if daily else "1 hour"
-            since_day = parse_bar_day(since)
-            end_day = parse_bar_day(end)
-            if daily and since_day is not None:
-                duration = ibkr_gap_duration(since_day, end_day) if end_day is not None else "1 M"
-            elif daily:
-                duration = ibkr_daily_duration(limit)
-            elif limit < 120:
-                duration = "5 D"
-            elif limit < 400:
-                duration = "2 M"
-            elif limit < 900:
-                duration = "6 M"
-            else:
-                duration = "1 Y"
+            request = ibkr_history_request(timeframe, limit, since, end)
             raw = ib.reqHistoricalData(
                 qualified[0],
-                endDateTime=ibkr_end_datetime(end_day) if daily else "",
-                durationStr=duration,
-                barSizeSetting=size,
-                whatToShow="TRADES",
-                useRTH=True if daily else False,
-                formatDate=1,
+                endDateTime=str(request["endDateTime"]),
+                durationStr=str(request["durationStr"]),
+                barSizeSetting=str(request["barSizeSetting"]),
+                whatToShow=str(request["whatToShow"]),
+                useRTH=bool(request["useRTH"]),
+                formatDate=int(request["formatDate"]),
             )
             bars: list[Bar] = []
             for item in raw:
@@ -984,21 +1061,7 @@ def fetch_ibkr_bars(
                 )
             if not bars:
                 raise ValueError(f"ibkr: empty history for {symbol}")
-            if since_day is not None or end_day is not None:
-                from pulsar.research.history_gate import bar_day
-
-                clipped: list[Bar] = []
-                for bar in bars:
-                    day = bar_day(bar)
-                    if day is None:
-                        continue
-                    if since_day is not None and day <= since_day:
-                        continue
-                    if end_day is not None and day > end_day:
-                        continue
-                    clipped.append(bar)
-                return clipped
-            return bars[-limit:]
+            return clip_ibkr_history_bars(bars, timeframe, since, end, limit)
         finally:
             ib.disconnect()
 

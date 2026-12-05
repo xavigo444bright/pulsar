@@ -212,6 +212,19 @@ class RuleDecisionPort:
             elif any(
                 w in intent
                 for w in (
+                    "从冻结时点重跑",
+                    "重放分钟",
+                    "第二沙箱重跑",
+                    "replay_frozen_execution",
+                )
+            ):
+                picked = _prefer(
+                    keys,
+                    ("replay_frozen_execution", "paper_trade", "advance_second_sandbox"),
+                )
+            elif any(
+                w in intent
+                for w in (
                     "第二沙箱",
                     "对照推进",
                     "买卖实测",
