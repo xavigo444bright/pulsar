@@ -302,7 +302,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "propose_goal",
-            "description": "Propose a long-lived session goal (e.g. replay from freeze). Does not start until the user grants. Short Q&A must not call this. Cannot open live, change kill/limits, or grant Recursive Self-Improvement.",
+            "description": "Propose a long-lived session goal (e.g. blind replay). Does not start until the user grants. For blind replay, set resources.tool=replay_frozen_execution; do not invent replay_from=freeze. Without an explicit start the goal stays need_start until the user picks 冻结点 or a custom day on the goal strip. Short Q&A must not call this. Cannot open live, change kill/limits, or grant Recursive Self-Improvement.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -318,6 +318,14 @@ TOOLS: list[dict[str, Any]] = [
                         },
                     },
                     "resources": {"type": "object"},
+                    "replay_from": {
+                        "type": "string",
+                        "description": "Blind replay start: freeze | custom | ISO / YYYY-MM-DD. Only set when the user chose a start; never default to freeze.",
+                    },
+                    "start_ts": {
+                        "type": "string",
+                        "description": "Custom-day start (with replay_from=custom), or alias of a timestamp start.",
+                    },
                 },
                 "required": ["text"],
             },
@@ -327,8 +335,15 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "grant_goal",
-            "description": "Grant the proposed session goal so heavy tools may run. Only when the user explicitly 准许. Cannot open live, change kill/limits, or grant the outer loop.",
-            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+            "description": "Grant the proposed session goal so heavy tools may run. Only when the user explicitly 准许. Blind replay requires an explicit start (replay_from=freeze, or custom+start_ts / a parseable day); without it return need_start — do not default to freeze. Cannot open live, change kill/limits, or grant the outer loop.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "replay_from": {"type": "string"},
+                    "start_ts": {"type": "string"},
+                },
+                "additionalProperties": False,
+            },
         },
     },
     {
@@ -1557,6 +1572,7 @@ class PulseAgent:
             "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
             "停机、开主网、改限额写不进计划。定时只按人开的间隔报备或在已授权范围内开工，不能自己扩权。\n"
             "长目标用 propose_goal 立项，人说准许后 grant_goal 才可跑 replay_frozen_execution 等重工具。"
+            "蒙眼重放须人选起点（目标条「冻结点」或自选日）；没选就 need_start，不要默认 freeze，也不要口头准许后偷开跑。"
             "超预算或空转会暂停目标，人说继续后再 resume_goal。短问答不要立项。"
             "会话目标准许不能开主网、不能改停机限额、不能替外环准许递归自我改进。\n"
             "闲聊、不查不改就能答的，直接回复。\n"
@@ -1759,12 +1775,35 @@ def _goal_prompt(goal: dict[str, Any] | None) -> str:
         "done": "已完成",
     }.get(status, status or "?")
     lines = [f"当前会话目标（{label}）：{goal.get('text')}"]
+    resources = goal.get("resources") if isinstance(goal.get("resources"), dict) else {}
+    has_start = bool(
+        (resources or {}).get("start_ts")
+        or (
+            (resources or {}).get("replay_from")
+            and str((resources or {}).get("replay_from")) not in {"", "custom"}
+        )
+    )
+    blind_bits = [str(goal.get("text") or "")]
+    for item in goal.get("checklist") or []:
+        if isinstance(item, dict):
+            blind_bits.append(str(item.get("text") or ""))
+        else:
+            blind_bits.append(str(item or ""))
+    blind_blob = " ".join(blind_bits)
+    blind = (resources or {}).get("tool") == "replay_frozen_execution" or any(
+        word in blind_blob for word in ("从冻结时点", "重放分钟", "重放", "重跑", "replay_frozen")
+    )
     if status == "proposed":
-        lines.append("等人说准许后才可调重工具。")
+        if blind and not has_start:
+            lines.append("蒙眼重放还没选起点。引导人去目标条选「冻结点」或自选日，不要 grant_goal，也不要默认 freeze。")
+        else:
+            lines.append("等人说准许后才可调重工具。")
     elif status == "paused":
         lines.append("等人说继续后再跑。")
     elif status == "running":
         lines.append("可调已立项的重工具；超预算会暂停。")
+        if blind and not has_start:
+            lines.append("当前重放未记起点。")
     checkpoint = goal.get("checkpoint") if isinstance(goal.get("checkpoint"), dict) else None
     if checkpoint:
         tool = str(checkpoint.get("tool") or "").strip()

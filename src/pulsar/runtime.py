@@ -7,7 +7,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any, Iterable
@@ -583,18 +583,57 @@ class Runtime:
         if status not in {"proposed", "running", "paused", "done"}:
             return None
         title = " ".join(str(row.get("text") or "").split())[:80]
+        resources = row.get("resources") if isinstance(row.get("resources"), dict) else {}
+        checkpoint = row.get("checkpoint") if isinstance(row.get("checkpoint"), dict) else {}
+        mode = None
+        start = None
+        freeze = None
+        for box in (resources, checkpoint):
+            if not isinstance(box, dict):
+                continue
+            if mode is None and box.get("replay_from") in {"freeze", "custom"}:
+                mode = str(box.get("replay_from"))
+            if start is None and box.get("start_ts"):
+                start = str(box.get("start_ts"))
+            if start is None and box.get("replay_from") and str(box.get("replay_from")) not in {
+                "freeze",
+                "custom",
+            }:
+                start = str(box.get("replay_from"))
+            if freeze is None and (box.get("freeze_ts") or box.get("cutoff_ts")):
+                freeze = str(box.get("freeze_ts") or box.get("cutoff_ts"))
+        blind = bool(mode or start or self._goal_work_tool(row) == "replay_frozen_execution")
+        # 仅蒙眼重放才查库里的冻结日、才对外挂 freeze_ts/cutoff_ts。
+        if blind and freeze is None:
+            freeze = self._earliest_freeze_cutoff()
+        # 蒙眼重放：未选起点对外是 need_start；已选是 start_ready（库内仍是 proposed）。
+        # freeze 可落到冻结点 → start_ready；custom 须有 start_ts，否则仍是 need_start。
+        if status == "proposed" and blind:
+            if start or mode == "freeze":
+                status = "start_ready"
+            else:
+                status = "need_start"
         summary = ""
-        if status == "proposed":
+        if status == "need_start":
+            summary = "先选重放起点，再准许"
+        elif status == "start_ready":
+            tip = _replay_from_tip(start or (freeze if mode == "freeze" else None))
+            summary = f"自 {tip} 蒙眼重放到现在" if tip else "准许后才会接着跑"
+        elif status == "proposed":
             summary = "准许后才会接着跑"
         elif status in {"running", "paused"}:
-            checkpoint = row.get("checkpoint") if isinstance(row.get("checkpoint"), dict) else {}
-            tool = str((checkpoint or {}).get("tool") or "").strip()
+            box = checkpoint if isinstance(checkpoint, dict) else {}
+            tool = str((box or {}).get("tool") or "").strip()
             progress = str(
-                (checkpoint or {}).get("progress")
-                or (checkpoint or {}).get("note")
-                or ""
+                (box or {}).get("progress") or (box or {}).get("note") or ""
             ).strip()
+            tip = _replay_from_tip(start)
             bits = [part for part in (tool, progress) if part]
+            if blind:
+                if tip and not any(tip in part for part in bits):
+                    bits.append(f"自 {tip} 蒙眼重放到现在")
+                elif not tip and not any("未记起点" in part for part in bits):
+                    bits.append("未记起点")
             summary = " · ".join(bits)
         out: dict[str, Any] = {
             "id": sid,
@@ -606,6 +645,19 @@ class Runtime:
             out["summary"] = summary
         if row.get("updated"):
             out["updated_at"] = str(row.get("updated"))
+        if blind:
+            out["kind"] = "blind_replay"
+        if mode:
+            out["replay_from"] = mode
+        elif start:
+            out["replay_from"] = start
+        if start:
+            out["start_ts"] = start
+        elif mode == "freeze" and freeze:
+            out["start_ts"] = freeze
+        if blind and freeze:
+            out["freeze_ts"] = freeze
+            out["cutoff_ts"] = freeze
         return out
 
     def apply_goal_action(
@@ -614,6 +666,8 @@ class Runtime:
         session_id: str,
         *,
         live: bool = False,
+        replay_from: datetime | str | None = None,
+        start_ts: datetime | str | None = None,
     ) -> dict[str, Any]:
         """按钮入口：准许 / 继续 / 暂停 / 清除。live 必须为 false。"""
 
@@ -630,7 +684,7 @@ class Runtime:
             return {"ok": False, "reason": "no_session", "live": False}
         self._chat_session_id = sid
         if act == "grant":
-            result = self.grant_goal(sid)
+            result = self.grant_goal(sid, replay_from=replay_from, start_ts=start_ts)
         elif act == "resume":
             result = self.resume_goal(sid)
         elif act == "pause":
@@ -652,6 +706,13 @@ class Runtime:
             out["goal"] = snap
         elif act == "clear" and result.get("ok"):
             out["goal"] = {"id": sid, "status": "cleared", "title": "", "goal": ""}
+        # 准许 / 继续：前端拿 kickoff 进现有聊天流开跑；暂停 / 清除不开跑
+        if act in {"grant", "resume"} and result.get("ok"):
+            goal_row = result.get("goal") if isinstance(result.get("goal"), dict) else self.db.get_chat_goal(sid)
+            out["start_work"] = True
+            out["kickoff"] = self._goal_kickoff_message(goal_row)
+        else:
+            out["start_work"] = False
         return out
 
     def propose_goal(
@@ -661,6 +722,8 @@ class Runtime:
         session_id: str | None = None,
         checklist: list[Any] | None = None,
         resources: dict[str, Any] | None = None,
+        replay_from: datetime | str | None = None,
+        start_ts: datetime | str | None = None,
     ) -> dict[str, Any]:
         sid = self._chat_sid(session_id)
         if not sid:
@@ -676,28 +739,66 @@ class Runtime:
                 note = " ".join(str(item or "").split())
                 if note:
                     items.append({"text": note, "done": False})
+        box = dict(resources or {})
+        draft = {"text": clean[:480], "checklist": items, "resources": box}
+        if self._goal_work_tool(draft) == "replay_frozen_execution":
+            box.setdefault("tool", "replay_frozen_execution")
+        mode, raw = _split_replay_args(
+            replay_from if replay_from is not None else box.get("replay_from"),
+            start_ts if start_ts is not None else box.get("start_ts"),
+        )
+        # 未显式带起点时不偷写 freeze；只把认出的 tool 留下。
+        if mode or (raw is not None and raw != ""):
+            stamped = _stamp_replay_from(box, raw, mode=mode)
+        else:
+            stamped = {"ok": True, "resources": box}
+        if stamped.get("ok") is False:
+            return {
+                "ok": False,
+                "reason": stamped.get("reason") or "bad_replay_from",
+                "reply": str(stamped.get("reply") or "重放起点无效。"),
+            }
         goal = {
             "text": clean[:480],
             "status": "proposed",
             "checklist": items,
             "checkpoint": None,
-            "resources": dict(resources or {}),
+            "resources": stamped["resources"],
             "updated": "",
         }
         stored = self.db.set_chat_goal(sid, goal)
         self.db.audit("pulse", "propose_goal", {"session_id": sid, "text": clean[:120]})
+        tip = _replay_from_tip(_resource_start_ts(stamped["resources"]))
+        if not tip and mode == "freeze":
+            tip = _replay_from_tip(self._earliest_freeze_cutoff())
+        blind = self._goal_work_tool(stored) == "replay_frozen_execution"
+        if blind and not tip and mode != "freeze":
+            reply = (
+                f"已立项目标：{clean}。"
+                "先选重放起点，再准许。"
+                "这条准许只覆盖本会话长目标，不能开主网、不能改停机限额、不能替外环准许。"
+            )
+        else:
+            reply = (
+                f"已立项目标：{clean}。"
+                + (f"重放起点 {tip}。" if tip else "")
+                + "说「准许」后才开跑。"
+                "这条准许只覆盖本会话长目标，不能开主网、不能改停机限额、不能替外环准许。"
+            )
         return {
             "ok": True,
             "goal": stored,
             "need_grant": True,
-            "reply": (
-                f"已立项目标：{clean}。"
-                "说「准许」后才开跑。"
-                "这条准许只覆盖本会话长目标，不能开主网、不能改停机限额、不能替外环准许。"
-            ),
+            "reply": reply,
         }
 
-    def grant_goal(self, session_id: str | None = None) -> dict[str, Any]:
+    def grant_goal(
+        self,
+        session_id: str | None = None,
+        *,
+        replay_from: datetime | str | None = None,
+        start_ts: datetime | str | None = None,
+    ) -> dict[str, Any]:
         sid = self._chat_sid(session_id)
         if not sid:
             return {"ok": False, "reason": "no_session"}
@@ -711,16 +812,80 @@ class Runtime:
                 "goal": goal,
                 "reply": f"当前目标状态是 {goal.get('status')}，不是待准许。",
             }
+        resources = dict(goal.get("resources") or {}) if isinstance(goal.get("resources"), dict) else {}
+        blind = self._goal_work_tool(goal) == "replay_frozen_execution"
+        mode, raw = _split_replay_args(
+            replay_from if replay_from is not None else resources.get("replay_from"),
+            start_ts if start_ts is not None else resources.get("start_ts"),
+        )
+        if blind:
+            need_start_reply = "先在目标条选「冻结点」或自选日，再准许。"
+            # 仅显式 freeze（请求或已落库）才落到冻结点；禁止口头「准许」默认 freeze。
+            if mode == "freeze" and (raw is None or raw == ""):
+                raw = self._earliest_freeze_cutoff()
+            if mode not in {"freeze", "custom"} and not raw:
+                return {
+                    "ok": False,
+                    "reason": "need_start",
+                    "goal": goal,
+                    "reply": need_start_reply,
+                }
+            if mode == "custom" and (raw is None or raw == ""):
+                return {
+                    "ok": False,
+                    "reason": "need_start",
+                    "goal": goal,
+                    "reply": "先选自选日起，再准许。",
+                }
+            if mode is None and raw:
+                mode = "custom"
+            if mode not in {"freeze", "custom"}:
+                return {
+                    "ok": False,
+                    "reason": "need_start",
+                    "goal": goal,
+                    "reply": need_start_reply,
+                }
+            stamped = _stamp_replay_from(resources, raw, mode=mode)
+            if stamped.get("ok") is False:
+                return {
+                    "ok": False,
+                    "reason": stamped.get("reason") or "bad_replay_from",
+                    "goal": goal,
+                    "reply": str(stamped.get("reply") or "重放起点无效。"),
+                }
+            resources = stamped["resources"]
+            goal["resources"] = resources
+        elif replay_from is not None or start_ts is not None:
+            stamped = _stamp_replay_from(resources, raw, mode=mode)
+            if stamped.get("ok") is False:
+                return {
+                    "ok": False,
+                    "reason": stamped.get("reason") or "bad_replay_from",
+                    "goal": goal,
+                    "reply": str(stamped.get("reply") or "重放起点无效。"),
+                }
+            resources = stamped["resources"]
+            goal["resources"] = resources
         goal["status"] = "running"
         goal["updated"] = ""
         stored = self.db.set_chat_goal(sid, goal)
         self.db.audit("pulse", "grant_goal", {"session_id": sid, "text": stored.get("text") if stored else ""})
+        stored_resources = (
+            (stored or {}).get("resources")
+            if isinstance((stored or {}).get("resources"), dict)
+            else {}
+        )
+        tip = _replay_from_tip(_resource_start_ts(stored_resources))
         return {
             "ok": True,
             "goal": stored,
+            "start_work": True,
+            "kickoff": self._goal_kickoff_message(stored),
             "reply": (
                 f"已准许目标：{(stored or {}).get('text') or ''}。"
-                "开始跑这一段预算。不停机、不改限额、不开主网。"
+                + (f"自 {tip} 蒙眼重放。" if tip else "")
+                + "开始跑这一段预算。不停机、不改限额、不开主网。"
             ),
         }
 
@@ -795,6 +960,8 @@ class Runtime:
             "ok": True,
             "goal": stored,
             "checkpoint": checkpoint,
+            "start_work": True,
+            "kickoff": self._goal_kickoff_message(stored),
             "reply": (
                 f"已继续目标：{(stored or {}).get('text') or ''}。"
                 f"{tip}"
@@ -833,6 +1000,72 @@ class Runtime:
         elif status == "paused":
             reply += "点继续或说继续。"
         return {"ok": True, "goal": goal, "reply": reply}
+
+    @staticmethod
+    def _goal_kickoff_message(goal: dict[str, Any] | None) -> str:
+        """准许 / 继续后塞进现有聊天流的开跑句。"""
+
+        text = " ".join(str((goal or {}).get("text") or "").split())
+        resources = (goal or {}).get("resources") if isinstance((goal or {}).get("resources"), dict) else {}
+        tip = _replay_from_tip(_resource_start_ts(resources))
+        if text and tip:
+            return f"开始跑目标：{text}（自 {tip} 起）"
+        if text:
+            return f"开始跑目标：{text}"
+        if tip:
+            return f"开始跑目标（自 {tip} 起）"
+        return "开始跑目标"
+
+    def _earliest_freeze_cutoff(self) -> str | None:
+        earliest: datetime | None = None
+        text = None
+        for freeze in self.db.list_sandbox_freezes():
+            raw = freeze.get("cutoff_ts")
+            ts = parse_ts(raw)
+            if ts is None:
+                continue
+            if earliest is None or ts < earliest:
+                earliest = ts
+                text = str(raw)
+        return text
+
+    @staticmethod
+    def _goal_work_tool(goal: dict[str, Any] | None) -> str | None:
+        """从检查点 / 资源 / 目标文案认出这一段该调的重工具。"""
+
+        if not isinstance(goal, dict):
+            return None
+        skip = {
+            "grant_goal",
+            "resume_goal",
+            "propose_goal",
+            "pause_goal",
+            "clear_goal",
+            "goal_status",
+        }
+        for box in (goal.get("checkpoint"), goal.get("resources")):
+            if not isinstance(box, dict):
+                continue
+            name = str(box.get("tool") or "").strip()
+            if name and name not in skip:
+                return name
+        bits = [str(goal.get("text") or "")]
+        for item in goal.get("checklist") or []:
+            if isinstance(item, dict):
+                bits.append(str(item.get("text") or ""))
+            else:
+                bits.append(str(item or ""))
+        blob = " ".join(bits)
+        if any(
+            word in blob
+            for word in ("从冻结时点", "重放分钟", "重放", "重跑", "replay_frozen")
+        ):
+            return "replay_frozen_execution"
+        if any(word in blob for word in ("赛马", "开赛", "优胜劣汰", "族内赛季")):
+            return "run_family_season"
+        if any(word in blob for word in ("第二沙箱", "对照推进", "买卖实测", "paper_trade")):
+            return "paper_trade"
+        return None
 
     def _reject_if_goal_blocks(self, name: str) -> dict[str, Any] | None:
         """重工具须目标 running；无目标时短问答照旧，重放必须先立项准许。"""
@@ -879,7 +1112,7 @@ class Runtime:
         return rows
 
     def _with_last_replay_checkpoint(self, checkpoint: dict[str, Any]) -> dict[str, Any]:
-        """暂停时把 sandbox_freezes.last_replay_ts 写进检查点，便于继续时对照。"""
+        """暂停时把 sandbox_freezes.last_replay_ts 与会话重放起点写进检查点。"""
 
         box = dict(checkpoint or {})
         if "last_replay" not in box:
@@ -893,6 +1126,16 @@ class Runtime:
                     box["progress"] = progress
                     if box.get("note"):
                         box["note"] = progress
+        if "start_ts" not in box and "replay_from" not in box:
+            raw = self._goal_replay_from()
+            if raw:
+                box["start_ts"] = raw
+            sid = self._chat_sid()
+            goal = self.db.get_chat_goal(sid) if sid else None
+            resources = goal.get("resources") if isinstance(goal, dict) and isinstance(goal.get("resources"), dict) else {}
+            mode = (resources or {}).get("replay_from")
+            if mode in {"freeze", "custom"}:
+                box["replay_from"] = mode
         return box
 
     def _pause_running_goal_on_stall(
@@ -2493,8 +2736,9 @@ class Runtime:
         now: datetime | None = None,
         fetch: Any = None,
         on_progress: Any = None,
+        replay_from: datetime | str | None = None,
     ) -> dict[str, Any]:
-        """从冻结时点重放已经收完的分钟。冻结时点不动。没有这段分钟就不成交。"""
+        """从冻结时点（或会话选定的重放起点）蒙眼走到已收完分钟。冻结时点不动。没有这段分钟就不成交。"""
 
         def progress(text: str) -> None:
             if on_progress is None:
@@ -2520,6 +2764,7 @@ class Runtime:
         from pulsar.markets.minute_screen import last_closed_minute
 
         clock = last_closed_minute(now)
+        start_raw = replay_from if replay_from is not None else self._goal_replay_from()
         chosen = []
         for freeze in self.db.list_sandbox_freezes():
             if asteroid_id and str(freeze.get("asteroid_id") or "") != asteroid_id:
@@ -2528,22 +2773,52 @@ class Runtime:
                 continue
             chosen.append(freeze)
         total = len(chosen)
+        explicit_start = start_raw is not None and str(start_raw).strip() not in {"", "freeze", "custom"}
+        will_reset = False
+        can_resume_any = False
+        for freeze in chosen:
+            preview = _resolve_replay_start(freeze.get("cutoff_ts"), start_raw, now=now)
+            if (
+                explicit_start
+                and preview is not None
+                and _minute_replay_needs_reset(freeze, preview)
+            ):
+                will_reset = True
+            elif _minute_replay_can_resume(freeze):
+                can_resume_any = True
         if total == 0:
             progress("没有已冻住的策略")
         else:
-            if any(_minute_replay_can_resume(freeze) for freeze in chosen):
+            tip = _replay_from_tip(start_raw)
+            if will_reset:
+                progress(f"按新起点重跑，共 {total} 条" + (f"（自 {tip} 起）" if tip else ""))
+            elif can_resume_any:
                 progress(f"从上次重放点继续，共 {total} 条")
             else:
-                progress(f"开始重放，共 {total} 条")
+                progress(f"开始重放，共 {total} 条" + (f"（自 {tip} 起）" if tip else ""))
         fills: list[dict[str, Any]] = []
         missing: list[str] = []
+        pull_failed: list[dict[str, Any]] = []
         walked_all = bool(chosen)
+        any_ready = False
         for index, freeze in enumerate(chosen, start=1):
             sleeve_key = str(freeze.get("sleeve_id") or "")
             sleeve = resolve_sleeve(sleeve_key)
             label = sleeve.label_zh if sleeve is not None else (sleeve_key or "策略")
-            if _minute_replay_can_resume(freeze):
-                tip = _short_replay_ts(freeze.get("last_replay_ts"))
+            # 人选了与已记起点不同的日子时先重置，再决定续跑还是重走。
+            preview_start = _resolve_replay_start(
+                freeze.get("cutoff_ts"), start_raw, now=now
+            )
+            live = freeze
+            if (
+                explicit_start
+                and preview_start is not None
+                and _minute_replay_needs_reset(freeze, preview_start)
+            ):
+                live = self._reset_minute_replay(freeze, preview_start)
+                progress(f"{label}按新起点重跑 {index}/{total}（自 {_replay_from_tip(preview_start)}）")
+            elif _minute_replay_can_resume(live):
+                tip = _short_replay_ts(live.get("last_replay_ts"))
                 progress(
                     f"{label}从上次重放点继续 {index}/{total}"
                     + (f"（{tip}）" if tip else "")
@@ -2551,18 +2826,29 @@ class Runtime:
             else:
                 progress(f"{label}正在走 {index}/{total}")
             row = self._replay_one_freeze(
-                freeze,
+                live,
                 now=now,
                 fetch=fetch,
                 clock=clock,
                 on_progress=progress,
+                replay_from=start_raw,
             )
             fills.extend(row.get("fills") or [])
             missing.extend(row.get("missing") or [])
+            pull_failed.extend(row.get("pull_failed") or [])
+            if row.get("had_ready"):
+                any_ready = True
             if not row.get("walked"):
                 walked_all = False
             progress(f"{label}已走完 {index}/{total}")
-        reply = _replay_reply(chosen, missing, fills, walked_all)
+        reply = _replay_reply(
+            chosen,
+            missing,
+            fills,
+            walked_all,
+            any_ready=any_ready,
+            pull_failed=pull_failed,
+        )
         return {
             "ok": True,
             "replay": True,
@@ -2574,6 +2860,46 @@ class Runtime:
             "freeze_n": len(chosen),
         }
 
+    def _goal_replay_from(self) -> str | None:
+        """本会话目标里记下的重放起点；没有就返回 None，调用方按冻结点。"""
+
+        sid = self._chat_sid()
+        if not sid:
+            return None
+        goal = self.db.get_chat_goal(sid)
+        if not isinstance(goal, dict):
+            return None
+        resources = goal.get("resources") if isinstance(goal.get("resources"), dict) else {}
+        checkpoint = goal.get("checkpoint") if isinstance(goal.get("checkpoint"), dict) else {}
+        for box in (resources, checkpoint):
+            start = _resource_start_ts(box)
+            if start:
+                return start
+        return None
+
+    def _reset_minute_replay(self, freeze: dict[str, Any], start: datetime) -> dict[str, Any]:
+        """人选新起点：清掉已走完标记，指针收到新起点，再蒙眼重走。"""
+
+        aid = str(freeze.get("asteroid_id") or "")
+        start_iso = start.isoformat()
+        spec_blob = dict(freeze.get("spec") or {}) if isinstance(freeze.get("spec"), dict) else {}
+        prior = (
+            dict(spec_blob.get("minute_replay") or {})
+            if isinstance(spec_blob.get("minute_replay"), dict)
+            else {}
+        )
+        mr = {
+            **{k: v for k, v in prior.items() if k not in {"done", "dropped_ids", "replay_from"}},
+            "started": True,
+            "done": False,
+            "replay_from": start_iso,
+        }
+        spec_blob["minute_replay"] = mr
+        if aid:
+            self.db.update_sandbox_freeze_spec(aid, spec_blob)
+            self.db.update_sandbox_replay(aid, start_iso, {})
+        return {**freeze, "spec": spec_blob, "last_replay_ts": start_iso, "pending": {}}
+
     def _replay_one_freeze(
         self,
         freeze: dict[str, Any],
@@ -2582,6 +2908,7 @@ class Runtime:
         fetch: Any,
         clock: datetime,
         on_progress: Any = None,
+        replay_from: datetime | str | None = None,
     ) -> dict[str, Any]:
         """一条已冻住的策略。先按冻结时点选名单，再拉分钟。有分钟的照常走，缺的记 missing。"""
 
@@ -2598,9 +2925,21 @@ class Runtime:
         sleeve_key = str(freeze.get("sleeve_id") or "")
         cutoff = freeze.get("cutoff_ts")
         sleeve = resolve_sleeve(sleeve_key)
-        empty = {"fills": [], "missing": [], "walked": False}
+        empty = {
+            "fills": [],
+            "missing": [],
+            "walked": False,
+            "had_ready": False,
+            "pull_failed": [],
+        }
         if sleeve is None or not cutoff or self.settings.pulsar_data_dir is None:
             return empty
+        start = _resolve_replay_start(cutoff, replay_from, now=now)
+        start_iso = start.isoformat() if start is not None else (
+            cutoff if isinstance(cutoff, str) else (
+                cutoff.isoformat() if hasattr(cutoff, "isoformat") else str(cutoff)
+            )
+        )
         ast = self.db.get_asteroid(aid) or {
             "id": aid,
             "factor_id": factor_id,
@@ -2618,18 +2957,22 @@ class Runtime:
             return empty
         symbols = _names(list(recorded.get("symbols") or []))
         orders = self._asteroid_orders(ast)
-        pull_closed_minute_bars(
+        pulled = pull_closed_minute_bars(
             factor_id,
             sleeve.id,
             self.settings.pulsar_data_dir,
             now=now,
-            since=cutoff,
+            since=start_iso,
             orders=orders,
             fetch=fetch,
             on_progress=on_progress,
         )
+        pull_failed = [
+            row for row in list((pulled or {}).get("failed") or []) if isinstance(row, dict)
+        ]
         cache = RealtimeCache(self.settings.pulsar_data_dir)
         edge = parse_ts(cutoff)
+        walk_edge = start if start is not None else edge
         missing: list[str] = []
         ready: list[str] = []
         for symbol in symbols:
@@ -2642,7 +2985,7 @@ class Runtime:
             usable = []
             for bar in visible:
                 ts = parse_ts(getattr(bar, "ts", None))
-                if ts is None or (edge is not None and ts <= edge):
+                if ts is None or (walk_edge is not None and ts <= walk_edge):
                     continue
                 usable.append(bar)
             if not usable:
@@ -2650,30 +2993,45 @@ class Runtime:
             else:
                 ready.append(symbol)
         if not ready:
-            return {"fills": [], "missing": missing or list(symbols), "walked": False}
+            return {
+                "fills": [],
+                "missing": missing or list(symbols),
+                "walked": False,
+                "had_ready": False,
+                "pull_failed": pull_failed,
+            }
         spec_blob = dict(freeze.get("spec") or {}) if isinstance(freeze.get("spec"), dict) else {}
         frozen_specs = [item for item in (load_spec(row) for row in (spec_blob.get("legs") or [])) if item]
         if not frozen_specs:
             spec = spec_by_id(factor_id)
             frozen_specs = [spec] if spec is not None else []
         if not frozen_specs:
-            return {"fills": [], "missing": symbols, "walked": False}
+            return {
+                "fills": [],
+                "missing": symbols,
+                "walked": False,
+                "had_ready": False,
+                "pull_failed": pull_failed,
+            }
         style = normalize_style(spec_blob.get("style") or ast.get("style"))
         costs = costs_for(sleeve)
         history_channel = "short_paper" if sleeve_key == SHORT_EQUITY_SLEEVE_ID else None
-        # 有分钟可走时才对齐指针：首次把 last_replay 收到冻结点，续跑接着走。
+        # 有分钟可走时才对齐指针：首次把 last_replay 收到重放起点（默认冻结点），续跑接着走。
         # 全缺分钟时不改日线对照指针，也不假装走过。
         # 旧数据可能只有 done、没有 started：视为已开跑，不要重置指针。
+        # 人选新起点已在外层 _reset_minute_replay 对齐；这里只处理首次开跑。
         mr = dict(spec_blob.get("minute_replay") or {}) if isinstance(spec_blob.get("minute_replay"), dict) else {}
         if not _minute_replay_started(freeze):
-            cutoff_iso = cutoff if isinstance(cutoff, str) else (
-                cutoff.isoformat() if hasattr(cutoff, "isoformat") else str(cutoff)
-            )
-            mr = {"started": True, "done": False, **{k: v for k, v in mr.items() if k not in {"started", "done"}}}
+            mr = {
+                "started": True,
+                "done": False,
+                "replay_from": start_iso,
+                **{k: v for k, v in mr.items() if k not in {"started", "done", "replay_from"}},
+            }
             spec_blob["minute_replay"] = mr
             self.db.update_sandbox_freeze_spec(aid, spec_blob)
-            self.db.update_sandbox_replay(aid, cutoff_iso, {})
-            freeze = {**freeze, "spec": spec_blob, "last_replay_ts": cutoff_iso, "pending": {}}
+            self.db.update_sandbox_replay(aid, start_iso, {})
+            freeze = {**freeze, "spec": spec_blob, "last_replay_ts": start_iso, "pending": {}}
         elif _minute_replay_can_resume(freeze) and on_progress is not None:
             tip = _short_replay_ts(freeze.get("last_replay_ts"))
             on_progress("从上次重放点继续" + (f"（{tip}）" if tip else ""))
@@ -2718,12 +3076,17 @@ class Runtime:
             replay_notional=notional,
         )
         if result.get("place_blocked"):
+            # 名单里已有可走分钟时不算「全灭」；个别缺分钟或平仓卡住另说。
             return {
                 "fills": list(result.get("fills") or []),
                 "missing": missing,
-                "walked": False,
+                "walked": bool(result.get("walked_symbols")),
+                "had_ready": True,
+                "pull_failed": pull_failed,
             }
         mr = dict(spec_blob.get("minute_replay") or {}) if isinstance(spec_blob.get("minute_replay"), dict) else {}
+        if not mr.get("replay_from"):
+            mr["replay_from"] = start_iso
         mr.update({"started": True, "done": True, "dropped_ids": dropped})
         spec_blob["minute_replay"] = mr
         self.db.update_sandbox_freeze_spec(aid, spec_blob)
@@ -2732,6 +3095,8 @@ class Runtime:
             "fills": list(result.get("fills") or []),
             "missing": missing,
             "walked": True,
+            "had_ready": True,
+            "pull_failed": pull_failed,
         }
 
     def advance_second_sandbox(
@@ -3982,6 +4347,16 @@ class Runtime:
             title = " ".join(text.strip().split())[:24] or "新对话"
             self.db.patch_chat_session(sid, title=title)
         use_rules = (self.settings.pulsar_chat_backend or "auto").strip().lower() == "rules" or chosen == "rules"
+        # 准许/继续后的系统 kickoff：目标已 running 且能认出重工具 → 直走规则，不进 LLM 核对环。
+        # 普通人随口说重跑仍走下方 LLM，核对闸不削弱。
+        if (
+            not use_rules
+            and "开始跑目标" in text
+            and isinstance(session_goal, dict)
+            and str(session_goal.get("status") or "") == "running"
+            and self._goal_work_tool(session_goal)
+        ):
+            use_rules = True
         endpoint = None if use_rules else with_model(resolve_llm(self.settings), chosen or None)
         def _persist(event: dict[str, Any]) -> dict[str, Any]:
             if event.get("type") != "done":
@@ -4097,15 +4472,22 @@ class Runtime:
         if blocked is not None:
             return blocked
         if name == "propose_goal":
+            resources = args.get("resources") if isinstance(args.get("resources"), dict) else None
             return self.propose_goal(
                 str(args.get("text") or args.get("goal") or user_text or ""),
                 checklist=args.get("checklist") if isinstance(args.get("checklist"), list) else None,
-                resources=args.get("resources") if isinstance(args.get("resources"), dict) else None,
+                resources=resources,
+                replay_from=args.get("replay_from"),
+                start_ts=args.get("start_ts"),
             )
         if name == "grant_goal":
             if not user_said_grant(user_text):
                 return {"ok": False, "reason": "grant_requires_explicit_user_request"}
-            return self.grant_goal()
+            # 蒙眼重放禁止默认 freeze：未显式带起点 → grant_goal 拒 need_start。
+            return self.grant_goal(
+                replay_from=args.get("replay_from"),
+                start_ts=args.get("start_ts"),
+            )
         if name == "pause_goal":
             return self.pause_goal(
                 checkpoint=args.get("checkpoint") if isinstance(args.get("checkpoint"), dict) else None,
@@ -6390,6 +6772,14 @@ class Runtime:
             word in text for word in ("清除目标", "取消目标", "丢掉目标", "clear_goal")
         ):
             tool = "clear_goal"
+        elif goal_status == "running" and (
+            "开始跑目标" in text
+            or (
+                str((session_goal or {}).get("text") or "").strip()
+                and text.strip() == str((session_goal or {}).get("text") or "").strip()
+            )
+        ):
+            tool = self._goal_work_tool(session_goal) or "goal_status"
         elif any(word in text for word in ("现在的目标", "当前目标", "goal_status")):
             tool = "goal_status"
         elif any(
@@ -6573,6 +6963,7 @@ class Runtime:
                 payload = {"ok": False, "reason": "grant_requires_explicit_user_request"}
                 reply = "还没听到准许。说「准许」后才开跑。"
             else:
+                # 对话「准许」不默认冻结点；未选起点 → need_start，引导去目标条选。
                 payload = self.grant_goal()
                 reply = str(payload.get("reply") or payload.get("reason") or "")
         elif tool == "resume_goal":
@@ -6747,6 +7138,44 @@ class Runtime:
         else:
             payload = self.overview()
             reply = format_overview(payload)
+        # 准许 / 继续成功后：用 kickoff 再走本函数已有选路与执行，不抄第二份重工具分支
+        if tool in {"grant_goal", "resume_goal"} and isinstance(payload, dict) and payload.get("ok"):
+            goal_row = (
+                payload.get("goal")
+                if isinstance(payload.get("goal"), dict)
+                else self.db.get_chat_goal(chat_sid)
+            )
+            snap = self.goal_public(chat_sid, goal=goal_row if isinstance(goal_row, dict) else None)
+            if snap is not None:
+                yield {"type": "goal", **snap}
+            gate_reply = reply
+            kickoff = self._goal_kickoff_message(goal_row if isinstance(goal_row, dict) else None)
+            work_done: dict[str, Any] | None = None
+            for ev in self._rule_chat_events(kickoff, asteroid_id):
+                if ev.get("type") == "done":
+                    work_done = ev.get("result") if isinstance(ev.get("result"), dict) else None
+                else:
+                    yield ev
+            if work_done:
+                tool = str(work_done.get("tool") or tool)
+                payload = work_done.get("data")
+                work_reply = str(work_done.get("reply") or "")
+                reply = f"{gate_reply}\n{work_reply}".strip() if gate_reply else work_reply
+            self.db.audit("chat", tool, {"text": text, "asteroid_id": asteroid_id})
+            yield {
+                "type": "done",
+                "result": {
+                    "tool": tool,
+                    "reply": reply,
+                    "data": payload,
+                    "model": "rules",
+                    "trace": [
+                        {"kind": "thought", "text": thought},
+                        {"kind": "route", "name": tool, "note": "本地规则选了这个工具"},
+                    ],
+                },
+            }
+            return
         self.db.audit("chat", tool, {"text": text, "asteroid_id": asteroid_id})
         if tool in {"propose_goal", "grant_goal", "resume_goal", "pause_goal", "clear_goal", "goal_status"}:
             if tool == "clear_goal" and isinstance(payload, dict) and payload.get("ok"):
@@ -8724,13 +9153,51 @@ def _minute_replay_started(freeze: dict[str, Any]) -> bool:
 
 
 def _minute_replay_can_resume(freeze: dict[str, Any]) -> bool:
-    """分钟重放已开跑且指针已越过冻结点，可接着走。"""
+    """分钟重放已开跑且指针已越过已记起点，可接着走。
+
+    人选新起点重置后 last_replay 会贴在 replay_from 上，此时不算续跑，
+    避免再打「从上次重放点继续」与「按新起点重跑」打架。旧数据没有
+    replay_from 时仍对照冻结点。
+    """
 
     if not _minute_replay_started(freeze):
         return False
-    edge = parse_ts(freeze.get("cutoff_ts"))
+    spec = freeze.get("spec") if isinstance(freeze.get("spec"), dict) else {}
+    replay = spec.get("minute_replay") if isinstance(spec, dict) else None
+    mr = replay if isinstance(replay, dict) else {}
+    edge = parse_ts(mr.get("replay_from")) or parse_ts(freeze.get("cutoff_ts"))
     cursor = parse_ts(freeze.get("last_replay_ts"))
     return edge is not None and cursor is not None and cursor > edge
+
+
+def _minute_stamp(value: object) -> datetime | None:
+    ts = parse_ts(value)
+    if ts is None:
+        return None
+    return ts.astimezone(timezone.utc).replace(second=0, microsecond=0)
+
+
+def _minute_replay_needs_reset(freeze: dict[str, Any], start: datetime) -> bool:
+    """人选新起点与冻住条已记的重放起点不一致 → 要蒙眼重跑，不能卡在尖上。"""
+
+    if not _minute_replay_started(freeze):
+        return False
+    want = _minute_stamp(start)
+    if want is None:
+        return False
+    spec = freeze.get("spec") if isinstance(freeze.get("spec"), dict) else {}
+    replay = spec.get("minute_replay") if isinstance(spec, dict) else None
+    mr = replay if isinstance(replay, dict) else {}
+    stored = _minute_stamp(mr.get("replay_from"))
+    if stored is not None:
+        return stored != want
+    # 旧数据没记下 replay_from：已走完或指针不在新起点上，都按新起点重跑。
+    last = _minute_stamp(freeze.get("last_replay_ts"))
+    if last is None:
+        return True
+    if mr.get("done") and last != want:
+        return True
+    return last != want and last > want
 
 
 def _short_replay_ts(value: object) -> str:
@@ -8738,6 +9205,134 @@ def _short_replay_ts(value: object) -> str:
     if ts is None:
         return ""
     return ts.strftime("%Y-%m-%d %H:%M")
+
+
+def _replay_from_tip(value: object) -> str:
+    ts = parse_ts(value)
+    if ts is None:
+        text = " ".join(str(value or "").split())
+        if text in {"freeze", "custom"}:
+            return ""
+        return text[:32]
+    if ts.hour == 0 and ts.minute == 0 and ts.second == 0:
+        return ts.strftime("%Y-%m-%d")
+    return ts.strftime("%Y-%m-%d %H:%M")
+
+
+def _resource_start_ts(box: dict[str, Any] | None) -> str | None:
+    if not isinstance(box, dict):
+        return None
+    start = box.get("start_ts")
+    if start:
+        return str(start)
+    raw = box.get("replay_from")
+    if raw and str(raw) not in {"freeze", "custom"}:
+        return str(raw)
+    return None
+
+
+def _split_replay_args(
+    replay_from: object,
+    start_ts: object = None,
+) -> tuple[str | None, object]:
+    """界面：replay_from=freeze|custom + start_ts；工具：replay_from 直接是时间。"""
+
+    mode = None
+    raw: object = None
+    rf = str(replay_from).strip() if replay_from is not None and replay_from != "" else ""
+    if rf in {"freeze", "custom"}:
+        mode = rf
+        raw = start_ts
+    elif rf:
+        raw = replay_from
+        mode = "custom"
+    elif start_ts is not None and start_ts != "":
+        raw = start_ts
+        mode = "custom"
+    return mode, raw
+
+
+def _parse_replay_from_raw(raw: object) -> datetime | None:
+    """读用户选定的重放起点。仅日期时按美东零点。"""
+
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, datetime):
+        return raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+    text = str(raw).strip()
+    if not text or text in {"freeze", "custom"}:
+        return None
+    if len(text) == 10 and text[4] == "-" and text[7] == "-":
+        try:
+            from zoneinfo import ZoneInfo
+
+            day = date.fromisoformat(text)
+            return datetime(day.year, day.month, day.day, 0, 0, tzinfo=ZoneInfo("America/New_York"))
+        except ValueError:
+            return None
+    return parse_ts(text)
+
+
+def _stamp_replay_from(
+    resources: dict[str, Any] | None,
+    raw: object,
+    *,
+    mode: str | None = None,
+) -> dict[str, Any]:
+    """把重放起点记进 resources。界面记 replay_from=freeze|custom + start_ts。"""
+
+    from pulsar.markets.minute_screen import last_closed_minute
+
+    box = dict(resources or {})
+    if mode in {"freeze", "custom"}:
+        box["replay_from"] = mode
+    if raw is None or raw == "":
+        if mode == "freeze":
+            box.pop("start_ts", None)
+        return {"ok": True, "resources": box}
+    moment = _parse_replay_from_raw(raw)
+    if moment is None:
+        return {
+            "ok": False,
+            "reason": "bad_replay_from",
+            "reply": "重放起点看不懂，请用日期或带时区的时间。",
+        }
+    closed = last_closed_minute()
+    stamped = moment.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    if stamped > closed:
+        stamped = closed
+    box["start_ts"] = stamped.isoformat()
+    if mode in {"freeze", "custom"}:
+        box["replay_from"] = mode
+    elif box.get("replay_from") not in {"freeze", "custom"}:
+        box["replay_from"] = stamped.isoformat()
+    return {"ok": True, "resources": box}
+
+
+def _resolve_replay_start(
+    cutoff: object,
+    replay_from: object,
+    *,
+    now: datetime | None = None,
+) -> datetime | None:
+    """重放 walk / pull 起点：默认冻结点；用户选定日夹到 [cutoff, last_closed]。"""
+
+    from pulsar.markets.minute_screen import last_closed_minute
+
+    edge = parse_ts(cutoff)
+    if edge is None:
+        return None
+    edge = edge.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    closed = last_closed_minute(now)
+    chosen = _parse_replay_from_raw(replay_from)
+    if chosen is None:
+        return edge
+    stamped = chosen.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    if stamped < edge:
+        return edge
+    if stamped > closed:
+        return closed
+    return stamped
 
 
 def _last_replay_progress_tip(rows: list[dict[str, str]]) -> str:
@@ -8761,6 +9356,9 @@ def _replay_reply(
     missing: list[str],
     fills: list[dict[str, Any]],
     walked_all: bool,
+    *,
+    any_ready: bool = False,
+    pull_failed: list[dict[str, Any]] | None = None,
 ) -> str:
     if not chosen:
         return "没有已冻住的策略。冻结时点没改。"
@@ -8771,12 +9369,68 @@ def _replay_reply(
             seen.add(name)
             names.append(name)
     gap = f"{'、'.join(names)} 没有这段分钟。" if names else ""
-    if fills or walked_all:
+    fill_note = _pull_failed_tip(pull_failed)
+    # 已走到尖（0 笔）或个别缺分钟：不要用「没有这段分钟」盖掉整句。
+    if fills or walked_all or any_ready:
         body = f"从冻结时点重放已收完的分钟。冻结时点没改。分钟成交 {len(fills)} 笔。"
-        return f"{body}{gap}" if gap else body
+        parts = [body]
+        if gap:
+            parts.append(gap)
+        if fill_note:
+            parts.append(fill_note)
+        return "".join(parts) if gap or fill_note else body
+    # 真正没有任何可走分钟
     if names:
-        return f"{REPLAY_NO_MINUTE}{gap}"
+        return f"{REPLAY_NO_MINUTE}{gap}" + (fill_note or "")
+    if fill_note:
+        return f"{REPLAY_NO_MINUTE}{fill_note}"
     return REPLAY_NO_MINUTE
+
+
+def _pull_failed_tip(rows: list[dict[str, Any]] | None) -> str:
+    """短缓存按日补历史分钟失败时说人话：写明超时/空历史/哪一天。"""
+
+    if not rows:
+        return ""
+    days: list[str] = []
+    seen_days: set[str] = set()
+    symbols: list[str] = []
+    seen_sym: set[str] = set()
+    kinds: list[str] = []
+    seen_kind: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        day = str(row.get("day") or "").strip()
+        if day and day not in seen_days:
+            seen_days.add(day)
+            days.append(day)
+        name = str(row.get("symbol") or "").strip()
+        if name and name not in seen_sym:
+            seen_sym.add(name)
+            symbols.append(name)
+        reason = str(row.get("reason") or "")
+        kind = ""
+        if "超时" in reason:
+            kind = "超时"
+        elif "空历史" in reason:
+            kind = "空历史"
+        elif "限流" in reason:
+            kind = "限流"
+        if kind and kind not in seen_kind:
+            seen_kind.add(kind)
+            kinds.append(kind)
+    if not days and not symbols:
+        return ""
+    why = "、".join(kinds) if kinds else "没补上"
+    if days:
+        span = days[0] if len(days) == 1 else f"{days[0]} 至 {days[-1]}"
+        who = f"{'、'.join(symbols[:4])} 等" if len(symbols) > 4 else "、".join(symbols)
+        if who:
+            return f"短缓存补历史分钟失败（{why}，{span}）；现在只有最近已写入的日子。涉及 {who}。"
+        return f"短缓存补历史分钟失败（{why}，{span}）；现在只有最近已写入的日子。"
+    who = "、".join(symbols[:6])
+    return f"短缓存补历史分钟失败（{why}）；涉及 {who}。"
 
 
 def _fill_after_cutoff(row: dict[str, Any], cutoff: object) -> bool:

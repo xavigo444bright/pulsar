@@ -233,7 +233,9 @@ def test_bars_after_the_freeze_do_not_change_the_starting_list(tmp_path: Path, m
     def fetch(symbol, *, timeframe, since, end):
         seen.append(symbol)
         assert timeframe == "1m"
-        assert parse_ts(since) == cutoff
+        edge = parse_ts(since)
+        assert edge is not None
+        assert edge >= parse_ts(cutoff) or edge.astimezone(ET).date() >= parse_ts(cutoff).astimezone(ET).date()
         return []
 
     out = rt.replay_frozen_execution(asteroid_id=AID, now=datetime(2026, 12, 1, 15, 5, tzinfo=timezone.utc), fetch=fetch)
@@ -316,7 +318,10 @@ def test_injected_minutes_fill_at_the_next_open(tmp_path: Path, monkeypatch):
 
     def fetch(symbol, *, timeframe, since, end):
         assert timeframe == "1m"
-        assert parse_ts(since) == cutoff
+        # 按日补齐：since 是 floor/该日会话起点，不晚于 cutoff 之后的重放起点。
+        edge = parse_ts(since)
+        assert edge is not None
+        assert edge >= parse_ts(cutoff) or edge.astimezone(ET).date() >= parse_ts(cutoff).astimezone(ET).date()
         assert end < forming
         return minutes
 
@@ -636,3 +641,158 @@ def test_missing_minutes_do_not_claim_a_replay_cursor(tmp_path: Path, monkeypatc
     assert out["fills"] == []
     assert after["last_replay_ts"] == daily_pointer
     assert not (after.get("spec") or {}).get("minute_replay")
+
+
+def test_replay_from_later_than_cutoff_sets_pull_and_walk_start(tmp_path: Path, monkeypatch):
+    daily = _daily(date(2021, 11, 16), 1827, close=100.0)
+    cutoff = daily[-1].ts
+    TapeStore(tmp_path, "ibkr_equity").save("SPY", "1d", daily, tape="ibkr")
+    rt = _runtime(tmp_path)
+    _forbid_remote(monkeypatch, rt)
+    _freeze(rt, cutoff, monkeypatch)
+    sid = rt.create_session()["session"]["id"]
+    rt._chat_session_id = sid
+    start_day = "2026-11-23"
+    rt.propose_goal(
+        "从冻结时点重放",
+        session_id=sid,
+        resources={"tool": "replay_frozen_execution"},
+        replay_from=start_day,
+    )
+    rt.grant_goal(session_id=sid)  # propose 已带 start_ts
+
+    pull_since: list[object] = []
+    import pulsar.markets.minute_screen as minute_screen
+
+    real_pull = minute_screen.pull_closed_minute_bars
+
+    def spy_pull(*args, **kwargs):
+        pull_since.append(kwargs.get("since"))
+        return real_pull(*args, **kwargs)
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pull_closed_minute_bars", spy_pull)
+
+    def fetch(symbol, *, timeframe, since, end):
+        return []
+
+    out = rt.replay_frozen_execution(
+        asteroid_id=AID,
+        now=datetime(2026, 12, 5, 12, 0, tzinfo=ET),
+        fetch=fetch,
+        replay_from=start_day,
+    )
+    assert out["fills"] == []
+    assert pull_since
+    stamped = [parse_ts(item) for item in pull_since if item]
+    assert stamped
+    assert all(ts is not None and ts.date() == date(2026, 11, 23) for ts in stamped)
+    assert all(ts is not None and ts >= parse_ts(cutoff) for ts in stamped)
+    assert "短缓存补历史分钟失败" in out["reply"]
+    assert "空历史" in out["reply"] or "2026-11-23" in out["reply"]
+
+
+def test_new_start_ts_resets_done_pointer_and_rewalks(tmp_path: Path, monkeypatch):
+    """人选更早/不同起点：重置 minute_replay，从新起点再走，不卡在尖上。"""
+
+    daily = _daily(date(2021, 11, 16), 1827, close=100.0)
+    cutoff = daily[-1].ts
+    TapeStore(tmp_path, "ibkr_equity").save("SPY", "1d", daily, tape="ibkr")
+    rt = _runtime(tmp_path)
+    _forbid_remote(monkeypatch, rt)
+    _freeze(rt, cutoff, monkeypatch)
+    early = datetime(2026, 11, 24, 10, 30, tzinfo=ET)
+    tip = datetime(2026, 12, 4, 15, 30, tzinfo=ET)
+    early_bars = [
+        _minute(early, 100.0, 101.0),
+        _minute(early + timedelta(minutes=1), 101.0, 102.0),
+        _minute(early + timedelta(minutes=2), 102.0, 103.0),
+    ]
+    tip_bars = [
+        _minute(tip, 110.0, 111.0),
+        _minute(tip + timedelta(minutes=1), 111.0, 112.0),
+        _minute(tip + timedelta(minutes=2), 112.0, 113.0),
+    ]
+    RealtimeCache(tmp_path).append("ibkr_equity", "SPY", "1m", early_bars + tip_bars, "ibkr")
+
+    def fetch(symbol, *, timeframe, since, end):
+        return []
+
+    # 先从尖附近走完，done=True、指针在 12-04
+    first = rt.replay_frozen_execution(
+        asteroid_id=AID,
+        now=datetime(2026, 12, 4, 15, 35, tzinfo=ET),
+        fetch=fetch,
+        replay_from="2026-12-04",
+    )
+    assert first["fills"]
+    after_first = rt.db.get_sandbox_freeze(AID)
+    mr1 = (after_first.get("spec") or {}).get("minute_replay") or {}
+    assert mr1.get("done") is True
+    tip_pointer = parse_ts(after_first["last_replay_ts"])
+    assert tip_pointer is not None
+    assert tip_pointer.astimezone(ET).date() == date(2026, 12, 4)
+
+    seen_starts: list[object] = []
+
+    def spy_walk(bars, **kwargs):
+        seen_starts.append(kwargs.get("last_replay"))
+        return [], None, kwargs.get("last_replay")
+
+    monkeypatch.setattr("pulsar.runtime.walk_intents", spy_walk)
+    notes: list[str] = []
+    second = rt.replay_frozen_execution(
+        asteroid_id=AID,
+        now=datetime(2026, 12, 4, 15, 35, tzinfo=ET),
+        fetch=fetch,
+        replay_from="2026-11-24",
+        on_progress=notes.append,
+    )
+    assert second["ok"] is True
+    after = rt.db.get_sandbox_freeze(AID)
+    mr = (after.get("spec") or {}).get("minute_replay") or {}
+    assert mr.get("done") is True
+    stored_from = parse_ts(mr.get("replay_from"))
+    assert stored_from is not None
+    assert stored_from.astimezone(ET).date() == date(2026, 11, 24)
+    assert seen_starts
+    walk_edge = parse_ts(seen_starts[0])
+    assert walk_edge is not None
+    assert walk_edge.astimezone(ET).date() == date(2026, 11, 24)
+    assert any("按新起点重跑" in note for note in notes)
+    assert not any("继续" in note for note in notes)
+    assert REPLAY_NO_MINUTE not in second["reply"]
+
+
+def test_partial_missing_minutes_do_not_claim_full_no_minute(tmp_path: Path, monkeypatch):
+    """个别标的缺分钟且已有可走名单：回话不要整句盖成「没有这段分钟」。"""
+
+    long_bars = _daily(date(2021, 11, 16), 1827, close=100.0)
+    cutoff = long_bars[-1].ts
+    store = TapeStore(tmp_path, "ibkr_equity")
+    store.save("AAA", "1d", long_bars, tape="ibkr")
+    store.save("BBB", "1d", long_bars, tape="ibkr")
+    rt = _runtime(tmp_path)
+    _forbid_remote(monkeypatch, rt)
+    _freeze(rt, cutoff, monkeypatch)
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "AAA"}, {"symbol": "BBB"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    _signal, _fill, _later, minutes, _now = _flat_minutes(datetime(2026, 12, 1, 10, 33, tzinfo=ET))
+
+    def fetch(symbol, *, timeframe, since, end):
+        if symbol == "BBB":
+            return []
+        return minutes
+
+    out = rt.replay_frozen_execution(
+        asteroid_id=AID,
+        now=datetime(2026, 12, 1, 10, 33, tzinfo=ET),
+        fetch=fetch,
+    )
+    assert out["fills"]
+    assert "BBB" in out["missing"]
+    assert "BBB 没有这段分钟" in out["reply"]
+    assert "分钟成交" in out["reply"]
+    assert REPLAY_NO_MINUTE not in out["reply"]

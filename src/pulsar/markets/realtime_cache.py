@@ -6,6 +6,9 @@ The frozen comparison may read closed 1-minute bars for its own
 screening list. It must not read watchlist hourly bars from here.
 Saves merge by timestamp and only append. Same timestamp keeps the bar
 already on disk. Frozen research snapshots are never rewritten.
+
+连字符类股短缓存：名单写法与压缩写法互通（BRK-B↔BRKB）。
+读任一侧都能看到；写入统一落到名单写法文件名，必要时把旧压缩文件迁过去。
 """
 
 from __future__ import annotations
@@ -29,10 +32,12 @@ class RealtimeCache:
         self._lock = threading.Lock()
 
     def path_for(self, venue: str, symbol: str, timeframe: str) -> Path | None:
+        """名单写法优先：BRKB 也落到 BRK-B_1m.json。"""
+
         if self.root is None:
             return None
-        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in f"{symbol}_{timeframe}")
-        return self.root / venue / f"{safe}.json"
+        listing = _listing_form(symbol)
+        return self._raw_path(venue, listing or symbol, timeframe)
 
     def last_ts(self, venue: str, symbol: str, timeframe: str) -> datetime | None:
         packed = self.load(venue, symbol, timeframe)
@@ -42,11 +47,14 @@ class RealtimeCache:
         return bar_ts(bars[-1])
 
     def load(self, venue: str, symbol: str, timeframe: str) -> dict[str, Any] | None:
-        path = self.path_for(venue, symbol, timeframe)
-        if path is None or not path.is_file():
+        if self.root is None:
             return None
         with self._lock:
-            return _read(path)
+            for path in self._alias_paths(venue, symbol, timeframe):
+                packed = _read(path)
+                if packed is not None:
+                    return packed
+        return None
 
     def append(
         self,
@@ -58,16 +66,20 @@ class RealtimeCache:
     ) -> list[Bar] | None:
         if self.root is None or not bars:
             return None
-        path = self.path_for(venue, symbol, timeframe)
+        listing = _listing_form(symbol) or str(symbol or "").strip().upper()
+        path = self._raw_path(venue, listing, timeframe)
         if path is None:
             return None
         with self._lock:
             if _is_frozen_snapshot(path):
                 return None
             existing: list[Bar] = []
-            loaded = _read(path)
-            if loaded:
-                existing = list(loaded.get("bars") or [])
+            for alias in self._alias_paths(venue, symbol, timeframe):
+                if _is_frozen_snapshot(alias):
+                    return None
+                loaded = _read(alias)
+                if loaded:
+                    existing = merge_bars(existing, list(loaded.get("bars") or [])) or existing
             merged = merge_bars(existing, bars)
             if not merged:
                 return None
@@ -75,7 +87,7 @@ class RealtimeCache:
             payload = {
                 "kind": REALTIME_CACHE_KIND,
                 "tape": tape,
-                "symbol": symbol,
+                "symbol": listing,
                 "timeframe": timeframe,
                 "as_of": _iso(merged[-1].ts),
                 "first_ts": _iso(merged[0].ts),
@@ -85,7 +97,56 @@ class RealtimeCache:
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
             tmp.replace(path)
+            for alias in self._alias_paths(venue, symbol, timeframe):
+                if alias != path and alias.is_file():
+                    try:
+                        alias.unlink()
+                    except OSError:
+                        pass
             return merged
+
+    def _raw_path(self, venue: str, symbol: str, timeframe: str) -> Path | None:
+        if self.root is None:
+            return None
+        safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in f"{symbol}_{timeframe}")
+        return self.root / venue / f"{safe}.json"
+
+    def _alias_paths(self, venue: str, symbol: str, timeframe: str) -> list[Path]:
+        """名单写法与压缩写法路径；名单写法排前，写入也落这里。"""
+
+        forms = _symbol_forms(symbol)
+        out: list[Path] = []
+        seen: set[Path] = set()
+        for form in forms:
+            path = self._raw_path(venue, form, timeframe)
+            if path is None or path in seen:
+                continue
+            seen.add(path)
+            out.append(path)
+        return out
+
+
+def _listing_form(symbol: str) -> str:
+    try:
+        from pulsar.research.universe.membership import listing_symbol_for
+
+        return listing_symbol_for(symbol)
+    except Exception:  # noqa: BLE001
+        return str(symbol or "").strip().upper()
+
+
+def _symbol_forms(symbol: str) -> list[str]:
+    """BRK-B 与 BRKB 互通；名单写法优先。"""
+
+    raw = str(symbol or "").strip().upper()
+    listing = _listing_form(raw)
+    compact = "".join(ch for ch in (listing or raw) if ch.isalnum())
+    forms: list[str] = []
+    for name in (listing, raw, compact):
+        text = str(name or "").strip().upper()
+        if text and text not in forms:
+            forms.append(text)
+    return forms
 
 
 def _read(path: Path) -> dict[str, Any] | None:

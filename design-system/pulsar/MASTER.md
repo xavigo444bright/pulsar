@@ -8,7 +8,7 @@
 
 **Project:** Pulsar
 **Generated:** 2026-10-22
-**Refined:** 2026-12-05 (Pulse session goal strip `#pulse-goal`: grant/resume/pause/clear by state; progress detail stays in thinking)
+**Refined:** 2026-12-05 (Pulse `#pulse-goal` + blind-replay start chips `#pulse-goal-replay`: 冻结点 / 自选日起 before 准许; progress stays in thinking)
 **Category:** Light, fresh agent OS — not a marketing site, not a Bloomberg terminal
 **Design Dials:** Pulse density 2/10 (spacious) · Spinning density 5/10 (medium) · Variance 3/10 · Motion 6/10 (spring morph)
 **Canonical CSS:** `docs/design/visual.md` + `src/pulsar/api/static/index.html` `:root`
@@ -206,7 +206,7 @@ Spinning is monitor / audit / charts — **not** a second order blotter. RSI rea
 | glass peer | 唤醒递归自我改进；实时行情（脉冲 composer） | Glass capsule; 44px hit; not creek-700 Send. Both Pulse-only. Wake opens the grant dialog. Quote stream is a one-click toggle (no dialog): 未订「实时行情」 / 已订「已订阅」 (`aria-pressed`), busy 「订阅中…」/「断开中…」 concave, never pepper, never live-green. Watchlist short cache only; never live; never on the asteroid sheet |
 | meter | 上下文容量 `#pulse-context` | Hollow creek stroke ring, 44px hit, `role="meter"` `tabindex="-1"`. Not a button. `data-pressure` ok = quiet thin stroke; tight = denser stroke; full = solid creek-800 ring, never pepper fill, never OLED. Spinning shrinks the glyph, not the hit |
 | grant | 准许开工；目标条「准许」 | Creek-700 fill, caustic text, capsule, min-height 44px. Not pepper (pepper = kill / LIVE on). Goal grant = session long-run only, never live |
-| goal strip | Pulse `#pulse-goal` | Inside composer glass; hairline top; kicker「目标」+ title + one-line summary; actions by `data-state`. No progress track. Spinning hidden |
+| goal strip | Pulse `#pulse-goal` | Inside composer glass; hairline top; kicker「目标」+ title + one-line summary; actions by `data-state`. Blind-replay adds `#pulse-goal-replay` chips（冻结点 / 自选日起）before 准许. No progress track. Spinning hidden |
 | destructive | 确认停机 | Pepper-600 fill, white text |
 | segmented | Mode switch, currency, 策略风格 | Glass track + sliding creek thumb (mode / ccy only). Strategy style is a **static** two-button capsule — pressed fill, no extra thumb motion |
 | expandable row | Factor / market / paper | min-height 44px, `aria-expanded` |
@@ -295,7 +295,7 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 - [ ] Pulse has **no** module grid / market columns / tables / chips / subtitle / placeholder
 - [ ] Pulse greeting orb ≠ asteroid photos (creek glass sphere vs circle-cropped planet)
 - [ ] Pulse empty: orb + composer still centered; sessions overlay only 新对话; composer chrome = `#pulse-model` + `#pulse-context` + `#pulse-self-improve` + `#pulse-quote-stream`; `#pulse-goal` hidden until session goal; circle is `role="meter"` `tabindex="-1"`; no coaching panel; wake and quote stream are composer chrome, not a dashboard; quote stream has no dialog
-- [ ] Pulse goal strip: proposed shows 准许+清除; running shows summary+暂停+清除; paused shows 继续+清除; done/none hidden; 准许 never means live; thinking still owns progress/stall/fail
+- [ ] Pulse goal strip: proposed/start_ready shows 准许+清除; need_start (blind replay) shows start chips only +清除; running shows summary+暂停+清除; paused shows 继续+清除; done/none hidden; 准许 never means live; replay chips = 冻结点 / 自选日起 / 蒙眼重放到现在; thinking still owns progress/stall/fail
 - [ ] Self-improve dialog: whole-agent quote + scopes + cadence strip (not a settings page) + pending horses + 永不赋予：改停机和限额…; live checkbox unchecked; 准许开工 / 取消 / 暂停定时 / 停这一轮 / 看简报; briefing always openable
 - [ ] Spinning `#self-improve-status` in 因子挖掘与自迭代; not a new module; stages 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 with words, not color-only
 - [ ] Asteroid sheet actions: 钉到脉冲 · 保存 only. No `#asteroid-mine`, no 重新对照, no `#asteroid-grokbot`

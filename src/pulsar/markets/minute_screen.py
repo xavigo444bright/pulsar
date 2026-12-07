@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from pulsar.markets.equity_daily_extend import NYSE_TZ
+from pulsar.markets.equity_daily_extend import NYSE_TZ, is_us_equity_holiday
 from pulsar.markets.qualify import read_research_archive
 from pulsar.markets.realtime_cache import RealtimeCache
 from pulsar.ports.market import Bar
@@ -25,6 +26,7 @@ from pulsar.research.second_sandbox import bar_ts, parse_ts
 from pulsar.sleeves import SLEEVE_BY_ID, Sleeve, quote_timeframe, resolve_sleeve
 
 MINUTE_TIMEFRAME = "1m"
+_DAY_PULL_PAUSE_S = 0.4
 _LOCK = threading.Lock()
 MinuteFetch = Callable[..., list[Bar] | None]
 ProgressFn = Callable[[str], None]
@@ -141,51 +143,58 @@ def pull_closed_minute_bars(
     parsed_since = parse_ts(since)
     floor = _minute(parsed_since) if parsed_since is not None else None
     cache = RealtimeCache(root)
-    caller = fetch if fetch is not None else _remote_fetch(sleeve, root, host, port, client_id)
+    closer: Callable[[], None] | None = None
+    if fetch is not None:
+        caller = fetch
+    else:
+        caller, closer = _remote_fetch(sleeve, root, host, port, client_id)
     appended: dict[str, int] = {}
     gaps: list[dict[str, Any]] = []
     failed: list[dict[str, str]] = []
     by_day = sleeve.id != "crypto_spot"
-    for symbol in names:
-        previous = cache.last_ts(sleeve.market_id, symbol, MINUTE_TIMEFRAME)
-        fetch_since = previous
-        if floor is not None and (fetch_since is None or _minute(fetch_since) < floor):
-            fetch_since = floor
-        if by_day:
-            got, day_gaps, day_failed = _pull_symbol_by_day(
-                symbol,
-                sleeve=sleeve,
-                cache=cache,
-                caller=caller,
-                cutoff=cutoff,
-                floor=floor,
-                fetch_since=fetch_since,
-                previous=previous,
-                on_progress=on_progress,
-            )
-            gaps.extend(day_gaps)
-            failed.extend(day_failed)
-            if got:
-                appended[symbol] = got
-            continue
-        try:
-            raw = caller(symbol, timeframe=MINUTE_TIMEFRAME, since=fetch_since, end=cutoff)
-        except Exception as exc:  # noqa: BLE001
-            failed.append({"symbol": symbol, "reason": _fail_reason(exc)})
-            continue
-        if raw is None:
-            failed.append({"symbol": symbol, "reason": "通道没拉到"})
-            continue
-        closed = _closed_bars(list(raw), cutoff)
-        if floor is not None:
-            closed = _after(closed, floor)
-        gaps.extend(_symbol_gaps(symbol, closed, previous=previous, floor=floor))
-        fresh = _after(closed, previous)
-        if not fresh:
-            continue
-        written = cache.append(sleeve.market_id, symbol, MINUTE_TIMEFRAME, fresh, _tape(sleeve))
-        if written is not None:
-            appended[symbol] = len(fresh)
+    try:
+        for symbol in names:
+            previous = cache.last_ts(sleeve.market_id, symbol, MINUTE_TIMEFRAME)
+            fetch_since = previous
+            if floor is not None and (fetch_since is None or _minute(fetch_since) < floor):
+                fetch_since = floor
+            if by_day:
+                got, day_gaps, day_failed = _pull_symbol_by_day(
+                    symbol,
+                    sleeve=sleeve,
+                    cache=cache,
+                    caller=caller,
+                    cutoff=cutoff,
+                    floor=floor,
+                    previous=previous,
+                    on_progress=on_progress,
+                )
+                gaps.extend(day_gaps)
+                failed.extend(day_failed)
+                if got:
+                    appended[symbol] = got
+                continue
+            try:
+                raw = caller(symbol, timeframe=MINUTE_TIMEFRAME, since=fetch_since, end=cutoff)
+            except Exception as exc:  # noqa: BLE001
+                failed.append({"symbol": symbol, "reason": _fail_reason(exc)})
+                continue
+            if raw is None:
+                failed.append({"symbol": symbol, "reason": "通道没拉到"})
+                continue
+            closed = _closed_bars(list(raw), cutoff)
+            if floor is not None:
+                closed = _after(closed, floor)
+            gaps.extend(_symbol_gaps(symbol, closed, previous=previous, floor=floor))
+            fresh = _after(closed, previous)
+            if not fresh:
+                continue
+            written = cache.append(sleeve.market_id, symbol, MINUTE_TIMEFRAME, fresh, _tape(sleeve))
+            if written is not None:
+                appended[symbol] = len(fresh)
+    finally:
+        if closer is not None:
+            closer()
     with _LOCK:
         prior = _read_record(root, sleeve.id, factor_id) or {}
         payload = {
@@ -221,7 +230,6 @@ def _pull_symbol_by_day(
     caller: MinuteFetch,
     cutoff: datetime,
     floor: datetime | None,
-    fetch_since: datetime | None,
     previous: datetime | None,
     on_progress: ProgressFn | None,
 ) -> tuple[int, list[dict[str, Any]], list[dict[str, str]]]:
@@ -234,43 +242,67 @@ def _pull_symbol_by_day(
     failed: list[dict[str, str]] = []
     fresh_all: list[Bar] = []
     for day in _weekday_range(start, stop):
+        if sleeve.id == "us_equity" and is_us_equity_holiday(day):
+            # 感恩节等已知全日休市：跳过，不记失败。
+            continue
         day_end = _day_pull_end(day, cutoff, sleeve.id)
         if day in have and day < stop:
             # 已经拉过的历史交易日不再重复要约。
             continue
         if day in have and day == stop and previous is not None and _minute(previous) >= cutoff:
             continue
-        day_since = fetch_since
-        if day in have and previous is not None:
-            # 截止日已有部分分钟：从上一根之后接着补。
+        tip_catchup = day == stop and day in have and previous is not None
+        if tip_catchup:
+            # 截止日当天还没收完的一截：从短缓存上一根接着补。
             day_since = previous
             if floor is not None and _minute(day_since) < floor:
+                day_since = floor
+        else:
+            # 历史缺口日：用该日会话起点（或 floor），不要用短缓存最新 tip。
+            day_since = _session_day_start(day, sleeve.id)
+            if floor is not None and _minute(day_since) < _minute(floor):
                 day_since = floor
         _progress(on_progress, f"{symbol} 补 {day.month}-{day.day:02d}")
         try:
             raw = caller(symbol, timeframe=MINUTE_TIMEFRAME, since=day_since, end=day_end)
         except Exception as exc:  # noqa: BLE001
-            failed.append({"symbol": symbol, "reason": _fail_reason(exc)})
+            failed.append(_day_fail_row(symbol, day, _fail_reason(exc, day=day)))
             gaps.append(_day_gap_row(symbol, day, day_end))
             continue
         if raw is None:
-            failed.append({"symbol": symbol, "reason": "通道没拉到"})
+            failed.append(_day_fail_row(symbol, day, f"通道没拉到（{day.isoformat()}）"))
             gaps.append(_day_gap_row(symbol, day, day_end))
             continue
-        closed = _closed_bars(list(raw), min(cutoff, day_end))
+        raw_list = list(raw)
+        if not raw_list:
+            # 交易日要约返回空：记 failed+日，禁止当假期静默跳过。
+            failed.append(_day_fail_row(symbol, day, f"盈透返回空历史（{day.isoformat()}）"))
+            gaps.append(_day_gap_row(symbol, day, day_end))
+            continue
+        closed = _closed_bars(raw_list, min(cutoff, day_end))
         if floor is not None:
             closed = _after(closed, floor)
         closed = [bar for bar in closed if _session_day(bar_ts(bar), sleeve.id) == day]
         if not closed:
-            # 假期或当天无成交：不编棒；跨日空洞留给后面的缺口汇总。
+            # 有返回但裁完不是这天：交易日按失败记，不装成假期。
+            failed.append(
+                _day_fail_row(symbol, day, f"短缓存补历史分钟没补上（{day.isoformat()}）")
+            )
+            gaps.append(_day_gap_row(symbol, day, day_end))
             continue
         fresh_all.extend(closed)
         have.add(day)
     packed = cache.load(sleeve.market_id, symbol, MINUTE_TIMEFRAME) or {}
     existing = list(packed.get("bars") or [])
     merged_view = existing + fresh_all
-    gaps.extend(_symbol_gaps(symbol, merged_view, previous=previous, floor=floor))
-    fresh = _after(fresh_all, previous)
+    # 有 floor 时从重放起点量缺口；不要用更晚的 tip 当起点，否则早日空洞量不到。
+    gap_previous = previous
+    if floor is not None and (gap_previous is None or _minute(gap_previous) > _minute(floor)):
+        gap_previous = floor
+    gaps.extend(_symbol_gaps(symbol, merged_view, previous=gap_previous, floor=floor))
+    # 历史日可能早于 tip：按时间戳合并进短缓存，不能用 tip 裁掉。
+    have_ts = {_minute(bar_ts(bar)) for bar in existing}
+    fresh = [bar for bar in fresh_all if _minute(bar_ts(bar)) not in have_ts]
     if not fresh:
         return 0, gaps, failed
     written = cache.append(sleeve.market_id, symbol, MINUTE_TIMEFRAME, fresh, _tape(sleeve))
@@ -347,6 +379,14 @@ def _session_day(ts: datetime, sleeve_id: str) -> date:
     return moment.astimezone(NYSE_TZ).date()
 
 
+def _session_day_start(day: date, sleeve_id: str) -> datetime:
+    """该交易日要约窗口的下限。美股/期货用美东开盘；加密用 UTC 零点。"""
+
+    if sleeve_id == "crypto_spot":
+        return datetime(day.year, day.month, day.day, tzinfo=timezone.utc)
+    return datetime(day.year, day.month, day.day, 9, 30, tzinfo=NYSE_TZ)
+
+
 def _day_pull_end(day: date, cutoff: datetime, sleeve_id: str) -> datetime:
     if day < _session_day(cutoff, sleeve_id):
         return datetime(day.year, day.month, day.day, 16, 0, tzinfo=NYSE_TZ)
@@ -363,6 +403,10 @@ def _day_gap_row(symbol: str, day: date, day_end: datetime) -> dict[str, Any]:
         "through": last.isoformat(),
         "n": span,
     }
+
+
+def _day_fail_row(symbol: str, day: date, reason: str) -> dict[str, str]:
+    return {"symbol": symbol, "reason": reason, "day": day.isoformat()}
 
 
 def _visible_at(
@@ -482,11 +526,11 @@ def _remote_fetch(
     host: str,
     port: int,
     client_id: int,
-) -> MinuteFetch:
-    def _fetch(symbol: str, *, timeframe: str, since: datetime | None, end: datetime) -> list[Bar]:
-        if sleeve.id == "crypto_spot":
-            from pulsar.markets.remote import fetch_binance_klines
+) -> tuple[MinuteFetch, Callable[[], None]]:
+    if sleeve.id == "crypto_spot":
+        from pulsar.markets.remote import fetch_binance_klines
 
+        def _crypto(symbol: str, *, timeframe: str, since: datetime | None, end: datetime) -> list[Bar]:
             return fetch_binance_klines(
                 symbol,
                 timeframe=timeframe,
@@ -494,10 +538,65 @@ def _remote_fetch(
                 end=end,
                 limit=1000,
             )
-        from pulsar.markets.remote import fetch_ibkr_bars
 
-        asset = "us_future" if sleeve.id == "us_future" else "us_equity"
-        return fetch_ibkr_bars(
+        return _crypto, lambda: None
+
+    from pulsar.markets import remote as remote_mod
+
+    asset = "us_future" if sleeve.id == "us_future" else "us_equity"
+    # 分钟历史默认 8s 太短会 worker timed out；同一任务内优先复用连接。
+    timeout = max(remote_mod.ibkr_pull_timeout(500), 45.0)
+    client_box: dict[str, Any] = {"client": None, "skip": False, "n": 0}
+
+    def _close() -> None:
+        client = client_box.get("client")
+        client_box["client"] = None
+        if client is not None:
+            client.close()
+
+    def _fetch(symbol: str, *, timeframe: str, since: datetime | None, end: datetime) -> list[Bar]:
+        # 测试若替换了 fetch_ibkr_bars，走替换后的函数，不要先去连 TWS。
+        pull = remote_mod.fetch_ibkr_bars
+        if getattr(pull, "__name__", "") != "fetch_ibkr_bars":
+            return pull(
+                symbol,
+                asset,
+                host,
+                port,
+                client_id,
+                timeframe=timeframe,
+                since=since,
+                end=end,
+                limit=500,
+                timeout=timeout,
+                data_dir=data_dir,
+            )
+        if client_box["client"] is None and not client_box["skip"]:
+            try:
+                client_box["client"] = remote_mod.IbkrHistoryClient(
+                    host,
+                    port,
+                    client_id,
+                    timeout=timeout,
+                    pause_s=_DAY_PULL_PAUSE_S,
+                ).__enter__()
+            except Exception:  # noqa: BLE001
+                client_box["skip"] = True
+        client = client_box.get("client")
+        if client is not None:
+            return client.fetch(
+                symbol,
+                asset,
+                timeframe=timeframe,
+                since=since,
+                end=end,
+                limit=500,
+                data_dir=data_dir,
+            )
+        if client_box["n"] > 0:
+            time.sleep(_DAY_PULL_PAUSE_S)
+        client_box["n"] += 1
+        return pull(
             symbol,
             asset,
             host,
@@ -507,10 +606,11 @@ def _remote_fetch(
             since=since,
             end=end,
             limit=500,
+            timeout=timeout,
             data_dir=data_dir,
         )
 
-    return _fetch
+    return _fetch, _close
 
 
 def _merge_gaps(prior: list[Any], extra: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -621,9 +721,20 @@ def _fail(reason: str, factor_id: str, sleeve_id: str) -> dict[str, Any]:
     }
 
 
-def _fail_reason(exc: BaseException) -> str:
-    text = str(exc).strip()
-    return text[:180] or "通道没拉到"
+def _fail_reason(exc: BaseException, *, day: date | None = None) -> str:
+    raw = str(exc).strip()
+    lowered = raw.lower()
+    if "pacing" in lowered:
+        tip = "盈透限流"
+    elif "timed out" in lowered or "timeout" in lowered:
+        tip = "盈透要约超时"
+    elif "empty history" in lowered:
+        tip = "盈透返回空历史"
+    else:
+        tip = raw[:120] or "通道没拉到"
+    if day is not None:
+        return f"{tip}（{day.isoformat()}）"
+    return tip
 
 
 def _screen_path(data_dir: Path, sleeve_id: str, factor_id: str) -> Path:

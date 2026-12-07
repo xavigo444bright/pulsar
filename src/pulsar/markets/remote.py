@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import queue
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
+from typing import Any
 
 from pulsar.ports.market import Bar
 
@@ -845,7 +847,11 @@ def ibkr_end_datetime(end: date | datetime | str | None) -> str:
 
 
 def ibkr_minute_end_datetime(end: date | datetime | str | None) -> str:
-    """1 分钟历史的截止时刻。有具体时点用时点；只有日期用美东收盘。空串表示此刻。"""
+    """1 分钟历史的截止时刻。有具体时点用时点；只有日期用美东收盘。空串表示此刻。
+
+    必须带 US/Eastern。无时区时 TWS 会按登录地时区解读，中国登录会把
+    「16:00」当成北京时间，美股常规时段要约就会拉空。
+    """
 
     if end is None or end == "":
         return ""
@@ -857,11 +863,11 @@ def ibkr_minute_end_datetime(end: date | datetime | str | None) -> str:
             local = moment.astimezone(ZoneInfo("America/New_York"))
         except Exception:  # noqa: BLE001
             local = moment.astimezone(timezone.utc)
-        return f"{local:%Y%m%d %H:%M:%S}"
+        return f"{local:%Y%m%d %H:%M:%S} US/Eastern"
     day = parse_bar_day(end)
     if day is None:
         return ""
-    return f"{day:%Y%m%d} 16:00:00"
+    return f"{day:%Y%m%d} 16:00:00 US/Eastern"
 
 
 def ibkr_looks_disconnected(exc: BaseException) -> bool:
@@ -987,6 +993,110 @@ def clip_ibkr_history_bars(
     return list(bars)[-max(int(limit), 1) :]
 
 
+def _ibkr_history_on(
+    ib: Any,
+    symbol: str,
+    asset: str,
+    *,
+    timeframe: str,
+    limit: int,
+    qualify_specs: list[dict] | None = None,
+    data_dir: Path | None = None,
+    as_of: date | datetime | str | None = None,
+    since: date | datetime | str | None = None,
+    end: date | datetime | str | None = None,
+) -> list[Bar]:
+    """已打开的 IB 连接上拉一段历史。调用方负责连接生命周期。"""
+
+    from ib_insync import ContFuture, Future, Stock, util
+
+    from pulsar.research.universe.tws_status import reject_qualified_contract, tws_qualify_blocked
+
+    if asset == "us_equity":
+        blocked = tws_qualify_blocked(None, symbol)
+        if not blocked:
+            for spec in qualify_specs or []:
+                blocked = tws_qualify_blocked(spec.get("instrument_id"), spec.get("symbol") or symbol)
+                if blocked:
+                    break
+        if blocked:
+            raise ValueError(f"ibkr: {blocked['reason']} {symbol}")
+
+    roots = ibkr_history_roots(symbol, asset)
+    root = roots[0] if roots else str(symbol)
+    tried: list[str] = []
+    qualified = None
+    if asset == "us_equity":
+        for ibkr_symbol, exchange in ibkr_equity_qualify_plan(
+            symbol,
+            qualify_specs,
+            data_dir=data_dir,
+            as_of=as_of,
+        ):
+            label = f"{ibkr_symbol}/{exchange}" if exchange else ibkr_symbol
+            tried.append(label)
+            kwargs = {}
+            if exchange:
+                kwargs["primaryExchange"] = exchange
+            found = ib.qualifyContracts(Stock(ibkr_symbol, "SMART", "USD", **kwargs))
+            if found:
+                contract = found[0]
+                checked = reject_qualified_contract(
+                    {
+                        "ok": True,
+                        "symbol": str(symbol or "").strip().upper(),
+                        "ibkr_symbol": ibkr_symbol,
+                        "exchange": exchange,
+                        "qualified_symbol": getattr(contract, "symbol", ibkr_symbol),
+                        "primary_exchange": getattr(contract, "primaryExchange", None) or exchange,
+                        "con_id": getattr(contract, "conId", None),
+                    }
+                )
+                if not checked.get("ok"):
+                    continue
+                qualified = found
+                break
+    else:
+        candidates = [ContFuture(root, "CME"), Future(root, "CME")]
+        for contract in candidates:
+            found = ib.qualifyContracts(contract)
+            if found:
+                qualified = found
+                break
+    if not qualified:
+        detail = ", ".join(tried) if tried else root
+        raise ValueError(f"ibkr: cannot qualify {root} (tried {detail})")
+    request = ibkr_history_request(timeframe, limit, since, end)
+    raw = ib.reqHistoricalData(
+        qualified[0],
+        endDateTime=str(request["endDateTime"]),
+        durationStr=str(request["durationStr"]),
+        barSizeSetting=str(request["barSizeSetting"]),
+        whatToShow=str(request["whatToShow"]),
+        useRTH=bool(request["useRTH"]),
+        formatDate=int(request["formatDate"]),
+    )
+    bars: list[Bar] = []
+    for item in raw:
+        ts = _parse_ibkr_ts(item.date, util)
+        bars.append(
+            Bar(
+                ts=ts,
+                open=float(item.open),
+                high=float(item.high),
+                low=float(item.low),
+                close=float(item.close),
+                volume=float(item.volume or 0),
+            )
+        )
+    if not bars:
+        raise ValueError(f"ibkr: empty history for {symbol}")
+    clipped = clip_ibkr_history_bars(bars, timeframe, since, end, limit)
+    if not clipped:
+        raise ValueError(f"ibkr: empty history for {symbol}")
+    return clipped
+
+
 def fetch_ibkr_bars(
     symbol: str,
     asset: str,
@@ -1001,95 +1111,163 @@ def fetch_ibkr_bars(
     as_of: date | datetime | str | None = None,
     since: date | datetime | str | None = None,
     end: date | datetime | str | None = None,
+    ib: Any | None = None,
 ) -> list[Bar]:
     def _go() -> list[Bar]:
-        from ib_insync import ContFuture, Future, Stock, util
-
-        from pulsar.research.universe.tws_status import reject_qualified_contract, tws_qualify_blocked
-
-        if asset == "us_equity":
-            blocked = tws_qualify_blocked(None, symbol)
-            if not blocked:
-                for spec in qualify_specs or []:
-                    blocked = tws_qualify_blocked(spec.get("instrument_id"), spec.get("symbol") or symbol)
-                    if blocked:
-                        break
-            if blocked:
-                raise ValueError(f"ibkr: {blocked['reason']} {symbol}")
-
-        ib, _used = _open_ibkr(host, port, client_id, timeout)
+        own = ib is None
+        conn = ib
+        if own:
+            conn, _used = _open_ibkr(host, port, client_id, timeout)
+        assert conn is not None
         try:
-            roots = ibkr_history_roots(symbol, asset)
-            root = roots[0] if roots else str(symbol)
-            tried: list[str] = []
-            qualified = None
-            if asset == "us_equity":
-                for ibkr_symbol, exchange in ibkr_equity_qualify_plan(
-                    symbol,
-                    qualify_specs,
-                    data_dir=data_dir,
-                    as_of=as_of,
-                ):
-                    label = f"{ibkr_symbol}/{exchange}" if exchange else ibkr_symbol
-                    tried.append(label)
-                    kwargs = {}
-                    if exchange:
-                        kwargs["primaryExchange"] = exchange
-                    found = ib.qualifyContracts(Stock(ibkr_symbol, "SMART", "USD", **kwargs))
-                    if found:
-                        contract = found[0]
-                        checked = reject_qualified_contract(
-                            {
-                                "ok": True,
-                                "symbol": str(symbol or "").strip().upper(),
-                                "ibkr_symbol": ibkr_symbol,
-                                "exchange": exchange,
-                                "qualified_symbol": getattr(contract, "symbol", ibkr_symbol),
-                                "primary_exchange": getattr(contract, "primaryExchange", None) or exchange,
-                                "con_id": getattr(contract, "conId", None),
-                            }
-                        )
-                        if not checked.get("ok"):
-                            continue
-                        qualified = found
-                        break
-            else:
-                candidates = [ContFuture(root, "CME"), Future(root, "CME")]
-                for contract in candidates:
-                    found = ib.qualifyContracts(contract)
-                    if found:
-                        qualified = found
-                        break
-            if not qualified:
-                detail = ", ".join(tried) if tried else root
-                raise ValueError(f"ibkr: cannot qualify {root} (tried {detail})")
-            request = ibkr_history_request(timeframe, limit, since, end)
-            raw = ib.reqHistoricalData(
-                qualified[0],
-                endDateTime=str(request["endDateTime"]),
-                durationStr=str(request["durationStr"]),
-                barSizeSetting=str(request["barSizeSetting"]),
-                whatToShow=str(request["whatToShow"]),
-                useRTH=bool(request["useRTH"]),
-                formatDate=int(request["formatDate"]),
+            return _ibkr_history_on(
+                conn,
+                symbol,
+                asset,
+                timeframe=timeframe,
+                limit=limit,
+                qualify_specs=qualify_specs,
+                data_dir=data_dir,
+                as_of=as_of,
+                since=since,
+                end=end,
             )
-            bars: list[Bar] = []
-            for item in raw:
-                ts = _parse_ibkr_ts(item.date, util)
-                bars.append(
-                    Bar(
-                        ts=ts,
-                        open=float(item.open),
-                        high=float(item.high),
-                        low=float(item.low),
-                        close=float(item.close),
-                        volume=float(item.volume or 0),
-                    )
-                )
-            if not bars:
-                raise ValueError(f"ibkr: empty history for {symbol}")
-            return clip_ibkr_history_bars(bars, timeframe, since, end, limit)
         finally:
-            ib.disconnect()
+            if own:
+                conn.disconnect()
 
+    if ib is not None:
+        return _go()
     return _run_ibkr(_go, timeout)
+
+
+class IbkrHistoryClient:
+    """同一补齐任务内复用一条 TWS 只读连接；按日要约之间短暂停。"""
+
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        client_id: int,
+        *,
+        timeout: float = 45.0,
+        pause_s: float = 0.4,
+    ) -> None:
+        self.host = host
+        self.port = int(port)
+        self.client_id = int(client_id)
+        self.timeout = float(timeout)
+        self.pause_s = float(pause_s)
+        self._commands: queue.Queue[tuple[dict[str, Any], dict[str, Any], threading.Event] | None] | None = None
+        self._thread: threading.Thread | None = None
+        self._ready = threading.Event()
+        self._boot_error: BaseException | None = None
+        self._calls = 0
+
+    def __enter__(self) -> IbkrHistoryClient:
+        self._commands = queue.Queue()
+        self._ready.clear()
+        self._boot_error = None
+        self._calls = 0
+        self._thread = threading.Thread(target=self._worker, name="pulsar-ibkr_worker", daemon=True)
+        self._thread.start()
+        if not self._ready.wait(self.timeout + 4):
+            self.close()
+            raise TimeoutError("ibkr worker timed out")
+        if self._boot_error is not None:
+            err = self._boot_error
+            self.close()
+            raise err
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        commands = self._commands
+        thread = self._thread
+        self._commands = None
+        self._thread = None
+        if commands is not None:
+            try:
+                commands.put(None)
+            except Exception:  # noqa: BLE001
+                pass
+        if thread is not None and thread.is_alive():
+            thread.join(self.timeout + 4)
+
+    def fetch(
+        self,
+        symbol: str,
+        asset: str,
+        *,
+        timeframe: str = "1m",
+        limit: int = 500,
+        qualify_specs: list[dict] | None = None,
+        data_dir: Path | None = None,
+        as_of: date | datetime | str | None = None,
+        since: date | datetime | str | None = None,
+        end: date | datetime | str | None = None,
+    ) -> list[Bar]:
+        commands = self._commands
+        if commands is None:
+            raise RuntimeError("ibkr history client is closed")
+        if self._calls > 0 and self.pause_s > 0:
+            time.sleep(self.pause_s)
+        self._calls += 1
+        box: dict[str, Any] = {}
+        done = threading.Event()
+        commands.put(
+            (
+                {
+                    "symbol": symbol,
+                    "asset": asset,
+                    "timeframe": timeframe,
+                    "limit": limit,
+                    "qualify_specs": qualify_specs,
+                    "data_dir": data_dir,
+                    "as_of": as_of,
+                    "since": since,
+                    "end": end,
+                },
+                box,
+                done,
+            )
+        )
+        if not done.wait(self.timeout + 4):
+            raise TimeoutError("ibkr worker timed out")
+        if "error" in box:
+            raise box["error"]
+        return list(box.get("value") or [])
+
+    def _worker(self) -> None:
+        commands = self._commands
+        if commands is None:
+            self._ready.set()
+            return
+        ib = None
+        try:
+            _ensure_asyncio_loop()
+            ib, _used = _open_ibkr(self.host, self.port, self.client_id, self.timeout)
+            self._ready.set()
+        except BaseException as exc:  # noqa: BLE001
+            self._boot_error = exc
+            self._ready.set()
+            return
+        assert ib is not None
+        try:
+            while True:
+                item = commands.get()
+                if item is None:
+                    break
+                req, box, done = item
+                try:
+                    box["value"] = _ibkr_history_on(ib, **req)
+                except BaseException as exc:  # noqa: BLE001
+                    box["error"] = exc
+                done.set()
+        finally:
+            try:
+                ib.disconnect()
+            except Exception:  # noqa: BLE001
+                pass

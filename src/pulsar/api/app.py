@@ -157,6 +157,8 @@ class SelfImproveScheduleIn(BaseModel):
 
 class GoalActionIn(BaseModel):
     live: bool = False
+    replay_from: str | None = None
+    start_ts: str | None = None
 
 
 def get_runtime() -> Runtime:
@@ -457,7 +459,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         rt = get_runtime()
         if rt.db.get_chat_session(session_id) is None:
             raise HTTPException(status_code=404, detail="unknown_session")
-        result = rt.apply_goal_action(action, session_id, live=False)
+        result = rt.apply_goal_action(
+            action,
+            session_id,
+            live=False,
+            replay_from=body.replay_from,
+            start_ts=body.start_ts,
+        )
         if not result.get("ok"):
             reason = str(result.get("reason") or "goal_action_failed")
             status = 404 if reason in {"no_session", "no_goal", "unknown_session"} else 400

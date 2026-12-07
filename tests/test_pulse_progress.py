@@ -164,7 +164,11 @@ def test_rules_replay_stream_includes_progress(tmp_path: Path):
     )
     rt = build_runtime(settings, db_path=settings.pulsar_db_path)
     list(rt._rule_chat_events("从冻结时点重跑"))
-    list(rt._rule_chat_events("准许"))
+    sid = rt._chat_sid()
+    assert sid
+    # 蒙眼重放须显式起点；口头「准许」不再默认 freeze。
+    granted = rt.grant_goal(session_id=sid, replay_from="freeze")
+    assert granted["ok"] is True
     events = list(rt._rule_chat_events("从冻结时点重跑"))
     kinds = [ev.get("type") for ev in events]
     assert "tool" in kinds

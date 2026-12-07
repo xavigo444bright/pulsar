@@ -56,6 +56,70 @@ def last_completed_us_equity_session(now: datetime | None = None) -> date:
     return day
 
 
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """当月第 n 个 weekday（0=周一）。n 为负表示从月末倒数。"""
+
+    if n > 0:
+        first = date(year, month, 1)
+        shift = (weekday - first.weekday()) % 7
+        return first + timedelta(days=shift + 7 * (n - 1))
+    last = date(year, month + 1, 1) - timedelta(days=1) if month < 12 else date(year, 12, 31)
+    shift = (last.weekday() - weekday) % 7
+    return last - timedelta(days=shift + 7 * (abs(n) - 1))
+
+
+def _observed_fixed(day: date) -> date:
+    """周六提前到周五，周日顺延到周一。"""
+
+    if day.weekday() == 5:
+        return day - timedelta(days=1)
+    if day.weekday() == 6:
+        return day + timedelta(days=1)
+    return day
+
+
+def _easter_sunday(year: int) -> date:
+    """Anonymous Gregorian algorithm。"""
+
+    a = year % 19
+    b = year // 100
+    c = year % 100
+    d = b // 4
+    e = b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i = c // 4
+    k = c % 4
+    el = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * el) // 451
+    month = (h + el - 7 * m + 114) // 31
+    day = ((h + el - 7 * m + 114) % 31) + 1
+    return date(year, month, day)
+
+
+def us_equity_holidays(year: int) -> set[date]:
+    """美股全日休市（不含周末）。可跳过要约，不记失败。"""
+
+    days = {
+        _observed_fixed(date(year, 1, 1)),
+        _nth_weekday(year, 1, 0, 3),  # 马丁路德金日
+        _nth_weekday(year, 2, 0, 3),  # 总统日
+        _easter_sunday(year) - timedelta(days=2),  # 耶稣受难日
+        _nth_weekday(year, 5, 0, -1),  # 阵亡将士纪念日
+        _observed_fixed(date(year, 6, 19)),  # 六月节
+        _observed_fixed(date(year, 7, 4)),
+        _nth_weekday(year, 9, 0, 1),  # 劳动节
+        _nth_weekday(year, 11, 3, 4),  # 感恩节
+        _observed_fixed(date(year, 12, 25)),
+    }
+    return {day for day in days if day.year == year}
+
+
+def is_us_equity_holiday(day: date) -> bool:
+    return day in us_equity_holidays(day.year)
+
+
 def extend_us_equity_daily(
     data_dir: Path | None,
     *,

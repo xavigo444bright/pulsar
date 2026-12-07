@@ -359,11 +359,17 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 - **脉冲会话（#pulse-sessions）：** 覆盖层，不是侧栏仪表盘。空脉冲只有 44px「新对话」玻璃圆。历史展开才变成 260px 玻璃片，并出现 `#pulse-session-search` 同族胶囊（搜标题 / 摘要）。不把 composer 挤离视口中心。
 - **脉冲 composer chrome：** 一行安静溪水玻璃胶囊，命中 ≥44px。`#pulse-model`（muted select，inset 高光）+ `#pulse-context`（溪水描边圆环）+ `#pulse-self-improve`（右缘同伴胶囊，溪水 700 字）+ `#pulse-quote-stream`（紧贴唤醒右侧，同一套同伴胶囊）。唤醒仍 `margin-left: auto` 靠右。换模型、读容量、唤醒或订实时行情都不会打开主网。不要设置页、不要第二仪表盘、不要第二颗发送。调教从对话正向经验和调试过程摘取，自动进系统提示；composer 不画管理面。`#pulse-session-search` 只在 `#pulse-sessions` 展开时出现。减少透明：`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-model` 只改 `background-color`，保留 chevron。`#pulse-context` 圆环变实色描边，不填底。禁止 `#pulse-memory` / `.memory-item` 死 CSS。
 - **目标常驻（`#pulse-goal`）：** 坐在 composer 玻璃内、chrome 与对准标记之间，是控制层延伸，不是第二张卡、不是仪表盘进度条。无目标 / `done` / `cleared` → `hidden`。有目标：发丝顶边、内边距 10px 12px、同心半径 `--radius-control`。左栏：12px kicker「目标」muted + 14px 600 标题（abyss，最多两行）+ 13px 一行摘要（`--creek-700`，`tabular-nums` 若有数字）。右栏动作胶囊横排、gap 8px、命中 ≥44px：
-  - **准许**（仅 `proposed`）：溪水 700 填充 + 焦散字，与「准许开工」同族；文案固定「准许」，禁止 Allow
+  - **准许**（`proposed` / `start_ready`；蒙眼重放须已选起点）：溪水 700 填充 + 焦散字，与「准许开工」同族；文案固定「准许」，禁止 Allow
   - **继续**（仅 `paused`）：同准许填充族，或略淡的溪水 ghost-fill；不要胡椒
   - **暂停**（仅 `running`）：溪水 ghost 描边
-  - **清除**（`proposed`/`running`/`paused`）：更安静的 ghost，字 muted
+  - **清除**（`need_start`/`start_ready`/`proposed`/`running`/`paused`）：更安静的 ghost，字 muted
   状态显隐用 `#pulse-goal[data-state="…"]` + 按钮 `hidden`，不要靠颜色 alone。进度细部仍在 `.thinking-progress` / stall / fail，条上只留一行摘要。自转 `display: none`。减少透明：条变实色 `--color-surface`。减少动态：出现/收起瞬时，无高度 stagger。禁止进度轨道、OLED、Inter、牛油果、把准许画成开主网。
+- **重放起点（`#pulse-goal-replay`）：** 嵌在目标条主栏下方，同一控制层，不是另开玻璃卡。仅 `kind=blind_replay`（或带 replay 字段）揭开。12px kicker「重放起点」muted + 一排 `.pulse-replay-chip` 胶囊（与目标钮同族：发丝边、inset 高光、`--hit` 44px、13–14px 600）：
+  - **冻结点** `#pulse-replay-freeze`：默认候选；选中 `aria-pressed=true` → 字重 700 + 溪水凹面（同实时行情按下），旁标 `· MM-DD`（`#pulse-replay-freeze-label`，`tabular-nums`）
+  - **自选日起** `#pulse-replay-custom`：按下后揭开 `#pulse-replay-days`（flex-wrap，gap 6px）；日芯片 `.pulse-replay-day` 同语法，标签 nowrap（`MM-DD`），禁止单行 overflow:hidden 裁日；可选 `#pulse-replay-date` 原生 date（溪水描边、半径 `--radius-control`，min/max 由冻结次日…今天）
+  - 脚注 `#pulse-replay-hint`：13px muted「蒙眼重放到现在」，不是进度条
+  - `running`/`paused`：芯片与日排 `hidden`，只留一行只读摘要（写在 `#pulse-goal-summary` 或 hint）
+  禁止月历大面板、第二仪表盘、灯笼椒选中、Allow、把日期做成 Bloomberg 格。减少透明：芯片实色 `--color-surface`。减少动态：揭开瞬时。
 - **上下文容量（#pulse-context）：** 必须钩子。溪水描边圆环，坐在模型与唤醒之间，不是按钮、不是设置页、不是 RSI 轨道、不是思考脉冲星。命中 44×44；可见圆环 Pulse 22px / 自转小窗 16px。井底 `--pulse-context-well` 极淡焦散，让空环也看得见，不是实心按钮。`role="meter"` `tabindex="-1"`。`--pulse-context-pct` 画 used/budget；`data-pressure`：`ok` 安静可见细描边、`tight` 描边更实、`full` 实色 `--creek-800` 闭环——禁止灯笼椒底、禁止 OLED、禁止牛油果。`aria-label`「上下文容量 12% · 宽裕」。title 固定「偏紧会让出较早工具结果，不会打开主网。」减少动态：无转圈，数值可瞬时到位。减少透明：track/arc 实色溪水，well 变 `--color-surface`。焦点可跳过 Tab。自转只缩小圆环，不拆成模块卡。
 - **实时行情：** `#pulse-quote-stream` 与唤醒同一套玻璃同伴胶囊：`--hit` 44px、inset 高光、creek-700、13px 600。未订「实时行情」；已订 `aria-pressed=true`「已订阅」，字更实（600 + creek-700），凹面按下。忙碌「订阅中…」/「断开中…」同一凹面，不另加进度条。禁止灯笼椒、禁止活盘绿。点一下开关，不弹对话框。自转 `display: none`。不要放到小行星底栏，不要做成第二颗发送。
 - **唤醒递归自我改进：** `#pulse-self-improve` 是 composer 右缘玻璃同伴胶囊（与模型同一套 inset 高光），溪水 700 字，命中 ≥44px，不是第二颗发送，也不是仪表盘入口。自转小窗隐藏。对话框 `#self-improve-dialog` 与停机同材料：浓玻璃 sheet + 泡沫遮罩。清单/报价是定义格，不是 Bloomberg。冻结核是发丝边段落，不用灯笼椒底。文案「永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。」`#self-improve-live` 未勾选、disabled、opacity 0.5，不是开主网控件。准许开工溪水 700 填充靠右；取消 ghost 靠左。定时区 `.self-improve-cadence` 坐在控制页脚：开关 + 间隔胶囊同一行，进度再长也看得见，不是设置页、不是偏好表。`#self-improve-standing` 是下一行 44px 勾选，短说明，不写成长篇帮助。`#self-improve-horses` 紧挨定时条。中途介入 `#self-improve-pause` / `#self-improve-stop` 与取消/准许同一动作条。`#self-improve-informed` 是标题旁 ghost「看简报」。`#self-improve-horses` 是待人准许名单，空态一句。阶段简报 `#self-improve-briefing` 与线程 `.self-improve-briefing-card` 同一套紧凑 dl/事实卡，对话框里一直能打开。自转 `#self-improve-status` 是 13px muted 一行按钮（命中 ≥44px），`running` / `unread` 才加 600 + creek-700，文字备份阶段名。禁止把外环画成 RSI 轨道、禁止画成一颗小行星、禁止 OLED、Inter、牛油果、潜湖青绿。
@@ -388,6 +394,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 | 思考折叠 | summary chevron 180ms ▾→▴；减少动态则瞬时。默认折叠，等待中与回复后都可点开 |
 | 进度心跳点 | `.thinking-progress::before` opacity 1.8s 轻呼吸；减少动态则静帧，点仍在 |
 | 目标条出现/收起 | 瞬时；减少动态同样瞬时，无高度 stagger |
+| 重放日排揭开 | 瞬时；减少动态同样瞬时；芯片 pressed 180ms fill |
 | 控件 hover | 180ms color/border/fill |
 | 审视胶囊忙碌 | 540ms `--ease-liquid` 凹面按下；减少动态则瞬时 |
 | 实时行情按下 | `#pulse-quote-stream` 已订 / 忙碌：540ms `--ease-liquid` 凹面；字仍 creek-700，无进度条；减少动态则瞬时 |

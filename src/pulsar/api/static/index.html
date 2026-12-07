@@ -1131,8 +1131,124 @@
       opacity: 0.45;
       cursor: not-allowed;
     }
+    /* Blind-replay start pick — under goal title; not a second dashboard */
+    #pulse-goal-replay {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-top: 8px;
+      min-width: 0;
+      width: 100%;
+    }
+    #pulse-goal-replay[hidden] { display: none !important; }
+    .pulse-replay-kicker {
+      font: 600 12px/1.2 var(--font-sans);
+      color: var(--color-muted-foreground);
+      letter-spacing: 0.02em;
+    }
+    .pulse-replay-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .pulse-replay-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: var(--hit);
+      min-width: var(--hit);
+      padding: 0 var(--sheet-action-pad-x, 12px);
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      font: 600 13px/1 var(--font-sans);
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 62%, transparent);
+      box-shadow: inset 1px 1.5px 0 var(--glass-spec);
+      white-space: nowrap;
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        background-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out);
+    }
+    .pulse-replay-chip:hover,
+    .pulse-replay-chip:focus-visible {
+      color: var(--color-foreground);
+      border-color: var(--creek-500);
+      background: color-mix(in srgb, var(--creek-400) 18%, var(--white-100));
+    }
+    .pulse-replay-chip[aria-pressed="true"] {
+      color: var(--creek-700);
+      font-weight: 700;
+      border-color: color-mix(in srgb, var(--creek-700) 35%, transparent);
+      background: color-mix(in srgb, var(--creek-200) 55%, var(--white-100));
+      box-shadow:
+        inset 0 2px 6px color-mix(in srgb, var(--creek-700) 12%, transparent),
+        inset 0 1px 0 var(--glass-spec);
+    }
+    #pulse-replay-freeze-label:empty { display: none; }
+    #pulse-replay-freeze-label::before { content: " · "; }
+    .pulse-replay-days {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .pulse-replay-days[hidden] { display: none !important; }
+    .pulse-replay-day {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: var(--hit);
+      min-width: var(--hit);
+      padding: 0 10px;
+      border-radius: var(--radius-capsule);
+      border: 1px solid var(--color-border);
+      font: 600 13px/1 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 62%, transparent);
+      box-shadow: inset 1px 1.5px 0 var(--glass-spec);
+      white-space: nowrap;
+    }
+    .pulse-replay-day:hover,
+    .pulse-replay-day:focus-visible {
+      color: var(--color-foreground);
+      border-color: var(--creek-500);
+    }
+    .pulse-replay-day[aria-pressed="true"] {
+      color: var(--creek-700);
+      font-weight: 700;
+      border-color: color-mix(in srgb, var(--creek-700) 35%, transparent);
+      background: color-mix(in srgb, var(--creek-200) 55%, var(--white-100));
+    }
+    #pulse-replay-date {
+      min-height: var(--hit);
+      padding: 0 12px;
+      border-radius: var(--radius-control);
+      border: 1px solid var(--color-border);
+      font: 600 13px/1 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      color: var(--color-foreground);
+      background: color-mix(in srgb, var(--white-100) 78%, transparent);
+      box-shadow: inset 1px 1.5px 0 var(--glass-spec);
+    }
+    #pulse-replay-hint {
+      margin: 0;
+      font: 400 13px/1.4 var(--font-sans);
+      color: var(--color-muted-foreground);
+    }
+    #pulse-goal[data-state="running"] .pulse-replay-chips,
+    #pulse-goal[data-state="running"] .pulse-replay-days,
+    #pulse-goal[data-state="paused"] .pulse-replay-chips,
+    #pulse-goal[data-state="paused"] .pulse-replay-days {
+      display: none !important;
+    }
     /* Visibility contract: JS sets button[hidden] from data-state
-       proposed → grant+clear · running → pause+clear · paused → resume+clear · done/none → strip hidden */
+       need_start → clear · start_ready/proposed → grant+clear · running → pause+clear · paused → resume+clear · done/none → strip hidden */
     #pulse-model {
       order: 1;
       flex: 0 1 auto;
@@ -4019,7 +4135,10 @@
         background: transparent;
       }
       #pulse-goal,
-      .pulse-goal-btn:not(.is-primary):not(.is-ghost) {
+      .pulse-goal-btn:not(.is-primary):not(.is-ghost),
+      .pulse-replay-chip,
+      .pulse-replay-day,
+      #pulse-replay-date {
         background: var(--color-surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -4213,11 +4332,24 @@
           <button type="button" id="pulse-self-improve" aria-haspopup="dialog" aria-controls="self-improve-dialog" aria-label="唤醒递归自我改进，不会打开主网" title="唤醒不会打开主网">唤醒递归自我改进</button>
           <button type="button" id="pulse-quote-stream" aria-pressed="false" aria-label="只订关注名单，写入短缓存，不会改研究档案，不会打开主网" title="只订关注名单，写入短缓存，不会改研究档案，不会打开主网">实时行情</button>
         </div>
-        <div id="pulse-goal" class="pulse-goal" hidden data-state="" aria-live="polite" aria-label="本会话目标 · 准许只开本会话长跑，不会打开主网">
+        <div id="pulse-goal" class="pulse-goal" hidden data-state="" data-replay-pick="" aria-live="polite" aria-label="本会话目标 · 准许只开本会话长跑，不会打开主网">
           <div class="pulse-goal-main">
             <span class="pulse-goal-kicker">目标</span>
             <p id="pulse-goal-title"></p>
             <p id="pulse-goal-summary" hidden></p>
+            <div id="pulse-goal-replay" class="pulse-goal-replay" hidden data-action-root="replay" aria-label="重放起点">
+              <span class="pulse-replay-kicker">重放起点</span>
+              <div class="pulse-replay-chips" role="group" aria-label="选择重放起点">
+                <button type="button" id="pulse-replay-freeze" class="pulse-replay-chip" data-action="replay-freeze" aria-pressed="false" title="从策略冻结日起蒙眼重放到现在">冻结点<span id="pulse-replay-freeze-label" class="pulse-replay-date"></span></button>
+                <button type="button" id="pulse-replay-custom" class="pulse-replay-chip" data-action="replay-custom" aria-pressed="false" title="选冻结后的某一天，蒙眼重放到现在">自选日起</button>
+              </div>
+              <div id="pulse-replay-days" class="pulse-replay-days" hidden role="group" aria-label="自选日起">
+                <!-- .pulse-replay-day[data-action=replay-day][data-start-ts] filled by paintPulseReplay -->
+                <label class="sr-only" for="pulse-replay-date">自选日起</label>
+                <input type="date" id="pulse-replay-date" data-action="replay-day" title="自选日起，不可早于冻结日次日，不可晚于今天" />
+              </div>
+              <p id="pulse-replay-hint">蒙眼重放到现在</p>
+            </div>
           </div>
           <div class="pulse-goal-actions" role="group" aria-label="目标操作">
             <button type="button" id="pulse-goal-grant" class="pulse-goal-btn is-primary" data-action="grant" hidden title="准许只开本会话长跑，不会打开主网">准许</button>
@@ -4611,6 +4743,13 @@
     const pulseGoalResumeEl = document.getElementById("pulse-goal-resume");
     const pulseGoalPauseEl = document.getElementById("pulse-goal-pause");
     const pulseGoalClearEl = document.getElementById("pulse-goal-clear");
+    const pulseGoalReplayEl = document.getElementById("pulse-goal-replay");
+    const pulseReplayFreezeEl = document.getElementById("pulse-replay-freeze");
+    const pulseReplayFreezeLabelEl = document.getElementById("pulse-replay-freeze-label");
+    const pulseReplayCustomEl = document.getElementById("pulse-replay-custom");
+    const pulseReplayDaysEl = document.getElementById("pulse-replay-days");
+    const pulseReplayDateEl = document.getElementById("pulse-replay-date");
+    const pulseReplayHintEl = document.getElementById("pulse-replay-hint");
     const killDialog = document.getElementById("kill-dialog");
     const asteroidDialog = document.getElementById("asteroid-dialog");
     const pulseAsteroidsEl = document.getElementById("pulse-asteroids");
@@ -7147,6 +7286,8 @@
     }
 
     const GOAL_STATE_ZH = {
+      need_start: "未选起点",
+      start_ready: "已选起点",
       proposed: "待准许",
       running: "进行中",
       paused: "已暂停",
@@ -7154,6 +7295,197 @@
       cleared: "已清除",
     };
     let sessionGoalId = "";
+    let sessionReplayFrom = "";
+    let sessionStartTs = "";
+    let sessionFreezeTs = "";
+    function fmtReplayMd(iso) {
+      if (!iso) return "";
+      const m = String(iso).match(/(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return m[2] + "-" + m[3];
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return "";
+      const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+      const dd = String(d.getUTCDate()).padStart(2, "0");
+      return mm + "-" + dd;
+    }
+    function isoDay(iso) {
+      if (!iso) return "";
+      const m = String(iso).match(/(\d{4})-(\d{2})-(\d{2})/);
+      return m ? m[1] + "-" + m[2] + "-" + m[3] : String(iso).slice(0, 10);
+    }
+    function isBlindReplayGoal(goal) {
+      if (!goal) return false;
+      const kind = String(goal.kind || "").trim();
+      if (kind === "blind_replay") return true;
+      // 以 kind 或明确起点字段为准；不要单靠库里的 freeze_ts/cutoff_ts。
+      return !!(goal.replay_from || goal.start_ts);
+    }
+    function replayStartSummary(startTs) {
+      const md = fmtReplayMd(startTs);
+      return md ? ("自 " + md + " 蒙眼重放到现在") : "蒙眼重放到现在";
+    }
+    function clearPulseReplayUi() {
+      sessionReplayFrom = "";
+      sessionStartTs = "";
+      sessionFreezeTs = "";
+      if (pulseGoalEl) pulseGoalEl.dataset.replayPick = "";
+      if (pulseGoalReplayEl) pulseGoalReplayEl.hidden = true;
+      if (pulseReplayFreezeEl) pulseReplayFreezeEl.setAttribute("aria-pressed", "false");
+      if (pulseReplayCustomEl) pulseReplayCustomEl.setAttribute("aria-pressed", "false");
+      if (pulseReplayFreezeLabelEl) pulseReplayFreezeLabelEl.textContent = "";
+      if (pulseReplayDaysEl) {
+        pulseReplayDaysEl.hidden = true;
+        pulseReplayDaysEl.querySelectorAll(".pulse-replay-day").forEach((n) => n.remove());
+      }
+      if (pulseReplayDateEl) {
+        pulseReplayDateEl.value = "";
+        pulseReplayDateEl.removeAttribute("min");
+        pulseReplayDateEl.removeAttribute("max");
+      }
+    }
+    /** 自选日：冻结日次日～今天，跳过周末（美股交易日）。 */
+    function paintPulseReplayDays(freezeTs, selectedTs) {
+      if (!pulseReplayDaysEl || !pulseReplayDateEl) return;
+      pulseReplayDaysEl.querySelectorAll(".pulse-replay-day").forEach((n) => n.remove());
+      const freezeDay = isoDay(freezeTs);
+      const today = new Date();
+      const maxIso = today.toISOString().slice(0, 10);
+      let minIso = maxIso;
+      if (freezeDay) {
+        const parts = freezeDay.split("-").map(Number);
+        const next = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 1));
+        minIso = next.toISOString().slice(0, 10);
+      }
+      if (minIso > maxIso) minIso = maxIso;
+      pulseReplayDateEl.min = minIso;
+      pulseReplayDateEl.max = maxIso;
+      const sel = isoDay(selectedTs);
+      if (sel && sel >= minIso && sel <= maxIso) pulseReplayDateEl.value = sel;
+      else pulseReplayDateEl.value = "";
+      const cursor = new Date(minIso + "T00:00:00Z");
+      const end = new Date(maxIso + "T00:00:00Z");
+      let n = 0;
+      while (cursor <= end && n < 20) {
+        const wd = cursor.getUTCDay();
+        if (wd !== 0 && wd !== 6) {
+          const iso = cursor.toISOString().slice(0, 10);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pulse-replay-day";
+          btn.setAttribute("data-action", "replay-day");
+          btn.setAttribute("data-start-ts", iso);
+          btn.setAttribute("aria-pressed", sel === iso ? "true" : "false");
+          btn.textContent = iso.slice(5);
+          pulseReplayDaysEl.insertBefore(btn, pulseReplayDateEl);
+          n += 1;
+        }
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+    }
+    function paintPulseReplay(goal, status) {
+      if (!pulseGoalReplayEl) return;
+      const show = isBlindReplayGoal(goal) && status !== "done" && status !== "cleared";
+      if (!show) {
+        clearPulseReplayUi();
+        return;
+      }
+      pulseGoalReplayEl.hidden = false;
+      sessionFreezeTs = String(goal.freeze_ts || goal.cutoff_ts || sessionFreezeTs || "").trim();
+      const pick = String(goal.replay_from || sessionReplayFrom || "").trim();
+      const start = String(goal.start_ts || sessionStartTs || "").trim();
+      if (pick === "freeze" || pick === "custom") sessionReplayFrom = pick;
+      else if (start) sessionReplayFrom = sessionReplayFrom || "custom";
+      if (start) sessionStartTs = start;
+      pulseGoalEl.dataset.replayPick = sessionReplayFrom || "";
+      if (pulseReplayFreezeLabelEl) {
+        const md = fmtReplayMd(sessionFreezeTs);
+        pulseReplayFreezeLabelEl.textContent = md ? (" · " + md) : "";
+      }
+      const picking = status === "need_start" || status === "start_ready" || status === "proposed";
+      const readonly = status === "running" || status === "paused";
+      if (pulseReplayFreezeEl) {
+        pulseReplayFreezeEl.setAttribute("aria-pressed", sessionReplayFrom === "freeze" ? "true" : "false");
+        pulseReplayFreezeEl.hidden = readonly;
+        pulseReplayFreezeEl.disabled = readonly;
+      }
+      if (pulseReplayCustomEl) {
+        pulseReplayCustomEl.setAttribute("aria-pressed", sessionReplayFrom === "custom" ? "true" : "false");
+        pulseReplayCustomEl.hidden = readonly;
+        pulseReplayCustomEl.disabled = readonly;
+      }
+      const showDays = picking && sessionReplayFrom === "custom";
+      if (pulseReplayDaysEl) {
+        if (showDays) {
+          paintPulseReplayDays(sessionFreezeTs, sessionStartTs);
+          pulseReplayDaysEl.hidden = false;
+        } else {
+          pulseReplayDaysEl.hidden = true;
+        }
+      }
+      if (pulseReplayHintEl) {
+        if (sessionStartTs) {
+          pulseReplayHintEl.textContent = replayStartSummary(sessionStartTs);
+        } else if (readonly) {
+          pulseReplayHintEl.textContent = "未记起点";
+        } else {
+          pulseReplayHintEl.textContent = "蒙眼重放到现在";
+        }
+        pulseReplayHintEl.hidden = false;
+      }
+    }
+    function applyReplayStart(replayFrom, startTs) {
+      const resolved = startTs || (replayFrom === "freeze" ? sessionFreezeTs : "");
+      if (replayFrom === "custom" && !resolved) {
+        sessionReplayFrom = "custom";
+        sessionStartTs = "";
+        if (pulseGoalEl) pulseGoalEl.dataset.replayPick = "custom";
+        if (pulseReplayFreezeEl) pulseReplayFreezeEl.setAttribute("aria-pressed", "false");
+        if (pulseReplayCustomEl) pulseReplayCustomEl.setAttribute("aria-pressed", "true");
+        if (pulseReplayDaysEl) {
+          paintPulseReplayDays(sessionFreezeTs, "");
+          pulseReplayDaysEl.hidden = false;
+        }
+        if (pulseGoalGrantEl) pulseGoalGrantEl.hidden = true;
+        if (pulseGoalSummaryEl) {
+          pulseGoalSummaryEl.textContent = "先选自选日起，再准许";
+          pulseGoalSummaryEl.hidden = false;
+        }
+        return;
+      }
+      if (!resolved) return;
+      sessionReplayFrom = replayFrom;
+      sessionStartTs = resolved;
+      if (pulseGoalEl) {
+        pulseGoalEl.dataset.replayPick = replayFrom;
+        if (pulseGoalEl.dataset.state === "need_start" || pulseGoalEl.dataset.state === "proposed") {
+          pulseGoalEl.dataset.state = "start_ready";
+        }
+      }
+      if (pulseReplayFreezeEl) pulseReplayFreezeEl.setAttribute("aria-pressed", replayFrom === "freeze" ? "true" : "false");
+      if (pulseReplayCustomEl) pulseReplayCustomEl.setAttribute("aria-pressed", replayFrom === "custom" ? "true" : "false");
+      const label = replayStartSummary(sessionStartTs);
+      if (pulseGoalSummaryEl) {
+        pulseGoalSummaryEl.textContent = label;
+        pulseGoalSummaryEl.hidden = false;
+      }
+      if (pulseReplayHintEl) {
+        pulseReplayHintEl.textContent = label;
+        pulseReplayHintEl.hidden = false;
+      }
+      if (pulseGoalGrantEl) pulseGoalGrantEl.hidden = false;
+      if (pulseReplayDaysEl) {
+        pulseReplayDaysEl.hidden = replayFrom !== "custom";
+        if (replayFrom === "custom") paintPulseReplayDays(sessionFreezeTs, sessionStartTs);
+      }
+      document.dispatchEvent(new CustomEvent("pulsar:replay-start", {
+        detail: {
+          goal_id: sessionGoalId || null,
+          replay_from: replayFrom,
+          start_ts: sessionStartTs || null,
+          live: false,
+        },
+      }));
+    }
     /** Paint `#pulse-goal` from SSE / overview.session_goal / session goal actions. */
     function setPulseGoal(goal) {
       if (!pulseGoalEl) return;
@@ -7162,7 +7494,9 @@
       if (hide) {
         pulseGoalEl.hidden = true;
         pulseGoalEl.dataset.state = "";
+        pulseGoalEl.dataset.replayPick = "";
         sessionGoalId = "";
+        clearPulseReplayUi();
         if (pulseGoalTitleEl) pulseGoalTitleEl.textContent = "";
         if (pulseGoalSummaryEl) {
           pulseGoalSummaryEl.textContent = "";
@@ -7174,9 +7508,26 @@
         return;
       }
       sessionGoalId = String(goal.id || sessionGoalId || "");
+      if (goal.freeze_ts || goal.cutoff_ts) {
+        sessionFreezeTs = String(goal.freeze_ts || goal.cutoff_ts || "").trim();
+      }
+      if (goal.replay_from === "freeze" || goal.replay_from === "custom") {
+        sessionReplayFrom = String(goal.replay_from);
+      }
+      if (goal.start_ts) sessionStartTs = String(goal.start_ts);
       const title = String(goal.title || goal.goal || "").trim();
       let summary = String(goal.summary || goal.progress_text || "").trim();
       if (!summary && status === "proposed") summary = "准许后才会接着跑";
+      if (!summary && status === "need_start") summary = "先选重放起点，再准许";
+      if (!summary && status === "start_ready") summary = replayStartSummary(sessionStartTs || sessionFreezeTs);
+      if (
+        !summary
+        && (status === "running" || status === "paused")
+        && isBlindReplayGoal(goal)
+        && !sessionStartTs
+      ) {
+        summary = "未记起点";
+      }
       pulseGoalEl.hidden = false;
       pulseGoalEl.dataset.state = status;
       pulseGoalEl.setAttribute(
@@ -7188,10 +7539,29 @@
         pulseGoalSummaryEl.textContent = summary;
         pulseGoalSummaryEl.hidden = !summary;
       }
-      if (pulseGoalGrantEl) pulseGoalGrantEl.hidden = status !== "proposed";
+      // need_start 时本地已选 freeze/自选日也可亮准许；未选点一律不亮。
+      const blindReady = !isBlindReplayGoal(goal) || !!(
+        sessionReplayFrom
+        && (sessionStartTs || (sessionReplayFrom === "freeze" && sessionFreezeTs))
+      );
+      const canGrant = (
+        status === "proposed"
+        || status === "start_ready"
+        || status === "need_start"
+      ) && blindReady;
+      if (pulseGoalGrantEl) pulseGoalGrantEl.hidden = !canGrant;
       if (pulseGoalResumeEl) pulseGoalResumeEl.hidden = status !== "paused";
       if (pulseGoalPauseEl) pulseGoalPauseEl.hidden = status !== "running";
-      if (pulseGoalClearEl) pulseGoalClearEl.hidden = !(status === "proposed" || status === "running" || status === "paused");
+      if (pulseGoalClearEl) {
+        pulseGoalClearEl.hidden = !(
+          status === "need_start" ||
+          status === "start_ready" ||
+          status === "proposed" ||
+          status === "running" ||
+          status === "paused"
+        );
+      }
+      paintPulseReplay(goal, status);
     }
     function syncPulseGoalSummary(text) {
       if (!pulseGoalEl || pulseGoalEl.hidden || pulseGoalEl.dataset.state !== "running") return;
@@ -7200,10 +7570,19 @@
       pulseGoalSummaryEl.textContent = line;
       pulseGoalSummaryEl.hidden = false;
     }
+    function resolveGrantStartTs() {
+      if (sessionStartTs) return sessionStartTs;
+      if (sessionReplayFrom === "freeze" && sessionFreezeTs) return sessionFreezeTs;
+      return "";
+    }
     function dispatchGoalAction(action) {
-      document.dispatchEvent(new CustomEvent("pulsar:goal-" + action, {
-        detail: { goal_id: sessionGoalId || null, live: false, action },
-      }));
+      const detail = { goal_id: sessionGoalId || null, live: false, action };
+      const startTs = resolveGrantStartTs();
+      if (action === "grant" && sessionReplayFrom && startTs) {
+        detail.replay_from = sessionReplayFrom;
+        detail.start_ts = startTs;
+      }
+      document.dispatchEvent(new CustomEvent("pulsar:goal-" + action, { detail }));
     }
     function setGoalButtonsBusy(busy) {
       [pulseGoalGrantEl, pulseGoalResumeEl, pulseGoalPauseEl, pulseGoalClearEl].forEach((btn) => {
@@ -7215,15 +7594,28 @@
     }
     async function postGoalAction(action) {
       if (!currentSessionId || !action) return;
+      if (action === "grant") {
+        const blind = pulseGoalEl && pulseGoalReplayEl && !pulseGoalReplayEl.hidden;
+        if (blind && !(sessionReplayFrom && resolveGrantStartTs())) {
+          add("bot", "先选重放起点，再准许。");
+          return;
+        }
+      }
       dispatchGoalAction(action);
       setGoalButtonsBusy(true);
       try {
+        const body = { live: false };
+        const startTs = resolveGrantStartTs();
+        if (action === "grant" && sessionReplayFrom && startTs) {
+          body.replay_from = sessionReplayFrom;
+          body.start_ts = startTs;
+        }
         const res = await fetch(
           API + "/v1/sessions/" + encodeURIComponent(currentSessionId) + "/goal/" + encodeURIComponent(action),
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ live: false }),
+            body: JSON.stringify(body),
           }
         );
         const data = await res.json().catch(() => ({}));
@@ -7241,6 +7633,15 @@
           setPulseGoal(data.goal || { status: "cleared", id: currentSessionId });
         } else {
           setPulseGoal(data.session_goal || data.goal);
+        }
+        // 准许 / 继续成功后进现有聊天流开跑；暂停 / 清除不开跑
+        if ((action === "grant" || action === "resume") && data.start_work) {
+          const note = String(data.reply || "").trim();
+          if (note) add("bot", note);
+          const kickoff = String(data.kickoff || "").trim() || "开始跑目标";
+          setGoalButtonsBusy(false);
+          await postChat(kickoff);
+          return;
         }
       } catch (err) {
         add("bot", "目标操作没连上服务。");
@@ -8975,8 +9376,29 @@
         if (!btn || !pulseGoalEl.contains(btn) || btn.disabled) return;
         const action = btn.getAttribute("data-action");
         if (!action) return;
+        if (action === "replay-freeze") {
+          applyReplayStart("freeze", sessionFreezeTs);
+          return;
+        }
+        if (action === "replay-custom") {
+          applyReplayStart("custom", "");
+          return;
+        }
+        if (action === "replay-day") {
+          const ts = btn.getAttribute("data-start-ts") || (btn.value || "");
+          if (!ts) return;
+          applyReplayStart("custom", ts);
+          return;
+        }
         postGoalAction(action);
       });
+      if (pulseReplayDateEl) {
+        pulseReplayDateEl.addEventListener("change", () => {
+          const ts = pulseReplayDateEl.value;
+          if (!ts) return;
+          applyReplayStart("custom", ts);
+        });
+      }
     }
     document.getElementById("self-improve-status").addEventListener("click", openSelfImprove);
     document.getElementById("self-improve-cancel").addEventListener("click", closeSelfImprove);

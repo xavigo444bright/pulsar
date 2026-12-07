@@ -13,10 +13,12 @@ from pulsar.markets.minute_screen import (
 from pulsar.markets.qualify import read_research_archive
 from pulsar.markets.quote_stream import connect_ibkr_stream, subscription_targets
 from pulsar.markets.realtime_cache import RealtimeCache
+from pulsar.markets.equity_daily_extend import is_us_equity_holiday, us_equity_holidays
 from pulsar.markets.remote import (
     clip_ibkr_history_bars,
     ibkr_gap_duration,
     ibkr_history_request,
+    ibkr_minute_end_datetime,
 )
 from pulsar.markets.tapes import TapeStore
 from pulsar.ports.market import Bar
@@ -144,7 +146,8 @@ def test_screen_comes_from_factor_picks_not_the_watchlist(tmp_path):
 
     def fetch(symbol, *, timeframe, since, end):
         seen.append((symbol, timeframe))
-        assert since is None
+        # 美股按日要约：无缓存时 since 为该日会话起点。
+        assert since == datetime(2026, 12, 1, 9, 30, tzinfo=ZoneInfo("America/New_York"))
         assert end == last_closed_minute(datetime(2026, 12, 1, 15, 5, tzinfo=timezone.utc))
         return []
 
@@ -175,14 +178,12 @@ def test_only_closed_minutes_are_cached_and_a_hole_is_a_gap(tmp_path):
         return [_minute(15, 1), _minute(15, 2), _minute(15, 4), _minute(15, 5, close=99)]
 
     out = pull_closed_minute_bars("rsi14_mr", "us_equity", tmp_path, now=now, fetch=fetch)
-    assert calls == [
-        {
-            "symbol": "AAA",
-            "timeframe": "1m",
-            "since": None,
-            "end": datetime(2026, 12, 1, 15, 4, tzinfo=timezone.utc),
-        }
-    ]
+    assert len(calls) == 1
+    assert calls[0]["symbol"] == "AAA"
+    assert calls[0]["timeframe"] == "1m"
+    assert calls[0]["end"] == datetime(2026, 12, 1, 15, 4, tzinfo=timezone.utc)
+    # 无缓存时按日要约：since 用该日会话起点，不用短缓存 tip。
+    assert calls[0]["since"] == datetime(2026, 12, 1, 9, 30, tzinfo=ZoneInfo("America/New_York"))
     assert out["orders"] is False
     packed = RealtimeCache(tmp_path).load("ibkr_equity", "AAA", "1m")
     assert packed is not None
@@ -217,7 +218,10 @@ def test_channel_failure_records_the_name_and_adds_no_bar(tmp_path):
         fetch=fetch,
     )
     assert out["ok"] is False
-    assert out["failed"] == [{"symbol": "AAA", "reason": "down"}]
+    assert out["failed"]
+    assert all(row.get("symbol") == "AAA" for row in out["failed"])
+    assert all("down" in str(row.get("reason") or "") for row in out["failed"])
+    assert all(row.get("day") for row in out["failed"])
     assert out["appended"] == {}
     packed = RealtimeCache(tmp_path).load("ibkr_equity", "AAA", "1m")
     assert packed is not None
@@ -226,7 +230,7 @@ def test_channel_failure_records_the_name_and_adds_no_bar(tmp_path):
     assert packed["bars"][0].close == 8
     disk = load_minute_screen(tmp_path, "us_equity", "rsi14_mr")
     assert disk is not None
-    assert disk["failed"] == [{"symbol": "AAA", "reason": "down"}]
+    assert disk["failed"] == out["failed"]
 
 
 def test_long_hole_is_recorded_once_and_not_filled(tmp_path):
@@ -256,9 +260,9 @@ def test_long_hole_is_recorded_once_and_not_filled(tmp_path):
     packed = RealtimeCache(tmp_path).load("ibkr_equity", "AAA", "1m")
     assert packed is not None
     assert [bar.ts for bar in packed["bars"]] == [seed.ts, fresh.ts]
-    assert len(out["gaps"]) == 1
-    assert out["gaps"][0]["symbol"] == "AAA"
-    assert int(out["gaps"][0]["n"]) > 24 * 60
+    assert any(row["symbol"] == "AAA" and int(row.get("n") or 0) > 24 * 60 for row in out["gaps"])
+    # 中间交易日要约裁空会另记带日 failed/gap，不能再静默吞掉。
+    assert out["failed"]
 
 
 def test_hyphen_share_class_keeps_listing_form_for_cache_and_fetch(tmp_path, monkeypatch):
@@ -288,10 +292,88 @@ def test_hyphen_share_class_keeps_listing_form_for_cache_and_fetch(tmp_path, mon
     assert seen == ["BRK-B", "AAA"]
     packed = RealtimeCache(tmp_path).load("ibkr_equity", "BRK-B", "1m")
     assert packed is not None
-    assert RealtimeCache(tmp_path).load("ibkr_equity", "BRKB", "1m") is None
+    # 名单写法与压缩写法读到同一份分钟
+    compact = RealtimeCache(tmp_path).load("ibkr_equity", "BRKB", "1m")
+    assert compact is not None
+    assert [bar.ts for bar in compact["bars"]] == [bar.ts for bar in packed["bars"]]
     path = RealtimeCache(tmp_path).path_for("ibkr_equity", "BRK-B", "1m")
     assert path is not None
     assert "BRK-B_1m" in path.name
+    assert RealtimeCache(tmp_path).path_for("ibkr_equity", "BRKB", "1m") == path
+
+
+def test_hyphen_cache_reads_legacy_compact_file_and_migrates_on_append(tmp_path):
+    """现场旧文件是 BRKB_1m.json：读 BRK-B 也能拿到；写入迁到名单写法。"""
+
+    import json
+
+    from pulsar.markets.realtime_cache import REALTIME_CACHE_KIND
+
+    legacy = tmp_path / "realtime" / "ibkr_equity" / "BRKB_1m.json"
+    legacy.parent.mkdir(parents=True, exist_ok=True)
+    seed_ts = datetime(2026, 12, 4, 15, 0, tzinfo=ZoneInfo("America/New_York"))
+    legacy.write_text(
+        json.dumps(
+            {
+                "kind": REALTIME_CACHE_KIND,
+                "tape": "ibkr",
+                "symbol": "BRKB",
+                "timeframe": "1m",
+                "as_of": seed_ts.isoformat(),
+                "first_ts": seed_ts.isoformat(),
+                "n": 1,
+                "bars": [_px(seed_ts, close=300).model_dump(mode="json")],
+            }
+        ),
+        encoding="utf-8",
+    )
+    cache = RealtimeCache(tmp_path)
+    packed = cache.load("ibkr_equity", "BRK-B", "1m")
+    assert packed is not None
+    assert len(packed["bars"]) == 1
+    assert cache.last_ts("ibkr_equity", "BRK-B", "1m") == seed_ts
+    assert cache.load("ibkr_equity", "BRKB", "1m") is not None
+
+    newer = _px(datetime(2026, 12, 4, 15, 1, tzinfo=ZoneInfo("America/New_York")), close=301)
+    written = cache.append("ibkr_equity", "BRK-B", "1m", [newer], "ibkr")
+    assert written is not None
+    listing = cache.path_for("ibkr_equity", "BRK-B", "1m")
+    assert listing is not None and listing.is_file()
+    assert "BRK-B_1m" in listing.name
+    assert not legacy.is_file()
+    again = cache.load("ibkr_equity", "BRKB", "1m")
+    assert again is not None
+    assert len(again["bars"]) == 2
+
+
+def test_empty_weekday_pull_records_failed_with_day(tmp_path, monkeypatch):
+    """工作日要约返回空列表：failed 带日，不静默 continue。"""
+
+    _equity_names(tmp_path, ["CLX"])
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "CLX"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+
+    def fetch(symbol, *, timeframe, since, end):
+        return []
+
+    out = pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=datetime(2026, 11, 24, 12, 0, tzinfo=ZoneInfo("America/New_York")),
+        since=datetime(2026, 11, 24, 9, 30, tzinfo=ZoneInfo("America/New_York")),
+        fetch=fetch,
+    )
+    assert out["failed"]
+    assert all(row.get("symbol") == "CLX" for row in out["failed"])
+    assert any(row.get("day") == "2026-11-24" for row in out["failed"])
+    assert any("空历史" in str(row.get("reason") or "") for row in out["failed"])
+    assert any(row.get("symbol") == "CLX" for row in out["gaps"])
+    assert RealtimeCache(tmp_path).load("ibkr_equity", "CLX", "1m") is None
 
 
 def test_default_pull_asks_for_one_minute_without_opening_a_channel(tmp_path, monkeypatch):
@@ -379,14 +461,14 @@ def test_watchlist_hour_fetch_stays_hourly():
     minute_day = ibkr_history_request("1m", 5000, end=date(2026, 11, 20))
     assert minute_day["barSizeSetting"] == "1 min"
     assert minute_day["durationStr"] == "1 D"
-    assert minute_day["endDateTime"] == "20261120 16:00:00"
+    assert minute_day["endDateTime"] == "20261120 16:00:00 US/Eastern"
     minute_ts = ibkr_history_request(
         "1m",
         5000,
         end=datetime(2026, 12, 1, 15, 4, tzinfo=timezone.utc),
     )
     assert minute_ts["durationStr"] == "1 D"
-    assert minute_ts["endDateTime"] == "20261201 10:04:00"
+    assert minute_ts["endDateTime"] == "20261201 10:04:00 US/Eastern"
     assert ibkr_history_request("15m", 10)["barSizeSetting"] == "1 day"
 
 
@@ -608,7 +690,10 @@ def test_ibkr_minute_pull_loops_gap_days_and_skips_cached(tmp_path: Path, monkey
     assert date(2026, 11, 20) not in ends
     assert ends == [date(2026, 11, 23), date(2026, 11, 24)]
     assert notes == ["CLX 补 11-23", "CLX 补 11-24"]
-    assert out["failed"] == [{"symbol": "CLX", "reason": "down"}]
+    assert any(
+        row.get("symbol") == "CLX" and row.get("day") == "2026-11-23" and "down" in str(row.get("reason") or "")
+        for row in out["failed"]
+    )
     assert any(row["symbol"] == "CLX" for row in out["gaps"])
     packed = RealtimeCache(tmp_path).load("ibkr_equity", "CLX", "1m")
     assert packed is not None
@@ -616,6 +701,61 @@ def test_ibkr_minute_pull_loops_gap_days_and_skips_cached(tmp_path: Path, monkey
     assert date(2026, 11, 20) in days
     assert date(2026, 11, 23) not in days
     assert date(2026, 11, 24) in days
+
+
+def test_historical_gap_day_since_ignores_newer_cache_tip(tmp_path: Path, monkeypatch):
+    """短缓存已有较新日时，补历史缺口日的 since/end 不能用 tip，否则 since>end 裁空。"""
+
+    _equity_names(tmp_path, ["CLX"])
+    calls: list[dict] = []
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "CLX"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    tip = Bar(
+        ts=datetime(2026, 12, 4, 15, 30, tzinfo=ZoneInfo("America/New_York")),
+        open=10,
+        high=11,
+        low=9,
+        close=10,
+        volume=1,
+    )
+    RealtimeCache(tmp_path).append("ibkr_equity", "CLX", "1m", [tip], "ibkr")
+
+    def fetch(symbol, *, timeframe, since, end):
+        calls.append({"symbol": symbol, "since": since, "end": end})
+        day = end.astimezone(ZoneInfo("America/New_York")).date()
+        assert since is not None
+        assert since.astimezone(ZoneInfo("America/New_York")).date() <= day
+        assert since <= end
+        assert since.astimezone(timezone.utc) < tip.ts.astimezone(timezone.utc) or day == date(2026, 12, 4)
+        ts = datetime(day.year, day.month, day.day, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+        return [_px(ts, close=12)]
+
+    out = pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=datetime(2026, 12, 4, 16, 5, tzinfo=ZoneInfo("America/New_York")),
+        since=datetime(2026, 11, 20, 9, 30, tzinfo=ZoneInfo("America/New_York")),
+        fetch=fetch,
+    )
+    ends = [row["end"].astimezone(ZoneInfo("America/New_York")).date() for row in calls]
+    assert date(2026, 11, 20) in ends
+    assert date(2026, 11, 23) in ends
+    hist = [row for row in calls if row["end"].astimezone(ZoneInfo("America/New_York")).date() == date(2026, 11, 20)]
+    assert hist
+    since20 = hist[0]["since"].astimezone(ZoneInfo("America/New_York"))
+    assert since20.date() == date(2026, 11, 20)
+    assert since20.hour == 9 and since20.minute == 30
+    packed = RealtimeCache(tmp_path).load("ibkr_equity", "CLX", "1m")
+    assert packed is not None
+    days = {bar.ts.astimezone(ZoneInfo("America/New_York")).date() for bar in packed["bars"]}
+    assert date(2026, 11, 20) in days
+    assert date(2026, 12, 4) in days
+    assert out["ok"] is True
 
 
 def test_public_fill_reads_signal_ts_only_when_it_was_stored(tmp_path: Path):
@@ -673,3 +813,118 @@ def test_public_fill_reads_signal_ts_only_when_it_was_stored(tmp_path: Path):
     assert by_id["with-signal"]["ts"] == "2026-12-01T10:31:00+00:00"
     assert "signal_ts" not in by_id["no-signal"]
     assert by_id["no-signal"]["ts"] == "2026-12-01T10:32:00+00:00"
+
+
+def test_ibkr_minute_end_datetime_includes_us_eastern():
+    """分钟要约 endDateTime 必须带 US/Eastern，避免按登录地时区解读。"""
+
+    assert ibkr_minute_end_datetime(date(2026, 11, 24)) == "20261124 16:00:00 US/Eastern"
+    et = ZoneInfo("America/New_York")
+    stamped = ibkr_minute_end_datetime(datetime(2026, 11, 24, 12, 0, tzinfo=et))
+    assert stamped == "20261124 12:00:00 US/Eastern"
+    assert stamped.endswith("US/Eastern")
+
+
+def test_thanksgiving_is_skipped_without_failed(tmp_path, monkeypatch):
+    """感恩节等已知休市日跳过要约，不记失败。"""
+
+    assert date(2026, 11, 26) in us_equity_holidays(2026)
+    assert is_us_equity_holiday(date(2026, 11, 26))
+    _equity_names(tmp_path, ["CLX"])
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "CLX"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    seen: list[date] = []
+
+    def fetch(symbol, *, timeframe, since, end):
+        day = end.astimezone(ZoneInfo("America/New_York")).date() if hasattr(end, "astimezone") else end
+        seen.append(day)
+        raise AssertionError("holiday must not be fetched")
+
+    out = pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=datetime(2026, 11, 26, 12, 0, tzinfo=ZoneInfo("America/New_York")),
+        since=datetime(2026, 11, 26, 9, 30, tzinfo=ZoneInfo("America/New_York")),
+        fetch=fetch,
+    )
+    assert seen == []
+    assert out["failed"] == []
+    assert out["ok"] is True
+
+
+def test_wrong_day_bars_record_failed_not_silent(tmp_path, monkeypatch):
+    """要约有返回但裁完不是目标日：记 failed+日，不当假期静默跳过。"""
+
+    _equity_names(tmp_path, ["CLX"])
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "CLX"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    other = datetime(2026, 12, 4, 10, 0, tzinfo=ZoneInfo("America/New_York"))
+
+    def fetch(symbol, *, timeframe, since, end):
+        return [_px(other, close=50.0)]
+
+    out = pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=datetime(2026, 11, 24, 12, 0, tzinfo=ZoneInfo("America/New_York")),
+        since=datetime(2026, 11, 24, 9, 30, tzinfo=ZoneInfo("America/New_York")),
+        fetch=fetch,
+    )
+    assert out["failed"]
+    assert any(row.get("day") == "2026-11-24" for row in out["failed"])
+    assert RealtimeCache(tmp_path).load("ibkr_equity", "CLX", "1m") is None
+
+
+def test_remote_minute_fetch_pauses_between_real_ibkr_calls(tmp_path, monkeypatch):
+    """默认远程路径：复用连接失败时回退单次拉取，按日之间仍短暂停。"""
+
+    from pulsar.markets.minute_screen import _remote_fetch
+    from pulsar.sleeves import SLEEVE_BY_ID
+
+    sleeps: list[float] = []
+    monkeypatch.setattr("pulsar.markets.minute_screen.time.sleep", sleeps.append)
+    calls: list[str] = []
+
+    def fetch_ibkr_bars(symbol, asset, host, port, client_id, timeframe="1h", **kwargs):
+        calls.append(symbol)
+        return [_px(datetime(2026, 11, 24, 10, 0, tzinfo=ZoneInfo("America/New_York")), close=12)]
+
+    class BoomClient:
+        def __init__(self, *args, **kwargs):
+            raise ConnectionError("no tws in test")
+
+        def __enter__(self):
+            return self
+
+    monkeypatch.setattr("pulsar.markets.remote.fetch_ibkr_bars", fetch_ibkr_bars)
+    monkeypatch.setattr("pulsar.markets.remote.IbkrHistoryClient", BoomClient)
+    caller, closer = _remote_fetch(SLEEVE_BY_ID["us_equity"], tmp_path, "127.0.0.1", 7497, 1)
+    try:
+        et = ZoneInfo("America/New_York")
+        caller(
+            "CLX",
+            timeframe="1m",
+            since=datetime(2026, 11, 24, 9, 30, tzinfo=et),
+            end=datetime(2026, 11, 24, 16, 0, tzinfo=et),
+        )
+        caller(
+            "CLX",
+            timeframe="1m",
+            since=datetime(2026, 11, 25, 9, 30, tzinfo=et),
+            end=datetime(2026, 11, 25, 16, 0, tzinfo=et),
+        )
+    finally:
+        closer()
+    assert calls == ["CLX", "CLX"]
+    assert sleeps
+    assert all(pause >= 0.4 for pause in sleeps)
