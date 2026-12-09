@@ -1,16 +1,45 @@
 # Spinning（自转）page override
 
 Master: `design-system/pulsar/MASTER.md`. This file wins on the Spinning surface.
+Canonical numbers: `docs/design/visual.md` §「模块 · 卡片 · 顶栏」.
+**方案甲不可回退清单**（每次出预览前自检，未点名否定禁止默默删）：`docs/design/visual.md` 顶部 —— 模块/卡轻玻璃透底（可再透一档）、水晕已加回但仍淡于满强度 + **左上极淡日光**、球缘无色线、凹槽滑动、扁顶栏**全点**（禁常驻 `$ / ¥` 滑块）+ 轻玻璃浮层、**选中=透+虚光+发亮发丝+轻凸起（禁粗色实线）**、**审视层/内嵌卡框内完整落点（禁横滑救命）**、**卡内滑条贴缘 thumb 2 / hover ≤3**、**审视关闭=右上小叉（不占内容区）**。
+Hero preview: `design-system/pulsar/previews/方案甲-滑条状态日光.jpg`（自 `_preview-rim-groove.html` 真实观感；禁止生成模型画实心白卡）. 选中对照：`方案甲-选中无实线虚光.jpg`. 前推：`方案甲-定稿-玻璃水晕微调.jpg`. 前锁：`方案甲-定稿-玻璃透视锁定.jpg`. 透视/满强度对照：`方案甲-定稿-色圈收窄.jpg` · `方案甲-定稿-渐变玻璃球缘.jpg`. 有色描边 / 色圈 /「离球有缝」/ 过淡删光晕 / 实心白砖 / **选中粗蓝实线包边** / **靠横滑藏裁切** / **顶栏 $/¥ 滑块混排** / **宽白滑条** / **审视「关闭」文案胶囊占内容区**一律作废。
 
 ## Density
 
-5/10 — medium. Traditional app canvas. Convex glass modules. Chrome is heavy glass, never a user toggle.
+5/10 — medium. Traditional app canvas. **Modules & strategy cards = light translucent glass** (low fill, moderate blur, hairline — not heavy convex frost, not opaque pith). Chrome stays the clearest tier. Never a user glass toggle. **已否决厚重浓玻璃.**
+
+## Page background
+
+Light creek gradient (not flat `#EEF6FF` alone): full-intensity vitality from `方案甲-定稿-渐变玻璃球缘.jpg`; near-white → foam → `#D4EAF8`; **caustic / water halo ~20–28% quieter than full** + **top-left soft sunshaft** (warm near-white / pale sun-yellow, not orange/purple). CSS Diff in `docs/design/visual.md` §「底板轻盈渐变」.
+
+## Chrome（方案甲扁顶栏 · 凹槽滑动）
+
+| 项 | 规格 |
+| --- | --- |
+| 高度 | 48–52px；`--chrome-offset` ~52 |
+| 与第一模块 gutter | `--chrome-gap` 16px |
+| 玻璃 | fill 0.20–0.30 · blur ≤28 · 发丝边更透 |
+| 主 tab | **凹槽轨道 + 滑动拇指**；段宽 ≥120；命中高 ≥44；未选在槽内，点选拇指滑到目标（220–280ms；减少动态瞬时） |
+| 右侧状态 | **全部**点 6px · 间距 4px；币种等进轻玻璃浮层；禁常驻 `$ / ¥` 滑块 |
+| 卡内滑条 | 贴内右缘 · thumb 2 / hover ≤3 · 正文 gutter 10–12 · 轨道上下 inset 8–12 |
+
+Sticky header must not cover 「小行星」/「因子挖掘与自迭代」. Hit ≥44px. Do not shrink type. Do not use two independent jumping pills.
+
+## Module · 策略卡（自转落地 · 透视度表）
+
+| 面 | 尺寸 / 圆角 / 垫 | 填充 / blur | 字 |
+| --- | --- | --- | --- |
+| 大模块（小行星等） | pad 20 · radius 24–28 | 轻玻璃 **0.34–0.46** · blur **16–22** · 发丝更透 · 近零影 | 标题 17/700 · 草案 12 · 说明 13/1.4 |
+| 策略卡 | **140×168** · radius 20 · pad 12 | 轻玻璃 **0.38–0.50** · blur **14–20** | 卡名 14/600 |
+| 照片球 | Ø80（英雄 176） | 真照片圆裁 | **无描边** · 贴边软影 ≤2px + inset 高光 |
+| 资产线角标 | 右上 inset 8 · badge 22 或色点 8 | 资产线色 | 无市场词 |
 
 ## Board (draft — order not locked)
 
 Flexible 2×2 + full-width 资产线 row. Each module carries 「草案」.
 
-0. 小行星 — equal 140×168 cards; circle-cropped planet photo; sleeve badge top-right; mix cards may add a quiet 组合 chip on the status row. **本轮无棋盘改动：** 不在卡上加「未确认」角标、底栏不加「确认进回测」；确认与组建上限调高只走脉冲对话（`docs/design/interaction.md` §10）。Click expands a highlighted large card (假设 / 策略 / **回测** `#sec-backtest` / 挖掘 / 复盘). Backtest is **creek paper on the sheet**, not a blotter, not Bloomberg, not a fifth module. Keep `#backtest-meta` · four **net** series vs 现任冠军/买入持有/现金 · `#backtest-stats` · `#backtest-style` 保守/激进 · `#backtest-presets` · `#asteroid-backtest` · `#backtest-factors` · `#backtest-universe` (caption「同资产线独立走步，不是组合盈亏。」) · `#backtest-trades`. Honesty add-ons (do not invent brokers / live / a fifth gross curve): execution clocks in `#backtest-meta`；毛/净/费用 in `#backtest-stats`；`#backtest-folds` kicker「全样本切片诊断」；`#backtest-months` caption「净收益·按月」；ghost `#backtest-packet`「下载走步包」 in `.backtest-kicker-end`. Synthetic tape **合成**. Button `#asteroid-backtest` 「回测」 POSTs the **on-paper** style / stops / dates — never POST `/v1/research`, never live, never the paper book. Strategy cluster: 保守/激进 segmented, 止损 % / 止盈 %, same-sleeve RSI `.leg-chip`s, `#asteroid-formulas` labeled 公式 then Python per leg, ghost 「组成新行星」. Sheet actions: 钉到脉冲 · 保存 only (two ghost capsules). Do not add 针对挖掘, 重新对照, or Grok Bot. Mining section still shows records (`miningCopy` unchanged); empty copy points to Pulse wake / 「开始研究」. Replay is this planet's paper book, not a sheet mine button. No live enable. Mix is another planet on the same sleeve, not a blended book. Recursive Self-Improvement is a whole-agent round, not this planet.
+0. 小行星 — equal **140×168** cards (radius 20, pad 12) on **light glass** (fill 0.38–0.50); circle-cropped planet photo Ø80 with **no colored stroke** — flush soft rim shadow ≤2px + inset highlight only (no thick dark halo / detached ring / hard rim line); sleeve badge/dot top-right inset 8; mix cards may add a quiet 组合 chip on the status row. **本轮无棋盘改动：** 不在卡上加「未确认」角标、底栏不加「确认进回测」；确认与组建上限调高只走脉冲对话（`docs/design/interaction.md` §10）。Click expands a highlighted large card (假设 / 策略 / **回测** `#sec-backtest` / 挖掘 / 复盘); source `is-open` + sheet share one select language (**clearer fill · inset glow · bright near-white hairline 78% · outer halo 20–22px/12–11% · translateY(-1px) + short drop** — locked in `visual.md` §选中态) — **no thick colored solid rim / no 2px blue ring**; hero soft rim still ≤**2px**, still no stroke. **Sheet fit (visual #8):** pad **16–20**; **`#asteroid-close` = corner ✕** — absolute top-right on the sheet frame, `--sheet-close-inset` **6–8**, visual **20–24** / hit ≥**44**, `aria-label="关闭"`, light glass/hairline (no solid pill, no visible「关闭」copy); **not** inside `.asteroid-sheet-body`, does not steal title-row flex or crush body copy; body scrolls vertically only (`overflow-x: hidden`); actions inset ≥**12–16**; tabs may wrap — never clip QMT half-off with a horizontal scrollbar. Canonical: `docs/design/visual.md` §关闭控件. Backtest is **creek paper on the sheet**, not a blotter, not Bloomberg, not a fifth module. Keep `#backtest-meta` · four **net** series vs 现任冠军/买入持有/现金 · `#backtest-stats` · `#backtest-style` 保守/激进 · `#backtest-presets` · `#asteroid-backtest` · `#backtest-factors` · `#backtest-universe` (caption「同资产线独立走步，不是组合盈亏。」) · `#backtest-trades`. Honesty add-ons (do not invent brokers / live / a fifth gross curve): execution clocks in `#backtest-meta`；毛/净/费用 in `#backtest-stats`；`#backtest-folds` kicker「全样本切片诊断」；`#backtest-months` caption「净收益·按月」；ghost `#backtest-packet`「下载走步包」 in `.backtest-kicker-end`. Synthetic tape **合成**. Button `#asteroid-backtest` 「回测」 POSTs the **on-paper** style / stops / dates — never POST `/v1/research`, never live, never the paper book. Strategy cluster: 保守/激进 segmented, 止损 % / 止盈 %, same-sleeve RSI `.leg-chip`s, `#asteroid-formulas` labeled 公式 then Python per leg, ghost 「组成新行星」. Sheet actions: 钉到脉冲 · 保存 only (two ghost capsules). Do not add 针对挖掘, 重新对照, or Grok Bot. Mining section still shows records (`miningCopy` unchanged); empty copy points to Pulse wake / 「开始研究」. Replay is this planet's paper book, not a sheet mine button. No live enable. Mix is another planet on the same sleeve, not a blended book. Recursive Self-Improvement is a whole-agent round, not this planet.
 1. 因子挖掘与自迭代 — 已发表目录；rows collapsed (name · 资产线 · 状态芯片); expand shows labeled 公式 (math) then Python tabs 聚宽 / Ptrade / QMT. Outer loop **递归自我改进** (whole agent). Quiet `#self-improve-status` for 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看. Click opens `#self-improve-dialog`. Not a new module. Never label the loop RSI. Do not expand the RSI family from this sheet.
 2. 个人资产纵览 — per 资产线; 分账合计 is display-only; amounts follow chrome USD/CNY
 3. **行情** `#mod-tape` — Apple Stocks IA replacing 三条资产线·市场. `#tape-markets` strip BTC / SPY / QQQ / MES; `#tape-watchlist` rows (name, sparkline, last, %); `#tape-movers` 热点. Three 资产线 stay separate (D007). Not a blended portfolio, not a Bloomberg terminal.
@@ -113,9 +142,15 @@ One click-to-expand module. Glass stays on chrome — **do not glass these two b
 | `.paper-detail` | `.sandbox-block` 第一 / 第二 分开；冻住名单可展开看冻住后买卖和盈亏；持仓；成交复盘；审计 | 持仓 · 成交复盘 · 审计 |
 | 复盘空态 | 还没有第二沙箱成交。赢过现在最好的之后才冻住策略，在新落下的真 K 线上买卖实测。聊天里没有下单席。 | 还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。 |
 
-Fill / carry / live book share one `.book-stack` + `.book-table` with `--book-cols` (buy/sell · ticker · qty · three money cols). **No sleeve badge on book or fill rows** — the planet already is one 资产线; only `.side-mark` remains. The dot shows **B** (lagoon) or **S** (bell pepper); the accessible name stays 买 / 卖. Do not put arrows back in this mark. Post-freeze fills stay in that same stack, grouped by ticker: header is the full symbol plus 买 n 笔 · 卖 n 笔, never a summed price. Newest fill first inside a group; groups ordered by each group's newest fill. Time is the recorded stamp to the second (`2026-11-25 00:00:00`), including a stored `00:00:00`. Wide panels keep that on one line; narrow panels wrap the clock under the date. Never shorten it to `11-25`. Full ticker, no ellipsis. Qty is its own column; `--book-qty` 4em so 「少于 1 股」 wraps inside the cell and does not stretch siblings. US equity qty prefers `shares`, else rounds `quantity` to an integer + 「股」; `|qty| < 0.5` → 「少于 1 股」. Optional fill meta: 第一/第二沙箱 · 延迟 n 根 · 滑点 n bp · 佣金 · 中间价. Missing keys stay off the line. Row min-height 44px. Horizontal scroll if the panel is narrow — never clip SPY / GOOGL.
+Fill / carry / live book share one `.book-stack` + `.book-table` with `--book-cols` (buy/sell · ticker · qty · three money cols). **No sleeve badge on book or fill rows** — the planet already is one 资产线; only `.side-mark` remains. The dot shows **B** (lagoon) or **S** (bell pepper); the accessible name stays 买 / 卖. Do not put arrows back in this mark. Post-freeze fills stay in that same stack, grouped by ticker.
 
-页头与审视层复盘共用一块字（`.book-brief`），不另做盈利卡：手头现金、权益、净盈亏，同一块再写已实现、手里浮盈、佣金，以及冻住截止、成交记到、现价用到。表题是「冻住截止前带着的仓 / 现在持仓 / 冻住之后的买卖」，题旁 12px 小字；盈亏格主数字是这一手浮盈，以前卖掉的只在现在持仓里作第二行。
+**Group head IA** (`button.book-group-head.book-group-toggle`): always-visible `.book-group-chevron` (▸ collapsed / ▾ expanded, `aria-hidden`) · full `.sym` · `.book-group-count`（买 n 笔 · 卖 n 笔）· trailing `.book-group-pnl`（该标的冻住后总盈亏，`+/−` tabular, `.pnl-up`/`.pnl-down`; bind `fills_by_symbol[].net_pnl`; missing →「—」). Never sum fill prices into PnL. `aria-label` includes the PnL.
+
+**Expand / collapse (hard):** **First open collapsed** (`aria-expanded="false"`; `.book-group-body` `hidden`). **Click only** — `aria-expanded` follows click; stay open after mouse leaves; click again to collapse. **Same sheet / sandbox-panel session:** remember opened groups in a memory `Set` (key e.g. `freeze_id|symbol`, peer to `expandedFactors` / `expandedFreezes`); overview poll / redraw must keep them open. Clear when the person collapses the group, closes the panel, switches asteroid, or full-page reloads — not on 8s overview refresh. **Forbidden:** `mouseenter`/`mouseover`/CSS `:hover` to open; `mouseleave`/`mouseout` to close. Hover may change cursor / wash only. Same behavior in asteroid 复盘 and Spinning freeze panel. Do not write expand state to localStorage.
+
+Newest fill first inside a group; groups ordered by each group's newest fill. Time is the recorded stamp to the second (`2026-11-25 00:00:00`), including a stored `00:00:00`. Wide panels keep that on one line; narrow panels wrap the clock under the date. Never shorten it to `11-25`. Full ticker, no ellipsis. Qty is its own column; `--book-qty` 4em so 「少于 1 股」 wraps inside the cell and does not stretch siblings. US equity qty prefers `shares`, else rounds `quantity` to an integer + 「股」; `|qty| < 0.5` → 「少于 1 股」. Optional fill meta: 第一/第二沙箱 · 延迟 n 根 · 滑点 n bp · 佣金 · 中间价. Missing keys stay off the line. Row / group-toggle min-height 44px. Horizontal scroll if the panel is narrow — never clip SPY / GOOGL.
+
+页头与审视层复盘共用一块字（`.book-brief`），不另做盈利卡：手头现金、权益、净盈亏，同一块再写已实现、手里浮盈、佣金，以及冻住截止、成交记到、现价用到。**口径：只算冻住截止之后**（从那时带着的仓接续走到现在）。棋盘「对照」净数同口径。不要写「含冻住前」「从第一笔算到现在」。表题是「冻住截止前带着的仓 / 现在持仓 / 冻住之后的买卖」，题旁 12px 小字；带着的仓只说明接续，不进页头净盈亏。盈亏格主数字是这一手浮盈，以前卖掉的只在现在持仓里作第二行。
 
 Asteroid sheet `#asteroid-actions` is a **card footer** (flex column: `.asteroid-sheet-body` scrolls, actions stay at the bottom of `.sheet-dialog`). Not sticky over holdings. Two ghost capsules only: 钉到脉冲 · 保存. Same `--hit` 44px, padding 0 12px (`--sheet-action-pad-x`), gap 8px (`--sheet-action-gap`), 1px border. Right-aligned, hairline top, transparent. No `#asteroid-mine`, no 重新对照.
 
@@ -125,10 +160,6 @@ Copy (frozen):
 - 第二沙箱：策略冻住之后，新落下的真 K 线才是第二段样本。代理只在这里按延迟（信号后下一根成交）、滑点、佣金买卖实测。不打开主网。
 
 `sandbox.first` / `sandbox.second` may append a note; they must not replace the frozen sentences. `freezes[]` empty → 还没有冻住的策略. Positions belong to the second sandbox. `orders[].sandbox=first` should not happen; if it does, list it under 第一沙箱 honestly.
-
-## Chrome clearance
-
-Sticky glass header must not cover 「因子挖掘与自迭代」. `--chrome-offset` + spacer. Hit targets ≥ 44px. Do not shrink type.
 
 ## Honest empty
 

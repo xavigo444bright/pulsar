@@ -224,6 +224,222 @@ def test_freeze_panel_keeps_carry_cash_and_holdings(tmp_path: Path):
     assert row["equity"] is not None
 
 
+def test_freeze_public_net_pnl_is_post_cutoff_only(tmp_path: Path, monkeypatch):
+    """有冻住前+后成交时，公开净盈亏不是从起始 10 万整段算，而是仅 after 接续。"""
+
+    rt = _runtime(tmp_path)
+    rt.ensure_seed_asteroids()
+    spec = spec_by_id("rsi21_mr")
+    assert spec is not None
+    aid = "ast_rsi21_mr_us_equity"
+    rt.db.set_promotion("rsi21_mr", "us_equity", "paper", "test")
+    rt.db.upsert_sandbox_freeze(
+        aid,
+        "rsi21_mr",
+        "us_equity",
+        {"legs": [dump_spec(spec)]},
+        datetime(2026, 11, 13, tzinfo=timezone.utc).isoformat(),
+    )
+    rt.db.add_order(
+        {
+            "id": "pre-buy",
+            "market_id": "ibkr_equity",
+            "symbol": "SPY",
+            "side": "buy",
+            "quantity": 1.0,
+            "price": 100.0,
+            "fee": 0.1,
+            "mode": "sim",
+            "factor_id": "rsi21_mr",
+            "sleeve_id": "us_equity",
+            "asteroid_id": aid,
+            "tape": "ibkr",
+            "ts": "2026-11-01T00:00:00+00:00",
+            "sandbox": None,
+        }
+    )
+    rt.db.add_order(
+        {
+            "id": "post-sell",
+            "market_id": "ibkr_equity",
+            "symbol": "SPY",
+            "side": "sell",
+            "quantity": 0.4,
+            "price": 110.0,
+            "fee": 0.0,
+            "mode": "sim",
+            "factor_id": "rsi21_mr",
+            "sleeve_id": "us_equity",
+            "asteroid_id": aid,
+            "tape": "ibkr",
+            "ts": "2026-11-17T00:00:00-05:00",
+            "sandbox": "second",
+        }
+    )
+    monkeypatch.setattr(rt, "_load_local_tape", lambda sleeve_id, symbol: {"bars": []})
+    monkeypatch.setattr(rt, "_sleeve_mark", lambda sleeve_id: None)
+    monkeypatch.setattr(rt, "_symbol_mark", lambda sleeve_id, symbol: None)
+
+    row = next(item for item in rt.sandbox_public()["freezes"] if item["asteroid_id"] == aid)
+    whole_from_start = float(row["equity"]) - float(row["starting_cash"])
+    assert abs(whole_from_start - (100_003.9 - 100_000.0)) < 1e-6
+    assert abs(float(row["net_pnl"]) - whole_from_start) > 1e-6
+    # 仅 after：卖掉 0.4 股赚 4，冻住前佣金不进标题净盈亏 / 佣金。
+    assert abs(float(row["net_pnl"]) - 4.0) < 1e-6
+    assert abs(float(row["realized_pnl"]) - 4.0) < 1e-6
+    assert abs(float(row["fees"]) - 0.0) < 1e-9
+    assert row["carry"]
+    by_symbol = row["fills_by_symbol"]
+    assert isinstance(by_symbol, list) and by_symbol
+    spy = next(item for item in by_symbol if item["symbol"] == "SPY")
+    assert abs(float(spy["net_pnl"]) - 4.0) < 1e-6
+    assert spy.get("sell_n") == 1
+    assert spy.get("buy_n") == 0
+    assert abs(sum(float(item["net_pnl"]) for item in by_symbol) - float(row["net_pnl"])) < 1e-6
+    detail = rt.get_asteroid(aid)["sandbox"]
+    assert abs(float(detail["net_pnl"]) - float(row["net_pnl"])) < 1e-9
+    detail_spy = next(item for item in detail["fills_by_symbol"] if item["symbol"] == "SPY")
+    assert abs(float(detail_spy["net_pnl"]) - 4.0) < 1e-6
+
+
+def test_fills_by_symbol_net_pnl_splits_two_tickers(tmp_path: Path, monkeypatch):
+    """两个标的时，fills_by_symbol.net_pnl 各自贡献，加总等于页头冻住后净盈亏。"""
+
+    rt = _runtime(tmp_path)
+    rt.ensure_seed_asteroids()
+    spec = spec_by_id("rsi21_mr")
+    assert spec is not None
+    aid = "ast_rsi21_mr_us_equity"
+    rt.db.set_promotion("rsi21_mr", "us_equity", "paper", "test")
+    rt.db.upsert_sandbox_freeze(
+        aid,
+        "rsi21_mr",
+        "us_equity",
+        {"legs": [dump_spec(spec)]},
+        datetime(2026, 11, 13, tzinfo=timezone.utc).isoformat(),
+    )
+    for oid, symbol, side, qty, price, ts, sandbox in (
+        ("pre-spy", "SPY", "buy", 1.0, 100.0, "2026-11-01T00:00:00+00:00", None),
+        ("pre-qqq", "QQQ", "buy", 1.0, 50.0, "2026-11-01T00:00:00+00:00", None),
+        ("post-spy", "SPY", "sell", 1.0, 110.0, "2026-11-17T00:00:00-05:00", "second"),
+        ("post-qqq", "QQQ", "sell", 1.0, 40.0, "2026-11-18T00:00:00-05:00", "second"),
+    ):
+        rt.db.add_order(
+            {
+                "id": oid,
+                "market_id": "ibkr_equity",
+                "symbol": symbol,
+                "side": side,
+                "quantity": qty,
+                "price": price,
+                "fee": 0.0,
+                "mode": "sim",
+                "factor_id": "rsi21_mr",
+                "sleeve_id": "us_equity",
+                "asteroid_id": aid,
+                "tape": "ibkr",
+                "ts": ts,
+                "sandbox": sandbox,
+            }
+        )
+    monkeypatch.setattr(rt, "_load_local_tape", lambda sleeve_id, symbol: {"bars": []})
+    monkeypatch.setattr(rt, "_sleeve_mark", lambda sleeve_id: None)
+    monkeypatch.setattr(rt, "_symbol_mark", lambda sleeve_id, symbol: None)
+
+    row = next(item for item in rt.sandbox_public()["freezes"] if item["asteroid_id"] == aid)
+    by_symbol = {item["symbol"]: item for item in row["fills_by_symbol"]}
+    assert abs(float(by_symbol["SPY"]["net_pnl"]) - 10.0) < 1e-6
+    assert abs(float(by_symbol["QQQ"]["net_pnl"]) - (-10.0)) < 1e-6
+    assert abs(float(by_symbol["SPY"]["net_pnl"]) + float(by_symbol["QQQ"]["net_pnl"]) - float(row["net_pnl"])) < 1e-6
+    # 禁止把成交价加总当成净盈亏
+    assert abs(float(by_symbol["SPY"]["net_pnl"]) - 110.0) > 1e-6
+    assert by_symbol["SPY"]["sell_n"] == 1
+    assert by_symbol["QQQ"]["sell_n"] == 1
+
+
+def test_freeze_public_net_pnl_includes_mark_rise_without_new_fills(tmp_path: Path, monkeypatch):
+    """截止后档案现价上涨、无新成交：公开净盈亏 = 现在权益 − 截止权益（含浮盈），不能是 0。"""
+
+    rt = _runtime(tmp_path)
+    rt.ensure_seed_asteroids()
+    spec = spec_by_id("rsi21_mr")
+    assert spec is not None
+    aid = "ast_rsi21_mr_us_equity"
+    cutoff = datetime(2026, 11, 13, tzinfo=timezone.utc)
+    rt.db.set_promotion("rsi21_mr", "us_equity", "paper", "test")
+    rt.db.upsert_sandbox_freeze(
+        aid,
+        "rsi21_mr",
+        "us_equity",
+        {"legs": [dump_spec(spec)]},
+        cutoff.isoformat(),
+    )
+    rt.db.add_order(
+        {
+            "id": "pre-buy",
+            "market_id": "ibkr_equity",
+            "symbol": "SPY",
+            "side": "buy",
+            "quantity": 1.0,
+            "price": 100.0,
+            "fee": 0.0,
+            "mode": "sim",
+            "factor_id": "rsi21_mr",
+            "sleeve_id": "us_equity",
+            "asteroid_id": aid,
+            "tape": "ibkr",
+            "ts": "2026-11-01T00:00:00+00:00",
+            "sandbox": None,
+        }
+    )
+    bars = [
+        Bar(
+            ts=datetime(2026, 11, 12, 21, 0, tzinfo=timezone.utc),
+            open=100.0,
+            high=100.0,
+            low=100.0,
+            close=100.0,
+            volume=1.0,
+        ),
+        Bar(
+            ts=datetime(2026, 11, 20, 21, 0, tzinfo=timezone.utc),
+            open=120.0,
+            high=120.0,
+            low=120.0,
+            close=120.0,
+            volume=1.0,
+        ),
+    ]
+
+    def _tape(sleeve_id: str, symbol: str) -> dict:
+        if symbol != "SPY":
+            return {"bars": []}
+        return {"bars": bars, "tape": "stored", "qualified": True}
+
+    monkeypatch.setattr(rt, "_load_local_tape", _tape)
+    monkeypatch.setattr(rt, "_sleeve_mark", lambda sleeve_id: None)
+
+    row = next(item for item in rt.sandbox_public()["freezes"] if item["asteroid_id"] == aid)
+    assert row["fill_n"] == 0
+    assert row["fills"] == []
+    cutoff_equity = rt._equity_for_orders(
+        [item for item in rt._asteroid_orders(rt.db.get_asteroid(aid)) if item["id"] == "pre-buy"],
+        "us_equity",
+        cutoff,
+    )
+    assert abs(float(row["equity"]) - (100_000.0 - 100.0 + 120.0)) < 1e-6
+    assert abs(float(cutoff_equity) - (100_000.0 - 100.0 + 100.0)) < 1e-6
+    want = float(row["equity"]) - float(cutoff_equity)
+    assert abs(want - 20.0) < 1e-6
+    assert abs(float(row["net_pnl"]) - want) < 1e-6
+    assert abs(float(row["net_pnl"])) > 1e-9
+    spy_row = next(item for item in row["fills_by_symbol"] if item["symbol"] == "SPY")
+    assert abs(float(spy_row["net_pnl"]) - want) < 1e-6
+    assert spy_row.get("fill_n") == 0
+    detail = rt.get_asteroid(aid)["sandbox"]
+    assert abs(float(detail["net_pnl"]) - float(row["net_pnl"])) < 1e-9
+
+
 def test_freeze_us_equity_shares_keep_archived_orders(tmp_path: Path):
     rt = _runtime(tmp_path)
     rt.ensure_seed_asteroids()

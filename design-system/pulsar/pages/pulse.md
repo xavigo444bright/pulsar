@@ -9,8 +9,8 @@ Master: `design-system/pulsar/MASTER.md`. This file wins on the Pulse surface.
 ## Layout
 
 - No dashboard, tables, sleeve columns, module grid, gate table, or audit list.
-- Chrome is one glass row: wordmark + mode. No disclaimer. Status icons and $ / ¥ sit in a second cluster under it. Not a status dashboard.
-- LIVE / 停机 / 券商与盘口 are icons in that cluster, not on the composer.
+- Chrome is one glass row: wordmark + mode + **all status micro-dots** (currency included). No disclaimer. No persistent `$ / ¥` slider. Hover/click → light-glass popover (touch: press only). Not a status dashboard.
+- LIVE / 停机 / 行情 / 币种 are dots with popovers, not on the composer; dots cannot enable live.
 - Empty: orb + hello + centered composer. Equal-size asteroid cards only if `overview.asteroids` has items (same 140×168 cell as Spinning).
 - Quiet agent chrome on the composer, one creek-glass row, not a second dashboard: `#pulse-model` (Grok / DeepSeek / 兼容 / 本地规则), `#pulse-context` (creek stroke ring, `role="meter"`, used/budget, `data-pressure` ok/tight/full), `#pulse-self-improve` 「唤醒递归自我改进」, and `#pulse-quote-stream` 「实时行情」 / 「已订阅」 (≥44px glass peers; wake `margin-left: auto`, quote stream immediately to its right). `#pulse-context` is a required hook: readonly, not a button, not a settings page, not an RSI track. Switching model, reading capacity, waking the outer loop, or toggling quotes does **not** open live. Quote stream is a one-click toggle, no dialog; watchlist short cache only; research / 对照 / 续日线 do not call it. Coaching is harvested from conversation (positive experience + debugging) into the system prompt — no pin / retire / filter chrome, no `#pulse-memory*`. Keep `#pulse-session-search`.
 - Session goal `#pulse-goal` sits in the same composer glass (below chrome): title + one-line summary + **准许 / 继续 / 暂停 / 清除** by `data-state`. Blind-replay long-run adds `#pulse-goal-replay` under the title: chips **冻结点** / **自选日起** + hint **蒙眼重放到现在**; pick start before 准许 (`need_start`→`start_ready`/`proposed`→`running`). proposed/start_ready→准许+清除；need_start→清除 only；running→摘要+暂停+清除；paused→上次摘要+继续+清除；done/none→hidden. 「准许」= this-session long-run only, never live / Allow. Detail progress stays in `#thinking-row` (progress/stall/fail). Not a second dashboard.
@@ -33,3 +33,7 @@ Greeting once（有事直接问 Pulsar）. No subtitle, no suggestion chips, no 
 ### Assembly caps + asteroid confirm (dialogue only)
 
 This round: **no Pulse chrome change**. Confirm asteroids for backtest / promotion and raise assembly caps entirely in the thread（见 `docs/design/interaction.md` §10）. No alertdialog, no composer button, no chip row. Default caps spoken as plain numbers: 因子公式 3 · 每资产线每轮新组 4 · 未确认挂起 8 · 每轮回测 4 · 未准许公式报备 3. Agent proposes raise → human says 准许 →生效. 递归自我改进 never self-raises. Cap-hit replies stay one short actionable sentence. Optional fact-card kickers only: 「确认」 / 「组建上限」. Forbidden in user copy: 过门、真宇宙、风控、RSI-as-outer-loop.
+
+### Freeze 复盘口径（共享；本页无新 chrome）
+
+Asteroid 复盘与自转冻住小面板同一套字与控件（详见 `docs/design/interaction.md` 仓表对齐 / `pages/spinning.md`）：页头现金·权益·净盈亏与棋盘「对照」净数只算 **冻住截止之后**；短句不要「含冻住前」「从第一笔算到现在」。冻住之后的买卖按标的分组：组头 `button.book-group-head.book-group-toggle` + 可见 `.book-group-chevron` + `.book-group-pnl`（`fills_by_symbol[].net_pnl`）；首次进入 `aria-expanded=false`；同一审视层会话内用内存 `Set`（键建议 `freeze_id|symbol`）记住点开过的组，总览重绘后仍保持展开；**只靠点击**展开/收起，禁止 hover 展开、mouseleave 收起。脉冲不另做盈利仪表盘。

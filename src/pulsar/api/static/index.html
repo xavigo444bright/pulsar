@@ -47,7 +47,7 @@
 
       --duration-fast: 180ms;
       --duration-morph: 420ms;
-      --duration-thumb: 540ms;
+      --duration-thumb: 250ms;
       --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
       --ease-liquid: cubic-bezier(0.22, 1.18, 0.32, 1);
       --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -76,13 +76,18 @@
       --color-pnl-down: var(--pepper-700);
       --color-focus: var(--creek-500);
 
-      --glass-tint: rgba(238, 247, 255, 0.82);
-      --glass-clear: rgba(220, 240, 255, 0.50);
+      /* 方案甲三档轻玻璃：chrome / 模块 / 策略卡；已否决浓砖 blur 48 · fill ≥0.7 */
+      --glass-tint: rgba(238, 247, 255, 0.26);
+      --glass-clear: rgba(220, 240, 255, 0.20);
       --glass-fill: var(--glass-tint);
-      --glass-blur: 48px;
-      --glass-saturate: 1.9;
-      --glass-spec: rgba(255, 255, 255, 0.94);
-      --glass-refraction: rgba(137, 212, 255, 0.28);
+      --glass-blur: 24px;
+      --glass-saturate: 1.35;
+      --glass-spec: rgba(255, 255, 255, 0.22);
+      --glass-refraction: rgba(137, 212, 255, 0.10);
+      --module-fill: rgba(248, 251, 255, 0.36);
+      --module-blur: 18px;
+      --card-fill: rgba(248, 251, 255, 0.40);
+      --card-blur: 16px;
 
       --sleeve-crypto: var(--creek-500);
       --sleeve-equity: var(--sunshaft-400);
@@ -92,8 +97,26 @@
       --rsi-oversold: var(--stone-600);
       --rsi-overbought: var(--pepper-500);
 
-      --chrome-offset: 132px;
+      --chrome-offset: 52px;
+      --chrome-height: 50px;
       --chrome-gap: 16px;
+      --chrome-tab-min: 120px;
+      --chrome-dot: 6px;
+      --chrome-dot-gap: 4px; /* 状态点间距：人定 4（旧 8 砍半） */
+      --pop-visual-h: 22px;
+      --pop-pad-y: 5px;
+      --pop-pad-x: 8px;
+      --pop-title: 9px;
+      --pop-body: 11px;
+      --pop-action: 12px;
+      --pop-radius: 12px;
+      --pop-readonly-min: 52px; /* 只读说明浮层统一高度：标题+约两行正文 */
+      --scroll-thumb: 2px;
+      --scroll-thumb-hover: 3px;
+      --scroll-edge-inset: 0px;
+      --scroll-content-gutter: 12px;
+      --scroll-track-inset-y: 10px;
+      --module-pad: 20px;
       --composer-max: 640px;
       --hit: 44px;
       --pulsar-size-send: 20px;
@@ -108,11 +131,16 @@
 
       --asteroid-card-w: 140px;
       --asteroid-card-h: 168px;
+      --asteroid-card-radius: 20px;
+      --asteroid-card-pad: 12px;
       --asteroid-size-card: 80px;
       --asteroid-size-pulse: var(--asteroid-size-card);
       --asteroid-size-spin: var(--asteroid-size-card);
       --asteroid-size-hero: 176px;
       --asteroid-size-token: 22px;
+      --asteroid-rim-glow: 2px;
+      --asteroid-badge: 22px;
+      --planet-void: #05080c;
       --sessions-rail: 52px;
       --tape-spark-w: 56px;
       --tape-spark-h: 28px;
@@ -132,6 +160,8 @@
       --book-cols: var(--book-side) minmax(4.8em, 1.15fr) var(--book-qty) minmax(4.6em, 1fr) minmax(4.6em, 1fr) minmax(4.8em, 1fr);
       --sheet-action-gap: 8px;
       --sheet-action-pad-x: 12px;
+      --sheet-pad: 18px;
+      --sheet-close-inset: 7px;
     }
 
     * { box-sizing: border-box; }
@@ -150,12 +180,82 @@
     }
     body {
       overflow: hidden;
-      background: var(--color-background);
       color: var(--color-foreground);
       font-family: var(--font-sans);
       font-weight: 400;
       display: flex;
       flex-direction: column;
+    }
+    /* 方案甲底板：左上日光 + 浅溪 + 克制水波/焦散（比滑条状态日光略强一档） */
+    html, body, .app-shell {
+      background-color: var(--creek-50);
+      background-image:
+        radial-gradient(ellipse 100% 78% at 4% -6%,
+          rgba(255, 253, 246, 0.95) 0%,
+          rgba(255, 249, 232, 0.36) 30%,
+          transparent 60%),
+        radial-gradient(ellipse 120% 88% at 14% 4%,
+          rgba(255, 255, 255, 0.90) 0%,
+          rgba(255, 250, 242, 0.32) 30%,
+          transparent 56%),
+        radial-gradient(ellipse 42% 18% at 28% 32%,
+          rgba(255, 255, 255, 0.55) 0%,
+          rgba(242, 249, 255, 0.22) 38%,
+          transparent 70%),
+        radial-gradient(ellipse 36% 14% at 62% 48%,
+          rgba(255, 255, 255, 0.48) 0%,
+          color-mix(in srgb, var(--creek-100) 28%, transparent) 42%,
+          transparent 72%),
+        radial-gradient(ellipse 50% 16% at 78% 68%,
+          rgba(255, 255, 255, 0.42) 0%,
+          color-mix(in srgb, var(--creek-200) 22%, transparent) 40%,
+          transparent 74%),
+        radial-gradient(ellipse 28% 12% at 44% 72%,
+          rgba(255, 255, 255, 0.38) 0%,
+          transparent 68%),
+        radial-gradient(ellipse 48% 34% at 58% 40%,
+          rgba(242, 249, 255, 0.58) 0%,
+          transparent 72%),
+        radial-gradient(ellipse 58% 48% at 76% 22%,
+          color-mix(in srgb, var(--creek-200) 40%, transparent) 0%,
+          transparent 62%),
+        radial-gradient(ellipse 82% 68% at 92% 90%,
+          color-mix(in srgb, var(--creek-100) 56%, transparent) 0%,
+          color-mix(in srgb, var(--creek-200) 32%, transparent) 38%,
+          transparent 68%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='720' viewBox='0 0 960 720'%3E%3Cdefs%3E%3CradialGradient id='a' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.34'/%3E%3Cstop offset='55%25' stop-color='%23D7ECFF' stop-opacity='0.12'/%3E%3Cstop offset='100%25' stop-color='%23D7ECFF' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='b' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.28'/%3E%3Cstop offset='60%25' stop-color='%23B5DBFB' stop-opacity='0.10'/%3E%3Cstop offset='100%25' stop-color='%23B5DBFB' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cellipse cx='220' cy='210' rx='210' ry='58' fill='url(%23a)' transform='rotate(-14 220 210)'/%3E%3Cellipse cx='520' cy='340' rx='240' ry='52' fill='url(%23b)' transform='rotate(8 520 340)'/%3E%3Cellipse cx='760' cy='480' rx='190' ry='46' fill='url(%23a)' transform='rotate(-6 760 480)'/%3E%3Cellipse cx='380' cy='560' rx='160' ry='40' fill='url(%23b)' transform='rotate(12 380 560)'/%3E%3Cellipse cx='140' cy='420' rx='150' ry='36' fill='url(%23a)' transform='rotate(-20 140 420)'/%3E%3C/svg%3E"),
+        linear-gradient(158deg,
+          #FAFCFF 0%,
+          var(--creek-50) 40%,
+          #D4EAF8 100%);
+      background-size:
+        auto, auto, auto, auto, auto, auto, auto, auto, auto,
+        960px 720px,
+        auto;
+      background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+      background-position:
+        0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0,
+        0 40px,
+        0 0;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      html, body, .app-shell {
+        animation: creek-drift 28s ease-in-out infinite alternate;
+      }
+    }
+    @keyframes creek-drift {
+      from {
+        background-position:
+          0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0,
+          0 40px,
+          0 0;
+      }
+      to {
+        background-position:
+          0 0, 0 0, 1% 0.5%, -0.5% 1%, 0.8% -0.4%, -0.6% 0.6%, 0 0, 0 0, 0 0,
+          -24px 52px,
+          0 0;
+      }
     }
     html[data-mode="spinning"] body {
       overflow: auto;
@@ -174,46 +274,36 @@
       font-feature-settings: "tnum" 1;
     }
 
-    .ambient {
-      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-    }
-    .blob {
-      position: absolute; border-radius: 50%; filter: blur(40px);
-    }
-    .blob-creek {
-      width: 58vw; height: 46vw; left: -12%; top: -18%;
-      background: radial-gradient(circle, rgba(47, 154, 230, 0.42) 0%, rgba(137, 212, 255, 0.22) 42%, transparent 70%);
-    }
-    .blob-citrus {
-      width: 42vw; height: 36vw; right: -8%; top: -6%;
-      background: radial-gradient(circle, rgba(242, 249, 255, 0.70) 0%, rgba(253, 230, 138, 0.22) 55%, transparent 70%);
-    }
-    .blob-pepper {
-      width: 48vw; height: 40vw; right: -10%; bottom: -18%;
-      background: radial-gradient(circle, rgba(226, 61, 40, 0.10) 0%, transparent 70%);
-    }
-
-    .glass, .module {
+    /* 控制层玻璃（顶栏 / composer / 对话框） */
+    .glass {
       position: relative;
       background: var(--glass-fill);
       -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
       backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-      border: 1px solid color-mix(in srgb, white 70%, var(--creek-400) 30%);
+      border: 0;
       box-shadow:
-        inset 1.5px 2px 0 var(--glass-spec),
-        inset -2px -8px 16px color-mix(in srgb, var(--creek-700) 10%, transparent),
-        0 1px 0 rgba(255, 255, 255, 0.55),
-        0 14px 36px color-mix(in srgb, var(--abyss-950) 12%, transparent);
+        inset 0 0.5px 0 var(--glass-spec),
+        0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
     }
-    .glass::before, .module::before {
-      content: "";
-      position: absolute; inset: 0; border-radius: inherit;
-      pointer-events: none; z-index: 0;
+    .glass > * { position: relative; z-index: 1; }
+
+    /* 大模块轻玻璃 · 同族溪色渐变，缝隙透出底板 */
+    .module {
+      position: relative;
       background:
-        radial-gradient(120% 80% at 12% 0%, rgba(255,255,255,0.78) 0%, transparent 46%),
-        linear-gradient(165deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0.06) 38%, var(--glass-refraction) 100%);
+        linear-gradient(165deg,
+          color-mix(in srgb, var(--creek-100) 26%, transparent) 0%,
+          color-mix(in srgb, var(--white-100) 22%, transparent) 48%,
+          color-mix(in srgb, var(--creek-200) 16%, transparent) 100%),
+        var(--module-fill);
+      -webkit-backdrop-filter: blur(var(--module-blur)) saturate(1.3);
+      backdrop-filter: blur(var(--module-blur)) saturate(1.3);
+      border: 0;
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.36),
+        0 0 0 0.5px color-mix(in srgb, var(--creek-700) 11%, transparent);
     }
-    .glass > *, .module > * { position: relative; z-index: 1; }
+    .module > * { position: relative; z-index: 1; }
 
     .chrome-dock {
       position: fixed;
@@ -225,22 +315,23 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 8px;
+      gap: 0;
       pointer-events: none;
     }
     html[data-mode="spinning"] .chrome-dock {
       width: min(1280px, calc(100% - 24px));
     }
-    .chrome-bar,
-    .status-cluster { pointer-events: auto; }
+    .chrome-bar { pointer-events: auto; }
     .chrome-bar {
       width: 100%;
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
       align-items: center;
       gap: var(--space-sm);
-      padding: 6px 6px 6px 18px;
+      padding: 0 18px;
       border-radius: var(--radius-capsule);
-      min-height: 56px;
+      min-height: var(--chrome-height);
+      height: var(--chrome-height);
       flex-wrap: nowrap;
     }
     .chrome-spacer {
@@ -250,6 +341,7 @@
     }
     .brand {
       flex: 0 0 auto;
+      justify-self: start;
       font-family: var(--font-display);
       font-weight: 700;
       font-size: 17px;
@@ -258,141 +350,208 @@
       line-height: 1;
     }
 
-    .mode-switch, .ccy-switch {
+    /* 主 tab：凹槽轨道 + 单颗滑动拇指（不是两颗跳变 pill） */
+    .mode-switch {
       position: relative;
       display: grid;
       grid-template-columns: 1fr 1fr;
-      padding: 4px;
       border-radius: var(--radius-capsule);
-    }
-    .mode-switch {
-      min-width: 0;
-      flex: 1 1 220px;
-      max-width: 320px;
-      margin-left: auto;
-    }
-    .status-cluster {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 4px 4px 6px;
-      border-radius: var(--radius-capsule);
-    }
-    .ccy-wrap {
-      display: flex;
-      align-items: center;
-      flex: 0 0 auto;
-      margin-left: 2px;
-    }
-    .ccy-switch {
-      width: 96px;
-      min-width: 96px;
-      height: 50px;
+      justify-self: center;
+      min-width: calc(var(--chrome-tab-min) * 2 + 8px);
+      min-height: var(--hit);
       padding: 3px;
-      background: color-mix(in srgb, white 36%, transparent);
+      background: color-mix(in srgb, var(--creek-200) 28%, transparent);
       box-shadow:
-        inset 1px 1.5px 0 rgba(255, 255, 255, 0.8),
-        inset 0 -6px 10px color-mix(in srgb, var(--creek-400) 18%, transparent);
+        inset 0 1px 2px color-mix(in srgb, var(--abyss-950) 10%, transparent),
+        inset 0 -0.5px 0 color-mix(in srgb, var(--white-100) 55%, transparent);
     }
-    .mode-thumb, .ccy-thumb {
+    .chrome-trail {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: var(--chrome-dot-gap);
+      min-width: 0;
+      position: relative;
+    }
+    .mode-thumb {
       position: absolute;
-      top: 4px; bottom: 4px; left: 4px;
-      width: calc((100% - 8px) / 2);
-      border-radius: var(--radius-capsule);
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, color-mix(in srgb, var(--creek-200) 38%, white) 58%, color-mix(in srgb, var(--creek-400) 28%, white) 100%);
-      box-shadow:
-        inset 1.5px 2px 0 rgba(255, 255, 255, 0.96),
-        inset -1px -7px 12px color-mix(in srgb, var(--creek-400) 26%, transparent),
-        0 1px 0 rgba(255, 255, 255, 0.7),
-        0 6px 14px color-mix(in srgb, var(--creek-700) 14%, transparent);
-      transition: transform var(--duration-thumb) var(--ease-liquid);
-      z-index: 1;
-    }
-    .mode-thumb::after, .ccy-thumb::after {
-      content: "";
-      position: absolute;
-      left: 12%;
-      right: 12%;
-      top: 1px;
-      height: 46%;
-      border-radius: inherit;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
-      pointer-events: none;
-    }
-    .ccy-thumb {
       top: 3px; bottom: 3px; left: 3px;
-      width: calc((100% - 6px) / 2);
+      width: calc(50% - 3px);
+      border-radius: var(--radius-capsule);
+      background: var(--white-100);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--abyss-950) 8%, transparent);
+      transition: transform var(--duration-thumb) var(--ease-out);
+      z-index: 1;
+      pointer-events: none;
     }
     html[data-mode="spinning"] .mode-thumb { transform: translateX(100%); }
-    html[data-currency="CNY"] .ccy-thumb { transform: translateX(100%); }
-    .mode-switch button, .ccy-switch button {
+    .mode-switch button {
       position: relative; z-index: 2;
-      height: var(--hit); border: 0; background: transparent;
+      min-width: var(--chrome-tab-min);
+      min-height: calc(var(--hit) - 6px);
+      height: auto;
+      border: 0;
+      background: transparent;
       border-radius: var(--radius-capsule);
-      font: 600 13px/1 var(--font-sans);
-      color: color-mix(in srgb, var(--abyss-950) 80%, white);
-      transition: color var(--duration-fast) var(--ease-out);
+      font: 600 14.5px/1 var(--font-sans);
+      color: var(--creek-800);
+      opacity: 0.72;
+      padding: 0 14px;
+      transition: color var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
     }
-    .ccy-switch button {
-      height: 100%;
-      min-height: 44px;
-      font: 600 16px/1 var(--font-sans);
+    .mode-switch button[aria-pressed="true"] {
+      color: var(--color-foreground);
+      opacity: 1;
+      font-weight: 700;
     }
-    .mode-switch button[aria-pressed="true"],
-    .ccy-switch button[aria-pressed="true"] { color: var(--color-foreground); }
-    .fx-note { display: none; }
 
-    .pills { display: flex; gap: 2px; align-items: center; }
-    .status-mark {
+    /* 右侧状态：全部收成 6px 点 · 间距 4px · 禁常驻 $/¥ 滑块 */
+    .pills {
+      display: flex;
+      gap: var(--chrome-dot-gap);
+      align-items: center;
+    }
+    .status-dot-wrap {
       position: relative;
-      width: 40px;
-      height: 40px;
+      width: var(--hit);
+      height: var(--hit);
       display: grid;
       place-items: center;
-      border-radius: 50%;
-      color: color-mix(in srgb, var(--abyss-950) 68%, white);
-      background: color-mix(in srgb, white 42%, transparent);
-      box-shadow:
-        inset 1.25px 1.5px 0 rgba(255, 255, 255, 0.96),
-        inset 0 -7px 10px color-mix(in srgb, var(--creek-400) 24%, transparent);
-      cursor: default;
+      flex: 0 0 auto;
     }
-    .status-mark::before {
-      content: "";
-      position: absolute;
-      left: 18%;
-      right: 18%;
-      top: 3px;
-      height: 42%;
-      border-radius: 999px;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
-      pointer-events: none;
-    }
-    .status-glyph {
-      position: relative;
-      z-index: 1;
-      width: 20px;
-      height: 20px;
-      display: block;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 1.7;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    .status-mark.is-mid { color: color-mix(in srgb, var(--abyss-950) 84%, white); }
-    .status-mark.is-strong { color: var(--abyss-950); }
-    .status-mark.is-strong .status-glyph { stroke-width: 2; }
-    .status-mark.is-hot { color: var(--color-live-on); }
-    .status-mark.is-hot .status-glyph { stroke-width: 2.05; }
-    button.status-mark {
+    .status-dot-btn {
+      width: var(--hit);
+      height: var(--hit);
+      min-width: var(--hit);
+      min-height: var(--hit);
       border: 0;
       padding: 0;
       font: inherit;
+      background: transparent;
       cursor: pointer;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      color: var(--creek-800);
+      box-shadow: none;
     }
-    button.status-mark:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .status-dot-btn:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+    .status-dot-btn i {
+      width: var(--chrome-dot);
+      height: var(--chrome-dot);
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--creek-500) 55%, transparent);
+      display: block;
+      pointer-events: none;
+    }
+    .status-dot-btn.is-quiet i {
+      background: color-mix(in srgb, var(--creek-500) 40%, transparent);
+    }
+    .status-dot-btn.is-mid i {
+      background: color-mix(in srgb, var(--creek-500) 72%, transparent);
+    }
+    .status-dot-btn.is-strong i { background: var(--creek-500); }
+    .status-dot-btn.is-hot i { background: var(--color-live-on); }
+    .status-dot-btn[data-kind="live"].is-quiet i { background: var(--creek-700); }
+    .status-dot-btn[data-kind="kill"].is-quiet i { background: var(--creek-800); }
+    .status-dot-btn[data-kind="ccy"] i { background: var(--creek-500); }
+    .status-dot-btn[data-kind="key"].is-quiet i {
+      background: color-mix(in srgb, var(--creek-700) 50%, transparent);
+    }
+    .status-dot-btn[aria-expanded="true"] i {
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--creek-400) 35%, transparent);
+    }
+
+    /* 半高轻玻璃浮层 · 视觉 ~22 · 触控热区仍 ≥44 · 仅 .is-open 显示（互斥由 JS） */
+    .status-pop {
+      position: absolute;
+      top: calc(100% - 4px);
+      right: 0;
+      min-width: 132px;
+      padding: var(--pop-pad-y) var(--pop-pad-x);
+      border-radius: var(--pop-radius);
+      background: var(--glass-tint);
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+      backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+      box-shadow:
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.40),
+        0 0 0 0.5px color-mix(in srgb, var(--creek-700) 12%, transparent),
+        0 4px 14px color-mix(in srgb, var(--abyss-950) 7%, transparent);
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(3px);
+      transition: opacity 160ms ease, transform 160ms ease;
+      text-align: left;
+      box-sizing: border-box;
+    }
+    .status-pop.is-readonly {
+      min-height: var(--pop-readonly-min);
+    }
+    .status-dot-wrap.is-open .status-pop {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    .status-pop h4 {
+      margin: 0 0 3px;
+      font-size: var(--pop-title);
+      font-weight: 600;
+      color: var(--creek-800);
+      opacity: 0.85;
+      line-height: 1.2;
+    }
+    .status-pop p {
+      margin: 0;
+      font-size: var(--pop-body);
+      line-height: 1.3;
+      color: var(--abyss-950);
+    }
+    .status-pop .ccy-row {
+      display: flex;
+      gap: 4px;
+      margin-top: 2px;
+    }
+    .status-pop .ccy-row button {
+      flex: 1;
+      position: relative;
+      height: var(--pop-visual-h);
+      min-height: var(--pop-visual-h);
+      border: 0;
+      border-radius: 999px;
+      font: inherit;
+      font-size: var(--pop-action);
+      font-weight: 600;
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-100) 42%, transparent);
+      cursor: pointer;
+      line-height: 1;
+    }
+    .status-pop .ccy-row button::after {
+      content: "";
+      position: absolute;
+      left: -2px;
+      right: -2px;
+      top: 50%;
+      height: var(--hit);
+      transform: translateY(-50%);
+    }
+    .status-pop .ccy-row button[aria-pressed="true"] {
+      color: var(--abyss-950);
+      font-weight: 700;
+      background: color-mix(in srgb, var(--white-100) 82%, transparent);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.7),
+        0 0 0 0.5px color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    .status-pop .fx-note {
+      margin-top: 4px;
+      font-size: var(--pop-body);
+      color: var(--creek-800);
+    }
 
     #pulse-sessions {
       position: fixed;
@@ -419,16 +578,15 @@
     html[data-mode="pulse"].is-empty #pulse-sessions::before { display: none; }
     html[data-mode="pulse"].is-empty #pulse-sessions.is-open {
       background: var(--glass-fill);
-      border: 1px solid color-mix(in srgb, white 70%, var(--creek-400) 30%);
+      border: 0;
       box-shadow:
-        inset 1.5px 2px 0 var(--glass-spec),
-        inset -2px -8px 16px color-mix(in srgb, var(--creek-700) 10%, transparent),
-        0 14px 36px color-mix(in srgb, var(--abyss-950) 12%, transparent);
+        inset 0 0.5px 0 var(--glass-spec),
+        0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
       -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
       backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
       width: min(260px, calc(100vw - 24px));
     }
-    html[data-mode="pulse"].is-empty #pulse-sessions.is-open::before { display: block; }
+    html[data-mode="pulse"].is-empty #pulse-sessions.is-open::before { display: none; }
     html[data-mode="pulse"]:not(.is-empty) #pulse-sessions {
       width: var(--sessions-rail);
     }
@@ -621,8 +779,8 @@
     }
 
     .module {
-      border-radius: var(--radius-card);
-      padding: 20px;
+      border-radius: var(--radius-sheet);
+      padding: var(--module-pad);
       min-width: 0;
       min-height: 0;
       scroll-margin-top: calc(var(--chrome-offset) + var(--chrome-gap));
@@ -2198,8 +2356,14 @@
       border-radius: 50%;
       overflow: hidden;
       flex: 0 0 auto;
-      background: transparent;
-      box-shadow: 0 6px 14px color-mix(in srgb, var(--abyss-950) 16%, transparent);
+      background: var(--planet-void);
+      /* 球缘无有色描边：贴边软影 ≤2px + inset 高光 + 接触影 */
+      box-shadow:
+        0 0 var(--asteroid-rim-glow) 0
+          color-mix(in srgb, var(--caustic) 55%, transparent),
+        0 3px 10px color-mix(in srgb, var(--abyss-950) 18%, transparent),
+        inset 0 1.5px 3px rgba(255, 255, 255, 0.36),
+        inset 0 -7px 12px rgba(0, 0, 0, 0.24);
     }
     .planet-photo {
       display: block;
@@ -2226,13 +2390,20 @@
     .planet--xs {
       width: var(--asteroid-size-token);
       height: var(--asteroid-size-token);
-      box-shadow: 0 1px 2px color-mix(in srgb, var(--abyss-950) 22%, transparent);
+      box-shadow:
+        0 0 1px 0 color-mix(in srgb, var(--caustic) 40%, transparent),
+        0 1px 2px color-mix(in srgb, var(--abyss-950) 18%, transparent);
     }
     .planet--xs .planet-light { display: none; }
     .planet--hero {
       width: var(--asteroid-size-hero);
       height: var(--asteroid-size-hero);
-      box-shadow: 0 16px 28px color-mix(in srgb, var(--abyss-950) 18%, transparent);
+      box-shadow:
+        0 0 var(--asteroid-rim-glow) 0
+          color-mix(in srgb, var(--caustic) 55%, transparent),
+        0 8px 20px color-mix(in srgb, var(--abyss-950) 16%, transparent),
+        inset 0 1.5px 3px rgba(255, 255, 255, 0.36),
+        inset 0 -7px 12px rgba(0, 0, 0, 0.24);
     }
     .planet--hero .planet-light {
       background:
@@ -2271,7 +2442,15 @@
       min-width: 0;
       max-width: 100%;
       margin: 20px auto 0;
-      padding: 4px 4px 10px;
+      padding: 12px 10px;
+      border-radius: 22px;
+      background:
+        radial-gradient(ellipse 70% 90% at 18% 60%,
+          color-mix(in srgb, var(--creek-200) 36%, transparent) 0%,
+          transparent 70%),
+        linear-gradient(165deg,
+          color-mix(in srgb, var(--creek-100) 30%, transparent) 0%,
+          color-mix(in srgb, #C5E3F5 34%, transparent) 100%);
       -webkit-overflow-scrolling: touch;
       scrollbar-width: thin;
       scrollbar-color: color-mix(in srgb, var(--creek-700) 35%, transparent) transparent;
@@ -2287,6 +2466,22 @@
       justify-content: start;
       width: 100%;
       min-width: 0;
+      padding: 12px 10px;
+      border-radius: 22px;
+      /* 卡后可透色晕：策略卡轻玻璃须看得见底板，不是白砖叠白砖 */
+      background:
+        radial-gradient(ellipse 70% 90% at 18% 60%,
+          color-mix(in srgb, var(--creek-200) 42%, transparent) 0%,
+          transparent 70%),
+        radial-gradient(ellipse 60% 80% at 55% 40%,
+          color-mix(in srgb, #F5E6C8 28%, transparent) 0%,
+          transparent 68%),
+        radial-gradient(ellipse 65% 85% at 88% 55%,
+          color-mix(in srgb, var(--creek-400) 28%, transparent) 0%,
+          transparent 70%),
+        linear-gradient(165deg,
+          color-mix(in srgb, var(--creek-100) 36%, transparent) 0%,
+          color-mix(in srgb, #C5E3F5 40%, transparent) 100%);
     }
     .asteroid-card {
       position: relative;
@@ -2301,31 +2496,49 @@
       max-width: var(--asteroid-card-w);
       min-height: var(--asteroid-card-h);
       max-height: var(--asteroid-card-h);
-      padding: 28px 10px 10px;
-      border: 1px solid var(--color-border);
-      background: color-mix(in srgb, var(--creek-50) 55%, var(--white-100));
-      border-radius: var(--radius-control);
+      padding: var(--asteroid-card-pad);
+      padding-top: 28px;
+      border: 0;
+      background:
+        linear-gradient(180deg,
+          color-mix(in srgb, var(--white-100) 26%, transparent) 0%,
+          color-mix(in srgb, var(--creek-100) 16%, transparent) 100%),
+        var(--card-fill);
+      -webkit-backdrop-filter: blur(var(--card-blur)) saturate(1.25);
+      backdrop-filter: blur(var(--card-blur)) saturate(1.25);
+      border-radius: var(--asteroid-card-radius);
       color: inherit;
       font: inherit;
       text-align: center;
       overflow: hidden;
       box-shadow:
-        inset 1px 1px 0 rgba(255,255,255,0.72),
-        0 6px 16px color-mix(in srgb, var(--abyss-950) 6%, transparent);
+        inset 0 0.5px 0 rgba(255, 255, 255, 0.34),
+        0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
     }
     .asteroid-card:hover,
     .asteroid-card:focus-visible {
-      background: color-mix(in srgb, var(--creek-400) 16%, white);
+      background:
+        linear-gradient(180deg,
+          color-mix(in srgb, var(--white-100) 30%, transparent) 0%,
+          color-mix(in srgb, var(--creek-100) 22%, transparent) 100%),
+        color-mix(in srgb, var(--card-fill) 82%, var(--creek-100));
     }
+    /* 选中 / 展开：透 + 虚光 + 发亮发丝 + 轻凸起；禁粗色实线 */
     .asteroid-card[aria-pressed="true"],
     .asteroid-card.is-open,
     .asteroid-card[aria-expanded="true"] {
-      border-color: var(--creek-500);
-      background: color-mix(in srgb, var(--creek-400) 18%, white);
+      background:
+        linear-gradient(180deg,
+          color-mix(in srgb, var(--caustic) 22%, transparent) 0%,
+          rgba(248, 251, 255, 0.30) 100%);
+      transform: translateY(-1px);
       box-shadow:
-        var(--focus-ring),
-        inset 1.5px 2px 0 var(--glass-spec),
-        0 8px 20px color-mix(in srgb, var(--creek-700) 14%, transparent);
+        inset 0 0 21px color-mix(in srgb, var(--creek-400) 15%, transparent),
+        inset 0 0 29px color-mix(in srgb, var(--caustic) 23%, transparent),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+        0 0 0 0.5px color-mix(in srgb, var(--white-100) 78%, transparent),
+        0 0 20px 3px color-mix(in srgb, var(--creek-500) 12%, transparent),
+        0 4px 12px color-mix(in srgb, var(--abyss-950) 11%, transparent);
     }
     .asteroid-pin {
       position: absolute;
@@ -2357,8 +2570,8 @@
       position: absolute;
       top: 8px;
       right: 8px;
-      width: 22px;
-      height: 22px;
+      width: var(--asteroid-badge);
+      height: var(--asteroid-badge);
       display: grid;
       place-items: center;
       border-radius: 7px;
@@ -2386,7 +2599,7 @@
       display: block;
       width: 100%;
       height: 20px;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 600;
       color: var(--color-foreground);
       line-height: 20px;
@@ -2458,21 +2671,28 @@
       overflow: auto;
       padding: 22px 22px 20px;
     }
+    /* 审视层展开：与卡 is-open 同一套选中语，略大虚光；框内完整落点；禁粗蓝框 */
     .sheet-dialog.asteroid-expanded {
       position: relative;
       display: flex;
       flex-direction: column;
       max-width: 560px;
       max-height: min(92vh, 880px);
+      min-width: 0;
       overflow: hidden;
-      padding: 0;
+      padding: var(--sheet-pad);
+      background:
+        linear-gradient(180deg,
+          color-mix(in srgb, var(--creek-100) 18%, transparent) 0%,
+          rgba(248, 251, 255, 0.30) 100%);
+      transform: translateY(-1px);
       box-shadow:
-        0 0 0 2px var(--color-background),
-        0 0 0 4px var(--color-focus),
-        inset 1.5px 2px 0 var(--glass-spec),
-        inset -2px -8px 16px color-mix(in srgb, var(--creek-700) 10%, transparent),
-        0 1px 0 rgba(255, 255, 255, 0.55),
-        0 22px 56px color-mix(in srgb, var(--abyss-950) 18%, transparent);
+        inset 0 0 25px color-mix(in srgb, var(--creek-400) 13%, transparent),
+        inset 0 0 34px color-mix(in srgb, var(--caustic) 21%, transparent),
+        inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+        0 0 0 0.5px color-mix(in srgb, var(--white-100) 78%, transparent),
+        0 0 22px 3px color-mix(in srgb, var(--creek-500) 11%, transparent),
+        0 4px 12px color-mix(in srgb, var(--abyss-950) 11%, transparent);
     }
     @media (prefers-reduced-motion: no-preference) {
       .sheet-dialog.asteroid-expanded {
@@ -2480,22 +2700,47 @@
       }
     }
     @keyframes asteroid-expand-in {
-      from { transform: scale(0.86); opacity: 0.55; }
-      to { transform: scale(1); opacity: 1; }
+      from { transform: scale(0.86) translateY(-1px); opacity: 0.55; }
+      to { transform: scale(1) translateY(-1px); opacity: 1; }
     }
+    /* 审视内容区纵滚：贴内右缘 · thumb 2/hover≤3 · gutter 10–12 · 轨道上下 inset */
     .asteroid-sheet-body {
       flex: 1 1 auto;
       min-height: 0;
-      overflow: auto;
-      padding: 0 22px 16px;
+      min-width: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 0;
+      padding-right: var(--scroll-content-gutter);
       scroll-padding-top: 56px;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    .asteroid-sheet-body::-webkit-scrollbar {
+      width: var(--scroll-thumb-hover);
+    }
+    .asteroid-sheet-body::-webkit-scrollbar-track {
+      background: transparent;
+      margin-block: var(--scroll-track-inset-y);
+    }
+    .asteroid-sheet-body::-webkit-scrollbar-thumb {
+      width: var(--scroll-thumb);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--abyss-950) 28%, transparent);
+      border: 0.5px solid transparent;
+      background-clip: padding-box;
+      box-shadow: inset 0 0 0 0.5px transparent;
+    }
+    .asteroid-sheet-body::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--abyss-950) 42%, transparent);
+      background-clip: padding-box;
     }
     .sheet-head {
       display: flex;
       align-items: flex-start;
       gap: 14px;
-      margin: 0 -22px 16px;
-      padding: 18px 22px 12px;
+      margin: 0 0 16px;
+      padding: 0 0 12px;
       background: color-mix(in srgb, var(--white-100) 88%, var(--creek-100));
     }
     .sheet-dialog.asteroid-expanded .sheet-head {
@@ -2503,6 +2748,9 @@
       align-items: stretch;
       text-align: center;
       gap: 8px;
+      margin: 0 0 16px;
+      padding: 4px 0 12px;
+      background: transparent;
     }
     .sheet-hero {
       position: relative;
@@ -2530,16 +2778,29 @@
       font-weight: 700;
       font-family: var(--font-display);
     }
-    .sheet-copy {
-      margin-left: auto;
-      flex: 0 0 auto;
-    }
-    .sheet-dialog.asteroid-expanded .sheet-copy {
+    /* 审视层右上小叉 · 贴外框 · 不进 body · 不挤正文 */
+    #asteroid-close {
       position: absolute;
-      top: 12px;
-      right: 12px;
+      top: var(--sheet-close-inset);
+      right: var(--sheet-close-inset);
       z-index: 4;
+      width: var(--hit);
+      height: var(--hit);
       margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--white-100) 10%, transparent);
+      box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--creek-700) 14%, transparent);
+      color: var(--creek-800);
+      font: 500 15px/1 var(--font-sans);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+    #asteroid-close:hover,
+    #asteroid-close:focus-visible {
+      background: color-mix(in srgb, var(--creek-100) 22%, transparent);
     }
     .sheet-section {
       padding: 12px 0;
@@ -2642,7 +2903,7 @@
       width: 100%;
       min-width: 0;
     }
-    .book-head, .book-row, .fill-row, .book-group-head {
+    .book-head, .book-row, .fill-row, .book-group-head, .book-group-toggle {
       display: grid;
       grid-template-columns: var(--book-cols);
       grid-column: 1 / -1;
@@ -2656,20 +2917,24 @@
     }
     @supports (grid-template-columns: subgrid) {
       .book-stack .book-table,
-      .book-stack .book-group {
+      .book-stack .book-group,
+      .book-stack .book-group-body {
         grid-template-columns: subgrid;
       }
       .book-stack .book-head,
       .book-stack .book-row,
       .book-stack .fill-row,
       .book-stack .book-group,
-      .book-stack .book-group-head {
+      .book-stack .book-group-head,
+      .book-stack .book-group-toggle,
+      .book-stack .book-group-body {
         grid-column: 1 / -1;
       }
       .book-stack .book-head,
       .book-stack .book-row,
       .book-stack .fill-row,
-      .book-stack .book-group-head {
+      .book-stack .book-group-head,
+      .book-stack .book-group-toggle {
         grid-template-columns: subgrid;
       }
     }
@@ -2684,13 +2949,69 @@
       border-bottom: 1px solid var(--color-border);
       min-height: var(--hit);
     }
-    .book-group-head {
+    .book-group-head,
+    button.book-group-head,
+    .book-group-toggle {
       min-height: var(--hit);
       padding: 4px 0;
       border-bottom: 1px solid var(--color-border);
     }
-    .book-group + .book-group > .book-group-head {
+    button.book-group-head,
+    .book-group-toggle {
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      border-top: 0;
+      border-left: 0;
+      border-right: 0;
+      border-radius: 0;
+      margin: 0;
+      width: 100%;
+      text-align: left;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      box-sizing: border-box;
+    }
+    button.book-group-head:hover,
+    .book-group-toggle:hover {
+      background: color-mix(in srgb, var(--color-foreground) 4%, transparent);
+    }
+    button.book-group-head:focus-visible,
+    .book-group-toggle:focus-visible {
+      outline: 2px solid var(--creek-600, #0f766e);
+      outline-offset: 2px;
+    }
+    .book-group + .book-group > .book-group-head,
+    .book-group + .book-group > .book-group-toggle {
       margin-top: 8px;
+    }
+    .book-group-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: var(--hit);
+      color: var(--color-muted-foreground);
+      font-size: 12px;
+      line-height: 1;
+      transform-origin: 50% 50%;
+      transition: transform 180ms var(--ease-liquid, ease);
+    }
+    button.book-group-head[aria-expanded="true"] .book-group-chevron,
+    .book-group-toggle[aria-expanded="true"] .book-group-chevron {
+      transform: rotate(90deg);
+    }
+    .book-group-body {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: var(--book-cols);
+      column-gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+    .book-group-body[hidden] {
+      display: none;
     }
     .book-group-label {
       grid-column: 2 / -1;
@@ -2712,6 +3033,15 @@
       color: var(--color-muted-foreground);
       font-size: 12px;
       font-weight: 500;
+      line-height: 1.35;
+      white-space: nowrap;
+    }
+    .book-group-pnl {
+      margin-left: auto;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      font-size: 13px;
       line-height: 1.35;
       white-space: nowrap;
     }
@@ -2855,7 +3185,8 @@
       align-items: center;
       gap: var(--sheet-action-gap);
       margin: 0;
-      padding: 8px 22px 14px;
+      /* 右/底距由 --sheet-pad 吃住（≥12–16）；顶发丝分隔 */
+      padding: 12px 0 0;
       background: transparent;
       border-top: 1px solid var(--color-border);
     }
@@ -3487,7 +3818,11 @@
     .factor-spec {
       display: grid;
       gap: 8px;
+      min-width: 0;
+      max-width: 100%;
       padding: 12px 14px;
+      /* 右缘留给 sheet 纵滑条空气；窄宽也不贴死拇指 */
+      padding-right: max(14px, var(--scroll-content-gutter));
       border-radius: 16px;
       background: color-mix(in srgb, var(--white-100) 78%, var(--creek-100));
       border: 1px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
@@ -3519,6 +3854,8 @@
     .factor-formula,
     .factor-python {
       margin: 0;
+      min-width: 0;
+      max-width: 100%;
       overflow: auto;
       padding: 10px 12px;
       border-radius: 12px;
@@ -3540,10 +3877,21 @@
     }
     .factor-detail .factor-block { margin-top: 8px; }
     .factor-detail .factor-python { max-height: 240px; }
-    .factor-py-tabs {
+    /* 分段宿主：收缩进内容区，长 Python 不把 QMT 顶出右缘 */
+    .factor-py-host {
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .factor-py-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      width: 100%;
+      max-width: 100%;
       padding: 4px;
+      min-width: 0;
       min-height: calc(var(--hit) + 8px);
       border-radius: var(--radius-capsule);
       background: color-mix(in srgb, white 36%, transparent);
@@ -3553,6 +3901,10 @@
         inset 0 -6px 10px color-mix(in srgb, var(--creek-400) 18%, transparent);
     }
     .factor-py-tabs button {
+      flex: 1 1 auto;
+      /* 勿 min-width:0：否则三钮被挤扁，QMT 半截飞出 */
+      white-space: nowrap;
+      padding-inline: 12px;
       min-height: var(--hit);
       border: 0;
       background: transparent;
@@ -4026,9 +4378,20 @@
       .sleeves, .mod-assets .sleeves { grid-template-columns: 1fr; }
       .mod-pulse { position: sticky; bottom: 8px; min-height: 280px; }
       .chrome-dock { width: calc(100% - 16px); }
-      .chrome-bar { border-radius: 28px; padding-left: 14px; }
-      .mode-switch { min-width: 0; max-width: none; flex: 1 1 auto; margin-left: 8px; }
-      .ccy-wrap { width: auto; margin-left: 2px; }
+      .chrome-bar {
+        border-radius: 28px;
+        padding: 0 12px;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        height: auto;
+        min-height: var(--chrome-height);
+        gap: 8px;
+      }
+      .mode-switch {
+        min-width: 0;
+        width: 100%;
+        max-width: none;
+      }
+      .mode-switch button { min-width: 0; padding: 0 8px; font-size: 13px; }
       #pulse-sessions {
         top: calc(var(--chrome-offset) + 4px);
         left: 8px;
@@ -4063,13 +4426,19 @@
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      .glass, .module {
+      .glass, .module, .asteroid-card, .status-pop {
         background: var(--color-surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
       }
-      .glass::before, .module::before { display: none; }
-      .blob { filter: none; opacity: 0.35; }
+      html, body, .app-shell {
+        background-image: none;
+        background-color: var(--creek-50);
+      }
+      .mode-switch {
+        background: color-mix(in srgb, var(--creek-100) 70%, var(--white-100));
+        box-shadow: inset 0 1px 2px color-mix(in srgb, var(--abyss-950) 8%, transparent);
+      }
       .asteroid-style {
         background: var(--color-surface);
         box-shadow: none;
@@ -4165,13 +4534,7 @@
     }
   </style>
 </head>
-<body>
-  <div class="ambient" aria-hidden="true">
-    <span class="blob blob-creek"></span>
-    <span class="blob blob-citrus"></span>
-    <span class="blob blob-pepper"></span>
-  </div>
-
+<body class="app-shell">
   <div class="chrome-dock" id="chrome">
     <header class="chrome-bar glass">
       <div class="brand">Pulsar</div>
@@ -4180,21 +4543,32 @@
         <button type="button" id="mode-pulse" data-mode="pulse" aria-pressed="true">脉冲 Pulse</button>
         <button type="button" id="mode-spinning" data-mode="spinning" aria-pressed="false">自转 Spinning</button>
       </div>
-    </header>
-    <div class="status-cluster glass">
-      <div class="pills" id="pills" role="group" aria-label="系统状态"></div>
-      <div class="ccy-wrap">
-        <div class="ccy-switch" role="group" aria-label="显示币种">
-          <span class="ccy-thumb" aria-hidden="true"></span>
-          <button type="button" id="ccy-usd" aria-pressed="true" aria-label="美元">$</button>
-          <button type="button" id="ccy-cny" aria-pressed="false" aria-label="人民币">¥</button>
+      <div class="chrome-trail" id="status-dots">
+        <div class="pills" id="pills" role="group" aria-label="系统状态"></div>
+        <div class="status-dot-wrap" data-interactive="ccy" id="ccy-wrap">
+          <button type="button" class="status-dot-btn" id="ccy-open" data-kind="ccy" aria-expanded="false" aria-haspopup="true" aria-label="币种 USD" title="币种">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="status-pop" role="dialog" aria-label="切换币种" id="ccy-pop">
+            <h4>币种</h4>
+            <div class="ccy-row">
+              <button type="button" id="ccy-usd" data-ccy="USD" aria-pressed="true" aria-label="美元">$</button>
+              <button type="button" id="ccy-cny" data-ccy="CNY" aria-pressed="false" aria-label="人民币">¥</button>
+            </div>
+            <p class="fx-note" id="fx-note" hidden>汇率待接</p>
+          </div>
         </div>
-        <span class="fx-note" id="fx-note" hidden>汇率待接</span>
+        <div class="status-dot-wrap" data-kind="key" id="llm-wrap">
+          <button type="button" class="status-dot-btn is-quiet" id="llm-open" data-kind="key" aria-label="模型接口，还没填钥匙" title="模型接口">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="status-pop is-readonly" role="tooltip" id="llm-pop" aria-label="模型接口说明">
+            <h4>钥匙</h4>
+            <p id="llm-pop-body">模型接口，还没填钥匙。点开可填地址与模型。</p>
+          </div>
+        </div>
       </div>
-      <button type="button" class="status-mark is-quiet" id="llm-open" aria-label="模型接口，还没填钥匙" title="模型接口">
-        <svg class="status-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="3.2"/><path d="M11.2 12H20M16.5 12v2.4M19 12v2.4"/></svg>
-      </button>
-    </div>
+    </header>
   </div>
   <div class="chrome-spacer" id="chrome-spacer" aria-hidden="true"></div>
 
@@ -4384,7 +4758,7 @@
 
   <div class="dialog-root" id="asteroid-dialog" hidden aria-hidden="true">
     <div class="dialog glass sheet-dialog asteroid-expanded" role="dialog" aria-modal="true" aria-labelledby="asteroid-title" aria-describedby="asteroid-desc">
-      <button type="button" class="btn-ghost sheet-copy" id="asteroid-close">关闭</button>
+      <button type="button" id="asteroid-close" aria-label="关闭" title="关闭">✕</button>
       <div class="asteroid-sheet-body">
       <div class="sheet-head">
         <div class="sheet-hero">
@@ -4775,6 +5149,7 @@
     const expandedMarkets = new Set();
     const expandedExtra = new Set();
     const expandedFreezes = new Set();
+    const expandedFillGroups = new Set();
     let paperExpanded = false;
     let selectedAsteroidId = "";
     let asteroidSheetId = "";
@@ -5001,8 +5376,8 @@
       const mixMark = ast.mix ? `<span class="mix-chip" aria-hidden="true">组合</span>` : "";
       const fz = ((opts.ov && opts.ov.sandbox && opts.ov.sandbox.freezes) || []).find((row) => row && row.asteroid_id === ast.id);
       const frozen = !!(ast.frozen || fz);
-      const followExplain = "权益减起始，含冻住前。现价是研究档案收盘，不是盘中价。";
-      const followTitle = "对照净盈亏。" + followExplain;
+      const followExplain = "冻住截止之后的净盈亏。现价是研究档案收盘，不是盘中价。";
+      const followTitle = followExplain;
       const followMark = frozen ? `<span class="mix-chip" aria-hidden="true" title="${esc(followTitle)}">对照${fz && fz.net_pnl != null ? " " + esc(fmtMoney(fz.net_pnl, opts.ov, true)) : ""}</span>` : "";
       const kind = ast.mix ? "组合小行星" : "小行星";
       const pnlHint = fz && fz.net_pnl != null ? "，对照净盈亏 " + fmtMoney(fz.net_pnl, opts.ov, true) : "";
@@ -5880,9 +6255,9 @@
       const row = fz || {};
       const lines = [
         "手头现金 " + briefMoney(row.cash, ov) + "　权益 " + briefMoney(row.equity, ov) + "　净盈亏 " + briefMoney(row.net_pnl, ov, true),
-        "净盈亏 = 现在权益 − 起始资金。从第一笔算到现在，含冻住前。",
+        "净盈亏只算冻住截止之后：从那时带着的仓接续，走到现在。",
         "已实现 " + briefMoney(row.realized_pnl, ov, true) + "　手里浮盈 " + briefMoney(row.unrealized_pnl, ov, true) + "　佣金 " + briefMoney(row.fees, ov),
-        "已实现是卖掉时按当时成本算的，含冻住前。手里浮盈是还拿着的（现价 − 成本）× 股数。",
+        "已实现、手里浮盈、佣金也只算冻住截止之后。手里浮盈是还拿着的（现价 − 成本）× 股数。",
       ];
       const cut = barDay(row.cutoff_ts);
       if (cut) lines.push("冻住截止 " + cut);
@@ -5922,7 +6297,8 @@
         return;
       }
       const sleeveId = (detail && detail.sleeve_id) || fz.sleeve_id || "";
-      host.innerHTML = ledgerBlockHtml(fz, sleeveId, lastOverview);
+      const freezeId = (detail && detail.id) || freezeExpandId(fz);
+      host.innerHTML = ledgerBlockHtml(fz, sleeveId, lastOverview, freezeId);
     }
     let asteroidStyle = "conservative";
     function syncStyleButtons() {
@@ -6137,6 +6513,7 @@
       if (asteroidSheetId !== ast.id) {
         asteroidStyleDirty = false;
         backtestWindowDirty = false;
+        expandedFillGroups.clear();
       }
       asteroidSheetId = ast.id;
       markOpenAsteroid(ast.id);
@@ -6166,6 +6543,7 @@
       backtestWindowDirty = false;
       asteroidStyleDirty = false;
       backtestWindowState = { id: "max", start: "", end: "" };
+      expandedFillGroups.clear();
       markOpenAsteroid("");
     }
     function renderPulseAsteroids(ov) {
@@ -6602,7 +6980,7 @@
     function syncChromeOffset() {
       const top = chromeEl.getBoundingClientRect().top;
       const h = chromeEl.getBoundingClientRect().height;
-      const offset = Math.max(56, Math.ceil(h + Math.max(0, top)));
+      const offset = Math.max(48, Math.ceil(h + Math.max(0, top)));
       htmlEl.style.setProperty("--chrome-offset", offset + "px");
     }
     function syncModeButtons() {
@@ -6611,11 +6989,55 @@
     }
     function syncCurrencyButtons() {
       htmlEl.dataset.currency = currentCurrency;
-      document.getElementById("ccy-usd").setAttribute("aria-pressed", String(currentCurrency === "USD"));
-      document.getElementById("ccy-cny").setAttribute("aria-pressed", String(currentCurrency === "CNY"));
+      const usd = document.getElementById("ccy-usd");
+      const cny = document.getElementById("ccy-cny");
+      if (usd) usd.setAttribute("aria-pressed", String(currentCurrency === "USD"));
+      if (cny) cny.setAttribute("aria-pressed", String(currentCurrency === "CNY"));
+      const openBtn = document.getElementById("ccy-open");
+      if (openBtn) {
+        openBtn.setAttribute("aria-label", "币种 " + currentCurrency);
+        openBtn.title = "币种 " + currentCurrency;
+      }
       const note = document.getElementById("fx-note");
-      const draft = currentCurrency === "CNY" && fxInfo(lastOverview || {}).draft;
-      note.hidden = !draft;
+      if (note) {
+        const draft = currentCurrency === "CNY" && fxInfo(lastOverview || {}).draft;
+        note.hidden = !draft;
+      }
+    }
+
+    function statusPopCanHover() {
+      return window.matchMedia("(hover: hover)").matches;
+    }
+
+    function closeStatusPops(except) {
+      document.querySelectorAll(".status-dot-wrap.is-open").forEach((wrap) => {
+        if (except && wrap === except) return;
+        wrap.classList.remove("is-open");
+        wrap.classList.remove("is-locked");
+        const btn = wrap.querySelector(".status-dot-btn[aria-expanded]");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      });
+    }
+
+    function previewStatusPop(wrap) {
+      if (!wrap || !wrap.querySelector(".status-pop")) return;
+      const keepLocked = wrap.classList.contains("is-locked");
+      closeStatusPops(wrap);
+      wrap.classList.add("is-open");
+      if (keepLocked) wrap.classList.add("is-locked");
+      const btn = wrap.querySelector(".status-dot-btn[aria-expanded]");
+      if (btn) btn.setAttribute("aria-expanded", "true");
+    }
+
+    function toggleStatusPop(wrap, force) {
+      if (!wrap || !wrap.querySelector(".status-pop")) return;
+      const btn = wrap.querySelector(".status-dot-btn");
+      if (!btn || btn.id === "llm-open") return;
+      const shouldLock = force == null ? !wrap.classList.contains("is-locked") : !!force;
+      closeStatusPops(shouldLock ? wrap : null);
+      wrap.classList.toggle("is-open", shouldLock);
+      wrap.classList.toggle("is-locked", shouldLock);
+      if (btn.hasAttribute("aria-expanded")) btn.setAttribute("aria-expanded", String(shouldLock));
     }
     function setCurrency(ccy) {
       currentCurrency = ccy === "CNY" ? "CNY" : "USD";
@@ -7817,20 +8239,6 @@
       </div>`;
     }
 
-    function statusGlyph(kind, tone) {
-      const open = '<svg class="status-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">';
-      const close = "</svg>";
-      if (kind === "live") {
-        return open + '<path d="M12 3.25v6.1"/><path d="M7.05 7.15a6.55 6.55 0 1 0 9.9 0"/>' + close;
-      }
-      if (kind === "kill") {
-        return open + '<path d="M8.75 6.4v11.2"/><path d="M15.25 6.4v11.2"/>' + close;
-      }
-      const wave = tone === "is-quiet"
-        ? "M3.2 12.2h3.1l1.15-1.7 2.35 3.4 1.9-2.15 1.45 1.35H20.8"
-        : "M3.2 12.2h2.2l1.75-4.7 2.95 9.1 2.25-5.9 1.75 2.85H20.8";
-      return open + '<path d="' + wave + '"/>' + close;
-    }
     function venueMark(ov) {
       const rows = ov.venues || [];
       if (!rows.length) return { tone: "is-quiet", aria: "券商与盘口未探测", title: "券商与盘口未探测" };
@@ -7866,26 +8274,59 @@
           tone: liveOn ? "is-hot" : "is-quiet",
           aria: liveOn ? "主网交易开启" : "主网交易关闭",
           title: liveOn ? "主网交易开启" : "主网交易关闭",
+          popTitle: "主网",
+          popBody: liveOn
+            ? "主网交易开启。不能从这一颗点关闭主网。"
+            : "主网交易关闭。不能从这里打开主网。",
         },
         {
           kind: "kill",
           tone: killed ? "is-hot" : "is-quiet",
           aria: killed ? ("已停机" + (reason ? " " + reason : "")) : "停机待命",
           title: killed ? ("已停机" + (reason ? " · " + reason : "")) : "停机待命",
+          popTitle: "停机",
+          popBody: killed
+            ? ("已停机" + (reason ? "：" + reason : "") + "。停机须走对话确认，不是这一颗点。")
+            : "停机待命。停机须走对话确认，不是这一颗点。",
         },
-        { kind: "tape", tone: tape.tone, aria: tape.aria, title: tape.title },
+        {
+          kind: "tape",
+          tone: tape.tone,
+          aria: tape.aria,
+          title: tape.title,
+          popTitle: "行情",
+          popBody: tape.title + "。只读说明，不订订阅。",
+        },
       ];
       pillsEl.replaceChildren();
       items.forEach((it) => {
-        const s = document.createElement("span");
-        s.className = "status-mark " + it.tone;
-        s.setAttribute("role", "img");
-        s.title = it.title;
-        s.setAttribute("aria-label", it.aria);
-        s.innerHTML = statusGlyph(it.kind, it.tone);
-        pillsEl.appendChild(s);
+        const wrap = document.createElement("div");
+        wrap.className = "status-dot-wrap";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "status-dot-btn " + it.tone;
+        btn.setAttribute("data-kind", it.kind);
+        btn.setAttribute("aria-label", it.aria);
+        btn.setAttribute("aria-expanded", "false");
+        btn.title = it.title;
+        const mark = document.createElement("i");
+        mark.setAttribute("aria-hidden", "true");
+        btn.appendChild(mark);
+        const pop = document.createElement("div");
+        pop.className = "status-pop is-readonly";
+        pop.setAttribute("role", "tooltip");
+        const h4 = document.createElement("h4");
+        h4.textContent = it.popTitle;
+        const p = document.createElement("p");
+        p.textContent = it.popBody;
+        pop.appendChild(h4);
+        pop.appendChild(p);
+        wrap.appendChild(btn);
+        wrap.appendChild(pop);
+        pillsEl.appendChild(wrap);
       });
       const llmBtn = document.getElementById("llm-open");
+      const llmPopBody = document.getElementById("llm-pop-body");
       if (llmBtn) {
         const chatOn = !!(ov.llm && ov.llm.chat);
         const listed = !!(ov.llm && ov.llm.configured);
@@ -7898,6 +8339,13 @@
             : "模型接口，还没填钥匙";
         llmBtn.setAttribute("aria-label", label);
         llmBtn.title = label;
+        if (llmPopBody) {
+          llmPopBody.textContent = chatOn
+            ? (label + "。点开可改模型。")
+            : listed
+              ? (label + "。点开可填接口。")
+              : "模型接口，还没填钥匙。点开可填地址与模型。";
+        }
       }
       document.getElementById("sr-status").textContent =
         (liveOn ? "主网交易开启。" : "主网交易关闭。") + (killed ? "已停机。" : "停机待命。");
@@ -8035,16 +8483,20 @@
       if (!tb) return -1;
       return ta < tb ? 1 : -1;
     }
-    function fillGroupCountLabel(rows) {
+    function fillSideCounts(rows) {
       let buy = 0;
       let sell = 0;
       let other = 0;
-      rows.forEach((row) => {
+      (rows || []).forEach((row) => {
         const key = fillSideKey(row && row.side);
         if (key === "buy") buy += 1;
         else if (key === "sell") sell += 1;
         else other += 1;
       });
+      return { buy, sell, other };
+    }
+    function fillGroupCountLabel(rows) {
+      const { buy, sell, other } = fillSideCounts(rows);
       let text = "买 " + buy + " 笔 · 卖 " + sell + " 笔";
       if (other) text += " · 另有 " + other + " 笔没标明买卖";
       return text;
@@ -8076,16 +8528,88 @@
       });
       return groups;
     }
-    function fillGroupHtml(group, sleeveId, ov) {
+    function fillSymbolPnlMap(fz) {
+      const map = new Map();
+      const lists = [];
+      if (fz && Array.isArray(fz.fills_by_symbol)) lists.push(fz.fills_by_symbol);
+      if (fz && Array.isArray(fz.by_symbol)) lists.push(fz.by_symbol);
+      lists.forEach((list) => {
+        list.forEach((row) => {
+          if (!row || row.symbol == null) return;
+          const symbol = String(row.symbol).trim();
+          if (!symbol || map.has(symbol)) return;
+          map.set(symbol, row);
+        });
+      });
+      return map;
+    }
+    function fillGroupPnlText(net, ov) {
+      if (net == null || !Number.isFinite(Number(net))) return "—";
+      return fmtMoney(Number(net), ov, true);
+    }
+    function fillGroupPnlClass(net) {
+      const x = Number(net);
+      if (!Number.isFinite(x) || Math.abs(x) < 0.005) return "muted";
+      return x >= 0 ? "pnl-up" : "pnl-down";
+    }
+    function fillGroupAriaLabel(group, ov) {
+      const { buy, sell, other } = fillSideCounts(group.rows);
+      let label = group.symbol + "，买 " + buy + " 笔，卖 " + sell + " 笔";
+      if (other) label += "，另有 " + other + " 笔没标明买卖";
+      label += "，冻住后净盈亏 " + fillGroupPnlText(group.net_pnl, ov);
+      return label;
+    }
+    function freezeExpandId(fz) {
+      return String((fz && (fz.asteroid_id || fz.factor_id || fz.id)) || "");
+    }
+    function fillGroupExpandKey(freezeId, symbol) {
+      return String(freezeId || "") + "|" + String(symbol || "");
+    }
+    function collapseFillGroupsIn(root) {
+      if (!root || !root.querySelectorAll) return;
+      root.querySelectorAll(".book-group-toggle").forEach((btn) => {
+        btn.setAttribute("aria-expanded", "false");
+        const group = btn.closest(".book-group");
+        const body = group && group.querySelector(".book-group-body");
+        if (body) body.hidden = true;
+      });
+    }
+    function clearExpandedFillGroupsForFreeze(freezeId) {
+      const id = String(freezeId || "");
+      const prefix = id + "|";
+      if (prefix === "|") {
+        expandedFillGroups.clear();
+        return;
+      }
+      [...expandedFillGroups].forEach((key) => {
+        if (key.startsWith(prefix)) expandedFillGroups.delete(key);
+      });
+      document.querySelectorAll("[data-freeze-key]").forEach((btn) => {
+        if (btn.getAttribute("data-freeze-key") !== id) return;
+        const detail = btn.parentElement && btn.parentElement.querySelector(".freeze-detail");
+        collapseFillGroupsIn(detail);
+      });
+    }
+    function fillGroupHtml(group, sleeveId, ov, freezeId) {
+      const safeFreeze = String(freezeId || "").replace(/[^A-Za-z0-9_-]/g, "_");
+      const safeSym = String(group.symbol || "").replace(/[^A-Za-z0-9_-]/g, "_");
+      const bodyId = "book-group-body-" + safeFreeze + "-" + safeSym;
+      const pnlTxt = fillGroupPnlText(group.net_pnl, ov);
+      const pnlCls = fillGroupPnlClass(group.net_pnl);
+      const key = fillGroupExpandKey(freezeId, group.symbol);
+      const open = expandedFillGroups.has(key);
       return `<div class="book-group">
-        <div class="book-group-head">
-          <span aria-hidden="true"></span>
+        <button type="button" class="book-group-head book-group-toggle" data-fill-group-key="${esc(key)}" aria-expanded="${open}" aria-controls="${esc(bodyId)}" aria-label="${esc(fillGroupAriaLabel(group, ov))}">
+          <span class="book-group-chevron" aria-hidden="true">▸</span>
           <span class="book-group-label">
             <span class="sym">${esc(group.symbol)}</span>
             <span class="book-group-count">${esc(fillGroupCountLabel(group.rows))}</span>
+            <span class="book-group-pnl money ${pnlCls}">${esc(pnlTxt)}</span>
           </span>
+        </button>
+        <div class="book-group-body" id="${esc(bodyId)}"${open ? "" : " hidden"}>
+          ${group.rows.map((row) => fillRowHtml(row, sleeveId, ov)).join("")}
         </div>
-        ${group.rows.map((row) => fillRowHtml(row, sleeveId, ov)).join("")}
       </div>`;
     }
     function fillMomentHtml(label, ts) {
@@ -8143,7 +8667,8 @@
       if (partial) note += "这里还不是全部。";
       return note;
     }
-    function ledgerBlockHtml(fz, sleeveId, ov) {
+    function ledgerBlockHtml(fz, sleeveId, ov, freezeIdHint) {
+      const freezeId = String(freezeIdHint || freezeExpandId(fz) || "");
       const fills = freezeFills(fz, ov);
       const books = Array.isArray(fz.books) ? fz.books.filter((b) => Math.abs(bookLiveQty(b) || 0) >= 1e-12) : [];
       const carry = Array.isArray(fz.carry) ? fz.carry.filter((b) => Math.abs(bookLiveQty(b) || 0) >= 1e-12) : [];
@@ -8167,7 +8692,15 @@
         parts.push(`<div class="book-empty">冻住前已经买过。买卖时会看手头仓位，所以这里先看到卖。</div>`);
       }
       if (fills.length) {
-        parts.push(`<div class="book-table">${fillHead(sleeveId)}${fillGroups(fills).map((group) => fillGroupHtml(group, sleeveId, ov)).join("")}</div>`);
+        const pnlBySymbol = fillSymbolPnlMap(fz);
+        const groups = fillGroups(fills).map((group) => {
+          const hit = pnlBySymbol.get(group.symbol);
+          return {
+            ...group,
+            net_pnl: hit && hit.net_pnl != null ? hit.net_pnl : null,
+          };
+        });
+        parts.push(`<div class="book-table">${fillHead(sleeveId)}${groups.map((group) => fillGroupHtml(group, sleeveId, ov, freezeId)).join("")}</div>`);
       } else {
         parts.push(`<div class="book-empty">冻住之后还没有新的买卖。</div>`);
       }
@@ -8283,7 +8816,7 @@
         return `<div class="muted">还没有冻住的策略。赢过现在最好的之后才会冻住，再进第二沙箱。</div>`;
       }
       return freezes.map((fz) => {
-        const id = String(fz.asteroid_id || fz.factor_id || "");
+        const id = freezeExpandId(fz);
         const open = expandedFreezes.has(id);
         const sleeve = sleeveOf(fz, catalog);
         const name = fz.name || fz.asteroid_name || fz.asteroid_id || fz.factor_id || "策略";
@@ -8303,7 +8836,7 @@
           </button>
           <div class="freeze-detail" ${open ? "" : "hidden"}>
             ${accountBriefHtml(fz, ov)}
-            ${ledgerBlockHtml(fz, sleeveId, ov)}
+            ${ledgerBlockHtml(fz, sleeveId, ov, id)}
           </div>
         </div>`;
       }).join("");
@@ -8524,7 +9057,7 @@
           ${paperDetail}
         </div>`;
       const note = document.getElementById("fx-note");
-      note.hidden = !(currentCurrency === "CNY" && fxInfo(ov).draft);
+      if (note) note.hidden = !(currentCurrency === "CNY" && fxInfo(ov).draft);
       requestAnimationFrame(syncChromeOffset);
     }
 
@@ -8864,8 +9397,54 @@
     document.getElementById("mode-pulse").addEventListener("click", () => setMode("pulse"));
     document.getElementById("mode-spinning").addEventListener("click", () => setMode("spinning"));
     document.getElementById("expand-pulse").addEventListener("click", () => setMode("pulse"));
-    document.getElementById("ccy-usd").addEventListener("click", () => setCurrency("USD"));
-    document.getElementById("ccy-cny").addEventListener("click", () => setCurrency("CNY"));
+    document.getElementById("ccy-usd").addEventListener("click", (e) => {
+      e.stopPropagation();
+      setCurrency("USD");
+    });
+    document.getElementById("ccy-cny").addEventListener("click", (e) => {
+      e.stopPropagation();
+      setCurrency("CNY");
+    });
+    document.getElementById("ccy-open").addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleStatusPop(document.getElementById("ccy-wrap"));
+    });
+    pillsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest(".status-dot-btn");
+      if (!btn || !pillsEl.contains(btn)) return;
+      e.stopPropagation();
+      toggleStatusPop(btn.closest(".status-dot-wrap"));
+    });
+    const statusDotsEl = document.getElementById("status-dots");
+    statusDotsEl.addEventListener("mouseover", (e) => {
+      if (!statusPopCanHover()) return;
+      const wrap = e.target.closest(".status-dot-wrap");
+      if (!wrap || !statusDotsEl.contains(wrap)) return;
+      const from = e.relatedTarget;
+      if (from && wrap.contains(from)) return;
+      previewStatusPop(wrap);
+    });
+    statusDotsEl.addEventListener("mouseout", (e) => {
+      const wrap = e.target.closest(".status-dot-wrap");
+      if (!wrap || !statusDotsEl.contains(wrap)) return;
+      const to = e.relatedTarget;
+      if (to && wrap.contains(to)) return;
+      if (wrap.classList.contains("is-locked")) return;
+      wrap.classList.remove("is-open");
+      const btn = wrap.querySelector(".status-dot-btn[aria-expanded]");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+    });
+    statusDotsEl.addEventListener("focusin", (e) => {
+      const wrap = e.target.closest(".status-dot-wrap");
+      if (!wrap || !statusDotsEl.contains(wrap)) return;
+      previewStatusPop(wrap);
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".status-dot-wrap")) closeStatusPops();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeStatusPops();
+    });
     pulseAsteroidsEl.addEventListener("click", (e) => {
       const pinEl = e.target.closest("[data-asteroid-pin]");
       if (pinEl) {
@@ -8891,6 +9470,20 @@
       paintFactorFormulas(ast, { factors: ((lastOverview || {}).factor_catalog) || [] });
     });
     document.addEventListener("click", (e) => {
+      const groupToggle = e.target.closest(".book-group-toggle");
+      if (groupToggle) {
+        const key = groupToggle.getAttribute("data-fill-group-key") || "";
+        if (key) {
+          if (expandedFillGroups.has(key)) expandedFillGroups.delete(key);
+          else expandedFillGroups.add(key);
+        }
+        const open = key ? expandedFillGroups.has(key) : groupToggle.getAttribute("aria-expanded") !== "true";
+        groupToggle.setAttribute("aria-expanded", String(open));
+        const group = groupToggle.closest(".book-group");
+        const body = group && group.querySelector(".book-group-body");
+        if (body) body.hidden = !open;
+        return;
+      }
       const btn = e.target.closest("[data-py-tab]");
       if (!btn) return;
       const host = btn.closest("[data-py-host]");
@@ -9020,8 +9613,12 @@
       const freezeBtn = e.target.closest("[data-freeze-key]");
       if (freezeBtn) {
         const key = freezeBtn.getAttribute("data-freeze-key");
-        if (expandedFreezes.has(key)) expandedFreezes.delete(key);
-        else expandedFreezes.add(key);
+        if (expandedFreezes.has(key)) {
+          expandedFreezes.delete(key);
+          clearExpandedFillGroupsForFreeze(key);
+        } else {
+          expandedFreezes.add(key);
+        }
         const open = expandedFreezes.has(key);
         freezeBtn.setAttribute("aria-expanded", String(open));
         const detail = freezeBtn.parentElement.querySelector(".freeze-detail");
@@ -9047,6 +9644,10 @@
         paperExpanded = paper.getAttribute("aria-expanded") !== "true";
         paper.setAttribute("aria-expanded", String(paperExpanded));
         const detail = paper.parentElement.querySelector(".paper-detail");
+        if (!paperExpanded) {
+          expandedFillGroups.clear();
+          collapseFillGroupsIn(detail);
+        }
         if (detail) {
           detail.hidden = !paperExpanded;
           if (paperExpanded) detail.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -9124,7 +9725,10 @@
         llmNote.textContent = "没读到配置。";
       }
     }
-    document.getElementById("llm-open").addEventListener("click", openLlm);
+    document.getElementById("llm-open").addEventListener("click", () => {
+      closeStatusPops();
+      openLlm();
+    });
     document.getElementById("llm-cancel").addEventListener("click", closeLlm);
     llmProvider.addEventListener("change", () => {
       const preset = llmPresets.find((row) => row.id === llmProvider.value) || {};

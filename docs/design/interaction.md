@@ -12,9 +12,9 @@
 
 ```
 脉冲 Pulse（默认，整页即代理）
-┌ 玻璃顶栏一行：Pulsar · 脉冲 Pulse | 自转 Spinning
-│  其下一枚玻璃簇：状态图标 + $ | ¥（两模式都在。无「非投资建议」）
-│  （无副文案、无芯片、输入无占位。状态图标不可点）
+┌ 玻璃顶栏一行：Pulsar · 脉冲 Pulse | 自转 Spinning · 右侧全是状态微点
+│  （停机/暂停/行情/币种/钥匙等一律 6px 点；靠近或点击出轻玻璃浮层。无「非投资建议」、无常驻 $ / ¥ 滑块）
+│  （无副文案、无芯片、输入无占位。点本身不开主网；触控以 click/press 为准）
 ├ 左上覆盖层 #pulse-sessions（不是第二仪表盘）：#pulse-session-new 新对话
 │     有历史才出现「历史」；展开才列出，并出现 #pulse-session-search 搜标题/摘要。空脉冲仍居中 composer，轨道不挤布局
 ├ kill/error banner（条件，role=alert）
@@ -37,7 +37,7 @@
             线程：details.thinking#thinking-row（小脉冲星 + 「思考」 + chevron，默认折叠）
 
 自转 Spinning（传统应用画布，模块均为草案）
-┌ 同一套：顶栏一行（品牌 · 模式）+ 其下状态图标与 $ | ¥
+┌ 同一套：顶栏一行（品牌 · 模式 · 右侧全点状态）+ 点开轻玻璃浮层（币种等）
 │  （固定层，用 --chrome-offset 把第一列完整让出，禁止挡住标题）
 ├ kill/error banner
 └ 板块（可整页滚动）
@@ -58,7 +58,7 @@
 
 模式记忆：`localStorage["pulsar.ui.mode"]` = `pulse` | `spinning`。查询参数 `?mode=pulse|spinning` 优先于本地记忆。若 `/v1/ui` 或 `overview.ui.modes` 缺失，前端写死这两个模式。
 
-币种记忆：`localStorage["pulsar.ui.currency"]` = `USD` | `CNY`，默认 USD。脉冲与自转都在顶栏下方的玻璃簇里切换。汇率读 `overview.fx.usd_cny`；缺失时仍切符号，用带「汇率待接」标注的草稿汇率（总览字段优先，最后才是 `7.2`）。
+币种记忆：`localStorage["pulsar.ui.currency"]` = `USD` | `CNY`，默认 USD。脉冲与自转都在顶栏**币种微点**的轻玻璃浮层里切换（顶栏不再常驻 `$ / ¥` 滑块）。汇率读 `overview.fx.usd_cny`；缺失时仍切符号，用带「汇率待接」标注的草稿汇率（总览字段优先，最后才是 `7.2`）。
 
 小行星对准：`localStorage["pulsar.ui.asteroid"]` = 真实 `id`（不以 `draft:` 开头）。查询参数 `?asteroid=` 在自转打开审视层；在脉冲只用于对准。草案行星不写入。
 
@@ -293,8 +293,8 @@
 自转
   → 有 asteroids[]：固定网格等大卡（种子 + 同资产线组合卡，若有）
   → 缺失或 []：三颗草案卡（未命名 · 角标仍分三条资产线），点开仍是空的五节
-  → 点卡：该卡高亮（is-open / 焦点环），审视层以展开大卡出现
-       同一张行星照片，更大，凸面更强（投影、边缘光、高光）。卡片本身保持高亮
+  → 点卡：该卡高亮（is-open：更透 fill + 卡内虚光 + 发亮发丝 + 外晕 + 轻凸起 translateY(-1px)；**禁粗色实线 / 2px 蓝环**）/ 可选焦点环；审视层以展开大卡出现，与源卡同一套选中语（不要第二套粗蓝框）
+       同一张行星照片，更大，凸面更强（投影、边缘光、高光）。卡片本身保持高亮（透+虚光+发亮发丝+轻凸起，不是色框）
        假设 → 策略 → 回测 → 挖掘 → 复盘
        策略（#sec-strategy；草案整节隐藏）：
          风格：两键分段「保守 / 激进」（#asteroid-style，data-style=conservative|aggressive）
@@ -320,21 +320,44 @@
          `#backtest-style` 保守/激进与策略节同步。`#backtest-presets` 含 1个月 / 3个月 / 6个月 / 全部 / 自选（自选按下时日期生效）。点近六个月是同一套走步切出这一段看，不是假装世界从六个月前才开始；相对强弱用这段之前的 K 线算。美股按整股。`#backtest-span-hint` 写 ISO 起止。按钮 #asteroid-backtest「回测」紧挨日期，≥44px。POST 带当前纸上的 style / 止盈止损 / window，不必先保存。不 POST /v1/research，不打开主网，不打到模拟实盘总账
        空节保留标题 +「草案」，不编造成交、不合成盈亏、不发明价格
        复盘可写「合成盘口」vs「真K线」，缺字段走空态
-       真实 id：可改名称与假设（PATCH /v1/asteroids/{id}）；保存（#asteroid-save）一并写入风格 / 止盈止损；组合行星还可改 factor_ids。策略页不再放挖掘按钮，也不改成「重新对照」。对照现在最好的那一匹走脉冲唤醒或说「开始研究」。挖掘节仍展示已有记录（miningCopy 口径不变）。复盘写这一颗的模拟实盘对照：页头短句见下方「复盘和冻住小面板同一套字」，仓表仍是同一套 `.book-stack`（圆点里买写 B、卖写 S，读屏仍是买/卖；完整标的、美股整数股、成本 / 现价 / 这一手浮盈；冻住后买卖按标的分组，不另做卡）。不另做盈利仪表盘。不打开主网。审视层不放 Grok Bot，也不再画 `#asteroid-grokbot`。递归自我改进是整台代理一轮，不挂在这一颗上
-  → Esc / 关闭 / 点遮罩：回到等大网格
+       真实 id：可改名称与假设（PATCH /v1/asteroids/{id}）；保存（#asteroid-save）一并写入风格 / 止盈止损；组合行星还可改 factor_ids。策略页不再放挖掘按钮，也不改成「重新对照」。对照现在最好的那一匹走脉冲唤醒或说「开始研究」。挖掘节仍展示已有记录（miningCopy 口径不变）。复盘写这一颗的模拟实盘对照：页头短句见下方「复盘和冻住小面板同一套字」；页头与棋盘对照净数只算冻住截止之后。仓表仍是同一套 `.book-stack`（圆点里买写 B、卖写 S，读屏仍是买/卖；完整标的、美股整数股、成本 / 现价 / 这一手浮盈；冻住后买卖按标的分组：首次进入默认收起，同一审视层会话内点开过的组重绘后仍保持展开；可见 chevron、整行点击切换、组头带该标的冻住后总盈亏；禁止 hover 收起；不另做卡）。不另做盈利仪表盘。不打开主网。审视层不放 Grok Bot，也不再画 `#asteroid-grokbot`。递归自我改进是整台代理一轮，不挂在这一颗上
+  → Esc / 右上小叉（aria「关闭」）/ 点遮罩：回到等大网格
   → prefers-reduced-motion：无放大动画、无透视旋转；策略簇不加额外动效；凸面静帧仍在
+```
+
+**审视层关闭（右上小叉 · 不占内容区）**
+
+`#asteroid-close` 是外框角上的关闭控件，不是标题行里的文案胶囊，也不是滚动区里的按钮。
+
+```
+打开审视层
+  → 可见字形：✕（或 ×）；界面不再写「关闭」二字
+  → aria-label（及可选 title）仍「关闭」
+  → position:absolute 贴 .sheet-dialog 外框右上；--sheet-close-inset 6–8（默认 7）
+  → 视觉面约 20–24；命中热区 ≥44×44（透明扩大）
+  → 轻玻璃 / 发丝；禁粗实心块、禁厚「关闭」胶囊
+  → 不进 .asteroid-sheet-body；不占 .sheet-head 标题 flex 槽；不挤压正文
+Esc / 点叉 / 点遮罩 → 关层回等大网格（行为不变）
 ```
 
 **审视层底栏（卡片底，不盖仓）**
 
-`.sheet-dialog.asteroid-expanded` 是竖排 flex：`.asteroid-sheet-body` 中间滚动，`#asteroid-actions` 贴在对话框底部（卡片底栏）。两键随审视层走，是卡片的一部分，不是盖在仓表上的 sticky 条。
+`.sheet-dialog.asteroid-expanded` 是竖排 flex + `position: relative`：`.asteroid-sheet-body` 中间滚动，`#asteroid-actions` 贴在对话框底部（卡片底栏）。两键随审视层走，是卡片的一部分，不是盖在仓表上的 sticky 条。关闭叉叠在外框右上，独立于底栏。
+
+**框内完整落点（硬规则 · 与 visual #8 同口径）**
+
+这不是「允许溢出用滑条」的规范。关闭叉、分段末项、底栏贴边飞出 / 内卡出横竖滑条 = 实现违背了轻盈玻璃卡应完整落在框内。
 
 ```
 打开真实小行星
-  → 对话框 overflow:hidden；滚动只发生在 .asteroid-sheet-body
-  → #asteroid-actions 在 flex 底，position:static，不 sticky、不罩行
+  → 对话框 overflow:hidden；position:relative；外框 pad --sheet-pad ≥16–20（默认 18）
+  → #asteroid-close 绝对贴右上：inset 6–8；可见 ✕；aria-label「关闭」；视觉 20–24 / 热区 ≥44；不进 body
+  → 滚动只发生在 .asteroid-sheet-body（overflow-y:auto；overflow-x:hidden；min-width:0）
+  → 默认禁止靠横滑条救命；长公式 overflow-wrap / 收缩，不裁半截留横条
+  → 分段 tab（聚宽 / Ptrade / QMT）：窄宽可换行或收缩，禁止末项裁一半
+  → #asteroid-actions 在 flex 底，position:static，不 sticky、不罩行；距右 ≥12、距底 ≥12–16
   → 滚动区自己滚到底；仓表最后一行完整可见，不被底栏挡住
-  → 草案行星：#asteroid-actions[hidden]，底栏不占位
+  → 草案行星：#asteroid-actions[hidden]，底栏不占位；关闭叉仍在
 钉到脉冲 / 保存
   → 两颗 ghost 胶囊：min-height / height = --hit 44px，padding 0 12px（--sheet-action-pad-x），gap 8px（--sheet-action-gap）
   → 都有 1px 边（ghost 用描边色），所以看起来一样大
@@ -351,22 +374,30 @@
 - 标的完整可见，禁止省略号裁代码。
 - 股数列宽按「n 股」锁定（`--book-qty` 4em）。「少于 1 股」只许在格内折行，不许把整列撑歪。碎股以后由开发者挤掉；布局先别被长文案撑碎。
 - 行高 ≥44px。窄了外层横向滚，不裁 SPY / GOOGL。
-- 棋盘芯片仍只写「对照净盈亏」（可见仍是「对照」加这个净数）。`title` 补一句：「权益减起始，含冻住前。现价是研究档案收盘，不是盘中价。」不把已实现、手里浮盈、佣金写上芯片。
+- 棋盘芯片仍只写「对照净盈亏」（可见仍是「对照」加这个净数）。这个净数与页头大数字同一口径：**只算冻住截止之后**。`title` 补一句：「冻住截止之后的净盈亏。现价是研究档案收盘，不是盘中价。」不把已实现、手里浮盈、佣金写上芯片。不要再写「含冻住前」。
+
+**复盘盈亏口径（页头 + 棋盘对照同一套）**
+
+页头大数字、手头现金 / 权益 / 净盈亏、棋盘「对照」净数，一律只算 **冻住截止之后**：从冻住时刻带着的仓接续，只把冻住后成交算到现在。不要再用「权益 − 起始、从第一笔到现在、含冻住前」当标题。
+
+- 「冻住截止前带着的仓」表可以留着，说明接续从哪接过来；**不要**把含冻住前整段的净盈亏当页头或芯片。
+- 已实现 / 手里浮盈 / 佣金：若页头仍展示这三项，也只算冻住截止之后（卖掉在截止后才进已实现；手里浮盈是现在还拿着的）。不要再写「含冻住前」。
+- 缺数字写「—」，不编。绑定冻住公开行上的展示字段（见下「开发补字段」）；界面不自己重算账本、不改晋升 / 冻住切点。
 
 **复盘和冻住小面板同一套字**（`replayCopy` 与 `freezeLines` 的 `.book-brief` 逐句相同；`#replay-ledger` / `ledgerBlockHtml` 只排表。不要写「三项相加等于净盈亏」。）
 
 ```
 手头现金 {现金}　权益 {权益}　净盈亏 {带符号}
-净盈亏 = 现在权益 − 起始资金。从第一笔算到现在，含冻住前。
+净盈亏只算冻住截止之后：从那时带着的仓接续，走到现在。
 已实现 {带符号}　手里浮盈 {带符号}　佣金 {金额}
-已实现是卖掉时按当时成本算的，含冻住前。手里浮盈是还拿着的（现价 − 成本）× 股数。
+已实现、手里浮盈、佣金也只算冻住截止之后。手里浮盈是还拿着的（现价 − 成本）× 股数。
 冻住截止 {cutoff_ts 那根 K 线的日期}
 成交记到 {这颗最后一笔成交的日期}
 现价用到 {mark_day}。研究档案最后一根的收盘，不是此刻盘中价。
 对照指针 {日期}，不是这颗的估值日。
 ```
 
-- 净盈亏只以权益减起始为准。缺数字写「—」，不编。
+- 净盈亏与页头现金 / 权益同一套「冻住截止之后」口径。缺数字写「—」，不编。
 - 冻住截止只取 `cutoff_ts` 的日期。没有就不写。不要改用点下冻住的那一刻 `frozen_at`。
 - 成交记到是这颗最后一笔成交的日期。没有成交就不写。
 - 服务给了 `mark_day` 就写这一天（或「YYYY-MM-DD 至 YYYY-MM-DD」）。没给就换成：「现价用到各标的自己档案的最后一根收盘，不是此刻盘中价。」
@@ -376,22 +407,58 @@
 
 | 表 | 题 | 小字 | 盈亏格 |
 | --- | --- | --- | --- |
-| 带着的仓 | 冻住截止前带着的仓 | 股数和成本停在冻住截止之前。现价仍是档案最后一根收盘。不要和现在持仓的盈亏加在一起。 | 主数字只用这一手浮盈 `unrealized_pnl`。不要用含历史已实现的 `net_pnl`。不写「以前卖掉的」。 |
+| 带着的仓 | 冻住截止前带着的仓 | 股数和成本停在冻住截止之前，后面的买卖从这里接续。现价仍是档案最后一根收盘。不要和页头净盈亏加在一起。 | 主数字只用这一手浮盈 `unrealized_pnl`。不要用含历史已实现的整段 `net_pnl`。不写「以前卖掉的」。 |
 | 现在持仓 | 现在持仓 | 盈亏是这一手。 | 列仍是成本 / 现价 / 盈亏。主数字是这一手浮盈，跟现价减成本对得上。这只还有以前实现的盈亏，且绝对值 ≥ 0.5 时，格内小字：「以前卖掉的」再下一行写带符号金额。没有就不写。不要把以前实现加进主数字。佣金不进这一格。窄了金额在格内折行，不裁掉。 |
-| 买卖 | 冻住之后的买卖 | 共 {N} 笔，按标的收在一起，近的在前。这是流水，不是盈利。列出的笔数少于 `fill_n` 时再加：这里还不是全部。 | 没有盈亏列。仍是成交价 / 佣金 / 时间。两个时刻都在成交这一行最右的时间格里：成交时刻在上，用记录里的 `ts`；有 `signal_ts` 才在下面写信号时刻，没有就不编。都写到秒。组头只写标的和买几笔、卖几笔，不把成交价加总写成盈利。 |
+| 买卖 | 冻住之后的买卖 | 共 {N} 笔，按标的收在一起，近的在前。这是流水，不是盈利。列出的笔数少于 `fill_n` 时再加：这里还不是全部。 | 流水行没有盈亏列。仍是成交价 / 佣金 / 时间。两个时刻都在成交这一行最右的时间格里：成交时刻在上，用记录里的 `ts`；有 `signal_ts` 才在下面写信号时刻，没有就不编。都写到秒。**组头**另写该标的冻住后总盈亏（服务端字段），禁止把组内成交价加总冒充。 |
 
-冻住之后的买卖仍在原来的 `.book-stack` 里，不另做一张卡。
+冻住之后的买卖仍在原来的 `.book-stack` 里，不另做一张卡，也不新做大卡片仪表盘。
 
-- 一个标的一组。组头写完整标的（禁止省略号），以及「买 n 笔 · 卖 n 笔」。没标明买卖的笔不记进这两项；有的话再加「另有 n 笔没标明买卖」。
+#### 按标的分组（展开 / 收起 + 组头总盈亏）
+
+一个标的一组。复盘详情与自转沙箱冻住小面板**同一套**控件与状态机。
+
+**组头信息架构（一行，从左到右）**
+
+| 位 | 钩子 | 可见内容 |
+| --- | --- | --- |
+| 1 | `.book-group-chevron` | 永远看得见的小三角 / chevron（装饰，`aria-hidden`）。收起 ▸ / 展开 ▾（或等价旋转）。坐在买卖圆点那一列宽度里。 |
+| 2 | `.sym` | 完整标的（禁止省略号） |
+| 3 | `.book-group-count` | `买 n 笔 · 卖 n 笔`；没标明买卖的笔不记进这两项；有则再加「另有 n 笔没标明买卖」 |
+| 4 | `.book-group-pnl` | 该标的在**冻住截止之后**的总盈亏，带 `+`/`−`，表格数字，`.pnl-up` / `.pnl-down`。缺字段写「—」，不编。 |
+
+读屏：`aria-label` 必须带上盈亏，例如「{标的}，买 n 笔，卖 n 笔，冻住后净盈亏 +1,234.56」。展开态只靠 `aria-expanded`，不必改组头数字文案。
+
+**展开 / 收起（硬规则）**
+
+- 控件：`button.book-group-head.book-group-toggle`（整行可点；类名两套都保留，兼容已有选择器）。流水在 `.book-group-body`。
+- **只靠点击切换。** `aria-expanded` 跟点击走：点一下 `true` 并揭开 body；再点 `false` 并 `hidden`。
+- **首次进入默认收起：** 刚打开审视层 / 刚展开沙箱冻住小面板时，各组 `aria-expanded="false"`，`.book-group-body` 带 `hidden`。
+- **同一会话内要记住：** 人点开过的标的组，在同一审视层会话、或同一沙箱面板会话里，总览轮询 / 重绘之后仍保持展开，直到人再点收起。键建议 `freeze_id|symbol`（或等价），放内存 `Set`（可称 `expandedFillGroups`），对齐已有的 `expandedFactors` / `expandedFreezes`；**不写** localStorage。
+- **何时清掉展开记忆：** 关掉审视层、换另一颗小行星、收起沙箱冻住小面板、或整页刷新。不要因为 8s 总览刷新、滑动触发重绘、或 `fillGroupHtml` 再跑一遍就把展开态抹成收起——那会让人觉得「一滑就收起」。
+- **禁止**用 `mouseenter` / `mouseover` / CSS `:hover` 展开；**禁止**用 `mouseleave` / `mouseout` 收起。展开后鼠标移开**必须仍保持展开**，直到人再点一次。触控设备没有 hover，更不能靠悬停。
+- Hover 只许改光标 / 极淡底色反馈，不得改 `hidden`、不得改 `aria-expanded`、不得显示/隐藏 `.book-group-body`。
+- 命中 ≥44px。焦点环可见。不要做成「只有悬停才出现的小按钮」——chevron 与整行在收起态就看得见、点得着。
+
+**排序与流水**
+
 - 组里的成交由近到远，最近的在最上。组与组之间，按该组最近一笔的时间，由近到远。时间相同再按标的代码字母序。
 - 两个时刻都在成交这一行最右的时间格里，不另起一行，不另做卡。成交时刻用记录里的 `ts`，写在上面。信号时刻有 `signal_ts` 才写在下面，没有就不编。都写到秒，例如 `2026-11-25 00:00:00`。日线如果记的就是 `00:00:00`，照实写，不要编成盘中某一秒，也不要改成当地时区。不要再只显示 `11-25`。每个时刻够宽就日期和钟点同一行；窄了日期一行、钟点一行。
 - 小字里的 N：有 `fill_n` 且不小于已经列出的笔数，就用 `fill_n`。没给 `fill_n`，或 `fill_n` 比列出的笔数还小，N 就是列出的笔数。列出的笔数少于 `fill_n` 时，再加一句：这里还不是全部。
 - 只按拿到的列表分组。不要按 `fill_n` 在页面上补出没拿到的笔，也不要假装已经是全部。没有列出的笔时，小字不写，空态仍是「冻住之后还没有新的买卖。」
-- 行高 ≥44px。标的不要省略号。窄了外层横向滚。
+- 行高 ≥44px。标的不要省略号。窄了外层横向滚。组头命中 ≥44px。
 
 复盘详情和自转沙箱展开列出的，就是截止之后的全部成交。两处读的是同一份冻住公开行，`fill_n` 就是这份列表的笔数。页面仍只按拿到的列表分组。列出的笔数少于 `fill_n` 时，才写「这里还不是全部」。
 
-开发补一个字段，界面不改 Python：冻住公开行（`sandbox.freezes[]`，以及这一颗详情里的冻住对象）上的 `mark_day`（字符串）。各标的现价来自同一天就写 `YYYY-MM-DD`；不同就写 `YYYY-MM-DD 至 YYYY-MM-DD`。没有现价就不给。
+开发补字段（界面不改账本算法、不打开主网）：
+
+1. `mark_day`（字符串）：冻住公开行（`sandbox.freezes[]`，以及这一颗详情里的冻住对象）。各标的现价来自同一天就写 `YYYY-MM-DD`；不同就写 `YYYY-MM-DD 至 YYYY-MM-DD`。没有现价就不给。
+2. 页头 / 棋盘对照用的现金、权益、净盈亏、已实现、手里浮盈、佣金：必须是 **冻住截止之后** 口径。优先直接让公开行上的 `cash` / `equity` / `net_pnl` / `realized_pnl` / `unrealized_pnl` / `fees`（或现有同义键）表示这套数；若整段账本仍要保留，另给 `post_freeze_*` 展示键，界面只绑展示键。不要让前端自己从整段权益减起始冒充。
+3. **按标的总盈亏（组头用）：** 冻住公开行增加 `fills_by_symbol[]`（推荐键名；也接受 `by_symbol[]` 若每项带齐下列字段）。每项至少：
+   - `symbol`（字符串）
+   - `net_pnl`（数字）：该标的对页头「冻住截止之后」净盈亏的贡献（接续仓 + 冻住后流水 + 现价浮盈 − 佣金等，与页头同口径的子集）。**禁止**前端把组内成交价 / 股数加总冒充。
+   - 可选：`buy_n` / `sell_n` / `other_n` / `fill_n`（有则组头笔数可直接绑；没有则仍可从 `fills` 列表数）。
+   - 缺某一标的的 `net_pnl`：组头该位写「—」，不要用 `books[].net_pnl`（整段仓）或成交价加总顶替。
+   - 各标的 `net_pnl` 之和应与页头 `net_pnl` 对得上（允许浮点误差）；界面不负责校验相加。
 
 ### 5. 明确不做的流程
 
@@ -501,19 +568,19 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
        冻住名单 sandbox.freezes[]：每条可展开小面板。空则写还没有冻住的策略。
        小面板页头与审视层复盘同一套字，一块字，不另做盈利卡、不新开研究面板：
          手头现金 {现金}　权益 {权益}　净盈亏 {带符号}
-         净盈亏 = 现在权益 − 起始资金。从第一笔算到现在，含冻住前。
+         净盈亏只算冻住截止之后：从那时带着的仓接续，走到现在。
          已实现 {带符号}　手里浮盈 {带符号}　佣金 {金额}
-         已实现是卖掉时按当时成本算的，含冻住前。手里浮盈是还拿着的（现价 − 成本）× 股数。
+         已实现、手里浮盈、佣金也只算冻住截止之后。手里浮盈是还拿着的（现价 − 成本）× 股数。
          冻住截止 {cutoff_ts 那根 K 线的日期}。没有 cutoff_ts 就不写，不要改用 frozen_at。
          成交记到 {这颗最后一笔成交的日期}。没有成交就不写。
          现价用到 {mark_day}。研究档案最后一根的收盘，不是此刻盘中价。
          没给 mark_day：现价用到各标的自己档案的最后一根收盘，不是此刻盘中价。
          若有 last_replay_ts：对照指针 {日期}，不是这颗的估值日。不要写成「已经走到」。
-         不要写「三项相加等于净盈亏」。净盈亏只以权益减起始为准。
+         不要写「三项相加等于净盈亏」。不要写「含冻住前」「从第一笔算到现在」。
        表仍是同一个 `.book-stack`：圆点里的 B / S（读屏仍是买 / 卖，不要上下箭头）· 完整标的（禁止省略号）· 股数 · 成本 · 现价 / 成交价 · 盈亏 / 佣金 / 时间。冻住之后的买卖，两个时刻都在成交这一行最右：成交时刻在上，有 signal_ts 才在下面写信号时刻。都写到秒，例如 2026-11-25 00:00:00；日线记的 00:00:00 照实写。窄了每个时刻分成日期一行、钟点一行。行高 ≥44px。溪水底。
-       题改为「冻住截止前带着的仓」。小字：股数和成本停在冻住截止之前。现价仍是档案最后一根收盘。不要和现在持仓的盈亏加在一起。盈亏格只用这一手浮盈。
+       题改为「冻住截止前带着的仓」。小字：股数和成本停在冻住截止之前，后面的买卖从这里接续。现价仍是档案最后一根收盘。不要和页头净盈亏加在一起。盈亏格只用这一手浮盈。
        「现在持仓」小字：盈亏是这一手。主数字是这一手浮盈。以前实现的盈亏绝对值 ≥ 0.5 时，格内写「以前卖掉的」，金额另起一行。不要加进主数字。佣金不进这一格。窄了不裁金额。
-       「冻住之后的买卖」仍在这张表里，按标的收成一组，不另做卡。组头写标的，以及买 n 笔 · 卖 n 笔，不把成交价加总写成盈利。组内由近到远；组与组按该组最近一笔由近到远。小字：共 {N} 笔，按标的收在一起，近的在前。这是流水，不是盈利。列出的笔数少于 fill_n 时才写「这里还不是全部。」只按拿到的列表分组。这里列出的就是截止之后的全部成交，fill_n 就是这份列表的笔数。
+       「冻住之后的买卖」仍在这张表里，按标的收成一组，不另做卡。组头：可见 `.book-group-chevron` + 完整标的 + 买 n 笔 · 卖 n 笔 + `.book-group-pnl`（该标的冻住后总盈亏，绑 `fills_by_symbol[].net_pnl`，禁止成交价加总）。**首次进入默认收起**；`button.book-group-head.book-group-toggle` **只靠点击**切换，`aria-expanded` 跟点击走。同一沙箱面板会话内点开过的组（键建议 `freeze_id|symbol`）重绘后仍保持展开，直到人再点收起或收起面板。展开后鼠标移开仍保持展开。**禁止** hover / mouseenter 展开、mouseleave 收起。复盘与本面板同一套。组内由近到远；组与组按该组最近一笔由近到远。小字：共 {N} 笔，按标的收在一起，近的在前。这是流水，不是盈利。列出的笔数少于 fill_n 时才写「这里还不是全部。」只按拿到的列表分组。这里列出的就是截止之后的全部成交，fill_n 就是这份列表的笔数。
        持仓（三条资产线分账，属于第二沙箱）
        成交复盘（orders/fills 里 sandbox=second；没标则算第二沙箱）
        审计
@@ -799,7 +866,28 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 ## 状态
 
-顶栏玻璃卡只有一行：Pulsar，和脉冲 / 自转开关。不再写「非投资建议」。主网、停机、券商与盘口是三个图标，和 $ / ¥ 坐在顶栏正下方的同一枚玻璃簇里，脉冲和自转都显示。图标不是按钮：不能开主网，也不能停机。安静态用溪水深色，主网开启和已停机用灯笼椒。文字只留在 `aria-label` 和 `title`。滑块用略带回弹的阻尼曲线；`prefers-reduced-motion` 时不滑动。未选中的字比选中的淡一档，仍是同一深色。
+顶栏玻璃卡只有一行：Pulsar · 脉冲 / 自转开关 · **右侧全部状态微点**。不再写「非投资建议」。主网、停机、行情、币种、钥匙等**一律收束成 6px 点**（间距 4px），脉冲和自转都显示。**禁止**顶栏常驻 `$ / ¥` 滑块或与点混排的异形控件。
+
+### 状态点与轻玻璃浮层（硬规则）
+
+**已核实三 bug 反面（不可回潮）：** ① 同一时刻只开一个浮层（互斥）；② 只读说明浮层统一高度；③ 每个点含钥匙都能 hover 预览 / click 锁定。
+
+| 规则 | 规格 |
+| --- | --- |
+| 形态 | 全部是点；一点一事（停机 / 暂停待命 / 行情 / 币种 / 钥匙…） |
+| 命中 | 点外包热区 ≥44px |
+| 互斥 | **同一时刻只开一个浮层**；hover / open 换点时关掉其它；**禁止**两层叠在一起 |
+| 指针 | **hover** → 浮层预览说明/切换面；**click** → 锁定打开（再点外侧或 Esc 关）；换点关其它 |
+| 触控 | **无 hover 依赖**；仅 **click / press** 开关浮层（仍互斥） |
+| 浮层材料 | 控制层轻玻璃 fill **0.20–0.30** · blur **≤28**；禁厚砖 |
+| 浮层尺寸 | **半高**：内边 5×8 · 圆角 12 · 标题 9 / 正文 11 / 钮视觉 **22** 字 12；**触控热区仍 ≥44**（透明扩大） |
+| 只读等高 | 主网 / 停机 / 行情等只读说明浮层：**固定 min-height 或等分结构**；**禁止**因文案长短上下错位 |
+| 全点可浮 | **每个状态点含钥匙都必须能出浮层**；钥匙点不得「只有点下去才有反应、无悬停说明」 |
+| 币种 | 浮层内切 USD ↔ CNY；写入 `pulsar.ui.currency` |
+| 只读态 | 主网 / 停机 / 行情：浮层写当前态与说明；**不能从浮层开主网或直接停机**（停机仍走对话确认） |
+| 颜色 | 安静态溪水深色；主网开启 / 已停机用灯笼椒点；文字在浮层与 `aria-label` / `title` |
+
+模式开关是 **凹槽轨道 + 单颗滑动拇指**：未选标签留在凹槽里，点选时拇指在槽内滑到目标（约 220–280ms，可选极轻回弹）；`prefers-reduced-motion` 时瞬时到位、不滑动。不是两颗独立按钮跳变。未选中的字比选中的淡一档，仍是同一深色。命中高 ≥44，主 tab 段宽 ≥120。
 
 ### LIVE
 
@@ -867,9 +955,10 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 ### 因子行 / 市场卡展开
 
 - 因子默认折叠：名称、资产线、一枚状态芯片（模拟实盘 / 拒绝 / 候选）。RSI 参数、门控原因、长 id 只在展开后出现。
-- 点行展开/收起。展开态只留在内存（`Set`），不写 localStorage。
+- 点行展开/收起。展开态只留在内存（`Set`：`expandedFactors` / `expandedFreezes`），不写 localStorage；总览轮询重绘后仍保持。
 - 行情 `#mod-tape` 取代三列市场卡。`#tape-markets` 是 BTC / SPY / QQQ / MES 市场条（每枚标资产线，不是合成指数）。`#tape-watchlist` 是关注行：名称 · 迷你走势 · 最新价 · 涨跌%。`#tape-movers` 是分资产线热点；缺涨跌幅走空态，不编造。模拟实盘模块仍点开展开。
 - `watchlists` / `replay` 缺失时用 BTCUSDT、SPY/QQQ、MES 占位，并标 **默认关注**，不是假券商数据。
+- **冻住之后的买卖按标的组：** 见上文「按标的分组」。`button.book-group-head.book-group-toggle` 只靠点击；可见 `.book-group-chevron`；组头带 `.book-group-pnl`。禁止 hover 展开 / mouseleave 收起。首次进入默认收起；同一审视层 / 沙箱面板会话内用内存 `Set`（键建议 `freeze_id|symbol`）记住点开过的组，总览重绘后不得抹成收起。
 - 命中区 ≥ 44px。顶栏不得挡住第一列标题或第一行。
 
 ---
@@ -882,7 +971,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 自转 | 顶栏玻璃 + 板块：因子\|资产 / 三资产线 / 模拟实盘\|小 Pulse | 单列堆叠；小 Pulse 粘底 |
 | 资产线 | 三列并排，互不共用数字 | 纵向堆叠 crypto → equity → future |
 | 模式控件 | 顶栏一行胶囊，两项都看得见 | 仍一行，不把品牌挤到第二行 |
-| 币种 | 顶栏下玻璃簇 $ ↔ ¥，≥44px | 同左，与状态图标同一簇 |
+| 币种 | 顶栏币种微点 → 轻玻璃浮层内 $ ↔ ¥，命中 ≥44px | 同左；触控靠 click/press |
 | 375px | 允许纵向滚 | 禁止横向溢出 |
 
 不要做 iPhone 状态栏 / Home Indicator。不要把 `html/body` 锁死到无法显示停靠输入：脉冲下代理表面占满剩余视口，线程内部滚动。**自转必须整页可滚动**：禁止 `overflow: hidden` 裁掉「模拟实盘与复盘自进化」。固定顶栏用 spacer + `--chrome-offset` 让出第一列，不要靠缩小字号。
@@ -891,8 +980,9 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 ## 无障碍
 
-- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → 币种 → 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 → 实时行情 →（有目标）可见的目标动作与重放起点芯片 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → 币种 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。状态图标不进 Tab。容量圆只读，不进 Tab。唤醒钮和实时行情在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。
-- 小行星按钮是原生 `button`。脉冲选中用 `aria-pressed`；自转展开用 `aria-expanded`。审视层 `role="dialog"`，Esc / 关闭 / 遮罩退出。角标装饰 `aria-hidden`；市场名只在 `aria-label`。策略风格是两键 `aria-pressed` 分段；止损 / 止盈有可见 label；`.leg-chip` 用原生 checkbox（视觉隐藏、命中整颗胶囊）。组合芯片装饰 `aria-hidden`，卡 `aria-label` 含「组合」。`#backtest-packet` 有报告才进 Tab（文案「下载走步包」，命中 ≥44px）。`#backtest-months` 格内写带符号的净收益，颜色不是唯一通道；月格不进 Tab。
+- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → **可操作状态点**（币种等；只读态点可 Tab 进浮层说明，或按实现跳过只读）→ 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 → 实时行情 →（有目标）可见的目标动作与重放起点芯片 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → 可操作状态点 → 小行星卡 → 模块（行情行、可展开行）→ 小 Pulse。容量圆只读，不进 Tab。唤醒钮和实时行情在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。浮层打开时 Esc 关闭；焦点落在浮层内第一个可操作控件。
+- 小行星按钮是原生 `button`。脉冲选中用 `aria-pressed`；自转展开用 `aria-expanded`。审视层 `role="dialog"`，Esc / 右上小叉（`#asteroid-close`，可见 ✕，`aria-label="关闭"`）/ 遮罩退出。角标装饰 `aria-hidden`；市场名只在 `aria-label`。策略风格是两键 `aria-pressed` 分段；止损 / 止盈有可见 label；`.leg-chip` 用原生 checkbox（视觉隐藏、命中整颗胶囊）。组合芯片装饰 `aria-hidden`，卡 `aria-label` 含「组合」。`#backtest-packet` 有报告才进 Tab（文案「下载走步包」，命中 ≥44px）。`#backtest-months` 格内写带符号的净收益，颜色不是唯一通道；月格不进 Tab。
+- 冻住买卖组头：原生 `button.book-group-head.book-group-toggle`；`aria-expanded` 只跟点击（以及会话内重绘时按内存 `Set` 还原）；`aria-controls` 指向 `.book-group-body`；`aria-label` 含标的、买/卖笔数、冻住后净盈亏。`.book-group-chevron` 装饰 `aria-hidden`。盈亏数字可见且读屏都能读到；颜色不是唯一通道。重绘不得把已展开的组悄悄收起。
 - 固定顶栏不得挡住焦点（WCAG 2.2 Focus Not Obscured）：`scroll-padding-top` 与 spacer 同步 `--chrome-offset`。审视层底栏同样不得挡住焦点：`#asteroid-actions` 贴在卡片底，不 sticky 盖在仓行上。
 - 分段按钮：`aria-pressed` 匹配可见选中态。Composer chrome 是 `#pulse-model` + `#pulse-context` + `#pulse-self-improve` + `#pulse-quote-stream`。容量圆 `role="meter"`，不是按钮，不要 `aria-pressed`。实时行情用 `aria-pressed` 表示已订。不要为调教再加一层种类钮。
 - 装饰光斑 / 色点：`aria-hidden="true"`。
@@ -945,7 +1035,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 重放·脚注 | 蒙眼重放到现在 |
 | 重放·日芯片 | MM-DD（tabular；范围：冻结日次日…今天） |
 | 展开 | 展开到脉冲 Pulse |
-| 币种 | 脉冲与自转：顶栏下玻璃簇 $ / ¥ |
+| 币种 | 脉冲与自转：顶栏币种微点 → 浮层内 $ / ¥（无常驻滑块） |
 | 资产线 | BTC 现货 / 美股 / 美股期货（下挂 `crypto_spot` 等 id，muted） |
 | 因子模块 | 因子挖掘与自迭代 · 目录因子 · 外环是递归自我改进 |
 | 模拟实盘模块 | 模拟实盘与复盘自进化 · 两个沙箱：第一只拉真K线，第二才买卖实测 · 回滚说明书 ≠ 回滚成交 |
@@ -955,6 +1045,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 模拟实盘摘要（缺 `sandbox`） | 成交 n 笔 · 持仓 n · 三条资产线分账 |
 | 模拟实盘空态（有 `sandbox`） | 还没有第二沙箱成交。赢过现在最好的之后才冻住策略，在新落下的真 K 线上买卖实测。聊天里没有下单席。 |
 | 模拟实盘空态（缺 `sandbox`） | 还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。 |
+| 冻住买卖组头 | `{标的}` · 买 n 笔 · 卖 n 笔 · 冻住后净盈亏 {带符号或 —}（`.book-group-pnl`；读屏 aria-label 同口径） |
+| 冻住买卖组头·chevron | 装饰三角，收起 ▸ / 展开 ▾（`.book-group-chevron`，`aria-hidden`） |
 | 脉冲总览·第二沙箱（有冻住） | 冻住 n 条。BTC 现货第二段 a 根 · 美股 b 根 · 美股期货 c 根。合计 n 根。{待下一根 / 第二实测 / 为何没推进 / 还在跟进}。对照还在变长，不会拿去准许盈透纸面。第一沙箱只拉行情。未开主网。（§11a） |
 | 脉冲总览·第二沙箱（无冻住） | 还没有冻住的对照。赢过现在最好的之后才会冻住，再在新落下的真 K 线上买卖实测。 |
 | 第二沙箱·有新样本 | 「{名}」{资产线}：第二段已有 {n} 根真 K 线。{本轮模拟成交 n 笔。/ 信号没变，没有新成交。} |
@@ -1163,6 +1255,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `overview.sandbox.last_skip_summary`（可选） | `{no_new_bars:n, unqualified:n, …}`。脉冲「为何没推进」用；缺则用最近推进 `skipped[]` |
 | `freezes[].second_sample_n` / `.sleeve_id` / `.name` | 按条诊断与按资产线汇总 |
 | `freezes[].mark_day`（详情里的冻住对象同样要有） | 字符串。各标的现价来自同一天写 `YYYY-MM-DD`；不同写 `YYYY-MM-DD 至 YYYY-MM-DD`。没有现价就不给。界面写在「现价用到」。开发补这个字段，不改账本算法、不打开主网 |
+| `freezes[].cash` / `.equity` / `.net_pnl` / `.realized_pnl` / `.unrealized_pnl` / `.fees`（或 `post_freeze_*`） | 页头与棋盘「对照」净数只绑 **冻住截止之后** 口径。优先让公开行原键表示这套数；整段账本若仍保留，另给 `post_freeze_*`，界面只绑展示键。不要前端用整段权益减起始冒充 |
+| `freezes[].fills_by_symbol[]`（推荐；或 `by_symbol[]`） | 按标的组头用。每项 `{symbol, net_pnl, buy_n?, sell_n?, other_n?, fill_n?}`。`net_pnl` = 该标的对页头冻住后净盈亏的贡献。缺则组头写「—」。禁止前端用成交价加总或整段 `books[].net_pnl` 顶替 |
 | `advance_second_sandbox` 的 `skipped[].reason` | `no_new_bars` / `unqualified` / `not_paper` / `no_local_tape`；`busy` 在 follow。回复用 §11b，不念键名 |
 | `read_research_archive` / qualify 读口 | `state`=`ok`/`missing`/`unqualified`；`reasons[]` 带 `code`+`note`+`count`。脉冲口述 §12b/c，不念键名。本轮前端不画 |
 | 开工拉真K线回退 | 盘源 `binance_public`/`ibkr` vs `*_stored`；stale 时必须出 §12d「过时」句。无已存用不跑句 |
@@ -1216,7 +1310,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 

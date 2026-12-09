@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>方案甲 · 浮层半高 · 溪色渐进 · 水波底板</title>
+<style>
+  :root {
+    --creek-50: #EEF6FF;
+    --creek-100: #D7ECFF;
+    --creek-200: #B5DBFB;
+    --creek-400: #89D4FF;
+    --creek-500: #2F9AE6;
+    --creek-700: #0369A1;
+    --creek-800: #0C4A6E;
+    --abyss-950: #082F49;
+    --pepper-500: #E23D28;
+    --white-100: #F8FBFF;
+    --caustic: #F2F9FF;
+    --sunshaft-400: #FDE68A;
+    --stone-600: #78716C;
+    --asteroid-rim-glow: 2px;
+    /* 同族 alpha 阶梯：模块 → 卡带 → 卡 → 审视（禁死白/死蓝硬切） */
+    --module-fill: rgba(248, 251, 255, 0.34);
+    --module-blur: 18px;
+    --card-fill: rgba(248, 251, 255, 0.38);
+    --card-blur: 16px;
+    --glass-tint: rgba(238, 247, 255, 0.26);
+    --glass-blur: 24px;
+    --hit: 44px;
+    --pop-visual-h: 22px;   /* 浮层行/按钮视觉高 · 旧 ~44 砍半 */
+    --pop-pad-y: 5px;
+    --pop-pad-x: 8px;
+    --pop-title: 9px;
+    --pop-body: 11px;
+    --pop-action: 12px;
+    --pop-radius: 12px;
+    --chrome-tab-min: 120px;
+    --chrome-dot: 6px;
+    --chrome-dot-gap: 4px;
+    --scroll-thumb: 2px;
+    --scroll-thumb-hover: 3px;
+    --scroll-content-gutter: 12px;
+    --scroll-track-inset-y: 10px;
+    --font: "Plus Jakarta Sans", "Noto Sans SC", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    color: var(--abyss-950);
+    min-height: 100vh;
+    background-color: var(--creek-50);
+    /* 浅溪 + 日光 + 克制水波/焦散（比上版略强一档 · 仍低于写实大波 · 不脏不绿） */
+    background-image:
+      radial-gradient(ellipse 100% 78% at 4% -6%,
+        rgba(255, 253, 246, 0.95) 0%,
+        rgba(255, 249, 232, 0.36) 30%,
+        transparent 60%),
+      radial-gradient(ellipse 120% 88% at 14% 4%,
+        rgba(255, 255, 255, 0.90) 0%,
+        rgba(255, 250, 242, 0.32) 30%,
+        transparent 56%),
+      /* ★ 水波焦散层 · 扁椭圆涟漪叠层 */
+      radial-gradient(ellipse 42% 18% at 28% 32%,
+        rgba(255, 255, 255, 0.55) 0%,
+        rgba(242, 249, 255, 0.22) 38%,
+        transparent 70%),
+      radial-gradient(ellipse 36% 14% at 62% 48%,
+        rgba(255, 255, 255, 0.48) 0%,
+        color-mix(in srgb, var(--creek-100) 28%, transparent) 42%,
+        transparent 72%),
+      radial-gradient(ellipse 50% 16% at 78% 68%,
+        rgba(255, 255, 255, 0.42) 0%,
+        color-mix(in srgb, var(--creek-200) 22%, transparent) 40%,
+        transparent 74%),
+      radial-gradient(ellipse 28% 12% at 44% 72%,
+        rgba(255, 255, 255, 0.38) 0%,
+        transparent 68%),
+      radial-gradient(ellipse 48% 34% at 58% 40%,
+        rgba(242, 249, 255, 0.58) 0%,
+        transparent 72%),
+      radial-gradient(ellipse 58% 48% at 76% 22%,
+        color-mix(in srgb, var(--creek-200) 40%, transparent) 0%,
+        transparent 62%),
+      radial-gradient(ellipse 82% 68% at 92% 90%,
+        color-mix(in srgb, var(--creek-100) 56%, transparent) 0%,
+        color-mix(in srgb, var(--creek-200) 32%, transparent) 38%,
+        transparent 68%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='720' viewBox='0 0 960 720'%3E%3Cdefs%3E%3CradialGradient id='a' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.34'/%3E%3Cstop offset='55%25' stop-color='%23D7ECFF' stop-opacity='0.12'/%3E%3Cstop offset='100%25' stop-color='%23D7ECFF' stop-opacity='0'/%3E%3C/radialGradient%3E%3CradialGradient id='b' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff' stop-opacity='0.28'/%3E%3Cstop offset='60%25' stop-color='%23B5DBFB' stop-opacity='0.10'/%3E%3Cstop offset='100%25' stop-color='%23B5DBFB' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cellipse cx='220' cy='210' rx='210' ry='58' fill='url(%23a)' transform='rotate(-14 220 210)'/%3E%3Cellipse cx='520' cy='340' rx='240' ry='52' fill='url(%23b)' transform='rotate(8 520 340)'/%3E%3Cellipse cx='760' cy='480' rx='190' ry='46' fill='url(%23a)' transform='rotate(-6 760 480)'/%3E%3Cellipse cx='380' cy='560' rx='160' ry='40' fill='url(%23b)' transform='rotate(12 380 560)'/%3E%3Cellipse cx='140' cy='420' rx='150' ry='36' fill='url(%23a)' transform='rotate(-20 140 420)'/%3E%3C/svg%3E"),
+      linear-gradient(158deg, #FAFCFF 0%, var(--creek-50) 40%, #D4EAF8 100%);
+    background-size:
+      auto, auto, auto, auto, auto, auto, auto, auto, auto,
+      960px 720px,
+      auto;
+    background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+    background-position:
+      0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0,
+      0 40px,
+      0 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    body {
+      animation: creek-drift 28s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes creek-drift {
+    from {
+      background-position:
+        0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0, 0 0,
+        0 40px,
+        0 0;
+    }
+    to {
+      background-position:
+        0 0, 0 0, 1% 0.5%, -0.5% 1%, 0.8% -0.4%, -0.6% 0.6%, 0 0, 0 0, 0 0,
+        -24px 52px,
+        0 0;
+    }
+  }
+  .shell { max-width: 1100px; margin: 0 auto; padding: 28px 32px 48px; }
+  .chrome {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 50px;
+    padding: 0 18px;
+    border-radius: 999px;
+    background: var(--glass-tint);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.38),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+    z-index: 20;
+  }
+  .wordmark { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; }
+
+  /* 全点状态 · 禁常驻 $/¥ 滑块 */
+  .dots {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--chrome-dot-gap);
+    position: relative;
+  }
+  .dot-wrap {
+    position: relative;
+    width: var(--hit);
+    height: var(--hit);
+    display: grid;
+    place-items: center;
+  }
+  .dot-btn {
+    width: var(--hit);
+    height: var(--hit);
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+  }
+  .dot-btn:focus-visible {
+    outline: 2px solid var(--creek-500);
+    outline-offset: 2px;
+  }
+  .dot-btn i {
+    width: var(--chrome-dot);
+    height: var(--chrome-dot);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--creek-500) 55%, transparent);
+    display: block;
+    pointer-events: none;
+  }
+  .dot-btn[data-kind="live"] i { background: var(--creek-700); }
+  .dot-btn[data-kind="kill"] i { background: var(--creek-800); }
+  .dot-btn[data-kind="tape"] i { background: color-mix(in srgb, var(--creek-500) 70%, transparent); }
+  .dot-btn[data-kind="ccy"] i { background: var(--creek-500); }
+  .dot-btn[data-kind="key"] i { background: color-mix(in srgb, var(--creek-700) 50%, transparent); }
+  .dot-btn[aria-expanded="true"] i {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--creek-400) 35%, transparent);
+  }
+
+  /* 轻玻璃浮层 · 半高（视觉 ~22 · 触控热区仍 ≥44）· 禁厚砖 */
+  .pop {
+    position: absolute;
+    top: calc(100% - 4px);
+    right: 0;
+    min-width: 132px;
+    padding: var(--pop-pad-y) var(--pop-pad-x);
+    border-radius: var(--pop-radius);
+    background: var(--glass-tint);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.40),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 12%, transparent),
+      0 4px 14px color-mix(in srgb, var(--abyss-950) 7%, transparent);
+    z-index: 30;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(3px);
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+  .dot-wrap:hover .pop,
+  .dot-wrap:focus-within .pop,
+  .dot-wrap.is-open .pop {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+  @media (hover: none) {
+    .dot-wrap:hover .pop { opacity: 0; pointer-events: none; }
+    .dot-wrap.is-open .pop {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+  }
+  .pop h4 {
+    font-size: var(--pop-title); font-weight: 600; color: var(--creek-800);
+    opacity: 0.85; margin-bottom: 3px; line-height: 1.2;
+  }
+  .pop p {
+    font-size: var(--pop-body); line-height: 1.3; color: var(--abyss-950);
+  }
+  .pop .ccy-row {
+    display: flex; gap: 4px; margin-top: 2px;
+  }
+  .pop .ccy-row button {
+    flex: 1;
+    position: relative;
+    height: var(--pop-visual-h);
+    min-height: var(--pop-visual-h);
+    border: 0;
+    border-radius: 999px;
+    font: inherit; font-size: var(--pop-action); font-weight: 600;
+    color: var(--creek-800);
+    background: color-mix(in srgb, var(--creek-100) 42%, transparent);
+    cursor: pointer;
+    line-height: 1;
+  }
+  /* 透明扩大热区 ≥44 · 视觉仍 22 */
+  .pop .ccy-row button::after {
+    content: "";
+    position: absolute;
+    left: -2px; right: -2px;
+    top: 50%;
+    height: var(--hit);
+    transform: translateY(-50%);
+  }
+  .pop .ccy-row button[aria-pressed="true"] {
+    color: var(--abyss-950);
+    font-weight: 700;
+    background: color-mix(in srgb, var(--white-100) 82%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.7),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 14%, transparent);
+  }
+
+  /* 凹槽轨道 + 滑动拇指 */
+  .mode-track {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: var(--hit);
+    min-width: calc(var(--chrome-tab-min) * 2 + 8px);
+    padding: 3px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--creek-200) 28%, transparent);
+    box-shadow:
+      inset 0 1px 2px color-mix(in srgb, var(--abyss-950) 10%, transparent),
+      inset 0 -0.5px 0 color-mix(in srgb, var(--white-100) 55%, transparent);
+  }
+  .mode-thumb {
+    position: absolute;
+    top: 3px; bottom: 3px; left: 3px;
+    width: calc(50% - 3px);
+    border-radius: 999px;
+    background: var(--white-100);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--abyss-950) 8%, transparent);
+    transform: translateX(100%);
+    transition: transform 250ms cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
+  }
+  .mode-track[data-mode="pulse"] .mode-thumb { transform: translateX(0); }
+  .mode-track button {
+    position: relative; z-index: 1;
+    border: 0; background: transparent; cursor: pointer;
+    min-width: var(--chrome-tab-min);
+    min-height: calc(var(--hit) - 6px);
+    font: inherit; font-size: 14.5px; font-weight: 600;
+    color: var(--creek-800); opacity: 0.72;
+  }
+  .mode-track[data-mode="spinning"] button[data-mode="spinning"],
+  .mode-track[data-mode="pulse"] button[data-mode="pulse"] {
+    color: var(--abyss-950); opacity: 1; font-weight: 700;
+  }
+
+  .module {
+    margin-top: 16px;
+    padding: 20px;
+    border-radius: 28px;
+    /* 同族渐变 fill · 缝隙透出底板呈连续溪色 · 禁死白砖 */
+    background:
+      linear-gradient(165deg,
+        color-mix(in srgb, var(--creek-100) 26%, transparent) 0%,
+        color-mix(in srgb, var(--white-100) 22%, transparent) 48%,
+        color-mix(in srgb, var(--creek-200) 16%, transparent) 100%),
+      var(--module-fill);
+    -webkit-backdrop-filter: blur(var(--module-blur)) saturate(1.3);
+    backdrop-filter: blur(var(--module-blur)) saturate(1.3);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.36),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 11%, transparent);
+  }
+  .mod-head { display: flex; align-items: baseline; gap: 10px; }
+  .mod-head h1 { font-size: 17px; font-weight: 700; line-height: 1.2; }
+  .draft {
+    font-size: 12px; font-weight: 600; padding: 2px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--creek-100) 70%, transparent);
+    color: var(--creek-800);
+  }
+  .blurb {
+    margin-top: 8px; font-size: 13px; font-weight: 400; line-height: 1.4;
+    color: var(--creek-800);
+  }
+  .belt {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: repeat(3, 140px);
+    gap: 14px;
+    padding: 14px 12px;
+    border-radius: 22px;
+    /* 卡带洗色与模块同族 · alpha 介于模块与卡之间 */
+    background:
+      radial-gradient(ellipse 70% 90% at 18% 60%,
+        color-mix(in srgb, var(--creek-200) 46%, transparent) 0%,
+        transparent 70%),
+      radial-gradient(ellipse 60% 80% at 55% 40%,
+        color-mix(in srgb, #F5E6C8 28%, transparent) 0%,
+        transparent 68%),
+      radial-gradient(ellipse 65% 85% at 88% 55%,
+        color-mix(in srgb, var(--creek-400) 30%, transparent) 0%,
+        transparent 70%),
+      linear-gradient(165deg,
+        color-mix(in srgb, var(--creek-100) 36%, transparent) 0%,
+        color-mix(in srgb, #C5E3F5 40%, transparent) 100%);
+  }
+  .card {
+    width: 140px; height: 168px;
+    padding: 12px;
+    border-radius: 20px;
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--white-100) 26%, transparent) 0%,
+        color-mix(in srgb, var(--creek-100) 16%, transparent) 100%),
+      var(--card-fill);
+    -webkit-backdrop-filter: blur(var(--card-blur)) saturate(1.25);
+    backdrop-filter: blur(var(--card-blur)) saturate(1.25);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.34),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+    display: flex; flex-direction: column; align-items: center;
+    position: relative;
+    transition: background 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
+  .card.is-open {
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--caustic) 22%, transparent) 0%,
+        rgba(248, 251, 255, 0.28) 100%);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 21px color-mix(in srgb, var(--creek-400) 15%, transparent),
+      inset 0 0 29px color-mix(in srgb, var(--caustic) 23%, transparent),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+      0 0 0 0.5px color-mix(in srgb, var(--white-100) 78%, transparent),
+      0 0 20px 3px color-mix(in srgb, var(--creek-500) 12%, transparent),
+      0 4px 12px color-mix(in srgb, var(--abyss-950) 11%, transparent);
+  }
+
+  /* 审视层 · 框内落点 + 贴缘细滑条 · 右上小叉 */
+  .inspect {
+    --sheet-pad: 18px;
+    --sheet-close-inset: 7px;
+    position: relative;
+    margin-top: 18px;
+    padding: var(--sheet-pad);
+    border-radius: 24px;
+    /* 审视层接上模块溪色阶梯 · 非第二块死白 */
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--creek-100) 18%, transparent) 0%,
+        rgba(248, 251, 255, 0.28) 100%);
+    -webkit-backdrop-filter: blur(18px) saturate(1.28);
+    backdrop-filter: blur(18px) saturate(1.28);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 0 25px color-mix(in srgb, var(--creek-400) 13%, transparent),
+      inset 0 0 34px color-mix(in srgb, var(--caustic) 21%, transparent),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+      0 0 0 0.5px color-mix(in srgb, var(--white-100) 78%, transparent),
+      0 0 22px 3px color-mix(in srgb, var(--creek-500) 11%, transparent),
+      0 4px 12px color-mix(in srgb, var(--abyss-950) 11%, transparent);
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow: hidden;
+    max-width: 100%;
+    min-width: 0;
+    max-height: 420px;
+  }
+  .inspect-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+    flex: 0 0 auto;
+    padding-right: 36px; /* 给右上叉留空气，标题不挤 */
+  }
+  .inspect-head .title {
+    font-size: 14px; font-weight: 700; line-height: 1.3;
+  }
+  .inspect-close {
+    position: absolute;
+    top: var(--sheet-close-inset);
+    right: var(--sheet-close-inset);
+    z-index: 4;
+    width: var(--hit);
+    height: var(--hit);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--white-100) 10%, transparent);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--creek-800);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--creek-700) 14%, transparent);
+  }
+  .inspect-close:hover {
+    background: color-mix(in srgb, var(--creek-100) 22%, transparent);
+  }
+  .inspect-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: var(--scroll-content-gutter);
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+  }
+  .inspect-scroll::-webkit-scrollbar {
+    width: var(--scroll-thumb-hover);
+  }
+  .inspect-scroll::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: var(--scroll-track-inset-y);
+  }
+  .inspect-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--abyss-950) 28%, transparent);
+    border: 0.5px solid transparent;
+    background-clip: padding-box;
+    /* 默认视觉约 2px：用透明边吃掉槽宽 */
+    box-shadow: inset 0 0 0 0.5px transparent;
+  }
+  .inspect-scroll::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--abyss-950) 42%, transparent);
+    background-clip: padding-box;
+  }
+  .inspect-body {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    min-width: 0;
+    overflow-x: hidden;
+    padding-bottom: 4px;
+  }
+  .inspect .hero {
+    width: 96px; height: 96px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #05080c;
+    box-shadow:
+      0 0 var(--asteroid-rim-glow) 0
+        color-mix(in srgb, var(--caustic) 55%, transparent),
+      0 4px 12px color-mix(in srgb, var(--abyss-950) 16%, transparent),
+      inset 0 1.5px 3px rgba(255, 255, 255, 0.36),
+      inset 0 -7px 12px rgba(0, 0, 0, 0.22);
+  }
+  .inspect h2 {
+    font-size: 16px; font-weight: 700; line-height: 1.25;
+  }
+  .inspect .hypo {
+    margin-top: 6px;
+    font-size: 13px; line-height: 1.4; color: var(--creek-800);
+  }
+  .inspect .fields {
+    margin-top: 12px;
+    display: grid; gap: 8px;
+    min-width: 0;
+  }
+  .inspect label {
+    display: block;
+    font-size: 11px; font-weight: 600; color: var(--creek-800);
+    opacity: 0.8; margin-bottom: 4px;
+  }
+  .inspect .field {
+    min-height: 36px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--white-100) 55%, transparent);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.4),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+  }
+  .nested-card {
+    margin-top: 14px;
+    padding: 14px;
+    border-radius: 16px;
+    background:
+      linear-gradient(165deg,
+        color-mix(in srgb, var(--white-100) 48%, transparent) 0%,
+        color-mix(in srgb, var(--creek-100) 28%, transparent) 100%);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.45),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+    min-width: 0;
+    overflow-x: hidden;
+  }
+  .nested-card h3 {
+    font-size: 13px; font-weight: 700; margin-bottom: 8px;
+  }
+  .nested-card .formula {
+    font-size: 12px; line-height: 1.45; color: var(--creek-800);
+    overflow-wrap: anywhere; word-break: break-word;
+    font-variant-numeric: tabular-nums;
+  }
+  .seg-tabs {
+    margin-top: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .seg-tabs button {
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 0;
+    font: inherit; font-size: 12px; font-weight: 600;
+    color: var(--creek-800);
+    background: color-mix(in srgb, var(--creek-100) 55%, transparent);
+    cursor: pointer;
+  }
+  .seg-tabs button[aria-pressed="true"] {
+    font-weight: 700;
+    color: var(--abyss-950);
+    background: color-mix(in srgb, var(--white-100) 88%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,0.7),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 14%, transparent);
+  }
+  .long-copy {
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--creek-800);
+  }
+  .long-copy p + p { margin-top: 10px; }
+  .inspect .actions {
+    margin-top: 10px;
+    display: flex; justify-content: flex-end; gap: 8px;
+    padding-top: 12px;
+    flex: 0 0 auto;
+    box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--creek-700) 10%, transparent);
+  }
+  .inspect .ghost {
+    min-height: var(--hit);
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--creek-700) 18%, transparent);
+    background: transparent;
+    font: inherit; font-size: 13px; font-weight: 600;
+    color: var(--creek-800);
+  }
+
+  /* 滑条对照 · 作废宽白条 vs 推荐贴缘细条 */
+  .scroll-compare {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .scroll-compare .pane {
+    padding: 12px;
+    border-radius: 16px;
+    background:
+      linear-gradient(165deg,
+        color-mix(in srgb, var(--creek-100) 30%, transparent) 0%,
+        color-mix(in srgb, var(--white-100) 28%, transparent) 100%);
+    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+  }
+  .scroll-compare h3 {
+    font-size: 12px; font-weight: 700; margin-bottom: 10px;
+  }
+  .fake-scroll {
+    position: relative;
+    height: 120px;
+    border-radius: 12px;
+    background:
+      linear-gradient(180deg,
+        color-mix(in srgb, var(--creek-100) 22%, transparent) 0%,
+        rgba(248, 251, 255, 0.42) 100%);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+    overflow: hidden;
+    padding: 12px 14px;
+  }
+  .fake-scroll .lines {
+    font-size: 12px; line-height: 1.55; color: var(--creek-800);
+    max-width: calc(100% - 18px);
+  }
+  .fake-scroll.bad .thumb {
+    position: absolute;
+    right: 10px;
+    top: 8px;
+    bottom: 8px;
+    width: 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--abyss-950) 35%, transparent);
+  }
+  .fake-scroll.bad .track {
+    position: absolute;
+    right: 6px;
+    top: 4px;
+    bottom: 4px;
+    width: 14px;
+    border-radius: 8px;
+    background: rgba(255,255,255,0.72);
+  }
+  .fake-scroll.good .thumb {
+    position: absolute;
+    right: 1px;
+    top: 12px;
+    height: 36px;
+    width: 2px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--abyss-950) 28%, transparent);
+  }
+  .tag-bad, .tag-good {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 11px; font-weight: 600;
+  }
+  .tag-bad { color: #A12B1C; }
+  .tag-good { color: var(--creek-700); }
+
+  .card .pin {
+    position: absolute; left: 10px; top: 10px;
+    font-size: 11px; color: var(--creek-800); opacity: 0.55;
+  }
+  .card .dot {
+    position: absolute; right: 10px; top: 10px;
+    width: 8px; height: 8px; border-radius: 2px;
+  }
+  .sphere-wrap {
+    margin-top: 18px;
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    position: relative;
+    background: radial-gradient(circle at 50% 58%,
+      color-mix(in srgb, var(--glow, var(--creek-400)) 44%, transparent) 0%,
+      transparent 70%);
+  }
+  .sphere {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+    background: #05080c;
+    box-shadow:
+      0 0 var(--asteroid-rim-glow) 0
+        color-mix(in srgb, var(--caustic) 55%, transparent),
+      0 3px 10px color-mix(in srgb, var(--abyss-950) 18%, transparent),
+      inset 0 1.5px 3px rgba(255, 255, 255, 0.36),
+      inset 0 -7px 12px rgba(0, 0, 0, 0.24);
+  }
+  .card[data-sleeve="equity"] { --glow: var(--sunshaft-400); }
+  .card[data-sleeve="crypto"] { --glow: var(--creek-400); }
+  .card[data-sleeve="future"] { --glow: #A8A29E; }
+  .name {
+    margin-top: auto;
+    font-size: 14px; font-weight: 600; line-height: 1.2;
+    white-space: nowrap;
+  }
+  .note {
+    margin-top: 22px; font-size: 12px; color: var(--creek-800); opacity: 0.8;
+    line-height: 1.45;
+  }
+
+  .pulse-stage {
+    margin-top: 16px;
+    min-height: 420px;
+    border-radius: 28px;
+    background:
+      linear-gradient(165deg,
+        color-mix(in srgb, var(--creek-100) 22%, transparent) 0%,
+        color-mix(in srgb, var(--white-100) 20%, transparent) 50%,
+        color-mix(in srgb, var(--creek-200) 14%, transparent) 100%),
+      var(--module-fill);
+    -webkit-backdrop-filter: blur(var(--module-blur)) saturate(1.3);
+    backdrop-filter: blur(var(--module-blur)) saturate(1.3);
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.36),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px; padding: 40px 24px;
+  }
+  .orb {
+    width: 88px; height: 88px; border-radius: 50%;
+    background:
+      radial-gradient(circle at 32% 28%, #FFFFFF 0%, transparent 42%),
+      radial-gradient(circle at 50% 55%,
+        color-mix(in srgb, var(--creek-400) 55%, white) 0%,
+        color-mix(in srgb, var(--creek-500) 40%, white) 55%,
+        color-mix(in srgb, var(--creek-700) 28%, white) 100%);
+    box-shadow:
+      0 0 2px 0.5px color-mix(in srgb, var(--creek-400) 28%, transparent),
+      0 2px 6px color-mix(in srgb, var(--abyss-950) 10%, transparent),
+      inset 0 1px 2px rgba(255,255,255,0.4);
+  }
+  .hello { font-size: 22px; font-weight: 600; }
+  .composer {
+    width: min(520px, 100%);
+    min-height: 52px;
+    border-radius: 999px;
+    background: var(--glass-tint);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+    box-shadow:
+      inset 0 0.5px 0 rgba(255,255,255,0.38),
+      0 0 0 0.5px color-mix(in srgb, var(--creek-700) 10%, transparent);
+  }
+  .slide-hint {
+    margin-top: 8px; font-size: 11px; color: var(--creek-800); opacity: 0.55;
+    letter-spacing: 0.04em;
+  }
+  [hidden] { display: none !important; }
+  @media (prefers-reduced-transparency: reduce) {
+    .chrome, .pop, .module, .card, .inspect, .composer, .pulse-stage {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: var(--white-100);
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <header class="chrome">
+      <div class="wordmark">Pulsar</div>
+      <div class="mode-track" id="mode" data-mode="spinning" role="tablist" aria-label="模式">
+        <span class="mode-thumb" aria-hidden="true"></span>
+        <button type="button" data-mode="pulse" role="tab">脉冲 Pulse</button>
+        <button type="button" data-mode="spinning" role="tab">自转 Spinning</button>
+      </div>
+      <div class="dots" id="status-dots">
+        <div class="dot-wrap">
+          <button type="button" class="dot-btn" data-kind="live" aria-label="主网交易关闭" title="主网交易关闭">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="pop" role="tooltip">
+            <h4>主网</h4>
+            <p>主网交易关闭。不能从这里打开主网。</p>
+          </div>
+        </div>
+        <div class="dot-wrap">
+          <button type="button" class="dot-btn" data-kind="kill" aria-label="停机待命" title="停机待命">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="pop" role="tooltip">
+            <h4>停机</h4>
+            <p>停机待命。停机须走对话确认，不是这一颗点。</p>
+          </div>
+        </div>
+        <div class="dot-wrap">
+          <button type="button" class="dot-btn" data-kind="tape" aria-label="行情通道" title="行情通道">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="pop" role="tooltip">
+            <h4>行情</h4>
+            <p>通道安静。只读说明，不订订阅。</p>
+          </div>
+        </div>
+        <div class="dot-wrap" data-interactive="ccy">
+          <button type="button" class="dot-btn" data-kind="ccy" aria-expanded="false" aria-haspopup="true" aria-label="币种 USD" title="币种">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="pop" role="dialog" aria-label="切换币种">
+            <h4>币种</h4>
+            <div class="ccy-row">
+              <button type="button" data-ccy="USD" aria-pressed="true">$</button>
+              <button type="button" data-ccy="CNY" aria-pressed="false">¥</button>
+            </div>
+          </div>
+        </div>
+        <div class="dot-wrap">
+          <button type="button" class="dot-btn" data-kind="key" aria-label="钥匙 / 权限" title="钥匙">
+            <i aria-hidden="true"></i>
+          </button>
+          <div class="pop" role="tooltip">
+            <h4>钥匙</h4>
+            <p>权限只读。外环不能私自打开主网。</p>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section class="module" id="spinning-view">
+      <div class="mod-head">
+        <h1>小行星</h1>
+        <span class="draft">草案</span>
+      </div>
+      <p class="blurb">一颗小行星是一套命名策略：假设、策略、挖掘、复盘。币种浮层半高（视觉 22 · 热区仍 ≥44）；模块与卡同族溪色渐进；底板水波略强一档。</p>
+      <div class="belt">
+        <article class="card is-open" data-sleeve="future" aria-expanded="true">
+          <span class="pin">钉</span>
+          <span class="dot" style="background:var(--stone-600)"></span>
+          <div class="sphere-wrap">
+            <img class="sphere" alt="" src="../../../src/pulsar/api/static/planets/14_moon_galileo_western.jpg" />
+          </div>
+          <div class="name">月岩甲</div>
+        </article>
+        <article class="card" data-sleeve="equity">
+          <span class="pin">钉</span>
+          <span class="dot" style="background:var(--sunshaft-400)"></span>
+          <div class="sphere-wrap">
+            <img class="sphere" alt="" src="../../../src/pulsar/api/static/planets/20_titan_cassini_orange.jpg" />
+          </div>
+          <div class="name">褐石乙</div>
+        </article>
+        <article class="card" data-sleeve="crypto">
+          <span class="pin">钉</span>
+          <span class="dot" style="background:var(--creek-500)"></span>
+          <div class="sphere-wrap">
+            <img class="sphere" alt="" src="../../../src/pulsar/api/static/planets/08_neptune_voyager_full.jpg" />
+          </div>
+          <div class="name">冰蓝丙</div>
+        </article>
+      </div>
+
+      <div class="inspect" role="dialog" aria-label="审视层示意">
+        <button type="button" class="inspect-close" aria-label="关闭" title="关闭">✕</button>
+        <div class="inspect-head">
+          <div class="title">同资产线目录因子 · 审视（滚内容区 · 贴缘细滑条）</div>
+        </div>
+        <div class="inspect-scroll">
+          <div class="inspect-body">
+            <img class="hero" alt="" src="../../../src/pulsar/api/static/planets/14_moon_galileo_western.jpg" />
+            <div>
+              <h2>月岩甲</h2>
+              <p class="hypo">滑条贴内右缘 · thumb 2px / hover ≤3px · 正文 gutter 12 · 轨道上下 inset 10。右上小叉与底栏不进滚动区。</p>
+              <div class="fields">
+                <div>
+                  <label>名称</label>
+                  <div class="field" aria-hidden="true"></div>
+                </div>
+                <div>
+                  <label>假设</label>
+                  <div class="field" aria-hidden="true"></div>
+                </div>
+              </div>
+              <div class="nested-card">
+                <h3>RSI拐头</h3>
+                <p class="formula">Wilder RSI(14) · 信号核 compute_signal · 规则 rsi14_slope 向上穿越 · 同资产线独立走步 · 另组成一颗行星时成本与佣金写进第二沙箱</p>
+                <div class="seg-tabs" role="group" aria-label="Python 盘源">
+                  <button type="button" aria-pressed="true">聚宽</button>
+                  <button type="button" aria-pressed="false">Ptrade</button>
+                  <button type="button" aria-pressed="false">QMT</button>
+                </div>
+              </div>
+              <div class="long-copy">
+                <p>长内容只滚这一块。正文右内边距留给滑条空气，拇指不挤进句子。轨道上下缩进，读成克制短条，不是顶天立地白槽。</p>
+                <p>指针靠近时拇指最多 3px；禁止旧款 6–8px 宽白条。Firefox 用 thin + 半透明 abyss 拇指、透明轨道。</p>
+                <p>框内完整落点仍锁：关闭小叉贴右上 inset 6–8（视觉 20–24 / 热区 ≥44 · aria「关闭」）· 底栏距右/底 ≥12–16 · 禁横滑救命 · 分段可换行。</p>
+                <p>底板：左上日光 + 浅溪 + 克制水波/焦散（略强于上版，仍低于写实大波）。模块与卡 fill 同族渐变，缝隙透出连续溪色，禁止死白/死蓝硬切。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="ghost">钉到脉冲</button>
+          <button type="button" class="ghost">保存</button>
+        </div>
+      </div>
+
+      <div class="scroll-compare" aria-label="滑条对照">
+        <div class="pane">
+          <h3>作废 · 宽白槽离边</h3>
+          <div class="fake-scroll bad">
+            <div class="track" aria-hidden="true"></div>
+            <div class="thumb" aria-hidden="true"></div>
+            <div class="lines">另组成一颗行星…正文被挤 · 白条过宽 · 离内缘太远</div>
+          </div>
+          <span class="tag-bad">禁止宽白轨道 / 拇指 ≥6px / 离边浮空</span>
+        </div>
+        <div class="pane">
+          <h3>推荐 · 贴缘 2px</h3>
+          <div class="fake-scroll good">
+            <div class="thumb" aria-hidden="true"></div>
+            <div class="lines">正文有 gutter · 拇指贴右缘 · 长度克制 · hover ≤3px</div>
+          </div>
+          <span class="tag-good">贴缘 · 2→3 · 上下 inset</span>
+        </div>
+      </div>
+
+      <p class="note">不可回退自检：模块/卡轻玻璃透底 · <strong>同族 alpha 阶梯禁硬切</strong> · 球缘无色线 · 水晕+左上日光+克制水波 · 凹槽拇指 250ms · <strong>顶栏全点+半高轻玻璃浮层（视觉 22 / 热区 ≥44 · 禁常驻 $/¥ 滑块）</strong> · 选中=透+虚光+发亮发丝+轻凸起 · 框内完整落点 · <strong>卡内滑条贴缘 thumb 2 / hover ≤3</strong></p>
+    </section>
+
+    <section class="pulse-stage" id="pulse-view" hidden>
+      <div class="orb" aria-hidden="true"></div>
+      <div class="hello">有事直接问 Pulsar</div>
+      <div class="composer" aria-hidden="true"></div>
+      <p class="slide-hint">凹槽拇指在「脉冲 Pulse」· 可滑向「自转 Spinning」· 右侧仍是全点</p>
+    </section>
+  </div>
+  <script>
+    const track = document.getElementById('mode');
+    const spin = document.getElementById('spinning-view');
+    const pulse = document.getElementById('pulse-view');
+    track.querySelectorAll('button').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode;
+        track.dataset.mode = mode;
+        spin.hidden = mode !== 'spinning';
+        pulse.hidden = mode !== 'pulse';
+      });
+    });
+    const params = new URLSearchParams(location.search);
+    const q = params.get('mode');
+    if (q === 'pulse' || q === 'spinning') {
+      track.dataset.mode = q;
+      spin.hidden = q !== 'spinning';
+      pulse.hidden = q !== 'pulse';
+    }
+
+    /* 币种点：指针 hover 预览；click 锁定；触控仅 press */
+    const ccyWrap = document.querySelector('.dot-wrap[data-interactive="ccy"]');
+    const ccyBtn = ccyWrap.querySelector('.dot-btn');
+    ccyBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = ccyWrap.classList.toggle('is-open');
+      ccyBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    /* 预览导出：?pop=ccy 强制打开半高浮层 */
+    if (params.get('pop') === 'ccy') {
+      ccyWrap.classList.add('is-open');
+      ccyBtn.setAttribute('aria-expanded', 'true');
+    }
+    ccyWrap.querySelectorAll('[data-ccy]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        ccyWrap.querySelectorAll('[data-ccy]').forEach((b) => {
+          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+        });
+        const ccy = btn.dataset.ccy;
+        ccyBtn.setAttribute('aria-label', '币种 ' + ccy);
+        try { localStorage.setItem('pulsar.ui.currency', ccy); } catch (_) {}
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!ccyWrap.contains(e.target)) {
+        ccyWrap.classList.remove('is-open');
+        ccyBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        ccyWrap.classList.remove('is-open');
+        ccyBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  </script>
+</body>
+</html>

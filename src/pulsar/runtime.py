@@ -2638,6 +2638,16 @@ class Runtime:
             for book in carry["books"]
             if abs(float(book.get("quantity") or 0)) >= 1e-12
         ]
+        # 页头/对照净盈亏只算冻住截止之后：现在权益 − 截止收盘估价的权益。
+        # 冻住前已实现不进标题净盈亏；现金/权益仍是此刻整本绝对数。
+        freeze_equity = self._equity_for_orders(before, sleeve_id, cutoff)
+        live_equity = live["equity"]
+        if freeze_equity is not None and live_equity is not None:
+            post_net = float(live_equity) - float(freeze_equity)
+        else:
+            post_net = live["net_pnl"]
+        post_realized = float(live["realized_pnl"] or 0) - float(carry["realized_pnl"] or 0)
+        post_fees = float(live["fees"] or 0) - float(carry["fees"] or 0)
         fills = []
         for row in after:
             item = {
@@ -2661,6 +2671,13 @@ class Runtime:
             fills.append(item)
         spec = spec_by_id(str(freeze.get("factor_id") or ""))
         name = str(ast.get("name") or "") or (spec.name if spec else "") or str(freeze.get("factor_id") or "")
+        fills_by_symbol = self._fills_by_symbol_public(
+            sleeve_id=sleeve_id,
+            before=before,
+            after=after,
+            book_orders=book_orders,
+            cutoff=cutoff,
+        )
         public = {
             "asteroid_id": freeze.get("asteroid_id"),
             "factor_id": freeze.get("factor_id"),
@@ -2673,20 +2690,86 @@ class Runtime:
             "second_sample_n": sample_n,
             "fill_n": len(fills),
             "fills": fills,
+            "fills_by_symbol": fills_by_symbol,
             "books": live["books"],
             "carry": carry_books,
             "starting_cash": live["starting_cash"],
             "cash": live["cash"],
             "equity": live["equity"],
-            "realized_pnl": live["realized_pnl"],
+            "realized_pnl": post_realized,
             "unrealized_pnl": live["unrealized_pnl"],
-            "fees": live["fees"],
-            "net_pnl": live["net_pnl"],
+            "fees": post_fees,
+            "net_pnl": post_net,
         }
         mark_day = self._held_mark_day(sleeve_id, live["books"])
         if mark_day:
             public["mark_day"] = mark_day
         return public
+
+    def _fills_by_symbol_public(
+        self,
+        *,
+        sleeve_id: str,
+        before: list[dict[str, Any]],
+        after: list[dict[str, Any]],
+        book_orders: list[dict[str, Any]],
+        cutoff: object,
+    ) -> list[dict[str, Any]]:
+        """每标的对页头「冻住截止之后」净盈亏的贡献，给组头用。"""
+
+        symbols = list(
+            dict.fromkeys(
+                str(row.get("symbol") or "")
+                for row in [*before, *after, *book_orders]
+                if str(row.get("symbol") or "").strip()
+            )
+        )
+        if not symbols:
+            return []
+        freeze_marks = {symbol: self._close_at_cutoff(sleeve_id, symbol, cutoff) for symbol in symbols}
+        live_marks = {symbol: self._symbol_mark(sleeve_id, symbol) for symbol in symbols}
+        freeze_books = {
+            str(book.get("symbol") or ""): book for book in books_by_symbol(before, freeze_marks)
+        }
+        live_books = {
+            str(book.get("symbol") or ""): book for book in books_by_symbol(book_orders, live_marks)
+        }
+        after_by: dict[str, list[dict[str, Any]]] = {symbol: [] for symbol in symbols}
+        for row in after:
+            symbol = str(row.get("symbol") or "").strip()
+            if not symbol:
+                continue
+            after_by.setdefault(symbol, []).append(row)
+        rows: list[dict[str, Any]] = []
+        for symbol in symbols:
+            fills = after_by.get(symbol) or []
+            buy_n = sell_n = other_n = 0
+            for row in fills:
+                side = str(row.get("side") or "").lower()
+                if side in {"buy", "long"}:
+                    buy_n += 1
+                elif side in {"sell", "short"}:
+                    sell_n += 1
+                else:
+                    other_n += 1
+            live_book = live_books.get(symbol)
+            freeze_book = freeze_books.get(symbol)
+            net = (
+                cash_from_orders(fills, 0.0)
+                + equity_from_books(0.0, [live_book] if live_book else [])
+                - equity_from_books(0.0, [freeze_book] if freeze_book else [])
+            )
+            item: dict[str, Any] = {
+                "symbol": symbol,
+                "net_pnl": net,
+                "buy_n": buy_n,
+                "sell_n": sell_n,
+                "fill_n": buy_n + sell_n + other_n,
+            }
+            if other_n:
+                item["other_n"] = other_n
+            rows.append(item)
+        return rows
 
     def _held_mark_day(self, sleeve_id: str, books: list[dict[str, Any]]) -> str:
         """还拿着的仓，现价那根研究档案 K 线的日期。平仓和没有档案的不算。"""
