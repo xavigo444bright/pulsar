@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-mode="pulse" data-currency="USD" class="is-empty">
+<html lang="zh-CN" data-mode="pulse" data-view="board" data-currency="USD" class="is-empty">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -373,6 +373,30 @@
       min-width: 0;
       position: relative;
     }
+    #chrome-datawarehouse {
+      display: none;
+      flex: 0 0 auto;
+      min-width: var(--hit);
+      min-height: var(--hit);
+      margin-right: 8px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: var(--radius-capsule);
+      background: transparent;
+      color: var(--creek-700);
+      font: 600 13px/1 var(--font-sans);
+      white-space: nowrap;
+    }
+    #chrome-datawarehouse:hover,
+    #chrome-datawarehouse:focus-visible {
+      color: var(--color-foreground);
+    }
+    html[data-mode="pulse"] #chrome-datawarehouse { display: none; }
+    html[data-mode="spinning"] #chrome-datawarehouse {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
     .mode-thumb {
       position: absolute;
       top: 3px; bottom: 3px; left: 3px;
@@ -745,7 +769,6 @@
         "asteroids asteroids"
         "factors assets"
         "tape tape"
-        "mining mining"
         "paper pulse";
       gap: var(--space-lg);
       padding: 4px 20px 24px;
@@ -774,8 +797,121 @@
       overflow: visible;
       align-self: start;
       width: 100%;
-      grid-template-rows: auto auto auto auto auto;
+      grid-template-rows: auto auto auto auto;
       padding-bottom: 48px;
+    }
+    html[data-view="datawarehouse"] #board { display: none !important; }
+    html[data-mode="pulse"] #page-datawarehouse { display: none !important; }
+    #page-datawarehouse[hidden] { display: none !important; }
+    html[data-mode="spinning"][data-view="datawarehouse"],
+    html[data-mode="spinning"][data-view="datawarehouse"] body {
+      overflow: auto;
+      height: auto;
+    }
+    html[data-mode="spinning"][data-view="datawarehouse"] #page-datawarehouse {
+      display: block;
+      grid-area: 1 / 1;
+      align-self: start;
+      justify-self: center;
+      width: min(1100px, 100%);
+      padding: 4px 20px 48px;
+    }
+    .dw-head { margin-bottom: 8px; }
+    .dw-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    #page-datawarehouse h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    #page-datawarehouse h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    #page-datawarehouse h3 {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--creek-800);
+    }
+    #datawarehouse-close {
+      flex: 0 0 auto;
+      min-width: var(--hit);
+      min-height: var(--hit);
+      padding: 0 14px;
+      border: 0;
+      border-radius: var(--radius-capsule);
+      background: transparent;
+      color: var(--creek-700);
+      font: 600 13px/1 var(--font-sans);
+    }
+    #datawarehouse-close:hover,
+    #datawarehouse-close:focus-visible { color: var(--color-foreground); }
+    .dw-lede, .dw-foot, .dw-note {
+      margin: 8px 0 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--color-muted-foreground);
+    }
+    #page-datawarehouse .dw-block { margin-top: 16px; }
+    .dw-cols {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px 16px;
+    }
+    .dw-sleeve { min-width: 0; }
+    .dw-def {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 2px 10px;
+      margin: 0;
+    }
+    .dw-def dt {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-muted-foreground);
+    }
+    .dw-def dd {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .dw-gaps-list, .dw-overlay { list-style: none; margin: 8px 0 0; padding: 0; }
+    .dw-overlay { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dw-gap-row, .dw-gap-empty {
+      display: grid;
+      grid-template-columns: 6.5em minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+      min-height: 36px;
+      font-size: 13px;
+    }
+    .dw-gap-empty { display: block; color: var(--color-muted-foreground); }
+    .dw-gap-sym { font-weight: 600; }
+    .dw-gap-when { font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
+    .dw-overlay-state {
+      display: inline-flex;
+      align-items: center;
+      min-height: 28px;
+      padding: 0 10px;
+      border-radius: var(--radius-capsule);
+      background: color-mix(in srgb, var(--creek-100) 70%, var(--white-100));
+      color: var(--creek-800);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .dw-overlay-state[data-state="放弃"] { color: var(--pepper-700); }
+    @media (max-width: 800px) {
+      .dw-cols { grid-template-columns: 1fr; }
     }
 
     .module {
@@ -792,138 +928,12 @@
     .mod-assets { grid-area: assets; }
     .mod-sleeves { grid-area: tape; overflow: visible; }
     .mod-tape { grid-area: tape; overflow: visible; }
-    .mod-mining { grid-area: mining; min-width: 0; }
     .mod-paper { grid-area: paper; min-height: 200px; }
     .universe-kicker {
       font-size: 12px;
       font-weight: 500;
       color: var(--color-muted-foreground);
       margin-right: 8px;
-    }
-    .mining-meta {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-sm) var(--space-lg);
-      margin: 0 0 var(--space-md);
-    }
-    .mining-meta dt {
-      font-size: 11px;
-      font-weight: 500;
-      color: var(--color-muted-foreground);
-    }
-    .mining-meta dd {
-      margin: 2px 0 0;
-      font-size: 15px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      font-feature-settings: "tnum" 1;
-      color: var(--color-foreground);
-    }
-    .mining-relation {
-      margin: 0 0 var(--space-md);
-      font-size: 13px;
-      line-height: 1.4;
-      color: var(--color-muted-foreground);
-    }
-    .mining-channels {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin: 0 0 var(--space-md);
-    }
-    .mining-channel {
-      min-height: var(--hit);
-      padding: 0 14px;
-      border-radius: var(--radius-capsule);
-      border: 1px solid var(--color-border);
-      background: color-mix(in srgb, var(--white-100) 70%, transparent);
-      color: var(--color-foreground);
-      font: 600 13px/1 var(--font-sans);
-    }
-    .mining-channel b {
-      font-variant-numeric: tabular-nums;
-      font-weight: 600;
-      margin-left: 6px;
-    }
-    .mining-channel[aria-pressed="true"] {
-      border-color: var(--creek-500);
-      background: color-mix(in srgb, var(--creek-400) 22%, white);
-    }
-    .mining-channel[data-channel="exclude"] { color: var(--creek-800); }
-    .mining-gaps {
-      margin: 0 0 var(--space-md);
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: color-mix(in srgb, var(--white-100) 78%, transparent);
-      border: 1px solid color-mix(in srgb, var(--creek-200) 55%, white);
-      font-size: 13px;
-      line-height: 1.4;
-      color: var(--color-muted-foreground);
-    }
-    .mining-gaps p { margin: 0 0 6px; }
-    .mining-gaps p:last-child { margin-bottom: 0; }
-    .mining-gaps .is-fail { color: var(--color-destructive-text); }
-    .mining-toolbar { margin: 0 0 8px; }
-    #mining-filter {
-      width: 100%;
-      min-height: var(--hit);
-      padding: 0 14px;
-      border-radius: var(--radius-capsule);
-      border: 1px solid var(--color-border);
-      background: var(--input-bg);
-      font: 500 14px/1 var(--font-sans);
-      color: var(--color-foreground);
-    }
-    #mining-members {
-      max-height: min(42vh, 480px);
-      overflow: auto;
-      overscroll-behavior: contain;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      padding-right: 2px;
-    }
-    .mining-row {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      min-height: var(--hit);
-      padding: 0 10px;
-      border: 0;
-      border-radius: 12px;
-      background: transparent;
-      color: inherit;
-      text-align: left;
-      font: inherit;
-    }
-    .mining-row:hover,
-    .mining-row:focus-visible {
-      background: color-mix(in srgb, var(--creek-200) 28%, white);
-    }
-    .mining-sym {
-      font-size: 14px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    .mining-chan {
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--creek-800);
-    }
-    .mining-detail {
-      margin: 0 10px 6px;
-      font-size: 12px;
-      line-height: 1.4;
-      color: var(--color-muted-foreground);
-    }
-    @media (prefers-reduced-transparency: reduce) {
-      .mining-gaps,
-      .mining-channel {
-        background: var(--color-surface);
-        backdrop-filter: none;
-      }
     }
     #factors-body {
       max-height: min(42vh, 480px);
@@ -1004,6 +1014,62 @@
     #self-improve-status[data-stage="failed"] {
       color: var(--color-destructive);
     }
+    #dust-cloud-header {
+      margin: 0 0 12px;
+    }
+    .dust-kicker {
+      margin: 0 0 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted-foreground);
+    }
+    .dust-incumbent {
+      margin: 2px 0;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .dust-incumbent .dust-sleeve,
+    .dust-incumbent .dust-score {
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--color-muted-foreground);
+    }
+    .dust-tools {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 0 0 10px;
+    }
+    .dust-ghost {
+      color: var(--color-muted-foreground);
+      border-color: transparent;
+      background: transparent;
+    }
+    .vs-incumbent {
+      margin: 6px 0 0;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .dust-row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .dust-confirm {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--creek-100) 55%, var(--white-100));
+    }
+    #dust-import-sheet textarea,
+    #dust-import-sheet input {
+      width: 100%;
+      font: inherit;
+    }
+    #dust-import-sheet textarea { min-height: 120px; }
+    .dust-sleeves { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
     .go-pulse {
       border: 0;
       background: color-mix(in srgb, var(--creek-400) 28%, var(--white-100));
@@ -1150,6 +1216,8 @@
       margin-bottom: 6px;
     }
     .fact-row { font-size: 14px; font-variant-numeric: tabular-nums; }
+    #fact-membership #membership-n { font-variant-numeric: tabular-nums; font-weight: 600; }
+    .fact-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--color-muted-foreground); }
     .self-improve-briefing-card .fact-row + .fact-row { margin-top: 4px; }
     .self-improve-briefing-card .muted { margin-top: 6px; }
 
@@ -1514,7 +1582,8 @@
       --pulse-context-size: var(--pulse-context-size-spin);
     }
     #pulse-self-improve,
-    #pulse-quote-stream {
+    #pulse-quote-stream,
+    #pulse-membership {
       flex: 0 1 auto;
       min-height: var(--hit);
       min-width: var(--hit);
@@ -1542,10 +1611,17 @@
       order: 4;
       margin-left: 0;
     }
+    #pulse-membership {
+      order: 5;
+      margin-left: 0;
+      font-weight: 500;
+    }
     #pulse-self-improve:hover,
     #pulse-self-improve:focus-visible,
     #pulse-quote-stream:hover,
-    #pulse-quote-stream:focus-visible {
+    #pulse-quote-stream:focus-visible,
+    #pulse-membership:hover,
+    #pulse-membership:focus-visible {
       color: var(--color-foreground);
       border-color: var(--creek-500);
       background: color-mix(in srgb, var(--creek-400) 18%, var(--white-100));
@@ -1568,7 +1644,8 @@
       background: color-mix(in srgb, var(--creek-200) 58%, var(--white-100));
     }
     html[data-mode="spinning"] #pulse-self-improve,
-    html[data-mode="spinning"] #pulse-quote-stream { display: none; }
+    html[data-mode="spinning"] #pulse-quote-stream,
+    html[data-mode="spinning"] #pulse-membership { display: none; }
     .chip {
       background: color-mix(in srgb, var(--white-100) 55%, transparent);
       color: var(--color-muted-foreground);
@@ -4322,6 +4399,10 @@
       color: var(--color-foreground);
       border: 1px solid var(--color-border);
     }
+    .btn-ghost.dust-ghost {
+      color: var(--color-muted-foreground);
+      border-color: transparent;
+    }
     .btn-ghost.send-abort {
       background: color-mix(in srgb, var(--white-100) 48%, transparent);
       color: var(--color-muted-foreground);
@@ -4370,7 +4451,6 @@
           "asteroids"
           "factors"
           "tape"
-          "mining"
           "assets"
           "paper"
           "pulse";
@@ -4408,7 +4488,8 @@
       #pulse-model { min-width: 120px; }
       #pulse-context { flex: 0 0 var(--hit); }
       #pulse-self-improve,
-      #pulse-quote-stream { margin-left: 0; }
+      #pulse-quote-stream,
+      #pulse-membership { margin-left: 0; }
       #self-improve-dialog .dialog { max-width: 100%; }
       .self-improve-dl > div { grid-template-columns: 4.8em minmax(0, 1fr); }
     }
@@ -4426,7 +4507,7 @@
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      .glass, .module, .asteroid-card, .status-pop {
+      .glass, .module, .asteroid-card, .status-pop, .dw-overlay-state {
         background: var(--color-surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -4517,6 +4598,7 @@
       html[data-mode="pulse"].is-empty #pulse-sessions.is-open,
       #pulse-self-improve,
       #pulse-quote-stream,
+      #pulse-membership,
       #pulse-session-search,
       #self-improve-scope-list li,
       #self-improve-steps li,
@@ -4544,6 +4626,7 @@
         <button type="button" id="mode-spinning" data-mode="spinning" aria-pressed="false">自转 Spinning</button>
       </div>
       <div class="chrome-trail" id="status-dots">
+        <button type="button" id="chrome-datawarehouse" aria-controls="page-datawarehouse" aria-pressed="false">数据后台</button>
         <div class="pills" id="pills" role="group" aria-label="系统状态"></div>
         <div class="status-dot-wrap" data-interactive="ccy" id="ccy-wrap">
           <button type="button" class="status-dot-btn" id="ccy-open" data-kind="ccy" aria-expanded="false" aria-haspopup="true" aria-label="币种 USD" title="币种">
@@ -4590,6 +4673,98 @@
   <span class="sr-only" id="sr-status" role="status" aria-atomic="true"></span>
 
   <div class="stage" id="stage">
+    <section id="page-datawarehouse" hidden aria-labelledby="dw-title">
+      <header class="dw-head">
+        <div class="dw-title-row">
+          <h1 id="dw-title">数据后台</h1>
+          <button type="button" id="datawarehouse-close" aria-label="关闭数据后台">回到自转</button>
+        </div>
+        <p class="dw-lede">只读。历史成员按研究时点点名。续写和回补要回到脉冲，由人说明范围并准许。本页不能一键拉约九千只，不能改停机和限额，不能开主网。</p>
+      </header>
+      <article class="module dw-block" id="dw-membership">
+        <h2>历史成员表</h2>
+        <div class="dw-cols">
+          <section class="dw-sleeve">
+            <h3>BTC 现货</h3>
+            <dl class="dw-def">
+              <dt>研究时点</dt><dd id="dw-as-of-crypto_spot">—</dd>
+              <dt>人数</dt><dd id="dw-n-crypto_spot">—</dd>
+            </dl>
+            <p class="dw-note" id="dw-member-note-crypto_spot" hidden></p>
+          </section>
+          <section class="dw-sleeve">
+            <h3>美股</h3>
+            <dl class="dw-def">
+              <dt>研究时点</dt><dd id="dw-as-of-us_equity">—</dd>
+              <dt>人数</dt><dd id="dw-n-us_equity">—</dd>
+            </dl>
+            <p class="dw-note" id="dw-member-note-us_equity" hidden></p>
+          </section>
+          <section class="dw-sleeve">
+            <h3>美股期货</h3>
+            <dl class="dw-def">
+              <dt>研究时点</dt><dd id="dw-as-of-us_future">—</dd>
+              <dt>人数</dt><dd id="dw-n-us_future">—</dd>
+            </dl>
+            <p class="dw-note" id="dw-member-note-us_future" hidden></p>
+          </section>
+        </div>
+        <p class="dw-foot">不能加入关注，不能出票，不能拿来比谁赢。</p>
+      </article>
+      <article class="module dw-block" id="dw-coverage">
+        <h2>本机研究档覆盖</h2>
+        <div class="dw-cols">
+          <section class="dw-sleeve">
+            <h3>BTC 现货</h3>
+            <dl class="dw-def">
+              <dt>已有</dt><dd id="dw-covered-crypto_spot">—</dd>
+              <dt>覆盖到</dt><dd id="dw-last-crypto_spot">—</dd>
+            </dl>
+          </section>
+          <section class="dw-sleeve">
+            <h3>美股</h3>
+            <dl class="dw-def">
+              <dt>已有</dt><dd id="dw-covered-us_equity">—</dd>
+              <dt>覆盖到</dt><dd id="dw-last-us_equity">—</dd>
+            </dl>
+          </section>
+          <section class="dw-sleeve">
+            <h3>美股期货</h3>
+            <dl class="dw-def">
+              <dt>已有</dt><dd id="dw-covered-us_future">—</dd>
+              <dt>覆盖到</dt><dd id="dw-last-us_future">—</dd>
+            </dl>
+          </section>
+        </div>
+        <p class="dw-foot">没有日线的名字不能挑来买卖。对照价只读研究档；不把短缓存当成研究档。</p>
+      </article>
+      <article class="module dw-block" id="dw-gaps">
+        <h2>缺口尾巴</h2>
+        <div class="dw-cols">
+          <section class="dw-sleeve">
+            <h3>BTC 现货</h3>
+            <ul class="dw-gaps-list" id="dw-gaps-list-crypto_spot"><li class="dw-gap-empty">最近没有记下的缺口。</li></ul>
+            <div class="dw-overlay" id="dw-overlay-crypto_spot"></div>
+          </section>
+          <section class="dw-sleeve">
+            <h3>美股</h3>
+            <ul class="dw-gaps-list" id="dw-gaps-list-us_equity"><li class="dw-gap-empty">最近没有记下的缺口。</li></ul>
+            <div class="dw-overlay" id="dw-overlay-us_equity"></div>
+          </section>
+          <section class="dw-sleeve">
+            <h3>美股期货</h3>
+            <ul class="dw-gaps-list" id="dw-gaps-list-us_future"><li class="dw-gap-empty">最近没有记下的缺口。</li></ul>
+            <div class="dw-overlay" id="dw-overlay-us_future"></div>
+          </section>
+        </div>
+        <p class="dw-foot">缺口日志只追加、页面只看最近尾巴；状态只显示这只现在是缺口、放弃还是不可用——不把整份日志再抄进状态。</p>
+      </article>
+      <article class="module dw-block" id="dw-side">
+        <h2>旁路占用</h2>
+        <p class="dw-lede">旁路目录与研究主档分开；同一品种、同一周期、同一时区窗口只留一份。短缓存不进研究档。</p>
+        <p class="dw-lede" id="dw-side-summary">—</p>
+      </article>
+    </section>
     <div class="board" id="board" hidden>
       <article class="module mod-asteroids">
         <div class="module-head">
@@ -4600,12 +4775,23 @@
         <div id="asteroids-body"><div class="empty">小行星拉取中…</div></div>
       </article>
 
-      <article class="module mod-factors">
+      <article class="module mod-factors" id="mod-dust-cloud" data-module="dust-cloud">
         <div class="module-head">
-          <h2>因子挖掘与自迭代</h2>
+          <h2>尘埃云</h2>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">目录因子是已发表的 K 线算子（相对强弱、MACD、布林、随机指标、趋势与量能等）。界面里的 RSI 只指相对强弱指标。外环写全称：递归自我改进，对准整台代理一轮，三条资产线各自对照现在最好的那一匹。</p>
+        <p class="module-note" id="dust-cloud-subtitle">目录因子</p>
+        <div id="dust-cloud-header" aria-label="现任冠军">
+          <p class="dust-kicker">现任冠军</p>
+          <p class="dust-incumbent" id="incumbent-crypto_spot">BTC 现货 · — · 尚未登记</p>
+          <p class="dust-incumbent" id="incumbent-us_equity">美股 · — · 尚未登记</p>
+          <p class="dust-incumbent" id="incumbent-us_future">美股期货 · — · 尚未登记</p>
+        </div>
+        <div class="dust-tools">
+          <button type="button" class="btn-ghost" id="dust-import" aria-haspopup="dialog" aria-controls="dust-import-sheet">导入语句</button>
+          <button type="button" class="btn-ghost dust-ghost" id="dust-goto-pulse-compose">去脉冲一句话生成</button>
+          <button type="button" class="btn-ghost dust-ghost" id="dust-goto-pulse-link">去脉冲贴链接</button>
+        </div>
         <button type="button" class="self-improve-status" id="self-improve-status" data-stage="" aria-haspopup="dialog" aria-controls="self-improve-dialog">递归自我改进 · 尚无阶段</button>
         <div id="factors-body"></div>
       </article>
@@ -4621,46 +4807,15 @@
 
       <article class="module mod-tape" id="mod-tape">
         <div class="module-head">
-          <h2>选股宇宙</h2>
+          <h2>行情</h2>
           <span class="universe-kicker">关注 · 出票</span>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">这是关注名单和按因子出的票，用来盯盘、出票。不是挖因子用的宽样本。美股默认关注仍是 SPY / QQQ / AAPL / NVDA / MSFT / TSLA，可加入。按因子各自出票，不是一份共用名单。BTC / SPY / QQQ / MES 不是一份合成组合。公共舆情只作笔记，不能拿来比谁赢。本页 RSI 只指相对强弱指标。</p>
+        <p class="module-note">这是关注名单和按因子出的票，用来盯盘。历史成员表是另一套只读花名册，不在这里展览。</p>
         <div class="tape-markets" id="tape-markets" role="list" aria-label="市场"></div>
         <div class="tape-sentiment" id="tape-sentiment" aria-label="舆情"></div>
-        <div class="tape-watchlist" id="tape-watchlist" aria-label="选股宇宙"><div class="tape-empty">行情拉取中，真K线第一次会慢一些。</div></div>
+        <div class="tape-watchlist" id="tape-watchlist" aria-label="关注名单"><div class="tape-empty">行情拉取中，真K线第一次会慢一些。</div></div>
         <div class="tape-movers" id="tape-movers" aria-label="热点"></div>
-      </article>
-
-      <article class="module mod-mining" id="mod-mining-universe">
-        <div class="module-head">
-          <h2>挖因子宇宙</h2>
-          <span class="universe-kicker">宽样本 · 只读</span>
-          <span class="draft">草案</span>
-        </div>
-        <p class="module-note">这是挖因子用的宽样本股票池，按日历上的那一天点名。和上面的选股宇宙分开：这里不能加入关注、不能出票、也不能拿来比谁赢。缺 K 线就写缺口，不编。本页 RSI 只指相对强弱指标。</p>
-        <dl class="mining-meta">
-          <div>
-            <dt>时点</dt>
-            <dd id="mining-as-of">—</dd>
-          </div>
-          <div>
-            <dt>成员</dt>
-            <dd id="mining-n">—</dd>
-          </div>
-        </dl>
-        <p class="mining-relation" id="mining-relation">宽样本只给挖因子用。策略选股不再锁在关注名单里：本机有日线的名字都可以被它自己挑。没有日线的就不能挑。BTC 现货、美股期货不进这一池。</p>
-        <div class="mining-channels" id="mining-channels" role="group" aria-label="历史分档摘要">
-          <div class="tape-empty">分档摘要未到。不猜档。</div>
-        </div>
-        <div class="mining-gaps" id="mining-gaps" aria-label="缺口摘要">股票池还没到。没有已存名单就不编成员。</div>
-        <div class="mining-toolbar">
-          <label class="sr-only" for="mining-filter">按代码筛选成员</label>
-          <input id="mining-filter" type="search" placeholder="按代码筛选" autocomplete="off" spellcheck="false" />
-        </div>
-        <div class="mining-members" id="mining-members" aria-label="宽样本成员">
-          <div class="tape-empty" id="mining-empty">股票池还没到。没有已存名单就不编成员。</div>
-        </div>
       </article>
 
       <article class="module mod-paper">
@@ -4705,6 +4860,7 @@
           </div>
           <button type="button" id="pulse-self-improve" aria-haspopup="dialog" aria-controls="self-improve-dialog" aria-label="唤醒递归自我改进，不会打开主网" title="唤醒不会打开主网">唤醒递归自我改进</button>
           <button type="button" id="pulse-quote-stream" aria-pressed="false" aria-label="只订关注名单，写入短缓存，不会改研究档案，不会打开主网" title="只订关注名单，写入短缓存，不会改研究档案，不会打开主网">实时行情</button>
+          <button type="button" id="pulse-membership" aria-label="只读问历史成员覆盖，不会开主网，不会拉全量，不会改停机和限额" title="只读问历史成员覆盖，不会开主网，不会拉全量，不会改停机和限额">成员表</button>
         </div>
         <div id="pulse-goal" class="pulse-goal" hidden data-state="" data-replay-pick="" aria-live="polite" aria-label="本会话目标 · 准许只开本会话长跑，不会打开主网">
           <div class="pulse-goal-main">
@@ -4754,6 +4910,29 @@
         </form>
       </div>
     </section>
+  </div>
+
+  <div class="dialog-root" id="dust-import-sheet" hidden aria-hidden="true">
+    <div class="dialog glass sheet-dialog" role="dialog" aria-modal="true" aria-labelledby="dust-import-title">
+      <h3 id="dust-import-title">导入语句</h3>
+      <p class="muted">粘贴公式、已发表摘要或本地笔记。能认出来先当草稿；目录外或引擎不会算的只报备，不赛马。</p>
+      <label class="sheet-field" for="dust-import-text">语句或代码
+        <textarea id="dust-import-text" rows="6"></textarea>
+      </label>
+      <div class="dust-sleeves" id="dust-import-sleeves" role="group" aria-label="资产线">
+        <button type="button" class="btn-ghost" data-dust-sleeve="crypto_spot" aria-pressed="false">BTC 现货</button>
+        <button type="button" class="btn-ghost" data-dust-sleeve="us_equity" aria-pressed="false">美股</button>
+        <button type="button" class="btn-ghost" data-dust-sleeve="us_future" aria-pressed="false">美股期货</button>
+      </div>
+      <label class="sheet-field" for="dust-import-source">已发表来源（可选，只作注记）
+        <input id="dust-import-source" autocomplete="off" />
+      </label>
+      <div class="dust-row-actions">
+        <button type="button" class="btn-ghost" id="dust-import-submit">放入尘埃云</button>
+        <button type="button" class="btn-ghost" id="dust-import-cancel">取消</button>
+      </div>
+      <p class="muted" id="dust-import-note"></p>
+    </div>
   </div>
 
   <div class="dialog-root" id="asteroid-dialog" hidden aria-hidden="true">
@@ -4827,7 +5006,7 @@
         <div id="backtest-benchmarks" class="backtest-benchmarks" hidden></div>
         <div class="backtest-legend" hidden>
           <span class="is-self"><i aria-hidden="true"></i>这颗</span>
-          <span class="is-base"><i aria-hidden="true"></i>RSI(14)</span>
+          <span class="is-base vs-incumbent"><i aria-hidden="true"></i>对照：现任冠军</span>
           <span class="is-hold"><i aria-hidden="true"></i>买入持有</span>
           <span class="is-cash"><i aria-hidden="true"></i>现金</span>
         </div>
@@ -5037,10 +5216,21 @@
       <div class="muted" data-gaps>缺口会写明缺什么，不编造舆情或真金。</div>
     </div>
   </template>
+  <template id="fact-membership-tpl">
+    <div class="fact-card glass" id="fact-membership" data-kind="membership">
+      <div class="fact-kicker">历史成员表</div>
+      <div id="membership-as-of">—</div>
+      <div id="membership-n">—</div>
+      <div id="membership-coverage">—</div>
+      <div id="membership-gaps">—</div>
+      <p class="fact-note">不能加入关注，不能出票，不能拿来比谁赢。</p>
+    </div>
+  </template>
 
   <script>
     const API = "";
     const MODE_KEY = "pulsar.ui.mode";
+    const VIEW_KEY = "pulsar.ui.view";
     const CURRENCY_KEY = "pulsar.ui.currency";
     const ASTEROID_KEY = "pulsar.ui.asteroid";
     const SESSION_KEY = "pulsar.ui.sessions";
@@ -5096,6 +5286,14 @@
       list_catalog: "因子目录",
       propose_horse: "报备新马",
       grant_horse: "准许新马",
+      dust_cloud: "尘埃云",
+      compose_dust: "一句话生成",
+      fetch_dust_link: "贴链接取摘要",
+      complete_dust: "补齐摘要",
+      permit_dust: "准许进目录",
+      request_dust_promote: "升为小行星",
+      confirm_dust_promote: "确认升为小行星",
+      cancel_dust_promote: "取消升为小行星",
       run_family_season: "族内赛季",
       replay_frozen_execution: "从冻结时点重放",
       advance_second_sandbox: "第二沙箱推进",
@@ -5140,9 +5338,7 @@
     let currentMode = "pulse";
     let currentCurrency = "USD";
     let lastOverview = null;
-    let lastUniverse = null;
-    let miningFilter = "";
-    let miningChannel = "all";
+    let membershipAskIx = 0;
     let selfImproveStage = null;
     let selfImprovePoll = 0;
     const expandedFactors = new Set();
@@ -5627,9 +5823,13 @@
       { id: "cash", label: "现金", cls: "is-cash" },
     ];
     function incumbentLabel(m) {
+      const sleeveId = m && (m.sleeve_id || (m.sleeve && m.sleeve.id));
+      const incs = ((lastOverview || {}).incumbents) || [];
+      const hit = incs.find((row) => row && row.sleeve === sleeveId);
+      if (hit && hit.label && hit.label !== "—") return hit.label;
       const pack = (m && m.benchmarks && typeof m.benchmarks === "object") ? m.benchmarks : {};
       const inc = pack.incumbent || pack.rsi14 || {};
-      return inc.label || m.incumbent_label || "现任冠军";
+      return inc.label || (m && m.incumbent_label) || "现任冠军";
     }
     function sharpeBasisNote(m) {
       const note = m && (m.annualization || m.annualization_note || m.sharpe_note);
@@ -5686,10 +5886,10 @@
       const reasons = (bt.reasons || m.reasons || []).slice(0, 3);
       const who = incumbentLabel(m);
       if (reasons.includes("baseline_reference") || reasons.includes("champion_reference")) {
-        return "这是 " + who + " 对照。未打开主网，不是模拟实盘成交。";
+        return "对照：" + who + "。未打开主网，不是模拟实盘成交。";
       }
       const why = reasons.map((r) => BACKTEST_REASON_ZH[r] || r).filter(Boolean).join("；");
-      const gate = bt.passed === true ? ("对照 " + who + "，赢过现在最好的。") : bt.passed === false ? ("对照 " + who + "，没赢过。") : "";
+      const gate = bt.passed === true ? ("对照：" + who + "，赢过现在最好的。") : bt.passed === false ? ("对照：" + who + "，没赢过。") : "";
       const extra = (bt.passed === false && why) ? why + "。" : "";
       return (gate + extra + "未打开主网，不是模拟实盘成交。").trim();
     }
@@ -5781,7 +5981,7 @@
         ? `<line class="curve-unity" x1="0" y1="${yOf(1).toFixed(1)}" x2="${w}" y2="${yOf(1).toFixed(1)}"></line>`
         : "";
       const lines = series.map((row) => `<polyline class="${row.cls}" points="${toPts(row.nums)}"></polyline>`).join("");
-      return `<svg class="backtest-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="回测净权益，对照 ${esc(yard || pack.label || "现任冠军")}、买入持有和现金">
+      return `<svg class="backtest-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="回测净权益，对照：${esc(yard || pack.label || "现任冠军")}、买入持有和现金">
         ${fill}${unity}${lines}
       </svg>`;
     }
@@ -5885,7 +6085,7 @@
       if (legend) {
         legend.hidden = !hasChart;
         const legendBase = legend.querySelector(".is-base");
-        if (legendBase) legendBase.innerHTML = `<i aria-hidden="true"></i>${esc(filled ? incumbentLabel(m) : "现任冠军")}`;
+        if (legendBase) legendBase.innerHTML = `<i aria-hidden="true"></i>${esc("对照：" + (filled ? incumbentLabel(m) : "现任冠军"))}`;
       }
       const nav = firstNum([m.initial_nav, m.start_nav, m.nav0, bt.initial_nav]);
       const navTxt = fmt(nav == null ? 1 : nav, 2);
@@ -6614,9 +6814,6 @@
       document.getElementById("asteroids-body").innerHTML = note + `<div class="asteroid-belt">${cards}</div>`;
       markOpenAsteroid(asteroidSheetId);
     }
-    function factorKey(r) {
-      return String(r.factor_id || "") + "|" + String(r.sleeve_id || r.market_id || "");
-    }
     function modeLabel(acct) {
       if (!acct) return "模拟实盘";
       return MODE_ZH[acct.mode] || acct.mode || "模拟实盘";
@@ -6730,8 +6927,8 @@
           ? `<div role="list">${groups.map(factorPickRow).join("")}</div>`
           : `<div class="tape-empty">还没有按因子选出的票。</div>`;
         const add = `<form class="tape-add" data-sleeve="${esc(sleeve.id)}">
-          <label class="sr-only" for="tape-add-${esc(sleeve.id)}">加入选股宇宙</label>
-          <input id="tape-add-${esc(sleeve.id)}" name="symbol" autocomplete="off" spellcheck="false" aria-label="${esc(sleeve.label)} 加入选股宇宙" />
+          <label class="sr-only" for="tape-add-${esc(sleeve.id)}">加入关注</label>
+          <input id="tape-add-${esc(sleeve.id)}" name="symbol" autocomplete="off" spellcheck="false" aria-label="${esc(sleeve.label)} 加入关注" />
           <button type="submit" class="btn-ghost">加入</button>
         </form>`;
         return `<div class="tape-group" data-sleeve="${esc(sleeve.id)}"><span class="dot" aria-hidden="true"></span>${esc(sleeve.label)} · 关注${draft}${tag}</div>${watchRows}<div class="tape-group" data-sleeve="${esc(sleeve.id)}">${esc(sleeve.label)} · 按因子出票</div>${picks}${add}`;
@@ -6777,132 +6974,6 @@
         </div>`;
       }).join("");
       el.innerHTML = `<div class="tape-group">舆情 · 笔记，不是因子</div><div class="tape-sentiment-row" role="list">${chips}</div>`;
-    }
-    const MINING_CHANNEL_ZH = {
-      five_year: "五年",
-      short_paper: "隔离纸面",
-      observe: "观察",
-      exclude: "排除",
-      no_local_tape: "本机无日线",
-      tws_gap: "退市缺口",
-      tws_qualify_abandoned: "TWS 资格已废弃",
-      tws_history_unavailable: "TWS 历史不可用",
-      tws_wrong_contract: "TWS 合同不对",
-    };
-    function miningChannelZh(key) {
-      return MINING_CHANNEL_ZH[key] || key || "未分档";
-    }
-    function paintMiningUniverse(board) {
-      lastUniverse = board || lastUniverse;
-      const asOfEl = document.getElementById("mining-as-of");
-      const nEl = document.getElementById("mining-n");
-      const relEl = document.getElementById("mining-relation");
-      const chEl = document.getElementById("mining-channels");
-      const gapEl = document.getElementById("mining-gaps");
-      if (!asOfEl || !nEl || !chEl || !gapEl) return;
-      if (!lastUniverse || !lastUniverse.mining) {
-        asOfEl.textContent = "—";
-        nEl.textContent = "—";
-        chEl.innerHTML = `<div class="tape-empty">分档摘要未到。不猜档。</div>`;
-        gapEl.textContent = "股票池还没到。没有已存名单就不编成员。";
-        paintMiningMembers(null);
-        return;
-      }
-      const mining = lastUniverse.mining;
-      asOfEl.textContent = mining.as_of || lastUniverse.as_of || "—";
-      if (mining.n != null) {
-        const limit = Number(mining.display_limit || 200);
-        const shown = Math.min(limit, Number(mining.n));
-        nEl.textContent = Number(mining.n) > shown
-          ? `${mining.n}（展示 ${shown}）`
-          : String(mining.n);
-      } else {
-        nEl.textContent = "—";
-      }
-      if (relEl) {
-        relEl.textContent = (mining.note || "")
-          + " 策略选股不再锁在关注名单里：本机有日线的名字都可以被它自己挑。这一池几千只仍只给挖因子估计用，不能自动晋级。没有日线的就不能挑。BTC 现货、美股期货不进这一池。";
-      }
-      const channels = mining.channels || {};
-      const keys = ["five_year", "short_paper", "observe", "exclude", "no_local_tape", "tws_gap", "tws_qualify_abandoned", "tws_history_unavailable", "tws_wrong_contract"]
-        .filter((key) => Number(channels[key] || 0) > 0 || ["five_year", "short_paper", "observe", "exclude"].includes(key));
-      const hasBins = Object.keys(channels).length > 0;
-      if (!hasBins) {
-        chEl.innerHTML = `<div class="tape-empty">分档摘要未到。不猜档。</div>`;
-      } else {
-        const allN = Number(mining.n || 0);
-        const btns = [`<button type="button" class="mining-channel" data-channel="all" aria-pressed="${miningChannel === "all" ? "true" : "false"}">全部 <b>${allN}</b></button>`]
-          .concat(keys.map((key) => {
-            const n = Number(channels[key] || 0);
-            const on = miningChannel === key ? "true" : "false";
-            return `<button type="button" class="mining-channel" data-channel="${esc(key)}" aria-pressed="${on}">${esc(miningChannelZh(key))} <b>${n}</b></button>`;
-          }));
-        chEl.innerHTML = btns.join("");
-      }
-      const gapsN = Number((lastUniverse.gaps && lastUniverse.gaps.n) || 0);
-      const failN = Number((lastUniverse.backfill_failed && lastUniverse.backfill_failed.n) || 0);
-      const incomplete = lastUniverse.incomplete || {};
-      if (!gapsN && !failN) {
-        gapEl.innerHTML = `<p>没有记下的退市缺口或回补失败。</p><p>${esc(incomplete.note || "")}</p>`;
-      } else {
-        gapEl.innerHTML = `<p>退市缺口 ${gapsN} · 退市后历史不全，名字还留在档案里，不编 K 线。</p>
-          <p><span class="is-fail">回补失败 ${failN}</span> · 没拉到日线，这一时点先空着。</p>
-          <p>${esc(incomplete.note || "")}</p>`;
-      }
-      paintMiningMembers(lastUniverse);
-    }
-    function paintMiningMembers(board) {
-      const el = document.getElementById("mining-members");
-      if (!el) return;
-      const mining = board && board.mining;
-      const members = (mining && mining.members) || [];
-      if (!mining) {
-        el.innerHTML = `<div class="tape-empty" id="mining-empty">股票池还没到。没有已存名单就不编成员。</div>`;
-        return;
-      }
-      if (!members.length) {
-        el.innerHTML = `<div class="tape-empty" id="mining-empty">这一天没有成员。不编名单。</div>`;
-        return;
-      }
-      const q = (miningFilter || "").trim().toUpperCase();
-      const filtered = members.filter((row) => {
-        const symbol = String(row.symbol || "").toUpperCase();
-        const channel = String(row.history_channel || "");
-        if (q && !symbol.includes(q)) return false;
-        if (miningChannel !== "all" && channel !== miningChannel) return false;
-        return true;
-      });
-      if (!filtered.length) {
-        el.innerHTML = `<div class="tape-empty" id="mining-empty">没有匹配的代码。</div>`;
-        return;
-      }
-      const limit = Math.max(0, Number(mining.display_limit || 200));
-      const shown = filtered.slice(0, limit);
-      const note = filtered.length > shown.length
-        ? `<div class="tape-empty" id="mining-display-cap">名单一共 ${filtered.length} 个，这里只画出前 ${shown.length} 个按钮。真正的挖因子名单没有缩小。</div>`
-        : "";
-      el.innerHTML = note + shown.map((row) => {
-        const symbol = String(row.symbol || "");
-        const channel = String(row.history_channel || "");
-        const listed = row.listed_from ? `上市 ${row.listed_from}` : "";
-        const delisted = row.delisted_at ? `退市 ${row.delisted_at}` : "";
-        const status = String(row.tws_history || "");
-        const gap = status === "gap"
-          ? "TWS 历史不全，不编 K 线。"
-          : (status === "tws_wrong_contract"
-            ? "TWS 合同不对，不用来回补。"
-            : (status === "tws_history_unavailable"
-              ? "TWS 历史不可用，不把 PINK 当成纳斯达克历史。"
-              : (status === "tws_qualify_abandoned"
-                ? "TWS 资格已废弃，不再反复 qualify。"
-                : "")));
-        const detail = [listed, delisted, gap].filter(Boolean).join(" · ") || "没有更多档案句。";
-        return `<button type="button" class="mining-row" data-symbol="${esc(symbol)}" data-channel="${esc(channel)}" aria-expanded="false">
-          <span class="mining-sym">${esc(symbol)}</span>
-          <span class="mining-chan">${esc(miningChannelZh(channel))}</span>
-        </button>
-        <p class="mining-detail" hidden>${esc(detail)}</p>`;
-      }).join("");
     }
     function watchlistFor(ov, sleeve) {
       const tapeRows = ov && ov.tape && Array.isArray(ov.tape.watchlist)
@@ -7049,23 +7120,125 @@
       if (mode === "spinning") pulseSlot.appendChild(agentEl);
       else stageEl.appendChild(agentEl);
     }
+    function readView() {
+      const q = new URLSearchParams(location.search).get("view");
+      if (q === "datawarehouse" || q === "board") return q;
+      const stored = localStorage.getItem(VIEW_KEY);
+      if (stored === "datawarehouse" || stored === "board") return stored;
+      return "board";
+    }
+    function syncWarehouseShell() {
+      const pageOpen = htmlEl.dataset.view === "datawarehouse" && currentMode === "spinning";
+      const hideBoard = currentMode !== "spinning" || pageOpen;
+      boardEl.hidden = hideBoard;
+      boardEl.toggleAttribute("inert", hideBoard);
+      boardEl.setAttribute("aria-hidden", String(hideBoard));
+      const page = document.getElementById("page-datawarehouse");
+      if (page) page.hidden = !pageOpen;
+      const entry = document.getElementById("chrome-datawarehouse");
+      if (entry) entry.setAttribute("aria-pressed", String(pageOpen));
+    }
+    function dashText(value) {
+      return value == null || value === "" ? "—" : String(value);
+    }
+    function paintGapList(sleeveId, packed) {
+      const list = document.getElementById("dw-gaps-list-" + sleeveId);
+      const rows = (packed && packed.rows) || [];
+      if (list) {
+        if (!rows.length) {
+          list.innerHTML = '<li class="dw-gap-empty">最近没有记下的缺口。</li>';
+        } else {
+          list.innerHTML = rows.map((row) => {
+            const sym = esc(row.symbol || "—");
+            const why = esc(row.why || "—");
+            const when = esc(String(row.as_of || "—").slice(0, 10));
+            return `<li class="dw-gap-row"><span class="dw-gap-sym">${sym}</span><span class="dw-gap-why">${why}</span><span class="dw-gap-when">${when}</span></li>`;
+          }).join("");
+        }
+      }
+      const chips = document.getElementById("dw-overlay-" + sleeveId);
+      if (!chips) return;
+      const states = ((packed && packed.overlay) || []).filter((row) => row && row.n);
+      chips.innerHTML = states.map((row) => {
+        const state = esc(row.state || "");
+        return `<span class="dw-overlay-state" data-state="${state}">${state} ${esc(row.n)}</span>`;
+      }).join("");
+    }
+    function paintDatawarehouse(data) {
+      const sleeves = (data && data.sleeves) || [];
+      sleeves.forEach((row) => {
+        const id = row.sleeve_id;
+        const member = row.membership || {};
+        const coverage = row.coverage || {};
+        const asOf = document.getElementById("dw-as-of-" + id);
+        const count = document.getElementById("dw-n-" + id);
+        const note = document.getElementById("dw-member-note-" + id);
+        const covered = document.getElementById("dw-covered-" + id);
+        const last = document.getElementById("dw-last-" + id);
+        if (asOf) asOf.textContent = dashText(member.as_of);
+        if (count) count.textContent = dashText(member.n);
+        if (note) {
+          const missing = member.has_table === false;
+          note.hidden = !missing;
+          note.textContent = missing
+            ? ("还没有历史成员表。研究主品种是 " + (member.primary || "—") + "。")
+            : "";
+        }
+        if (covered) covered.textContent = dashText(coverage.covered_n);
+        if (last) last.textContent = dashText(coverage.last_as_of);
+        paintGapList(id, row.gaps || {});
+      });
+      const side = document.getElementById("dw-side-summary");
+      if (side) side.textContent = dashText((data && data.side && data.side.summary) || "—");
+    }
+    let warehouseToken = 0;
+    async function loadDatawarehouse() {
+      const token = ++warehouseToken;
+      let data = null;
+      try {
+        const res = await fetch(API + "/v1/datawarehouse?limit=8");
+        data = await res.json();
+      } catch (err) {
+        data = null;
+      }
+      if (token !== warehouseToken || htmlEl.dataset.view !== "datawarehouse") return;
+      paintDatawarehouse(data);
+    }
+    function applyView(view, persistUrl) {
+      const next = view === "datawarehouse" ? "datawarehouse" : "board";
+      if (next === "datawarehouse" && currentMode !== "spinning") applyMode("spinning", false);
+      htmlEl.dataset.view = currentMode === "spinning" ? next : "board";
+      localStorage.setItem(VIEW_KEY, htmlEl.dataset.view);
+      syncWarehouseShell();
+      if (htmlEl.dataset.view === "datawarehouse") {
+        loadDatawarehouse();
+        if (persistUrl) {
+          const close = document.getElementById("datawarehouse-close");
+          if (close) close.focus();
+        }
+      }
+      if (persistUrl) {
+        const url = new URL(location.href);
+        url.searchParams.set("mode", currentMode);
+        if (htmlEl.dataset.view === "datawarehouse") url.searchParams.set("view", "datawarehouse");
+        else url.searchParams.delete("view");
+        history.replaceState(null, "", url);
+      }
+    }
     function applyMode(mode, persistUrl) {
       currentMode = mode;
       htmlEl.dataset.mode = mode;
       placeAgent(mode);
-      boardEl.hidden = mode === "pulse";
-      boardEl.toggleAttribute("inert", mode === "pulse");
-      boardEl.setAttribute("aria-hidden", String(mode === "pulse"));
+      if (mode === "pulse") {
+        htmlEl.dataset.view = "board";
+        localStorage.setItem(VIEW_KEY, "board");
+      }
+      syncWarehouseShell();
       localStorage.setItem(MODE_KEY, mode);
       syncModeButtons();
       requestAnimationFrame(syncChromeOffset);
       if (mode === "spinning") {
         if (lastOverview) renderSpinning(lastOverview);
-        fetch(API + "/v1/universe?sleeve_id=us_equity").then((r) => r.json()).then((board) => {
-          if (!board || board.kind !== "universe_display") return;
-          lastUniverse = board;
-          paintMiningUniverse(board);
-        }).catch(() => {});
       }
       if (mode === "spinning" && pendingAsteroidSheet) {
         const id = pendingAsteroidSheet;
@@ -7075,6 +7248,7 @@
       if (persistUrl) {
         const url = new URL(location.href);
         url.searchParams.set("mode", mode);
+        if (htmlEl.dataset.view !== "datawarehouse") url.searchParams.delete("view");
         history.replaceState(null, "", url);
       }
     }
@@ -7264,6 +7438,20 @@
     }
     function factCard(tool, data) {
       if (!data || !tool) return "";
+      if (tool === "membership_as_of" || tool === "tape_coverage" || tool === "gaps_tail") {
+        const asOf = data.as_of != null && data.as_of !== "" ? String(data.as_of) : "—";
+        const n = data.n != null && data.n !== "" ? String(data.n) : "—";
+        const coverage = data.coverage && data.coverage !== "—" ? String(data.coverage) : "—";
+        const gaps = data.gaps && data.gaps !== "—" ? String(data.gaps) : "—";
+        return `<div class="fact-card glass" id="fact-membership" data-kind="membership">
+          <div class="fact-kicker">历史成员表</div>
+          <div id="membership-as-of">研究时点 ${esc(asOf)}</div>
+          <div id="membership-n">${esc(n)}</div>
+          <div id="membership-coverage">${esc(coverage)}</div>
+          <div id="membership-gaps">${esc(gaps)}</div>
+          <p class="fact-note">不能加入关注，不能出票，不能拿来比谁赢。</p>
+        </div>`;
+      }
       if (tool === "start_research") {
         const row = Array.isArray(data) ? data[0] : data;
         const d = (row && row.detail) || {};
@@ -7307,11 +7495,57 @@
         return `<div class="fact-card glass">
           <div class="fact-kicker">回测</div>
           <div class="fact-row">${esc(head || "这颗")}</div>
-          <div class="fact-row">${m.passed || bt.passed ? "对照 " + esc(incumbentLabel(m)) + "，赢过现在最好的" : "对照 " + esc(incumbentLabel(m)) + "，没赢过"}${m.total_return != null ? " · " + fmtFracPct(m.total_return) : ""}${m.buy_hold_return != null ? " · 买入持有 " + fmtFracPct(m.buy_hold_return) : ""}${excess != null ? " · 超额 Sharpe " + fmt(excess, 3) : ""}</div>
+          <div class="fact-row vs-incumbent">${m.passed || bt.passed ? "对照：" + esc(incumbentLabel(m)) + "，赢过现在最好的" : "对照：" + esc(incumbentLabel(m)) + "，没赢过"}${m.total_return != null ? " · " + fmtFracPct(m.total_return) : ""}${m.buy_hold_return != null ? " · 买入持有 " + fmtFracPct(m.buy_hold_return) : ""}${excess != null ? " · 超额 Sharpe " + fmt(excess, 3) : ""}</div>
           <div class="muted">没有记模拟成交。不打开主网。</div>
         </div>`;
       }
+      if (tool === "compose_dust" || tool === "fetch_dust_link" || tool === "complete_dust" || tool === "permit_dust" || tool === "dust_cloud") {
+        return dustFactCard(data);
+      }
+      if (tool === "request_dust_promote" || tool === "confirm_dust_promote" || tool === "cancel_dust_promote") {
+        return dustPromoteCard(data);
+      }
       return "";
+    }
+    function dustFactCard(data) {
+      const dust = (data && (data.dust || data.horse)) || {};
+      const failed = data && (data.reason === "fetch_failed" || data.fetch === "failed" || dust.state === "fetch_failed" || data.reason === "need_summary");
+      if (failed) {
+        const id = esc(dust.id || "");
+        return `<div class="fact-card glass" id="fact-dust-fetch-failed" data-fetch="failed">
+          <div class="fact-kicker">摘要失败</div>
+          <div class="fact-row">没取到正文。先补齐摘要，才能准许进目录。</div>
+          <label class="sheet-field">补齐摘要<textarea data-dust-fill="${id}" rows="3"></textarea></label>
+          <div class="dust-row-actions">
+            <button type="button" class="btn-ghost" data-dust-complete="${id}">补齐摘要</button>
+            <button type="button" class="btn-ghost" disabled title="先补齐摘要">准许进目录</button>
+          </div>
+        </div>`;
+      }
+      const id = esc(dust.id || "");
+      const permit = dust.can_permit ? `<button type="button" class="btn-ghost" data-dust-permit="${id}">准许进目录</button>` : "";
+      return `<div class="fact-card glass" id="fact-dust-report">
+        <div class="fact-kicker">尘埃云</div>
+        <div class="fact-row">${esc(dust.name || "—")} · ${esc(dust.state_zh || "—")} · ${dust.computable ? "会算" : "引擎不会算，不赛马"}</div>
+        ${dust.vs ? `<p class="vs-incumbent">${esc(dust.vs)}</p>` : ""}
+        <div class="dust-row-actions">${permit}</div>
+      </div>`;
+    }
+    function dustPromoteCard(data) {
+      const dust = (data && data.dust) || {};
+      const id = esc(dust.id || "");
+      const pending = dust.state === "promote_pending";
+      const actions = pending
+        ? `<div class="dust-row-actions">
+            <button type="button" class="btn-ghost" data-dust-confirm="${id}">确认升为小行星</button>
+            <button type="button" class="btn-ghost" data-dust-cancel="${id}">取消</button>
+          </div>`
+        : "";
+      return `<div class="fact-card glass" id="fact-dust-promote">
+        <div class="fact-kicker">升为小行星</div>
+        <div class="fact-row">${esc(dust.name || "—")} · ${esc(dust.state_zh || data.note || "—")}</div>
+        ${actions}
+      </div>`;
     }
     function selfImproveStepDetail(row) {
       if (!row) return "";
@@ -8855,47 +9089,71 @@
       return `<div class="muted" style="margin-top:8px">关注${tag}</div>${rows}`;
     }
 
-    function factorRowHtml(r, catalog, evals) {
-      const sl = sleeveOf(r, catalog);
-      const key = factorKey(r);
-      const open = expandedFactors.has(key);
-      const state = r.state || (r.passed === false ? "rejected" : r.passed ? "paper" : "candidate");
-      const p = r.params || {};
-      const ev = (evals || []).find((e) => e.factor_id === r.factor_id && (!r.sleeve_id || e.sleeve_id === r.sleeve_id));
-      const m = ev ? parseMetrics(ev.metrics) : {};
-      const period = p.period || p.rsi_period;
-      const detailBits = [];
-      if (period) detailBits.push("RSI(" + esc(period) + ")");
-      if (p.oversold != null) detailBits.push("超卖 " + esc(p.oversold));
-      if (p.overbought != null) detailBits.push("超买 " + esc(p.overbought));
-      if (m.rsi_last != null || m.rsi != null) detailBits.push("RSI " + fmt(m.rsi_last ?? m.rsi, 1));
-      if (m.sharpe != null) detailBits.push("Sharpe " + fmt(m.sharpe, 2));
-      const reason = r.reason || r.gate || r.gate_reason || (ev && (ev.reason || ev.gate));
-      const spec = factorCatalogMap()[r.factor_id] || {};
-      const formula = r.formula || spec.formula || "";
-      const pyRow = {
-        python: r.python || spec.python || "",
-        python_ptrade: r.python_ptrade || spec.python_ptrade || "",
-        python_qmt: r.python_qmt || spec.python_qmt || "",
-      };
-      return `<div class="expand-item">
-        <button type="button" class="factor-row" data-factor-key="${esc(key)}" aria-expanded="${open}">
-          <span class="factor-name">${esc(factorLabel(r))}</span>
-          <span class="factor-market">${esc(sl ? sl.label : "待分资产线")}</span>
-          <span class="state-chip ${stateClass(state)}">${esc(STATE_ZH[state] || state)}</span>
+    function dustChipClass(state) {
+      if (state === "fetch_failed" || state === "not_computable") return "rejected";
+      if (state === "in_catalog" || state === "compared" || state === "promoted") return "paper";
+      if (state === "promote_pending" || state === "awaiting_permit") return "candidate";
+      return "other";
+    }
+    function sleeveLabelOf(id, catalog) {
+      const hit = (catalog || []).find((row) => row.id === id);
+      return hit ? hit.label : (id || "—");
+    }
+    function paintDustHeader(ov) {
+      const rows = (ov && ov.incumbents) || ((ov && ov.dust && ov.dust.incumbents) || []);
+      ["crypto_spot", "us_equity", "us_future"].forEach((id) => {
+        const el = document.getElementById("incumbent-" + id);
+        if (!el) return;
+        const row = rows.find((item) => item && item.sleeve === id) || {};
+        const sleeve = row.sleeve_label || sleeveLabelOf(id, sleeveCatalog(ov));
+        const name = row.label || "—";
+        const score = row.score_line || "— · 尚未登记";
+        el.innerHTML = `${esc(name)} · <span class="dust-sleeve">${esc(sleeve)}</span> · <span class="dust-score">${esc(score)}</span>`;
+      });
+    }
+    function dustRowHtml(row, catalog) {
+      const id = String(row.id || "");
+      const open = expandedFactors.has(id);
+      const state = row.state || "draft";
+      const pending = state === "promote_pending";
+      const failed = state === "fetch_failed";
+      const sleeve = sleeveLabelOf(row.sleeve, catalog);
+      const formula = row.formula_text || row.body || "";
+      const permit = row.can_permit
+        ? `<button type="button" class="btn-ghost" data-dust-permit="${esc(id)}">准许进目录</button>`
+        : "";
+      const promote = row.can_promote
+        ? `<button type="button" class="btn-ghost" id="dust-promote-${esc(id)}">升为小行星</button>`
+        : "";
+      const blocked = failed
+        ? `<button type="button" class="btn-ghost" disabled title="先补齐摘要">准许进目录</button>`
+        : "";
+      const fill = failed
+        ? `<label class="sheet-field">补齐摘要<textarea data-dust-fill="${esc(id)}" rows="3"></textarea></label>
+           <button type="button" class="btn-ghost" data-dust-complete="${esc(id)}">补齐摘要</button>`
+        : "";
+      const confirm = `<div id="dust-promote-confirm-${esc(id)}" class="dust-confirm" role="dialog" aria-label="确认升为小行星" ${pending ? "" : "hidden"}>
+          <p>确认把「${esc(row.name || "未命名")}」升为小行星？还不会进回测。</p>
+          <div class="dust-row-actions">
+            <button type="button" class="btn-ghost" data-dust-confirm="${esc(id)}">确认升为小行星</button>
+            <button type="button" class="btn-ghost" data-dust-cancel="${esc(id)}">取消</button>
+          </div>
+        </div>`;
+      return `<div class="expand-item dust-row" data-dust-id="${esc(id)}" data-state="${esc(row.state_zh || state)}" ${failed ? 'data-fetch="failed"' : ""}>
+        <button type="button" class="factor-row" data-dust-key="${esc(id)}" aria-expanded="${open}">
+          <span class="factor-name">${esc(row.name || "未命名")}</span>
+          <span class="factor-market">${esc(sleeve)}</span>
+          <span class="state-chip ${dustChipClass(state)}">${esc(row.state_zh || state)}</span>
         </button>
+        ${row.vs ? `<p class="vs-incumbent">${esc(row.vs)}</p>` : ""}
+        <div class="dust-row-actions">${fill}${permit}${blocked}${promote}</div>
+        ${confirm}
         <div class="factor-detail" ${open ? "" : "hidden"}>
-          ${detailBits.length ? `<div class="muted">${detailBits.join(" · ")}</div>` : ""}
+          ${row.note ? `<p class="muted">${esc(row.note)}</p>` : ""}
           <div class="factor-block">
             <span class="factor-kicker">公式</span>
-            ${formula ? `<pre class="factor-formula">${esc(formula)}</pre>` : `<p class="muted">还没有还原出公式。</p>`}
+            ${formula ? `<pre class="factor-formula">${esc(formula)}</pre>` : `<p class="muted">还没有公式正文。</p>`}
           </div>
-          <div class="factor-block">
-            <span class="factor-kicker">Python</span>
-            ${pythonBlockMarkup(pyRow)}
-          </div>
-          ${reason ? `<div class="muted">${esc(reason)}</div>` : `<div class="muted">无门控说明。</div>`}
-          <span class="factor-id">${esc(r.factor_id || "")}${r.sleeve_id ? " · " + esc(r.sleeve_id) : ""}</span>
         </div>
       </div>`;
     }
@@ -8905,17 +9163,9 @@
       const catalog = sleeveCatalog(ov);
       const accounts = ov.accounts || [];
       const positions = ov.positions || [];
-      const board = ov.board || [];
-      const mappedBoard = [];
-      const unmappedBoard = [];
-      board.forEach((row) => {
-        if (sleeveOf(row, catalog)) mappedBoard.push(row);
-        else unmappedBoard.push(row);
-      });
-      const evals = ov.evaluations || [];
 
       paintTapeBoard(ov, catalog, accounts);
-      if (lastUniverse) paintMiningUniverse(lastUniverse);
+      paintDustHeader(ov);
 
       const assetCards = catalog.map((sleeve) => {
         const acct = accounts.find((a) => sleeveOf(a, catalog)?.id === sleeve.id)
@@ -8944,10 +9194,10 @@
         : `<div class="total-note">分账合计 · 仅展示，不是交易数字 <strong class="money">${fmtMoney(sum, ov)}</strong>${backend}</div>`;
       document.getElementById("assets-body").innerHTML = sumLine + `<div class="sleeves">${assetCards}</div>`;
 
-      const facHtml = mappedBoard.length
-        ? mappedBoard.slice(0, 16).map((r) => factorRowHtml(r, catalog, evals)).join("")
-        : `<div class="empty">还没有目录研究循环。回到脉冲，问「开始研究」。<br/>
-           <button type="button" class="go-pulse" data-go-pulse>去脉冲 Pulse</button></div>`;
+      const dustRows = (ov.dust && ov.dust.rows) || [];
+      const facHtml = dustRows.length
+        ? dustRows.map((row) => dustRowHtml(row, catalog)).join("")
+        : `<div class="empty">还没有目录草稿。可在此粘贴公式；一句话生成或贴链接，请去脉冲——脉冲会帮你落到尘埃云。</div>`;
       const memories = ov.memories || [];
       const memOpen = expandedExtra.has("memories");
       const memHtml = memories.length
@@ -8971,12 +9221,8 @@
               }).join("")}
             </div>
           </div>`
-        : `<div class="empty">递归自我改进快照未挂到总览。在脉冲问「说明书」或「递归自我改进」。回滚说明书 ≠ 回滚成交。</div>`;
-      const unmappedHtml = unmappedBoard.length
-        ? `<div class="unmapped"><div class="muted">待分资产线 — 晋升行缺少资产线，不能并入任一列。</div>
-           ${unmappedBoard.map((r) => factorRowHtml(r, catalog, evals)).join("")}</div>`
         : "";
-      document.getElementById("factors-body").innerHTML = facHtml + memHtml + harnessHtml + unmappedHtml;
+      document.getElementById("factors-body").innerHTML = facHtml + memHtml + harnessHtml;
       paintSelfImproveStatus(ov);
 
       const rawFills = ov.orders || ov.fills || ((ov.replay && ov.replay.fills) || []);
@@ -9111,13 +9357,6 @@
             lastOverview.tape = tape;
             if (currentMode === "spinning") renderSpinning(lastOverview);
           }).catch(() => {}).finally(() => { tapeBusy = false; });
-        }
-        if (currentMode === "spinning") {
-          fetch(API + "/v1/universe?sleeve_id=us_equity").then((r) => r.json()).then((board) => {
-            if (!board || board.kind !== "universe_display") return;
-            lastUniverse = board;
-            paintMiningUniverse(board);
-          }).catch(() => {});
         }
         if (pendingAsteroidSheet && currentMode === "spinning") {
           const openId = pendingAsteroidSheet;
@@ -9277,29 +9516,6 @@
         paintSessions();
       });
     }
-    const miningRoot = document.getElementById("mod-mining-universe");
-    if (miningRoot) {
-      miningRoot.addEventListener("input", (e) => {
-        if (e.target && e.target.id === "mining-filter") {
-          miningFilter = e.target.value || "";
-          paintMiningMembers(lastUniverse);
-        }
-      });
-      miningRoot.addEventListener("click", (e) => {
-        const ch = e.target.closest(".mining-channel");
-        if (ch) {
-          miningChannel = ch.getAttribute("data-channel") || "all";
-          paintMiningUniverse(lastUniverse);
-          return;
-        }
-        const row = e.target.closest(".mining-row");
-        if (!row) return;
-        const open = row.getAttribute("aria-expanded") === "true";
-        row.setAttribute("aria-expanded", String(!open));
-        const detail = row.nextElementSibling;
-        if (detail && detail.classList.contains("mining-detail")) detail.hidden = open;
-      });
-    }
     document.getElementById("mod-tape").addEventListener("submit", async (e) => {
       const form = e.target.closest(".tape-add");
       if (!form) return;
@@ -9396,6 +9612,8 @@
     });
     document.getElementById("mode-pulse").addEventListener("click", () => setMode("pulse"));
     document.getElementById("mode-spinning").addEventListener("click", () => setMode("spinning"));
+    document.getElementById("chrome-datawarehouse").addEventListener("click", () => applyView("datawarehouse", true));
+    document.getElementById("datawarehouse-close").addEventListener("click", () => applyView("board", true));
     document.getElementById("expand-pulse").addEventListener("click", () => setMode("pulse"));
     document.getElementById("ccy-usd").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -9568,7 +9786,120 @@
     });
     document.getElementById("asteroid-close").addEventListener("click", closeAsteroidSheet);
     asteroidDialog.addEventListener("click", (e) => { if (e.target === asteroidDialog) closeAsteroidSheet(); });
-    boardEl.addEventListener("click", (e) => {
+    let dustSleeve = "";
+    function gotoPulseDust(kind) {
+      const text = kind === "link" ? "贴链接取摘要：" : "一句话生成目录因子：";
+      if (draftEl) {
+        draftEl.value = text;
+        draftEl.focus();
+      }
+      setMode("pulse");
+    }
+    function openDustImport() {
+      const sheet = document.getElementById("dust-import-sheet");
+      if (!sheet) return;
+      sheet.hidden = false;
+      sheet.setAttribute("aria-hidden", "false");
+      const note = document.getElementById("dust-import-note");
+      if (note) note.textContent = "";
+      const box = document.getElementById("dust-import-text");
+      if (box) box.focus();
+    }
+    function closeDustImport() {
+      const sheet = document.getElementById("dust-import-sheet");
+      if (!sheet) return;
+      sheet.hidden = true;
+      sheet.setAttribute("aria-hidden", "true");
+    }
+    async function postDust(path, body) {
+      const res = await fetch(API + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      return res.json().catch(() => ({}));
+    }
+    async function onDustClick(e) {
+      const permit = e.target.closest("[data-dust-permit]");
+      const confirmBtn = e.target.closest("[data-dust-confirm]");
+      const cancelBtn = e.target.closest("[data-dust-cancel]");
+      const completeBtn = e.target.closest("[data-dust-complete]");
+      const promote = e.target.closest("[id^='dust-promote-']");
+      const promoteBtn = promote && promote.id.indexOf("dust-promote-confirm") !== 0 ? promote : null;
+      if (!permit && !confirmBtn && !cancelBtn && !completeBtn && !promoteBtn) return false;
+      e.preventDefault();
+      e.stopPropagation();
+      if (permit) {
+        await postDust("/v1/dust/" + encodeURIComponent(permit.getAttribute("data-dust-permit")) + "/permit");
+      } else if (completeBtn) {
+        const id = completeBtn.getAttribute("data-dust-complete");
+        const card = completeBtn.closest(".fact-card, .dust-row");
+        const box = card ? card.querySelector('[data-dust-fill="' + id + '"]') : null;
+        await postDust("/v1/dust/" + encodeURIComponent(id) + "/complete", { text: box ? box.value : "" });
+      } else if (confirmBtn) {
+        await postDust("/v1/dust/" + encodeURIComponent(confirmBtn.getAttribute("data-dust-confirm")) + "/promote/confirm");
+      } else if (cancelBtn) {
+        await postDust("/v1/dust/" + encodeURIComponent(cancelBtn.getAttribute("data-dust-cancel")) + "/promote/cancel");
+      } else if (promoteBtn) {
+        const id = promoteBtn.id.slice("dust-promote-".length);
+        await postDust("/v1/dust/" + encodeURIComponent(id) + "/promote", { origin: "spinning" });
+      }
+      await refresh();
+      return true;
+    }
+    const dustSheet = document.getElementById("dust-import-sheet");
+    document.getElementById("dust-import").addEventListener("click", openDustImport);
+    document.getElementById("dust-goto-pulse-compose").addEventListener("click", () => gotoPulseDust("compose"));
+    document.getElementById("dust-goto-pulse-link").addEventListener("click", () => gotoPulseDust("link"));
+    document.getElementById("dust-import-cancel").addEventListener("click", closeDustImport);
+    if (dustSheet) dustSheet.addEventListener("click", (e) => { if (e.target === dustSheet) closeDustImport(); });
+    document.getElementById("dust-import-sleeves").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-dust-sleeve]");
+      if (!btn) return;
+      dustSleeve = btn.getAttribute("data-dust-sleeve") || "";
+      document.querySelectorAll("#dust-import-sleeves [data-dust-sleeve]").forEach((el) => {
+        el.setAttribute("aria-pressed", el === btn ? "true" : "false");
+      });
+    });
+    document.getElementById("dust-import-submit").addEventListener("click", async () => {
+      const note = document.getElementById("dust-import-note");
+      const text = document.getElementById("dust-import-text").value;
+      if (!String(text || "").trim()) {
+        if (note) note.textContent = "先贴一句公式或代码。";
+        return;
+      }
+      if (!dustSleeve) {
+        if (note) note.textContent = "先选资产线。";
+        return;
+      }
+      const data = await postDust("/v1/dust/import", {
+        text,
+        sleeve_id: dustSleeve,
+        source: document.getElementById("dust-import-source").value,
+      });
+      if (!data || data.ok === false) {
+        if (note) note.textContent = (data && (data.note || data.reason)) || "没有放进尘埃云。";
+        return;
+      }
+      closeDustImport();
+      document.getElementById("dust-import-text").value = "";
+      await refresh();
+    });
+    logEl.addEventListener("click", async (e) => { await onDustClick(e); });
+    boardEl.addEventListener("click", async (e) => {
+      if (e.target.closest("#dust-import, #dust-goto-pulse-compose, #dust-goto-pulse-link, #dust-import-sheet")) return;
+      if (await onDustClick(e)) return;
+      const dustKey = e.target.closest("[data-dust-key]");
+      if (dustKey) {
+        const key = dustKey.getAttribute("data-dust-key");
+        if (expandedFactors.has(key)) expandedFactors.delete(key);
+        else expandedFactors.add(key);
+        const open = expandedFactors.has(key);
+        dustKey.setAttribute("aria-expanded", String(open));
+        const detail = dustKey.parentElement.querySelector(".factor-detail");
+        if (detail) detail.hidden = !open;
+        return;
+      }
       if (e.target.closest("[data-go-pulse]")) { setMode("pulse"); return; }
       const pinEl = e.target.closest("[data-asteroid-pin]");
       if (pinEl) {
@@ -9580,20 +9911,6 @@
       const planet = e.target.closest("[data-asteroid-open]");
       if (planet) {
         openAsteroidSheet(planet.getAttribute("data-asteroid-open"));
-        return;
-      }
-      const factor = e.target.closest("[data-factor-key]");
-      if (factor) {
-        const key = factor.getAttribute("data-factor-key");
-        if (expandedFactors.has(key)) expandedFactors.delete(key);
-        else expandedFactors.add(key);
-        const open = expandedFactors.has(key);
-        factor.setAttribute("aria-expanded", String(open));
-        const detail = factor.parentElement.querySelector(".factor-detail");
-        if (detail) {
-          detail.hidden = !open;
-          if (open) factor.scrollIntoView({ block: "nearest", inline: "nearest" });
-        }
         return;
       }
       const market = e.target.closest("[data-market-id]");
@@ -9974,6 +10291,23 @@
     document.getElementById("pulse-self-improve").addEventListener("click", openSelfImprove);
     const quoteStreamEl = quoteStreamButton();
     if (quoteStreamEl) quoteStreamEl.addEventListener("click", toggleQuoteStream);
+    const MEMBERSHIP_ASKS = [
+      "美股历史成员，按研究时点 as_of 有多少只？",
+      "本机研究档成员覆盖到哪天？",
+      "美股缺口尾巴最近几条？",
+    ];
+    const membershipEl = document.getElementById("pulse-membership");
+    if (membershipEl) {
+      membershipEl.addEventListener("click", () => {
+        const text = MEMBERSHIP_ASKS[membershipAskIx % MEMBERSHIP_ASKS.length];
+        membershipAskIx += 1;
+        if (draftEl) {
+          draftEl.value = text;
+          draftEl.focus();
+        }
+        document.dispatchEvent(new CustomEvent("pulsar:membership-ask", { detail: { text } }));
+      });
+    }
     if (pulseGoalEl) {
       pulseGoalEl.addEventListener("click", (ev) => {
         const btn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
@@ -10174,6 +10508,7 @@
       if (!selfImproveDialog.hidden) { closeSelfImprove(); return; }
       if (!killDialog.hidden) { closeKill(); return; }
       if (!asteroidDialog.hidden) { closeAsteroidSheet(); return; }
+      if (htmlEl.dataset.view === "datawarehouse") { applyView("board", true); return; }
       const nav = document.getElementById("pulse-sessions");
       if (nav && nav.classList.contains("is-open")) setSessionsOpen(false);
     });
@@ -10196,7 +10531,10 @@
     selectedAsteroidId = readAsteroid();
     if (isDraftAsteroid(selectedAsteroidId)) selectedAsteroidId = "";
     syncCurrencyButtons();
-    applyMode(readMode(), false);
+    const openingView = readView();
+    htmlEl.dataset.view = openingView === "datawarehouse" ? "datawarehouse" : "board";
+    applyMode(openingView === "datawarehouse" ? "spinning" : readMode(), false);
+    applyView(openingView, false);
     restorePulseSession();
     if (window.ResizeObserver) new ResizeObserver(syncChromeOffset).observe(chromeEl);
     window.addEventListener("resize", syncChromeOffset);

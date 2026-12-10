@@ -337,9 +337,13 @@ def test_universe_display_and_api_keep_two_rosters(tmp_path: Path):
     assert bad.status_code == 400
     home = client.get("/")
     assert home.status_code == 200
-    assert 'id="mod-mining-universe"' in home.text
-    assert 'id="mining-as-of"' in home.text
-    assert 'id="mining-members"' in home.text
-    assert "选股宇宙" in home.text
-    assert "挖因子宇宙" in home.text
+    assert 'id="mod-mining-universe"' not in home.text
+    assert 'id="mining-as-of"' not in home.text
+    assert 'id="mining-members"' not in home.text
+    assert "<h2>行情</h2>" in home.text
+    assert 'id="pulse-membership"' in home.text
+    assert 'id="fact-membership"' in home.text
+    assert "选股宇宙" not in home.text
+    assert "挖因子宇宙" not in home.text
+    assert "trial_run" not in home.text
     assert "不能加入关注" in home.text

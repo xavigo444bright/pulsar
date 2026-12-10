@@ -693,7 +693,7 @@ def universe_display(
             "channels_zh": {
                 key: CHANNEL_ZH.get(key, key) for key in channels
             },
-            "note": "挖因子宇宙按自制历史成员表、按研究时点重建。和选股宇宙分开，不能从这里一键晋升。页面只画出一部分按钮，真正的挖因子名单没有缩小。",
+            "note": "历史成员表按研究时点点名。不能加入关注，不能出票，不能拿来比谁赢。",
         },
         "selection": {
             "kind": "selection",
@@ -701,7 +701,7 @@ def universe_display(
             "members": selection,
             "watchlist": list(WATCHLISTS.get(sleeve_id) or selection),
             "primary": "SPY" if sleeve_id == "us_equity" else (selection[0] if selection else None),
-            "note": "选股宇宙是关注名单。晋升默认仍用主标的。不是挖因子宽样本。",
+            "note": "这是关注名单，用来盯盘。历史成员表是另一套只读花名册。",
         },
         "gaps": {
             "n": len(gaps),
@@ -732,7 +732,7 @@ def universe_display(
             "delistings_csv_complete": False,
             "hyphen_included_n": stats.get("hyphen_included_n"),
             "verified_instrument_n": stats.get("verified_instrument_n"),
-            "note": "挖因子取名单读自制成员表，核对窗口和退市日覆盖冲突的代码。last_bar_date 是数据覆盖终点，不是正式退市。2026-10-14 不是集体退市。原来的 BBBY 和后来的 NXH 不是同一家。StockAnalysis 的 ticker_changes.csv / delistings.csv 不完整，不当成齐全档案。508 只种子名单只作参考。连字符普通股留下，权证、单位、优先股、权利、测试代码排除。",
+            "note": "历史成员表取名单读自制成员表，核对窗口和退市日覆盖冲突的代码。last_bar_date 是数据覆盖终点，不是正式退市。2026-10-14 不是集体退市。原来的 BBBY 和后来的 NXH 不是同一家。StockAnalysis 的 ticker_changes.csv / delistings.csv 不完整，不当成齐全档案。508 只种子名单只作参考。连字符普通股留下，权证、单位、优先股、权利、测试代码排除。",
         },
         "separate": True,
     }

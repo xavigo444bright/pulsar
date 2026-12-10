@@ -40,6 +40,42 @@ def last_closed_minute(now: datetime | None = None) -> datetime:
     return floored - timedelta(minutes=1)
 
 
+def last_closed_session_minute(sleeve_id: str, now: datetime | None = None) -> datetime:
+    """这条资产线上上一根已收完、可写入的分钟。
+
+    美股按美东常规时段收口：未开盘 / 周末 / 已知休市收到上一交易日收盘附近。
+    加密与期货仍用墙钟上一分钟。
+    """
+
+    moment = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
+    wall = last_closed_minute(moment)
+    if sleeve_id not in {"us_equity", "us_equity_short"}:
+        return wall
+    local = moment.astimezone(NYSE_TZ)
+    day = local.date()
+    open_dt = datetime(day.year, day.month, day.day, 9, 30, tzinfo=NYSE_TZ)
+    close_dt = datetime(day.year, day.month, day.day, 16, 0, tzinfo=NYSE_TZ)
+    if day.weekday() >= 5 or is_us_equity_holiday(day) or local < open_dt + timedelta(minutes=1):
+        return _prior_rth_close_minute(day - timedelta(days=1))
+    if local >= close_dt:
+        return datetime(day.year, day.month, day.day, 15, 59, tzinfo=NYSE_TZ)
+    closed_local = wall.astimezone(NYSE_TZ)
+    if closed_local < open_dt:
+        return _prior_rth_close_minute(day - timedelta(days=1))
+    return wall
+
+
+def _prior_rth_close_minute(day: date) -> datetime:
+    """不晚于 day 的最近一个美股交易日，收盘前最后一根已收完分钟（15:59 美东）。"""
+
+    cur = day
+    for _ in range(14):
+        if cur.weekday() < 5 and not is_us_equity_holiday(cur):
+            return datetime(cur.year, cur.month, cur.day, 15, 59, tzinfo=NYSE_TZ)
+        cur -= timedelta(days=1)
+    return datetime(day.year, day.month, day.day, 15, 59, tzinfo=NYSE_TZ)
+
+
 def record_minute_screen(
     factor_id: str,
     sleeve_id: str,
@@ -139,7 +175,7 @@ def pull_closed_minute_bars(
     picked = list(recorded.get("symbols") or [])
     names = _pull_names(picked, orders, factor_id, sleeve.id)
     moment = now.astimezone(timezone.utc) if now is not None else datetime.now(timezone.utc)
-    cutoff = last_closed_minute(moment)
+    cutoff = last_closed_session_minute(sleeve.id, moment)
     parsed_since = parse_ts(since)
     floor = _minute(parsed_since) if parsed_since is not None else None
     cache = RealtimeCache(root)
@@ -242,8 +278,8 @@ def _pull_symbol_by_day(
     failed: list[dict[str, str]] = []
     fresh_all: list[Bar] = []
     for day in _weekday_range(start, stop):
-        if sleeve.id == "us_equity" and is_us_equity_holiday(day):
-            # 感恩节等已知全日休市：跳过，不记失败。
+        if not _session_day_ready(day, cutoff, sleeve.id):
+            # 未开盘当日 / 周末 / 已知休市：跳过，不记失败。
             continue
         day_end = _day_pull_end(day, cutoff, sleeve.id)
         if day in have and day < stop:
@@ -370,6 +406,23 @@ def _weekday_range(start: date, stop: date) -> list[date]:
             out.append(cur)
         cur += timedelta(days=1)
     return out
+
+
+def _session_day_ready(day: date, cutoff: datetime, sleeve_id: str) -> bool:
+    """这一天是否该有已收完的分钟可要约。未开盘当日、休市不要约。"""
+
+    if day.weekday() >= 5:
+        return False
+    if sleeve_id in {"us_equity", "us_equity_short"} and is_us_equity_holiday(day):
+        return False
+    stop = _session_day(cutoff, sleeve_id)
+    if day > stop:
+        return False
+    if day < stop:
+        return True
+    # 截止日当天：至少开盘后第一根已收完，才要约这一天。
+    session_start = _session_day_start(day, sleeve_id)
+    return _minute(cutoff) >= _minute(session_start)
 
 
 def _session_day(ts: datetime, sleeve_id: str) -> date:

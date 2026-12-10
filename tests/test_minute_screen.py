@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from pulsar.markets.minute_screen import (
     _names,
     last_closed_minute,
+    last_closed_session_minute,
     load_minute_screen,
     pull_closed_minute_bars,
     record_minute_screen,
@@ -286,7 +287,7 @@ def test_hyphen_share_class_keeps_listing_form_for_cache_and_fetch(tmp_path, mon
         "rsi14_mr",
         "us_equity",
         tmp_path,
-        now=datetime(2026, 12, 1, 10, 5, tzinfo=timezone.utc),
+        now=datetime(2026, 12, 1, 15, 5, tzinfo=timezone.utc),
         fetch=fetch,
     )
     assert seen == ["BRK-B", "AAA"]
@@ -540,7 +541,7 @@ def test_dropped_name_keeps_old_minutes_and_gets_no_new_ones(tmp_path: Path):
         "rsi14_mr",
         "us_equity",
         tmp_path,
-        now=datetime(2026, 12, 1, 10, 10, tzinfo=timezone.utc),
+        now=datetime(2026, 12, 1, 15, 10, tzinfo=timezone.utc),
         fetch=fetch,
     )
     assert "BBB" not in seen
@@ -561,7 +562,7 @@ def test_open_position_is_pulled_until_it_is_flat(tmp_path: Path):
         seen.append(symbol)
         return [_minute(10, 5, close=12)]
 
-    now = datetime(2026, 12, 1, 10, 10, tzinfo=timezone.utc)
+    now = datetime(2026, 12, 1, 15, 10, tzinfo=timezone.utc)
     holding = [
         _order("BBB", "buy", 1),
         _order("BBB", "buy", 3, factor="rsi21_mr"),
@@ -591,7 +592,7 @@ def test_open_position_is_pulled_until_it_is_flat(tmp_path: Path):
         "rsi14_mr",
         "us_equity",
         tmp_path,
-        now=datetime(2026, 12, 1, 10, 12, tzinfo=timezone.utc),
+        now=datetime(2026, 12, 1, 15, 12, tzinfo=timezone.utc),
         orders=flat,
         fetch=fetch_later,
     )
@@ -614,7 +615,7 @@ def test_empty_pick_list_does_not_keep_a_held_name(tmp_path: Path):
         "rsi14_mr",
         "us_equity",
         tmp_path,
-        now=datetime(2026, 12, 1, 10, 10, tzinfo=timezone.utc),
+        now=datetime(2026, 12, 1, 15, 10, tzinfo=timezone.utc),
         orders=[_order("BBB", "buy", 1)],
         fetch=fetch,
     )
@@ -632,7 +633,7 @@ def test_empty_pick_list_does_not_keep_a_held_name(tmp_path: Path):
         "rsi14_mr",
         "us_equity",
         tmp_path,
-        now=datetime(2026, 12, 1, 10, 12, tzinfo=timezone.utc),
+        now=datetime(2026, 12, 1, 15, 12, tzinfo=timezone.utc),
         orders=[_order("BBB", "buy", 1), _order("BBB", "sell", 1)],
         fetch=fetch_later,
     )
@@ -852,6 +853,45 @@ def test_thanksgiving_is_skipped_without_failed(tmp_path, monkeypatch):
         since=datetime(2026, 11, 26, 9, 30, tzinfo=ZoneInfo("America/New_York")),
         fetch=fetch,
     )
+    assert seen == []
+    assert out["failed"] == []
+    assert out["ok"] is True
+
+
+def test_monday_before_open_stop_skips_today_without_failed(tmp_path, monkeypatch):
+    """周一开盘前：截止收到上周五收盘附近，不要约今天，不记 failed。"""
+
+    et = ZoneInfo("America/New_York")
+    now = datetime(2026, 12, 7, 8, 0, tzinfo=et)
+    assert now.weekday() == 0
+    closed = last_closed_session_minute("us_equity", now)
+    assert closed.astimezone(et).date() == date(2026, 12, 4)
+    assert closed.astimezone(et).hour == 15 and closed.astimezone(et).minute == 59
+    assert last_closed_minute(now).astimezone(et).date() == date(2026, 12, 7)
+
+    _equity_names(tmp_path, ["CLX"])
+
+    def fake_pick(spec, quotes, bars_map, top_n=8):
+        return [{"symbol": "CLX"}]
+
+    monkeypatch.setattr("pulsar.markets.minute_screen.pick_rows", fake_pick)
+    record_minute_screen("rsi14_mr", "us_equity", tmp_path)
+    seen: list[date] = []
+
+    def fetch(symbol, *, timeframe, since, end):
+        day = end.astimezone(et).date()
+        seen.append(day)
+        raise AssertionError(f"must not fetch unopened day {day}")
+
+    out = pull_closed_minute_bars(
+        "rsi14_mr",
+        "us_equity",
+        tmp_path,
+        now=now,
+        since=datetime(2026, 12, 7, 9, 30, tzinfo=et),
+        fetch=fetch,
+    )
+    assert date(2026, 12, 7) not in seen
     assert seen == []
     assert out["failed"] == []
     assert out["ok"] is True

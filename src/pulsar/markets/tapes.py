@@ -76,9 +76,11 @@ class TapeStore:
     def save(self, symbol: str, timeframe: str, bars: list[Bar], tape: str) -> list[Bar] | None:
         if self.root is None or not bars or not is_live_tape(tape):
             return None
-        self.root.mkdir(parents=True, exist_ok=True)
-        path = self._path(symbol, timeframe)
-        if _is_research_snapshot(path):
+        legacy = self._path(symbol, timeframe)
+        path = self._historical_write_path(symbol, timeframe, legacy)
+        if path is None:
+            return None
+        if _is_research_snapshot(path) or _is_research_snapshot(legacy):
             return None
         existing: list[Bar] = []
         loaded = self.load(symbol, timeframe)
@@ -98,6 +100,7 @@ class TapeStore:
             "n": len(merged),
             "bars": [row.model_dump(mode="json") for row in merged],
         }
+        path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
@@ -106,12 +109,33 @@ class TapeStore:
     def load(self, symbol: str, timeframe: str) -> dict[str, Any] | None:
         if self.root is None:
             return None
-        path = self._path(symbol, timeframe)
+        legacy = self._path(symbol, timeframe)
+        for path in self._historical_read_paths(symbol, timeframe, legacy):
+            packed = self._read_file(path)
+            if packed is not None:
+                return packed
+        return None
+
+    def _historical_write_path(self, symbol: str, timeframe: str, legacy: Path) -> Path | None:
+        from pulsar.datawarehouse.side import historical_write_path
+
+        assert self.root is not None
+        return historical_write_path(self.root.parent.parent, self.venue, symbol, timeframe, legacy)
+
+    def _historical_read_paths(self, symbol: str, timeframe: str, legacy: Path) -> list[Path]:
+        from pulsar.datawarehouse.side import historical_read_paths
+
+        assert self.root is not None
+        return historical_read_paths(self.root.parent.parent, self.venue, symbol, timeframe, legacy)
+
+    def _read_file(self, path: Path) -> dict[str, Any] | None:
         if not path.is_file():
             return None
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
+            return None
+        if not isinstance(payload, dict):
             return None
         raw = payload.get("bars") or []
         bars = [Bar.model_validate(row) for row in raw if isinstance(row, dict)]

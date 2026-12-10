@@ -24,7 +24,7 @@ Light creek gradient (not flat `#EEF6FF` alone): full-intensity vitality from `�
 | 右侧状态 | **全部**点 6px · 间距 4px；币种等进轻玻璃浮层；禁常驻 `$ / ¥` 滑块 |
 | 卡内滑条 | 贴内右缘 · thumb 2 / hover ≤3 · 正文 gutter 10–12 · 轨道上下 inset 8–12 |
 
-Sticky header must not cover 「小行星」/「因子挖掘与自迭代」. Hit ≥44px. Do not shrink type. Do not use two independent jumping pills.
+Sticky header must not cover 「小行星」/「尘埃云」. Hit ≥44px. Do not shrink type. Do not use two independent jumping pills.
 
 ## Module · 策略卡（自转落地 · 透视度表）
 
@@ -40,11 +40,33 @@ Sticky header must not cover 「小行星」/「因子挖掘与自迭代」. Hit
 Flexible 2×2 + full-width 资产线 row. Each module carries 「草案」.
 
 0. 小行星 — equal **140×168** cards (radius 20, pad 12) on **light glass** (fill 0.38–0.50); circle-cropped planet photo Ø80 with **no colored stroke** — flush soft rim shadow ≤2px + inset highlight only (no thick dark halo / detached ring / hard rim line); sleeve badge/dot top-right inset 8; mix cards may add a quiet 组合 chip on the status row. **本轮无棋盘改动：** 不在卡上加「未确认」角标、底栏不加「确认进回测」；确认与组建上限调高只走脉冲对话（`docs/design/interaction.md` §10）。Click expands a highlighted large card (假设 / 策略 / **回测** `#sec-backtest` / 挖掘 / 复盘); source `is-open` + sheet share one select language (**clearer fill · inset glow · bright near-white hairline 78% · outer halo 20–22px/12–11% · translateY(-1px) + short drop** — locked in `visual.md` §选中态) — **no thick colored solid rim / no 2px blue ring**; hero soft rim still ≤**2px**, still no stroke. **Sheet fit (visual #8):** pad **16–20**; **`#asteroid-close` = corner ✕** — absolute top-right on the sheet frame, `--sheet-close-inset` **6–8**, visual **20–24** / hit ≥**44**, `aria-label="关闭"`, light glass/hairline (no solid pill, no visible「关闭」copy); **not** inside `.asteroid-sheet-body`, does not steal title-row flex or crush body copy; body scrolls vertically only (`overflow-x: hidden`); actions inset ≥**12–16**; tabs may wrap — never clip QMT half-off with a horizontal scrollbar. Canonical: `docs/design/visual.md` §关闭控件. Backtest is **creek paper on the sheet**, not a blotter, not Bloomberg, not a fifth module. Keep `#backtest-meta` · four **net** series vs 现任冠军/买入持有/现金 · `#backtest-stats` · `#backtest-style` 保守/激进 · `#backtest-presets` · `#asteroid-backtest` · `#backtest-factors` · `#backtest-universe` (caption「同资产线独立走步，不是组合盈亏。」) · `#backtest-trades`. Honesty add-ons (do not invent brokers / live / a fifth gross curve): execution clocks in `#backtest-meta`；毛/净/费用 in `#backtest-stats`；`#backtest-folds` kicker「全样本切片诊断」；`#backtest-months` caption「净收益·按月」；ghost `#backtest-packet`「下载走步包」 in `.backtest-kicker-end`. Synthetic tape **合成**. Button `#asteroid-backtest` 「回测」 POSTs the **on-paper** style / stops / dates — never POST `/v1/research`, never live, never the paper book. Strategy cluster: 保守/激进 segmented, 止损 % / 止盈 %, same-sleeve RSI `.leg-chip`s, `#asteroid-formulas` labeled 公式 then Python per leg, ghost 「组成新行星」. Sheet actions: 钉到脉冲 · 保存 only (two ghost capsules). Do not add 针对挖掘, 重新对照, or Grok Bot. Mining section still shows records (`miningCopy` unchanged); empty copy points to Pulse wake / 「开始研究」. Replay is this planet's paper book, not a sheet mine button. No live enable. Mix is another planet on the same sleeve, not a blended book. Recursive Self-Improvement is a whole-agent round, not this planet.
-1. 因子挖掘与自迭代 — 已发表目录；rows collapsed (name · 资产线 · 状态芯片); expand shows labeled 公式 (math) then Python tabs 聚宽 / Ptrade / QMT. Outer loop **递归自我改进** (whole agent). Quiet `#self-improve-status` for 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看. Click opens `#self-improve-dialog`. Not a new module. Never label the loop RSI. Do not expand the RSI family from this sheet.
+1. **尘埃云**（主标题）+ 副标题「目录因子」— `#mod-dust-cloud` / `.mod-factors`。自转工作台：**只做人手创建**（`#dust-import` 动笔 / 粘贴）。一句话生成、外部链接取摘要 → **去脉冲**；脉冲帮人把草稿落到本模块。页头 `#dust-cloud-header` 必露三条资产线**现任冠军**（名 · 资产线 · 一句成绩）；对照文案「对照：{名}」。目录外报备、不会算不赛、主网关着。行内「升为小行星」一键；哪边发指令哪边确认；确认态与脉冲相互校验。Rows collapsed (name · 资产线 · 状态芯片); expand shows labeled 公式 (math) then Python tabs 聚宽 / Ptrade / QMT. Outer loop **递归自我改进** stays a quiet `#self-improve-status` line beside this module (whole agent, not dust-cloud body). Click opens `#self-improve-dialog`. Never label the loop RSI. Do not put compose/link fetch UI on this board. Canonical: `docs/design/interaction.md` §14.
 2. 个人资产纵览 — per 资产线; 分账合计 is display-only; amounts follow chrome USD/CNY
-3. **行情** `#mod-tape` — Apple Stocks IA replacing 三条资产线·市场. `#tape-markets` strip BTC / SPY / QQQ / MES; `#tape-watchlist` rows (name, sparkline, last, %); `#tape-movers` 热点. Three 资产线 stay separate (D007). Not a blended portfolio, not a Bloomberg terminal.
+3. **行情** `#mod-tape` — 标题锁 **行情**（禁止「选股宇宙」）。Apple Stocks IA replacing 三条资产线·市场. `#tape-markets` strip BTC / SPY / QQQ / MES; `#tape-watchlist` rows (name, sparkline, last, %; aria「关注名单」); `#tape-movers` 热点. Three 资产线 stay separate (D007). Not a blended portfolio, not a Bloomberg terminal. 加入控件文案「加入关注」，不要「加入选股宇宙」。
 4. 模拟实盘与复盘自进化 — click-to-expand `.mod-paper` / `#paper-body`. **Two sandboxes, never one blended blotter.** First sandbox: 币安公开 K 线 / 盈透 TWS, pull real K only, no orders. Second sandbox: after beating the current best, freeze the rule; newly fallen real K is the second sample; the agent only buys/sells here with delay (next bar after signal), slippage, and commission. No live. Chat still has no order ticket. If `overview.sandbox` is missing, keep the old summary 「成交 n 笔 · 持仓 n · 三条资产线分账」. Harness rollback ≠ fill rollback. Fill rows may show 延迟 / 滑点 / 佣金 / 中间价 when those fields exist.
-5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` as a smaller creek stroke ring in composer chrome. Hide `#pulse-self-improve` and `#pulse-quote-stream` (`display: none`) — both stay Pulse-only. Do not split capacity into a board module, do not draw it as an RSI track, and do not put the quote-stream switch on the asteroid sheet.
+5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` as a smaller creek stroke ring in composer chrome. Hide `#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership` (`display: none`) — Pulse-only. Do not split capacity into a board module, do not draw it as an RSI track, and do not put the quote-stream / membership switch on the asteroid sheet.
+
+### 禁止主屏模块（2026-12-09 数仓拍板）
+
+- **`#mod-mining-universe` /「挖因子宇宙」整块展览：从自转主屏去掉。** 能力改称 **历史成员表**（后台/工具用语），不是主屏大模块；只读问答走脉冲（`docs/design/interaction.md` §13）。
+- 卸子钩子：`#mining-as-of` · `#mining-n` · `#mining-relation` · `#mining-channels` · `#mining-gaps` · `#mining-filter` · `#mining-members` · `#mining-empty` · `.mod-mining`；棋盘勿留 `grid-area: mining` 空槽。
+- **`trial_run` / `research_mining_trial_run`：界面永不出现**（不写路径、不做角标、不进事实卡）。
+- **不做**第二张「成员」棋盘大模块。运维看 **数据后台整页**（下节）。
+
+## 数据后台（运维整页 · 不占棋盘格）
+
+真源：`docs/design/interaction.md` §13h。视觉：`docs/design/visual.md`「数据后台运维整页」。
+
+| 项 | 规格 |
+| --- | --- |
+| 入口 | `#chrome-datawarehouse`「数据后台」· 顶栏轻 ghost · 主 tab 右 / 状态点左 · ≥44px · **不进** `.board` 网格 |
+| 页 | `#page-datawarehouse`；`html[data-view="datawarehouse"]` 时藏棋盘、揭整页；`?view=datawarehouse` |
+| 关 | `#datawarehouse-close`「回到自转」或小叉 aria「关闭数据后台」 |
+| 四块 | `#dw-membership` · `#dw-coverage` · `#dw-gaps` · `#dw-side` — 模块轻玻璃；只读 |
+| 缺口口径 | 日志只追加看尾巴；overlay 只留状态（缺口 / 放弃 / 不可用）——不把整份日志再抄进状态 |
+| 禁止 | 一键拉九千只、回补主钮、开主网、trial_run、复活挖因子宇宙展览 |
+
+空态：缺字段「—」；缺口空「最近没有记下的缺口。」；旁路摘要缺则只留固定说明句。续写/回补提示回脉冲，本页无写控件。
 
 ## Backtest honesty（`#sec-backtest`）
 
@@ -163,7 +185,7 @@ Copy (frozen):
 
 ## Honest empty
 
-No fake brokers, no invented fills, no blended trading P&L. Missing `watchlists` → 默认关注 placeholders (BTCUSDT, SPY/QQQ, MES). Missing `harness_snapshots` / `replay` / `orders` → labeled empty, ask Pulse. Missing `overview.sandbox` → old paper summary, do not invent two-sandbox counts. Missing backtest report → note + 草案; hide `#backtest-packet`, `#backtest-months`, `#backtest-folds`, tape badge.
+No fake brokers, no invented fills, no blended trading P&L. Missing `watchlists` → 默认关注 placeholders (BTCUSDT, SPY/QQQ, MES). Missing `harness_snapshots` / `replay` / `orders` → labeled empty, ask Pulse. Missing `overview.sandbox` → old paper summary, do not invent two-sandbox counts. Missing backtest report → note + 草案; hide `#backtest-packet`, `#backtest-months`, `#backtest-folds`, tape badge. Missing membership stats → **do not** resurrect `#mod-mining-universe`; ask Pulse 「历史成员表 as_of 有多少」.
 
 ## ~900px
 

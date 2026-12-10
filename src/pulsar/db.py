@@ -278,6 +278,11 @@ CREATE TABLE IF NOT EXISTS catalog_horses (
   note TEXT,
   formula_text TEXT,
   computable INTEGER NOT NULL DEFAULT 1,
+  sleeve_id TEXT,
+  fetch_status TEXT,
+  body TEXT,
+  promote_state TEXT,
+  promote_origin TEXT,
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
@@ -800,6 +805,14 @@ class Database:
             "computable INTEGER NOT NULL DEFAULT 1",
             horse_cols,
         )
+        for name, ddl in (
+            ("sleeve_id", "sleeve_id TEXT"),
+            ("fetch_status", "fetch_status TEXT"),
+            ("body", "body TEXT"),
+            ("promote_state", "promote_state TEXT"),
+            ("promote_origin", "promote_origin TEXT"),
+        ):
+            self._add_column("catalog_horses", name, ddl, horse_cols)
         if "sleeve_champions" not in tables:
             self._conn.execute(
                 """CREATE TABLE sleeve_champions (
@@ -1704,12 +1717,18 @@ class Database:
         note: str | None = None,
         formula_text: str | None = None,
         computable: bool = True,
+        sleeve_id: str | None = None,
+        fetch_status: str | None = None,
+        body: str | None = None,
+        promote_state: str | None = None,
+        promote_origin: str | None = None,
     ) -> dict[str, Any]:
         now = utcnow()
         self._conn.execute(
             """INSERT INTO catalog_horses
-               (id, name, family, kind, params, source, status, note, formula_text, computable, created, updated)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (id, name, family, kind, params, source, status, note, formula_text, computable,
+                sleeve_id, fetch_status, body, promote_state, promote_origin, created, updated)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 horse_id,
                 name,
@@ -1721,6 +1740,11 @@ class Database:
                 note,
                 formula_text,
                 1 if computable else 0,
+                sleeve_id,
+                fetch_status,
+                body,
+                promote_state,
+                promote_origin,
                 now,
                 now,
             ),
@@ -1745,6 +1769,47 @@ class Database:
         self._conn.execute(
             "UPDATE catalog_horses SET status = ?, updated = ? WHERE id = ?",
             (status, utcnow(), horse_id),
+        )
+        self._conn.commit()
+        return self.get_catalog_horse(horse_id)
+
+    def patch_catalog_horse(self, horse_id: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+        allowed = {
+            "name": "name",
+            "family": "family",
+            "kind": "kind",
+            "params": "params",
+            "source": "source",
+            "status": "status",
+            "note": "note",
+            "formula_text": "formula_text",
+            "computable": "computable",
+            "sleeve_id": "sleeve_id",
+            "fetch_status": "fetch_status",
+            "body": "body",
+            "promote_state": "promote_state",
+            "promote_origin": "promote_origin",
+        }
+        sets: list[str] = []
+        vals: list[Any] = []
+        for key, column in allowed.items():
+            if key not in fields:
+                continue
+            value = fields[key]
+            if key == "params" and isinstance(value, dict):
+                value = json.dumps(value, ensure_ascii=False)
+            if key == "computable":
+                value = 1 if value else 0
+            sets.append(f"{column} = ?")
+            vals.append(value)
+        if not sets:
+            return self.get_catalog_horse(horse_id)
+        sets.append("updated = ?")
+        vals.append(utcnow())
+        vals.append(horse_id)
+        self._conn.execute(
+            f"UPDATE catalog_horses SET {', '.join(sets)} WHERE id = ?",
+            tuple(vals),
         )
         self._conn.commit()
         return self.get_catalog_horse(horse_id)

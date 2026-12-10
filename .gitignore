@@ -20,7 +20,10 @@ data/llm.local.json
 data/tapes/
 data/realtime/
 data/dev/
-data/universe/us_equity/research_mining_trial_run/
+data/universe/us_equity/research_mining_trial_run/*
+!data/universe/us_equity/research_mining_trial_run/README.md
+data/warehouse/side/*
+!data/warehouse/side/README.md
 artifacts/
 apps/web/node_modules/
 apps/web/.next/

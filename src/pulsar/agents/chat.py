@@ -147,11 +147,23 @@ ROUTE_THOUGHT_ZH = {
     "start_quote_stream": "这句话要显式打开实时行情长连接：只订当前关注名单，K线追加到短缓存。估计、报备、晋级、增量加载和第二沙箱都不会自己打开。",
     "stop_quote_stream": "这句话要显式关掉实时行情长连接。",
     "quote_stream_status": "这句话在问实时行情订阅有没有打开、订了哪些名字、短缓存续到哪一根。",
+    "membership_as_of": "这句话在问历史成员表：某个研究时点有多少只。只读，不拉全量，不开主网。",
+    "tape_coverage": "这句话在问本机研究档覆盖到哪一天。只读，不返回整段 K 线。",
+    "gaps_tail": "这句话在问缺口尾巴。缺价写缺口，不编 K 线。",
+    "snapshot_get": "这句话在按编号读冻结说明，不带整段 K 线。",
     "start_research": "这句话要开一轮本机研究循环。",
     "run_family_season": "这句话要开族内赛季：目录里的马挑战现任冠军。",
     "list_catalog": "这句话在问因子目录或自行挖掘：列出已登记的马，而不是说只能挖相对强弱。",
     "propose_horse": "这句话要按已发表来源登记一匹新马，须等人准许。",
     "grant_horse": "这句话准许一匹已报备的马进入目录赛季。",
+    "dust_cloud": "这句话在读自转尘埃云：现任冠军、草稿、待准许和升小行星待确认。",
+    "compose_dust": "这句话在脉冲里一句话生成目录因子，草稿落到尘埃云，不在自转里开生成条。",
+    "fetch_dust_link": "这句话在脉冲里贴链接取摘要。取不到就明示失败，补齐前不能准许。",
+    "complete_dust": "这句话在补齐没取到的摘要。",
+    "permit_dust": "这句话准许尘埃云里的一条进目录。摘要没补齐就不能准许。",
+    "request_dust_promote": "这句话要把一条已在目录的因子升为小行星，先待确认，不立刻进棋盘。",
+    "confirm_dust_promote": "这句话确认升为小行星。和自转读同一条确认态。",
+    "cancel_dust_promote": "这句话取消升为小行星。另一边也不再显示待确认。",
     "risk_status": "这句话在问停机和限额有没有触发。",
     "kill": "这句话在要求停机。",
     "paper_trade": "这句话要显式推进第二沙箱对照：冻住已有资格的策略，只用冻结后的新K线，下一根开盘成交。估计、报备、晋级和增量加载都不会自己成交。",
@@ -189,11 +201,23 @@ CHAT_TOOLS = {
     "start_quote_stream": "Start a long-lived watchlist quote stream into the realtime short cache. Not estimate, not promotion, not incremental load, not second sandbox.",
     "stop_quote_stream": "Stop the watchlist quote stream.",
     "quote_stream_status": "Show whether the watchlist quote stream is running, which names subscribed, and the short-cache cursor.",
+    "membership_as_of": "Read historical membership at one research date. No full-roster pull, no live, no kill or limit changes.",
+    "tape_coverage": "Read local research-tape coverage and the latest bar date. No bars, no live pull.",
+    "gaps_tail": "Read the newest price-gap rows. Do not invent bars or backfill.",
+    "snapshot_get": "Read a frozen snapshot description by id. Do not return bars.",
     "start_research": "Run a published-catalog research cycle",
     "run_family_season": "Run the family horse race. RSI(14) is the seed champion and can lose.",
     "list_catalog": "List registered catalog horses. Mining is not RSI-only; the model cannot invent operators.",
     "propose_horse": "Propose a catalog horse. Needs a source. Unknown kinds stay pending until a human grants; they do not race until the engine can compute them.",
     "grant_horse": "Grant a proposed catalog horse after the user 准许.",
+    "dust_cloud": "Read spinning dust-cloud incumbents, drafts, pending permits, and promote-confirm state.",
+    "compose_dust": "Turn one sentence into a dust-cloud draft. Generation stays on Pulse.",
+    "fetch_dust_link": "Fetch a link summary onto the dust cloud. Failure must stay explicit until the summary is filled in.",
+    "complete_dust": "Fill a failed link summary so it can be permitted.",
+    "permit_dust": "Permit a dust row into the catalog after the user 准许. Blocked while the summary fetch failed.",
+    "request_dust_promote": "Ask to promote a catalog dust row to an asteroid. Stays pending until confirm.",
+    "confirm_dust_promote": "Confirm a pending dust promotion. Same state as Spinning.",
+    "cancel_dust_promote": "Cancel a pending dust promotion on both surfaces.",
     "risk_status": "Show kill switch and books",
     "kill": "Trip the kill switch",
     "paper_trade": "Human-explicit second-sandbox walk. Freeze paper horses, fill later bars at next open with costs. Estimate, proposal, promotion, and extend do not fill.",
@@ -304,6 +328,10 @@ def format_overview(payload: dict[str, Any]) -> str:
     paper = [b for b in board if b.get("state") == "paper"]
     rejected = [b for b in board if b.get("state") == "rejected"]
     lines.append(f"晋升到模拟实盘 {len(paper)} 条；拒绝 {len(rejected)} 条（键是因子 × 资产线）。")
+    if payload.get("incumbents") is not None:
+        from pulsar.research.dust import spinning_brief
+
+        lines.append(spinning_brief(payload))
     asteroids = payload.get("asteroids") or []
     if asteroids:
         live_n = [a for a in asteroids if a.get("state") == "paper"]
@@ -611,6 +639,35 @@ def format_catalog(payload: dict[str, Any]) -> str:
     if gaps:
         lines.append("来源缺口：" + "；".join(gaps))
     return "\n".join(lines)
+
+
+def format_dust(payload: dict[str, Any]) -> str:
+    if not isinstance(payload, dict):
+        return "尘埃云没有新的一行。"
+    note = str(payload.get("note") or "").strip()
+    reason = str(payload.get("reason") or "")
+    dust = payload.get("dust") if isinstance(payload.get("dust"), dict) else {}
+    if reason == "fetch_failed" or payload.get("fetch") == "failed" or dust.get("state") == "fetch_failed":
+        return note or "摘要没取到。先补齐摘要，才能准许进目录。"
+    if reason == "need_summary":
+        return note or "先补齐摘要。未取到正文不能准许。"
+    lines: list[str] = []
+    if note:
+        lines.append(note)
+    if dust:
+        sleeve = str(dust.get("sleeve_label") or "").strip()
+        if not sleeve:
+            sleeve = SLEEVE_ZH.get(str(dust.get("sleeve") or ""), "")
+        name = dust.get("name") or "未命名"
+        state = dust.get("state_zh") or dust.get("state") or "—"
+        lines.append(f"{name} · {state} · {sleeve or '—'}")
+        if dust.get("vs"):
+            lines.append(str(dust["vs"]))
+        if dust.get("computable") is False:
+            lines.append("引擎还不会算，不赛马。")
+    elif reason and not note:
+        lines.append(f"这一步没写成：{reason}。")
+    return "\n".join(lines) or "尘埃云没有新的一行。"
 
 
 def format_risk(kill: dict[str, Any]) -> str:

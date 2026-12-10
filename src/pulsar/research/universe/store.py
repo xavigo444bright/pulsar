@@ -100,23 +100,41 @@ def _archive_root(data_dir: Path | None) -> Path | None:
 
 
 def _load_overlay(data_dir: Path | None) -> dict[str, Any]:
+    """只读成员状态和事件。缺口日志只走 gaps.jsonl，不进返回值。"""
+
     root = _archive_root(data_dir)
     if root is None:
-        return {"members": [], "gaps": [], "events": []}
+        return {"members": [], "events": []}
     path = root / OVERLAY_NAME
     if not path.is_file():
-        return {"members": [], "gaps": [], "events": []}
+        return {"members": [], "events": []}
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return {"members": [], "gaps": [], "events": []}
+        return {"members": [], "events": []}
     if not isinstance(payload, dict):
-        return {"members": [], "gaps": [], "events": []}
+        return {"members": [], "events": []}
     return {
         "members": list(payload.get("members") or []),
-        "gaps": list(payload.get("gaps") or []),
         "events": list(payload.get("events") or []),
     }
+
+
+def _write_overlay(data_dir: Path | None, overlay: dict[str, Any]) -> None:
+    """只写成员状态和事件。不把缺口日志再抄进来。"""
+
+    root = _archive_root(data_dir)
+    if root is None:
+        return
+    root.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "members": [row for row in (overlay.get("members") or []) if isinstance(row, dict)],
+        "events": [row for row in (overlay.get("events") or []) if isinstance(row, dict)],
+    }
+    (root / OVERLAY_NAME).write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
 
 
 def _members_cache_token(data_dir: Path | None) -> tuple[Any, ...]:
@@ -547,8 +565,8 @@ def record_tws_gap(
     if not found:
         members.append({"instrument_id": instrument_id, "tws_history": status})
     overlay["members"] = members
-    overlay.setdefault("gaps", []).append(gap)
-    (root / OVERLAY_NAME).write_text(json.dumps(overlay, ensure_ascii=False, indent=2), encoding="utf-8")
+    overlay.pop("gaps", None)
+    _write_overlay(data_dir, overlay)
     return gap
 
 
@@ -575,15 +593,35 @@ def record_listing_event(
         by_id = {str(row.get("instrument_id")): row for row in members if isinstance(row, dict)}
         by_id[iid] = {**by_id.get(iid, {}), **member}
         overlay["members"] = list(by_id.values())
-    (root / OVERLAY_NAME).write_text(json.dumps(overlay, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_overlay(data_dir, overlay)
     return payload
 
 
+def settle_overlay_status(data_dir: Path | None = None) -> dict[str, Any]:
+    """去掉 overlay 里抄来的整份缺口日志。成员状态留下。不改 gaps.jsonl。"""
+
+    root = _archive_root(data_dir)
+    if root is None:
+        return {"ok": False, "dropped": 0, "rewritten": False}
+    path = root / OVERLAY_NAME
+    if not path.is_file():
+        return {"ok": True, "dropped": 0, "rewritten": False}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"ok": False, "dropped": 0, "rewritten": False}
+    if not isinstance(payload, dict) or "gaps" not in payload:
+        return {"ok": True, "dropped": 0, "rewritten": False}
+    dropped = len(payload.get("gaps") or []) if isinstance(payload.get("gaps"), list) else 0
+    _write_overlay(data_dir, payload)
+    return {"ok": True, "dropped": dropped, "rewritten": True}
+
+
 def load_gaps(data_dir: Path | None = None) -> list[dict[str, Any]]:
+    """只读追加日志。overlay 里的旧缺口副本不算第二份日志。"""
+
     root = _archive_root(data_dir)
     rows: list[dict[str, Any]] = []
-    overlay = _load_overlay(data_dir)
-    rows.extend(row for row in (overlay.get("gaps") or []) if isinstance(row, dict))
     if root is not None:
         path = root / GAPS_NAME
         if path.is_file():

@@ -33,7 +33,7 @@ from pulsar.agents.assembly import (
     suggest_raise,
     user_said_grant,
 )
-from pulsar.agents.browse import read_image, verify_page
+from pulsar.agents.browse import extract_url, read_image, verify_page
 from pulsar.agents.coaching import (
     PINNED_CAP,
     extract_forgets,
@@ -53,6 +53,7 @@ from pulsar.agents.chat import (
     format_backtest,
     format_board,
     format_catalog,
+    format_dust,
     format_harness,
     format_improve,
     format_knowledge,
@@ -92,6 +93,19 @@ from pulsar.agents.researcher import Researcher
 from pulsar.agents.risk_officer import RiskOfficer
 from pulsar.agents.validator import Validator
 from pulsar.asteroids import asteroid_id, seed_hypothesis, seed_name
+from pulsar.research.dust import (
+    asteroid_candidates,
+    blocks_permit,
+    build_incumbents,
+    derive_state,
+    dust_lists,
+    dust_row,
+    dust_storage_id,
+    filing_fields,
+    is_computable,
+    parse_sleeve,
+    source_is_real,
+)
 from pulsar.research.gaps import data_gaps
 from pulsar.research.knowledge import knowledge_catalog, render_sleeve_card, sleeve_card
 from pulsar.research.rsi.formula import factor_catalog, public_factor, spec_by_id
@@ -1339,6 +1353,7 @@ class Runtime:
             },
             "context": self._context_meter(),
             "catalog_horses": [public_horse(row) for row in self.db.list_catalog_horses()],
+            **self._dust_overview_fields(asteroids=visible),
             "assembly_limits": self.assembly_limits_status().get("limits"),
             "session_goal": self.goal_public(session_id),
         }
@@ -1967,7 +1982,7 @@ class Runtime:
     def ensure_seed_asteroids(self) -> None:
         existing = {row["id"] for row in self.db.list_asteroids()}
         for spec in candidate_universe():
-            if spec.kind == "noise":
+            if spec.kind == "noise" or str(spec.id).startswith("usr_"):
                 continue
             for sleeve in SLEEVES:
                 aid = asteroid_id(spec.id, sleeve.id)
@@ -4707,6 +4722,25 @@ class Runtime:
             return self.stop_quote_stream()
         if name == "quote_stream_status":
             return self.quote_stream_status()
+        if name in {"membership_as_of", "tape_coverage", "gaps_tail", "snapshot_get"}:
+            if args.get("live_pull") or args.get("backfill") or args.get("full_pull"):
+                from pulsar.datawarehouse import refuse_write
+
+                return refuse_write()
+            if name == "membership_as_of":
+                return self.membership_as_of(
+                    str(args.get("sleeve_id") or "us_equity"),
+                    str(args.get("as_of") or "") or None,
+                )
+            if name == "tape_coverage":
+                return self.tape_coverage(str(args.get("sleeve_id") or "us_equity"))
+            if name == "gaps_tail":
+                try:
+                    limit = int(args.get("limit") or 6)
+                except (TypeError, ValueError):
+                    limit = 6
+                return self.gaps_tail(str(args.get("sleeve_id") or "us_equity"), limit)
+            return self.snapshot_get(str(args.get("snapshot_id") or ""))
         if name == "start_research":
             result = self.research(asteroid_id=target or None, place_fills=False)
             detail = result[0].get("detail") if result else {}
@@ -4943,6 +4977,37 @@ class Runtime:
             if not user_said_grant(user_text):
                 return {"ok": False, "reason": "grant_requires_explicit_user_request"}
             return self.grant_horse(str(args.get("horse_id") or args.get("id") or ""))
+        if name == "dust_cloud":
+            return self.dust_public()
+        if name == "compose_dust":
+            return self.compose_dust(
+                str(args.get("text") or user_text or ""),
+                str(args.get("sleeve_id") or "") or None,
+            )
+        if name == "fetch_dust_link":
+            return self.fetch_dust_link(
+                str(args.get("url") or user_text or ""),
+                str(args.get("sleeve_id") or parse_sleeve(user_text) or ""),
+            )
+        if name == "complete_dust":
+            return self.complete_dust(
+                str(args.get("dust_id") or args.get("id") or ""),
+                str(args.get("text") or ""),
+                str(args.get("source") or "") or None,
+            )
+        if name == "permit_dust":
+            if not user_said_grant(user_text) and "准许" not in str(user_text or ""):
+                return {"ok": False, "reason": "grant_requires_explicit_user_request"}
+            return self.permit_dust(str(args.get("dust_id") or args.get("id") or ""))
+        if name == "request_dust_promote":
+            return self.request_dust_promote(
+                str(args.get("dust_id") or args.get("id") or ""),
+                str(args.get("origin") or "pulse"),
+            )
+        if name == "confirm_dust_promote":
+            return self.confirm_dust_promote(str(args.get("dust_id") or args.get("id") or ""))
+        if name == "cancel_dust_promote":
+            return self.cancel_dust_promote(str(args.get("dust_id") or args.get("id") or ""))
         if name == "list_pending_asteroids":
             return self.list_pending_asteroids()
         if name == "confirm_asteroids":
@@ -5326,10 +5391,13 @@ class Runtime:
             row = latest
         if row is None:
             return {**self.list_catalog(), "ok": False, "reason": "unknown_horse"}
+        blocked = self._dust_permit_block(row)
+        if blocked:
+            return {**self.list_catalog(), **blocked, "horse": public_horse(row)}
         kid = str(row.get("kind") or "")
         caps = self.assembly_caps()
         granted_n = self._count_granted_formulas(kid)
-        if str(row.get("status") or "") == "proposed" and granted_n >= caps["formulas_per_factor"]:
+        if str(row.get("status") or "") in {"proposed", "draft"} and granted_n >= caps["formulas_per_factor"]:
             fail = cap_failure(
                 "formulas_per_factor",
                 n=granted_n,
@@ -5350,6 +5418,459 @@ class Runtime:
         granted = self.db.set_catalog_horse_status(str(row["id"]), "granted")
         self.bind_catalog()
         return {**self.list_catalog(), "ok": True, "horse": public_horse(granted)}
+
+    def _dust_permit_block(self, row: dict[str, Any]) -> dict[str, Any] | None:
+        if blocks_permit(row):
+            return {
+                "ok": False,
+                "reason": "need_summary",
+                "fetch": "failed",
+                "note": "先补齐摘要。未取到正文不能准许。",
+            }
+        if not is_computable(row) and not source_is_real(row.get("source")):
+            return {
+                "ok": False,
+                "reason": "need_published_source",
+                "note": "目录外公式要有已发表来源，才能准许。",
+            }
+        return None
+
+    def _dust_compared(self) -> set[tuple[str, str]]:
+        rows = self.db.fetchall("SELECT DISTINCT factor_id, sleeve_id FROM evaluations")
+        return {(str(row.get("factor_id") or ""), str(row.get("sleeve_id") or "")) for row in rows}
+
+    def _dust_card(self, row: dict[str, Any] | None, compared: set[tuple[str, str]] | None = None) -> dict[str, Any]:
+        if not row:
+            return {}
+        pairs = compared if compared is not None else self._dust_compared()
+        incumbents = {item["sleeve"]: item["label"] for item in build_incumbents(self.db)}
+        sleeve_id = str(row.get("sleeve_id") or "")
+        hit = (str(row.get("id") or ""), sleeve_id) in pairs
+        return dust_row(row, compared=hit, incumbent=incumbents.get(sleeve_id) or "—")
+
+    def _dust_open_block(self) -> dict[str, Any] | None:
+        caps = self.assembly_caps()
+        open_n = 0
+        for row in self.db.list_catalog_horses():
+            if str(row.get("status") or "") in {"proposed", "draft"}:
+                open_n += 1
+        if open_n >= caps["formula_proposals_open"]:
+            return cap_failure(
+                "formula_proposals_open",
+                n=open_n,
+                cap=caps["formula_proposals_open"],
+            )
+        return None
+
+    def dust_public(self, asteroids: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        incumbents = build_incumbents(self.db)
+        labels = {item["sleeve"]: item["label"] for item in incumbents}
+        compared = self._dust_compared()
+        rows = [
+            dust_row(
+                row,
+                compared=(str(row.get("id") or ""), str(row.get("sleeve_id") or "")) in compared,
+                incumbent=labels.get(str(row.get("sleeve_id") or "")) or "—",
+            )
+            for row in self.db.list_catalog_horses()
+        ]
+        packed = dust_lists(rows)
+        ast_rows = asteroids if asteroids is not None else self.list_asteroids()
+        return {
+            "incumbents": incumbents,
+            "rows": rows,
+            "asteroid_candidates": asteroid_candidates(ast_rows),
+            **packed,
+        }
+
+    def _dust_overview_fields(self, asteroids: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        dust = self.dust_public(asteroids=asteroids)
+        return {
+            "incumbents": dust["incumbents"],
+            "dust_drafts": dust["dust_drafts"],
+            "dust_pending": dust["dust_pending"],
+            "dust_promote_pending": dust["dust_promote_pending"],
+            "asteroid_candidates": dust["asteroid_candidates"],
+            "dust": dust,
+        }
+
+    def _dust_result(self, row: dict[str, Any] | None, **extra: Any) -> dict[str, Any]:
+        dust = self.dust_public()
+        card = {}
+        if row is not None:
+            card = next((item for item in dust["rows"] if item.get("id") == row.get("id")), self._dust_card(row))
+        return {"dust": card, **dust, **extra}
+
+    def import_dust(
+        self,
+        text: str,
+        sleeve_id: str,
+        source: str | None = None,
+        *,
+        origin: str = "spinning",
+    ) -> dict[str, Any]:
+        blob = str(text or "").strip()[:8000]
+        if not blob:
+            return {"ok": False, "reason": "empty_text", "note": "先贴一句公式或代码。"}
+        sleeve = str(sleeve_id or "").strip() or parse_sleeve(blob)
+        if sleeve not in SLEEVE_BY_ID:
+            return {
+                "ok": False,
+                "reason": "need_sleeve",
+                "note": "先说清资产线：BTC 现货、美股，或美股期货。",
+            }
+        filed = filing_fields(blob, source)
+        horse_id = dust_storage_id(str(filed["name"]), blob, sleeve)
+        existing = self.db.get_catalog_horse(horse_id)
+        if existing:
+            existing_sleeve = str(existing.get("sleeve_id") or "")
+            if existing_sleeve and existing_sleeve != sleeve:
+                return {
+                    "ok": False,
+                    "reason": "sleeve_mismatch",
+                    "note": "这一条已经在另一条资产线上，没有并进去。",
+                }
+            if not existing_sleeve:
+                existing = self.db.patch_catalog_horse(horse_id, {"sleeve_id": sleeve}) or existing
+            return self._dust_result(existing, ok=True, already=True, note="尘埃云里已经有这一条。")
+        blocked = self._dust_open_block()
+        if blocked:
+            return {**blocked, "ok": False}
+        ready = bool(filed["computable"])
+        note = (
+            "已放进尘埃云草稿。还没进目录，也不会赛马。"
+            if ready
+            else "已报备待准许。引擎还不会算，不赛马。"
+        )
+        if not ready and not source_is_real(filed["source"]):
+            note = "已报备待准许。来源还空着，准许前要补上。引擎还不会算，不赛马。"
+        row = self.db.add_catalog_horse(
+            horse_id,
+            str(filed["name"])[:80],
+            str(filed["family"]),
+            str(filed["kind"]),
+            filed["params"] if isinstance(filed["params"], dict) else {},
+            str(filed["source"] or "")[:240],
+            status=str(filed["status"]),
+            note=note[:400],
+            formula_text=blob[:800],
+            computable=ready,
+            sleeve_id=sleeve,
+            fetch_status="",
+            promote_origin=origin if origin in {"spinning", "pulse"} else "spinning",
+        )
+        self.db.audit("user", "dust_import", {"id": horse_id, "sleeve_id": sleeve, "computable": ready})
+        return self._dust_result(row, ok=True, need_grant=not ready, gap=not ready, note=note)
+
+    def compose_dust(self, text: str, sleeve_id: str | None = None) -> dict[str, Any]:
+        return self.import_dust(text, str(sleeve_id or ""), None, origin="pulse")
+
+    def fetch_dust_link(self, url: str, sleeve_id: str, *, page: dict[str, Any] | None = None) -> dict[str, Any]:
+        target = extract_url(url) or str(url or "").strip()
+        sleeve = str(sleeve_id or "").strip() or parse_sleeve(url)
+        if sleeve not in SLEEVE_BY_ID:
+            return {
+                "ok": False,
+                "reason": "need_sleeve",
+                "note": "先说清资产线：BTC 现货、美股，或美股期货。",
+            }
+        if not target.startswith(("http://", "https://")):
+            return {"ok": False, "reason": "need_url", "note": "没有看到链接。"}
+        fetched = page if page is not None else verify_page(target, network_ok=True)
+        title = str((fetched or {}).get("title") or "").strip()
+        excerpt = str((fetched or {}).get("excerpt") or "").strip()
+        if not (fetched or {}).get("ok") or not (title or excerpt):
+            return self._dust_fetch_failed(target, sleeve, str((fetched or {}).get("reason") or "fetch_failed"))
+        text = "\n".join(part for part in (title, excerpt) if part)
+        result = self.import_dust(text, sleeve, target, origin="pulse")
+        dust = result.get("dust") if isinstance(result.get("dust"), dict) else {}
+        dust_id = str(dust.get("id") or "")
+        if dust_id:
+            row = self.db.patch_catalog_horse(dust_id, {"fetch_status": "ok", "source": target[:240]})
+            result = self._dust_result(row, ok=True, fetch="ok", note=result.get("note"))
+        result["fetch"] = "ok"
+        return result
+
+    def _dust_fetch_failed(self, url: str, sleeve_id: str, reason: str) -> dict[str, Any]:
+        horse_id = dust_storage_id(url, url, sleeve_id)
+        note = "摘要没取到。先补齐摘要，才能准许进目录。"
+        existing = self.db.get_catalog_horse(horse_id)
+        if existing is None:
+            blocked = self._dust_open_block()
+            if blocked:
+                return {**blocked, "ok": False, "fetch": "failed", "note": note}
+            existing = self.db.add_catalog_horse(
+                horse_id,
+                "摘要失败",
+                "proposed",
+                "custom",
+                {},
+                url[:240],
+                status="proposed",
+                note=note,
+                formula_text=None,
+                computable=False,
+                sleeve_id=sleeve_id,
+                fetch_status="failed",
+                body="",
+                promote_origin="pulse",
+            )
+        else:
+            existing_sleeve = str(existing.get("sleeve_id") or "")
+            has_body = bool(str(existing.get("body") or "").strip())
+            same_line = (not existing_sleeve) or existing_sleeve == sleeve_id
+            if same_line and not has_body:
+                fields: dict[str, Any] = {
+                    "fetch_status": "failed",
+                    "source": url[:240],
+                    "status": "proposed",
+                    "computable": False,
+                }
+                if not existing_sleeve:
+                    fields["sleeve_id"] = sleeve_id
+                existing = self.db.patch_catalog_horse(horse_id, fields) or existing
+        self.db.audit("user", "dust_fetch_failed", {"id": horse_id, "reason": reason[:180]})
+        return self._dust_result(
+            existing,
+            ok=False,
+            reason="fetch_failed",
+            fetch="failed",
+            note=note,
+        )
+
+    def complete_dust(self, dust_id: str, text: str, source: str | None = None) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "没有这一条。"}
+        blob = str(text or "").strip()[:8000]
+        if not blob:
+            return {
+                "ok": False,
+                "reason": "need_summary",
+                "fetch": "failed",
+                "note": "先补齐摘要。未取到正文不能准许。",
+                "dust": self._dust_card(row),
+            }
+        filed = filing_fields(blob, source or row.get("source"))
+        fields: dict[str, Any] = {
+            "body": blob[:2000],
+            "formula_text": blob[:800],
+            "fetch_status": "filled",
+            "kind": filed["kind"],
+            "family": filed["family"],
+            "params": filed["params"],
+            "computable": bool(filed["computable"]),
+        }
+        if str(row.get("name") or "") in {"", "摘要失败", "未命名"}:
+            fields["name"] = filed["name"]
+        if source_is_real(source):
+            fields["source"] = " ".join(str(source or "").split())[:240]
+        elif source_is_real(filed["source"]) and not source_is_real(row.get("source")):
+            fields["source"] = str(filed["source"])[:240]
+        status = str(row.get("status") or "")
+        if status in {"draft", "proposed"}:
+            fields["status"] = "draft" if filed["computable"] else "proposed"
+        updated = self.db.patch_catalog_horse(str(row["id"]), fields) or row
+        return self._dust_result(updated, ok=True, note="摘要已补上。可以再点准许进目录。")
+
+    def permit_dust(self, dust_id: str) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "没有这一条。"}
+        blocked = self._dust_permit_block(row)
+        if blocked:
+            return {**blocked, "dust": self._dust_card(row)}
+        granted = self.grant_horse(str(row["id"]))
+        fresh = self.db.get_catalog_horse(str(row["id"]))
+        note = granted.get("note")
+        if granted.get("ok") and fresh is not None and not is_computable(fresh):
+            note = note or "你准许了来源。引擎还不会算，不赛马。"
+        elif granted.get("ok"):
+            note = note or "已进目录。会算，才可以对照现任冠军。"
+        return self._dust_result(fresh, ok=bool(granted.get("ok")), reason=granted.get("reason"), note=note)
+
+    def request_dust_promote(self, dust_id: str, origin: str = "spinning") -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "尘埃云里没有这一条。"}
+        card = self._dust_card(row)
+        if str(row.get("promote_state") or "") == "confirmed" or card.get("state") == "promoted":
+            return self._dust_result(row, ok=True, already=True, note="这一条已经升为小行星。")
+        if card.get("state") not in {"in_catalog", "compared", "promote_pending"}:
+            return self._dust_result(
+                row,
+                ok=False,
+                reason="not_ready",
+                note="还没进目录，或引擎不会算，不能升为小行星。",
+            )
+        where = origin if origin in {"spinning", "pulse"} else "spinning"
+        if str(row.get("promote_state") or "") != "pending":
+            row = self.db.patch_catalog_horse(
+                str(row["id"]),
+                {"promote_state": "pending", "promote_origin": where},
+            ) or row
+        return self._dust_result(row, ok=True, note="升为小行星还待确认。自转和脉冲读的是同一条。")
+
+    def confirm_dust_promote(self, dust_id: str) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "没有这一条。"}
+        if str(row.get("promote_state") or "") != "pending":
+            return self._dust_result(row, ok=False, reason="not_pending", note="没有等待确认的升小行星。")
+        if blocks_permit(row) or not is_computable(row) or str(row.get("status") or "") != "granted":
+            return self._dust_result(row, ok=False, reason="not_ready", note="还不能升为小行星。")
+        sleeve_id = str(row.get("sleeve_id") or "")
+        if sleeve_id not in SLEEVE_BY_ID:
+            return self._dust_result(row, ok=False, reason="need_sleeve", note="这条还没有资产线。")
+        fid = str(row["id"])
+        aid = asteroid_id(fid, sleeve_id)
+        if self.db.get_asteroid(aid) is None:
+            caps = self.assembly_caps()
+            pending_n = len(self.db.list_unconfirmed_asteroids())
+            if pending_n >= caps["unconfirmed_pending_max"]:
+                fail = cap_failure(
+                    "unconfirmed_pending_max",
+                    n=pending_n,
+                    cap=caps["unconfirmed_pending_max"],
+                )
+                return {**fail, "dust": self._dust_card(row)}
+            self.db.insert_asteroid(
+                aid,
+                str(row.get("name") or fid)[:80],
+                sleeve_id,
+                fid,
+                "从尘埃云升为小行星。仍对照现任冠军，不打开主网。",
+                legs=[fid],
+                confirmed=False,
+                evidence={"state": "candidate", "source": "dust", "dust_id": fid},
+            )
+        updated = self.db.patch_catalog_horse(fid, {"promote_state": "confirmed"}) or row
+        self.db.audit("user", "dust_promote", {"id": fid, "asteroid_id": aid})
+        return self._dust_result(
+            updated,
+            ok=True,
+            asteroid_id=aid,
+            note="已升为小行星。棋盘上是候选。进回测还要另一次确认。主网没开。",
+        )
+
+    def cancel_dust_promote(self, dust_id: str) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "没有这一条。"}
+        if str(row.get("promote_state") or "") != "pending":
+            return self._dust_result(row, ok=False, reason="not_pending", note="没有等待确认的升小行星。")
+        updated = self.db.patch_catalog_horse(str(row["id"]), {"promote_state": "cancelled"}) or row
+        return self._dust_result(updated, ok=True, note="已取消。另一边也不会再显示待确认。")
+
+    def _dust_by_mention(self, text: str) -> dict[str, Any] | None:
+        blob = str(text or "")
+        for row in self.db.list_catalog_horses():
+            name = str(row.get("name") or "")
+            if len(name) >= 2 and name in blob:
+                return row
+            horse_id = str(row.get("id") or "")
+            if horse_id and horse_id in blob:
+                return row
+        return None
+
+    def _dust_rows_where(self, pred: Any) -> list[dict[str, Any]]:
+        return [row for row in self.db.list_catalog_horses() if pred(row)]
+
+    def compose_dust_text(self, text: str) -> dict[str, Any]:
+        return self.compose_dust(text, parse_sleeve(text))
+
+    def fetch_dust_text(self, text: str) -> dict[str, Any]:
+        url = extract_url(text)
+        if not url:
+            return {"ok": False, "reason": "need_url", "note": "没有看到链接。"}
+        return self.fetch_dust_link(url, parse_sleeve(text))
+
+    def complete_dust_text(self, text: str) -> dict[str, Any]:
+        body = str(text or "")
+        for cut in ("补齐摘要", "补齐正文"):
+            if cut in body:
+                body = body.split(cut, 1)[-1]
+                break
+        body = body.lstrip("：: \n").strip()
+        named = self._dust_by_mention(text)
+        if named is None:
+            failed = self._dust_rows_where(blocks_permit)
+            if len(failed) == 1:
+                named = failed[0]
+            elif not failed:
+                return {"ok": False, "reason": "unknown_dust", "note": "没有待补齐的摘要。"}
+            else:
+                names = "、".join(str(row.get("name") or row.get("id")) for row in failed[:6])
+                return {"ok": False, "reason": "need_which", "note": f"有多条摘要失败：{names}。点名一条再补。"}
+        return self.complete_dust(str(named["id"]), body)
+
+    def permit_dust_text(self, text: str) -> dict[str, Any]:
+        named = self._dust_by_mention(text)
+        if named is not None:
+            return self.permit_dust(str(named["id"]))
+        failed = self._dust_rows_where(blocks_permit)
+        if len(failed) == 1:
+            return self.permit_dust(str(failed[0]["id"]))
+        if len(failed) > 1:
+            names = "、".join(str(row.get("name") or row.get("id")) for row in failed[:6])
+            return {"ok": False, "reason": "need_which", "note": f"有多条摘要没补齐：{names}。点名一条。"}
+        open_rows = self._dust_rows_where(
+            lambda row: str(row.get("status") or "") in {"draft", "proposed"} and not blocks_permit(row)
+        )
+        if len(open_rows) == 1:
+            return self.permit_dust(str(open_rows[0]["id"]))
+        if not open_rows:
+            return {"ok": False, "reason": "unknown_dust", "note": "没有待准许的一条。"}
+        names = "、".join(str(row.get("name") or row.get("id")) for row in open_rows[:6])
+        return {"ok": False, "reason": "need_which", "note": f"有多条可准许：{names}。点名一条。"}
+
+    def _promote_named_or_only(self, text: str, pending_only: bool) -> dict[str, Any] | None:
+        named = self._dust_by_mention(text)
+        if named is not None:
+            return named
+        if pending_only:
+            rows = self._dust_rows_where(lambda row: str(row.get("promote_state") or "") == "pending")
+        else:
+            rows = []
+            for row in self.db.list_catalog_horses():
+                state = derive_state(
+                    row,
+                    compared=(str(row.get("id") or ""), str(row.get("sleeve_id") or "")) in self._dust_compared(),
+                )
+                if state in {"in_catalog", "compared"}:
+                    rows.append(row)
+        if len(rows) == 1:
+            return rows[0]
+        if not rows:
+            return None
+        return {"_many": rows}
+
+    def request_dust_promote_text(self, text: str, origin: str = "pulse") -> dict[str, Any]:
+        picked = self._promote_named_or_only(text, pending_only=False)
+        if picked is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "尘埃云里没有可升的一条。先准许进目录。"}
+        if picked.get("_many"):
+            names = "、".join(str(row.get("name") or row.get("id")) for row in picked["_many"][:6])
+            return {"ok": False, "reason": "need_which", "note": f"有多条可升：{names}。点名一条。"}
+        return self.request_dust_promote(str(picked["id"]), origin)
+
+    def confirm_dust_promote_text(self, text: str) -> dict[str, Any]:
+        picked = self._promote_named_or_only(text, pending_only=True)
+        if picked is None:
+            return {"ok": False, "reason": "not_pending", "note": "没有等待确认的升小行星。"}
+        if picked.get("_many"):
+            names = "、".join(str(row.get("name") or row.get("id")) for row in picked["_many"][:6])
+            return {"ok": False, "reason": "need_which", "note": f"有多条待确认：{names}。点名一条再确认。"}
+        return self.confirm_dust_promote(str(picked["id"]))
+
+    def cancel_dust_promote_text(self, text: str) -> dict[str, Any]:
+        picked = self._promote_named_or_only(text, pending_only=True)
+        if picked is None:
+            return {"ok": False, "reason": "not_pending", "note": "没有等待确认的升小行星。"}
+        if picked.get("_many"):
+            names = "、".join(str(row.get("name") or row.get("id")) for row in picked["_many"][:6])
+            return {"ok": False, "reason": "need_which", "note": f"有多条待确认：{names}。点名一条再取消。"}
+        return self.cancel_dust_promote(str(picked["id"]))
 
     def propose_plugin(self, name: str, command: str, note: str | None = None) -> dict[str, Any]:
         label = " ".join(str(name or "").split())
@@ -6003,6 +6524,78 @@ class Runtime:
             data_dir=self.settings.pulsar_data_dir,
         )
 
+    def membership_as_of(
+        self,
+        sleeve_id: str = "us_equity",
+        as_of: str | None = None,
+        *,
+        live_pull: bool = False,
+    ) -> dict[str, Any]:
+        """历史成员表只读。走数仓门面，不拉全量。"""
+
+        from pulsar.datawarehouse import membership_as_of as read_membership
+
+        return read_membership(
+            sleeve_id,
+            as_of,
+            data_dir=self.settings.pulsar_data_dir,
+            live_pull=live_pull,
+        )
+
+    def tape_coverage(self, sleeve_id: str = "us_equity", *, live_pull: bool = False) -> dict[str, Any]:
+        """本机研究档覆盖。不返回 K 线。"""
+
+        from pulsar.datawarehouse import tape_coverage as read_coverage
+
+        return read_coverage(
+            sleeve_id,
+            data_dir=self.settings.pulsar_data_dir,
+            live_pull=live_pull,
+        )
+
+    def gaps_tail(
+        self,
+        sleeve_id: str = "us_equity",
+        limit: int = 6,
+        *,
+        live_pull: bool = False,
+    ) -> dict[str, Any]:
+        """缺口尾巴。不编 K 线。"""
+
+        from pulsar.datawarehouse import gaps_tail as read_gaps
+
+        return read_gaps(
+            sleeve_id,
+            limit,
+            data_dir=self.settings.pulsar_data_dir,
+            live_pull=live_pull,
+        )
+
+    def snapshot_get(self, snapshot_id: str) -> dict[str, Any]:
+        """冻结说明。不带整段 K 线。"""
+
+        from pulsar.datawarehouse import snapshot_get as read_snapshot
+
+        return read_snapshot(snapshot_id, data_dir=self.settings.pulsar_data_dir)
+
+    def datawarehouse_page(
+        self,
+        as_of: str | None = None,
+        limit: int = 8,
+        *,
+        live_pull: bool = False,
+    ) -> dict[str, Any]:
+        """数据后台整页。只读，不拉全量。"""
+
+        from pulsar.datawarehouse import warehouse_page
+
+        return warehouse_page(
+            as_of=as_of,
+            limit=limit,
+            data_dir=self.settings.pulsar_data_dir,
+            live_pull=live_pull,
+        )
+
     def run_frozen_local_mining_research(
         self,
         *,
@@ -6536,6 +7129,34 @@ class Runtime:
         out["reply"] = format_research_tape(out)
         return out
 
+    def _warehouse_args(self, text: str) -> dict[str, Any]:
+        """从问句里取出资产线、研究时点和缺口条数。协议键不进回复。"""
+
+        raw = str(text or "")
+        upper = raw.upper()
+        sleeve_id = "us_equity"
+        if any(word in raw for word in ("美股期货", "期货")) or "MES" in upper:
+            sleeve_id = "us_future"
+        elif any(word in raw for word in ("比特币", "加密", "现货")) or "BTC" in upper:
+            sleeve_id = "crypto_spot"
+        elif "美股" in raw:
+            sleeve_id = "us_equity"
+        found = re.search(r"\d{4}-\d{2}-\d{2}", raw)
+        limit = 6
+        counted = re.search(r"最近\s*(\d+)\s*条", raw)
+        if counted:
+            try:
+                limit = max(1, min(20, int(counted.group(1))))
+            except ValueError:
+                limit = 6
+        snap = re.search(r"snap_[A-Za-z0-9]+", raw)
+        return {
+            "sleeve_id": sleeve_id,
+            "as_of": found.group(0) if found else None,
+            "limit": limit,
+            "snapshot_id": snap.group(0) if snap else "",
+        }
+
     def _diagnose_tape_args(self, text: str) -> tuple[str | None, str | None]:
         """Pull a symbol or sleeve hint from a diagnose question. Keys stay internal."""
 
@@ -6837,10 +7458,26 @@ class Runtime:
         goal_status = str((session_goal or {}).get("status") or "")
         if any(word in text for word in ("准许开工", "准许进化", "准了")):
             tool = "grant_self_improve"
+        elif "升为小行星" in text and any(word in text for word in ("取消", "先不升", "不要升")):
+            tool = "cancel_dust_promote"
+        elif "升为小行星" in text and "确认" in text:
+            tool = "confirm_dust_promote"
+        elif "升为小行星" in text:
+            tool = "request_dust_promote"
+        elif any(word in text for word in ("一句话生成", "生成目录因子")):
+            tool = "compose_dust"
+        elif any(word in text for word in ("贴链接", "取摘要", "论文链")) or (
+            extract_url(text) and any(word in text for word in ("链接", "摘要", "论文"))
+        ):
+            tool = "fetch_dust_link"
+        elif any(word in text for word in ("补齐摘要", "补齐正文")):
+            tool = "complete_dust"
+        elif "准许进目录" in text:
+            tool = "permit_dust"
         elif any(word in text for word in ("准许这匹马", "准许新马", "准许登记")):
             tool = "grant_horse"
         elif goal_status == "proposed" and user_said_grant(text) and not any(
-            word in text for word in ("调高", "上限", "递归", "进化", "开工", "这匹马", "新马", "登记", "外部")
+            word in text for word in ("调高", "上限", "递归", "进化", "开工", "这匹马", "新马", "登记", "外部", "进目录", "升为小行星")
         ):
             tool = "grant_goal"
         elif goal_status == "paused" and any(
@@ -6940,6 +7577,16 @@ class Runtime:
             tool = "start_quote_stream"
         elif any(word in text for word in ("实时行情", "订阅状态", "quote_stream_status")):
             tool = "quote_stream_status"
+        elif any(word in text for word in ("拉全量", "拉齐", "九千", "回补全部")):
+            tool = "membership_as_of"
+        elif "缺口尾巴" in text:
+            tool = "gaps_tail"
+        elif "研究快照" in text and "snap_" in text:
+            tool = "snapshot_get"
+        elif "覆盖" in text and any(word in text for word in ("成员", "研究档", "到哪")):
+            tool = "tape_coverage"
+        elif any(word in text for word in ("历史成员", "成员表", "as_of", "成员覆盖", "有多少只")):
+            tool = "membership_as_of"
         elif ("MES" in text.upper() and any(word in text for word in ("续", "追加", "加载", "extend"))) or any(
             word in text for word in ("续上MES", "MES日线", "续期货日线", "extend_mes_daily")
         ):
@@ -6988,6 +7635,21 @@ class Runtime:
         elif tool == "quote_stream_status":
             payload = self.quote_stream_status()
             reply = format_quote_stream(payload)
+        elif tool in {"membership_as_of", "tape_coverage", "gaps_tail", "snapshot_get"}:
+            asked = self._warehouse_args(text)
+            if any(word in text for word in ("拉全量", "拉齐", "九千", "回补全部")):
+                from pulsar.datawarehouse import refuse_write
+
+                payload = refuse_write()
+            elif tool == "membership_as_of":
+                payload = self.membership_as_of(asked["sleeve_id"], asked["as_of"])
+            elif tool == "tape_coverage":
+                payload = self.tape_coverage(asked["sleeve_id"])
+            elif tool == "gaps_tail":
+                payload = self.gaps_tail(asked["sleeve_id"], asked["limit"])
+            else:
+                payload = self.snapshot_get(asked["snapshot_id"])
+            reply = str(payload.get("reply") or "")
         elif tool == "diagnose_tape":
             diag_symbol, diag_sleeve = self._diagnose_tape_args(text)
             payload = self.diagnose_tape(symbol=diag_symbol, sleeve_id=diag_sleeve)
@@ -7112,6 +7774,27 @@ class Runtime:
         elif tool == "grant_horse":
             payload = self.grant_horse("")
             reply = format_catalog({**self.list_catalog(), **payload})
+        elif tool == "compose_dust":
+            payload = self.compose_dust_text(text)
+            reply = format_dust(payload)
+        elif tool == "fetch_dust_link":
+            payload = self.fetch_dust_text(text)
+            reply = format_dust(payload)
+        elif tool == "complete_dust":
+            payload = self.complete_dust_text(text)
+            reply = format_dust(payload)
+        elif tool == "permit_dust":
+            payload = self.permit_dust_text(text)
+            reply = format_dust(payload)
+        elif tool == "request_dust_promote":
+            payload = self.request_dust_promote_text(text, "pulse")
+            reply = format_dust(payload)
+        elif tool == "confirm_dust_promote":
+            payload = self.confirm_dust_promote_text(text)
+            reply = format_dust(payload)
+        elif tool == "cancel_dust_promote":
+            payload = self.cancel_dust_promote_text(text)
+            reply = format_dust(payload)
         elif tool == "list_pending_asteroids":
             payload = self.list_pending_asteroids()
             pending = payload.get("pending") or []

@@ -127,6 +127,31 @@ class AsteroidCompose(BaseModel):
     hypothesis: str | None = None
 
 
+class DustImportIn(BaseModel):
+    text: str
+    sleeve_id: str
+    source: str | None = None
+
+
+class DustComposeIn(BaseModel):
+    text: str
+    sleeve_id: str | None = None
+
+
+class DustFetchIn(BaseModel):
+    url: str
+    sleeve_id: str
+
+
+class DustCompleteIn(BaseModel):
+    text: str
+    source: str | None = None
+
+
+class DustPromoteIn(BaseModel):
+    origin: str | None = "spinning"
+
+
 class LlmIn(BaseModel):
     provider: str
     api_key: str | None = None
@@ -352,6 +377,39 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail=payload.get("reason") or "unknown_asteroid")
         return payload
 
+    @app.post("/v1/dust/import")
+    def dust_import(payload: Annotated[DustImportIn, Body()]) -> dict[str, Any]:
+        return get_runtime().import_dust(payload.text, payload.sleeve_id, payload.source, origin="spinning")
+
+    @app.post("/v1/dust/compose")
+    def dust_compose(payload: Annotated[DustComposeIn, Body()]) -> dict[str, Any]:
+        return get_runtime().compose_dust(payload.text, payload.sleeve_id)
+
+    @app.post("/v1/dust/fetch")
+    def dust_fetch(payload: Annotated[DustFetchIn, Body()]) -> dict[str, Any]:
+        return get_runtime().fetch_dust_link(payload.url, payload.sleeve_id)
+
+    @app.post("/v1/dust/{dust_id}/complete")
+    def dust_complete(dust_id: str, payload: Annotated[DustCompleteIn, Body()]) -> dict[str, Any]:
+        return get_runtime().complete_dust(dust_id, payload.text, payload.source)
+
+    @app.post("/v1/dust/{dust_id}/permit")
+    def dust_permit(dust_id: str) -> dict[str, Any]:
+        return get_runtime().permit_dust(dust_id)
+
+    @app.post("/v1/dust/{dust_id}/promote")
+    def dust_promote(dust_id: str, payload: Annotated[DustPromoteIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or DustPromoteIn()
+        return get_runtime().request_dust_promote(dust_id, body.origin or "spinning")
+
+    @app.post("/v1/dust/{dust_id}/promote/confirm")
+    def dust_promote_confirm(dust_id: str) -> dict[str, Any]:
+        return get_runtime().confirm_dust_promote(dust_id)
+
+    @app.post("/v1/dust/{dust_id}/promote/cancel")
+    def dust_promote_cancel(dust_id: str) -> dict[str, Any]:
+        return get_runtime().cancel_dust_promote(dust_id)
+
     @app.post("/v1/asteroids")
     def compose_asteroid(payload: Annotated[AsteroidCompose, Body()]) -> dict[str, Any]:
         result = get_runtime().compose_asteroid(
@@ -570,6 +628,16 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             return get_runtime().universe_display(sleeve_id, as_of)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/v1/datawarehouse")
+    def datawarehouse(
+        as_of: str | None = None,
+        limit: int = 8,
+        live_pull: bool = False,
+    ) -> dict[str, Any]:
+        """只读运维页。不能从这里拉全量或开主网。"""
+
+        return get_runtime().datawarehouse_page(as_of=as_of, limit=limit, live_pull=live_pull)
 
     @app.get("/v1/sentiment")
     def sentiment() -> dict[str, Any]:

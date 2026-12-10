@@ -8,7 +8,7 @@
 
 纸面优先的量化代理。默认脉冲（对话），自转（模块画布）。脉冲是有经验的量化研究员：赛季在已登记的已发表 K 线目录里跑马（相对强弱、MACD、布林、随机指标、趋势与量能等），对照现任冠军。RSI(14) 是种子冠军，可以被打败。三条资产线同一套晋升协议，因子与仓位不混用。
 
-当前：I1 到 I7 与族内赛季已落地；调教从对话摘取；人可按已发表来源登记马（D030）；目录算子已扩到多族（D031）；回测对照现在最好的那一匹（D032）；无效小行星从棋盘收起（D033）；Grok Bot 行星研究已收起（D035）。递归自我改进对准整台代理，可定时，须人打开并授权。目录外公式可报备，须人准许。报备不等行情通道；开工拉此刻真K线；通道断了用已存真K线并写明过时（D036）。赢过之后策略冻住，买卖实测走第二沙箱（延迟、滑点、佣金）；币安/盈透只拉行情（D037）。不要开主网。细节在交接文档。
+当前：I1 到 I7 与族内赛季已落地；调教从对话摘取；人可按已发表来源登记马（D030）；目录算子已扩到多族（D031）；回测对照现在最好的那一匹（D032）；无效小行星从棋盘收起（D033）；Grok Bot 行星研究已收起（D035）。递归自我改进对准整台代理，可定时，须人打开并授权。目录外公式可报备，须人准许。报备不等行情通道；开工拉此刻真K线；通道断了用已存真K线并写明过时（D036）。赢过之后策略冻住，买卖实测走第二沙箱（延迟、滑点、佣金）；币安/盈透只拉行情（D037）。历史成员表（目录仍是 membership）对人叫数据后台，只读门面在 `src/pulsar/datawarehouse/`。非研究主档已迁到 `data/warehouse/side/`（同键复用、不复制）；自转顶栏「数据后台」打开只读运维页。缺口日志只追加，overlay 只留状态。不要开主网。细节在交接文档。
 
 ## 冻结
 
@@ -20,4 +20,4 @@
 
 ## 关键路径
 
-`src/pulsar/agents/pulse.py` · `src/pulsar/runtime.py` · `src/pulsar/backtest/planet.py` · `src/pulsar/research/rsi/` · `src/pulsar/api/static/index.html`
+`src/pulsar/agents/pulse.py` · `src/pulsar/runtime.py` · `src/pulsar/datawarehouse/` · `src/pulsar/backtest/planet.py` · `src/pulsar/research/rsi/` · `src/pulsar/api/static/index.html`

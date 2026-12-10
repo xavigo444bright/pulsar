@@ -32,6 +32,8 @@ EXEC_TOOLS = frozenset(
         "grant_plugin",
         "grant_external",
         "grant_horse",
+        "permit_dust",
+        "confirm_dust_promote",
     }
 )
 
@@ -47,6 +49,8 @@ AGENDA_STATE_TOOLS = frozenset(
         "edit_workspace",
         "write_repo",
         "confirm_asteroids",
+        "confirm_dust_promote",
+        "permit_dust",
         "grant_self_improve",
     }
 )
@@ -76,6 +80,8 @@ ACTION_WORDS: dict[str, tuple[str, ...]] = {
     "grant_plugin": ("准许插件", "准许"),
     "grant_external": ("准许外部", "准许这个外部", "准许"),
     "grant_horse": ("准许这匹马", "准许新马", "准许登记", "准许"),
+    "permit_dust": ("准许进目录",),
+    "confirm_dust_promote": ("确认升为小行星",),
 }
 
 TOOL_ZH = {

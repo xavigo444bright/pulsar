@@ -153,7 +153,23 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("gauntlet", "validate", "backtest"))
         elif name in {"tool", "chat_tool"}:
             intent = str(state.get("intent", blob)).lower()
-            if any(w in intent for w in ("kill", "停机", "halt")):
+            if "升为小行星" in intent and any(w in intent for w in ("取消", "先不升", "不要升")):
+                picked = _prefer(keys, ("cancel_dust_promote", "dust_cloud"))
+            elif "升为小行星" in intent and "确认" in intent:
+                picked = _prefer(keys, ("confirm_dust_promote", "dust_cloud"))
+            elif "升为小行星" in intent:
+                picked = _prefer(keys, ("request_dust_promote", "dust_cloud"))
+            elif any(w in intent for w in ("一句话生成", "生成目录因子")):
+                picked = _prefer(keys, ("compose_dust", "dust_cloud"))
+            elif any(w in intent for w in ("贴链接", "取摘要", "论文链")):
+                picked = _prefer(keys, ("fetch_dust_link", "dust_cloud"))
+            elif any(w in intent for w in ("补齐摘要", "补齐正文")):
+                picked = _prefer(keys, ("complete_dust", "dust_cloud"))
+            elif "准许进目录" in intent:
+                picked = _prefer(keys, ("permit_dust", "grant_horse"))
+            elif any(w in intent for w in ("尘埃云", "现任冠军")):
+                picked = _prefer(keys, ("dust_cloud", "overview"))
+            elif any(w in intent for w in ("kill", "停机", "halt")):
                 picked = _prefer(keys, ("kill", "risk_status"))
             elif any(w in intent for w in ("假设", "成立", "下一步", "改不改", "退役", "笔记")):
                 picked = _prefer(keys, ("read_asteroid", "why_not_promoted", "list_asteroids"))

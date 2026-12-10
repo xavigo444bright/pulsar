@@ -31,6 +31,7 @@ from pulsar.agents.coaching import prompt_lines
 from pulsar.agents.compress import context_budget, dumps_for_prompt, fold_history
 from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
 from pulsar.agents.external_tools import merge_tools
+from pulsar.research.dust import spinning_brief
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
 from pulsar.llm import LlmEndpoint, chat_completions_url
 
@@ -262,6 +263,57 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "membership_as_of",
+            "description": "Read historical membership at one research date via the datawarehouse facade. US equity uses the membership tables. Crypto and futures use a one-row thin table and are not a stock roster. Does not return the full roster, does not pull the market, does not open live, does not change kill or limits, and does not add names to the watchlist.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string"},
+                    "as_of": {"type": "string"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "tape_coverage",
+            "description": "Read how many local research tapes exist and the latest bar date. Does not return bars, does not pull the market, and does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {"sleeve_id": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "gaps_tail",
+            "description": "Read the newest recorded price gaps. Does not invent bars, does not backfill, and does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "snapshot_get",
+            "description": "Read one frozen research snapshot description by id. Does not return the bar series. Replay stays on the existing snapshot path.",
+            "parameters": {
+                "type": "object",
+                "properties": {"snapshot_id": {"type": "string"}},
+                "required": ["snapshot_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "start_research",
             "description": "Run one local research cycle. Optional asteroid_id pins one pack. For a family horse race use run_family_season.",
             "parameters": {
@@ -440,6 +492,111 @@ TOOLS: list[dict[str, Any]] = [
             "parameters": {
                 "type": "object",
                 "properties": {"horse_id": {"type": "string"}},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "dust_cloud",
+            "description": "Read the spinning dust cloud: incumbents per sleeve, drafts, pending permits, fetch failures, and asteroid-promote confirmations. Read only. Does not open live.",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "compose_dust",
+            "description": "Turn one sentence into a dust-cloud draft on Pulse. Computable text stays a draft. Unknown formulas are filed and do not race. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "sleeve_id": {"type": "string"},
+                },
+                "required": ["text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "fetch_dust_link",
+            "description": "Fetch a URL summary onto the dust cloud. If the fetch fails, record an explicit failure. Do not permit it until the summary is filled in. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string"},
+                    "sleeve_id": {"type": "string"},
+                },
+                "required": ["url", "sleeve_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "complete_dust",
+            "description": "Fill in a failed dust-cloud summary so a human may permit it. Does not grant by itself.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "dust_id": {"type": "string"},
+                    "text": {"type": "string"},
+                    "source": {"type": "string"},
+                },
+                "required": ["dust_id", "text"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "permit_dust",
+            "description": "Permit one dust row into the catalog after the user explicitly 准许. Refuses when the link summary failed and is still empty. Unknown formulas still do not race. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {"dust_id": {"type": "string"}},
+                "required": ["dust_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "request_dust_promote",
+            "description": "Mark one in-catalog dust row as pending promotion to an asteroid. Does not place it on the board until confirm. Origin is pulse or spinning.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "dust_id": {"type": "string"},
+                    "origin": {"type": "string"},
+                },
+                "required": ["dust_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "confirm_dust_promote",
+            "description": "Confirm a pending dust promotion. Creates one candidate asteroid. Same state as Spinning. Does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {"dust_id": {"type": "string"}},
+                "required": ["dust_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "cancel_dust_promote",
+            "description": "Cancel a pending dust promotion so neither Pulse nor Spinning still shows it as waiting.",
+            "parameters": {
+                "type": "object",
+                "properties": {"dust_id": {"type": "string"}},
+                "required": ["dust_id"],
             },
         },
     },
@@ -1538,11 +1695,16 @@ class PulseAgent:
         if unfinished and str(unfinished).strip():
             unfinished_text = f"还有一句没做成，接着做：{str(unfinished).strip()}\n"
         goal_text = _goal_prompt(goal)
+        try:
+            dust_text = spinning_brief(self.runtime.dust_public()) + "\n"
+        except Exception:  # noqa: BLE001
+            dust_text = "自转尘埃云：—\n"
         if worker:
             return (
                 "你是 Pulsar 的脉冲子代理。只完成这一件，用简体中文。事实只能来自工具。\n"
                 "不许准许、停机、开赛、改仓库、再派子代理、打开主网。目录外公式只许报备，不许自己准许。\n"
                 f"{capacity_text}"
+                f"{dust_text}"
                 f"当前对准的小行星：{focus}。\n"
                 f"钉住的调教：\n{coaching_block}\n"
             )
@@ -1591,6 +1753,9 @@ class PulseAgent:
             "不要回答「只能挖 RSI」。你不是只会相对强弱的脚本。\n"
             "用户要登记新马：propose_horse（名称、kind、参数、已发表来源；目录外公式可带 formula_text），等人说准许后再 grant_horse。"
             "引擎还不会算的记待写目录，不晋升。舆情写成缺口。\n"
+            "尘埃云在自转，只做人手粘贴。一句话生成和贴链接只在脉冲做，草稿落到尘埃云。"
+            "摘要没取到要明说失败，补齐前不能准许进目录。升为小行星先待确认，自转和脉冲读同一条。引擎不会算的不赛马。\n"
+            f"{dust_text}"
             f"{assembly_prompt_block()}"
             "用户要优胜劣汰、赛马、不断生成、开赛：调用 run_family_season，不要只讲解冻结，失败后也不要问再说。"
             "RSI(14) 是种子冠军，会被同目录马打败。赛马只用来自已登记且引擎会算的目录。发明目录外公式须报备并等人准许。"
