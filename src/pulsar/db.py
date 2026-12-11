@@ -283,6 +283,7 @@ CREATE TABLE IF NOT EXISTS catalog_horses (
   body TEXT,
   promote_state TEXT,
   promote_origin TEXT,
+  dossier TEXT,
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
@@ -811,6 +812,7 @@ class Database:
             ("body", "body TEXT"),
             ("promote_state", "promote_state TEXT"),
             ("promote_origin", "promote_origin TEXT"),
+            ("dossier", "dossier TEXT"),
         ):
             self._add_column("catalog_horses", name, ddl, horse_cols)
         if "sleeve_champions" not in tables:
@@ -1789,6 +1791,7 @@ class Database:
             "body": "body",
             "promote_state": "promote_state",
             "promote_origin": "promote_origin",
+            "dossier": "dossier",
         }
         sets: list[str] = []
         vals: list[Any] = []
@@ -1800,6 +1803,8 @@ class Database:
                 value = json.dumps(value, ensure_ascii=False)
             if key == "computable":
                 value = 1 if value else 0
+            if key == "dossier" and isinstance(value, dict):
+                value = json.dumps(value, ensure_ascii=False, default=str)
             sets.append(f"{column} = ?")
             vals.append(value)
         if not sets:

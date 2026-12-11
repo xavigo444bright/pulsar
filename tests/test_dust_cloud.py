@@ -1,18 +1,19 @@
 """尘埃云：人手导入、摘要失败不能准许、升小行星两边同一条、主网仍关。"""
 
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from pulsar.agents.chat import format_dust
+from pulsar.agents.chat import format_asteroids, format_dust, format_overview
 from pulsar.agents.pulse import PulseAgent
 from pulsar.api.app import create_app
 from pulsar.asteroids import asteroid_id
 from pulsar.config import Settings
 from pulsar.llm import LlmEndpoint
-from pulsar.research.dust import dust_storage_id, parse_sleeve
+from pulsar.research.dust import board_packs, dust_row, dust_storage_id, parse_sleeve, spinning_brief
 from pulsar.research.rsi.miner import candidate_universe
 from pulsar.research.user_horses import slug_id
 from pulsar.runtime import build_runtime
@@ -58,6 +59,24 @@ def test_spinning_page_is_dust_cloud():
     assert "dust-promote-confirm-" in html
     assert 'id="dust-compose"' not in html
     assert 'id="dust-link"' not in html
+    assert 'class="dust-backtest"' in html
+    assert "dust-backtest-run" in html
+    assert "dust-backtest-verdict" in html
+    assert 'id="dust-season-brief"' in html
+    assert 'id="dust-goto-pulse-season"' in html
+    assert "去脉冲开赛" in html
+    assert "开一族内赛季，对照现任冠军。" in html
+    assert "还不会进回测" not in html
+    assert "按因子出票" not in html
+    assert "关注 · 出票" not in html
+    assert "factorPickRow" not in html
+    assert 'class="universe-kicker">关注<' in html
+    assert 'id="tape-watchlist"' in html
+    assert "dust-season-start" not in html
+    assert "一键开赛" not in html
+    assert "导入并开赛" not in html
+    assert "dust.confirm_zh" in html
+    assert "打开总览会种下" not in html
 
 
 def test_incumbents_and_manual_import_do_not_race(tmp_path: Path):
@@ -123,11 +142,58 @@ def test_fetch_failure_blocks_permit_until_filled(tmp_path: Path):
     assert rt.settings.live_enabled() is False
 
 
+def test_promote_needs_a_backtest_or_season_line(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    made = rt.import_dust("MACD 12/26", "crypto_spot", "Appel")
+    dust_id = made["dust"]["id"]
+    assert made["dust"]["can_promote"] is False
+    assert rt.permit_dust(dust_id)["dust"]["can_promote"] is False
+    blocked = rt.request_dust_promote(dust_id, "spinning")
+    assert blocked["ok"] is False
+    assert blocked["reason"] == "not_ready"
+    assert "还不会进回测" not in blocked["note"]
+    assert "对照：" in blocked["note"]
+    assert rt.confirm_dust_promote(dust_id)["ok"] is False
+    assert rt.db.get_asteroid(asteroid_id(dust_id, "crypto_spot")) is None
+
+    horse = rt.db.get_catalog_horse(dust_id)
+    season = dust_row(
+        horse,
+        incumbent="相对强弱 RSI(14)",
+        season_note="BTC 现货 · 相对强弱 RSI(14)在前。对照：相对强弱 RSI(14)。",
+    )
+    assert season["can_promote"] is True
+    assert season["season_ready"] is True
+    assert "对照：" in season["confirm_zh"]
+    assert "还不会进回测" not in season["confirm_zh"]
+
+    walked = rt.backtest_dust(dust_id)
+    assert walked["ok"] is True, walked
+    assert walked["dust"]["backtest_ready"] is True
+    assert walked["dust"]["can_promote"] is True
+    assert "对照：" in walked["dust"]["verdict_zh"]
+    assert rt.db.get_asteroid(asteroid_id(dust_id, "crypto_spot")) is None
+    asked = rt.request_dust_promote(dust_id, "pulse")
+    assert asked["ok"] is True
+    assert "对照：" in asked["note"]
+    done = rt.confirm_dust_promote(dust_id)
+    assert done["ok"] is True
+    aid = asteroid_id(dust_id, "crypto_spot")
+    assert rt.db.get_asteroid(aid)["confirmed"]
+    assert aid not in {row["asteroid_id"] for row in rt.db.list_sandbox_freezes()}
+    assert rt.overview()["live_enabled"] is False
+
+
 def test_promote_confirm_is_shared_and_cancel_clears_both(tmp_path: Path):
     rt = _runtime(tmp_path)
     made = rt.import_dust("均线交叉 5/20", "us_equity", "经典均线")
     dust_id = made["dust"]["id"]
     assert rt.permit_dust(dust_id)["ok"] is True
+    walked = rt.backtest_dust(dust_id)
+    assert walked["ok"] is True, walked
+    assert "对照：" in walked["dust"]["verdict_zh"]
+    assert walked["dust"]["can_promote"] is True
+    assert rt.db.get_asteroid(asteroid_id(dust_id, "us_equity")) is None
     early = rt.request_dust_promote(dust_id, "spinning")
     assert early["dust"]["state"] == "promote_pending"
     assert rt.db.get_asteroid(asteroid_id(dust_id, "us_equity")) is None
@@ -148,10 +214,104 @@ def test_promote_confirm_is_shared_and_cancel_clears_both(tmp_path: Path):
     done = rt.confirm_dust_promote(dust_id)
     assert done["ok"] is True
     assert done["dust"]["state"] == "promoted"
+    assert "还不会进回测" not in str(done.get("note") or "")
+    assert "对照：" in str(early["dust"].get("confirm_zh") or early.get("note") or "")
     ast = rt.db.get_asteroid(asteroid_id(dust_id, "us_equity"))
     assert ast is not None
     assert rt.overview()["dust_promote_pending"] == []
-    assert any(row["id"] == ast["id"] for row in rt.overview()["asteroid_candidates"])
+    packed = next(row for row in rt.overview()["asteroids"] if row["id"] == ast["id"])
+    assert packed["board_ready"] is True
+    assert packed["confirmed"] is True
+    assert ast["id"] not in {row["asteroid_id"] for row in rt.db.list_sandbox_freezes()}
+    assert all(row["id"] != ast["id"] for row in rt.overview()["asteroid_candidates"])
+    assert rt.overview()["live_enabled"] is False
+
+
+def test_promotion_record_keeps_dust_pack_on_the_board(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    made = rt.import_dust("MACD 12/26", "crypto_spot", "Appel")
+    dust_id = made["dust"]["id"]
+    name = made["dust"]["name"]
+    assert rt.permit_dust(dust_id)["ok"] is True
+    walked = rt.backtest_dust(dust_id)
+    assert walked["ok"] is True, walked
+    assert walked["dust"]["backtest_ready"] is True
+    assert rt.request_dust_promote(dust_id, "spinning")["ok"] is True
+    done = rt.confirm_dust_promote(dust_id)
+    assert done["ok"] is True
+    aid = asteroid_id(dust_id, "crypto_spot")
+    frozen = rt.db.get_asteroid(aid)
+    assert frozen["name"] == name
+    assert frozen["hypothesis_locked"]
+    hypothesis = frozen["hypothesis"]
+
+    rt.db.set_promotion(dust_id, "crypto_spot", "paper", "仍在棋盘")
+    ov = rt.overview()
+    packed = next(row for row in board_packs(ov["asteroids"]) if row["id"] == aid)
+    assert packed["board_ready"] is True
+    assert packed["name"] == name
+    kept = rt.db.get_asteroid(aid)
+    assert kept["name"] == name
+    assert kept["hypothesis"] == hypothesis
+    assert kept["hypothesis_locked"]
+    raw = kept["evidence"]
+    evidence = json.loads(raw) if isinstance(raw, str) else raw
+    assert evidence["source"] == "dust"
+    assert evidence["dossier"] == "backtest"
+    assert evidence["dust_id"] == dust_id
+    assert ov["live_enabled"] is False
+
+
+def test_confirm_keeps_mining_when_asteroid_already_stored(tmp_path: Path):
+    rt = _runtime(tmp_path)
+    made = rt.import_dust("MACD 12/26", "crypto_spot", "Appel")
+    dust_id = made["dust"]["id"]
+    name = made["dust"]["name"]
+    assert rt.permit_dust(dust_id)["ok"] is True
+    walked = rt.backtest_dust(dust_id)
+    assert walked["ok"] is True, walked
+    verdict = walked["dust"]["verdict_zh"]
+    assert verdict
+    assert rt.request_dust_promote(dust_id, "pulse")["ok"] is True
+    aid = asteroid_id(dust_id, "crypto_spot")
+    mining = {"next_action": "keep", "narrative": "还在挖"}
+    history = [{"next_action": "revise", "narrative": "上一轮"}]
+    excess = 0.37
+    rt.db.insert_asteroid(
+        aid,
+        "旧名字",
+        "crypto_spot",
+        dust_id,
+        "旧假设",
+        legs=[dust_id],
+        confirmed=False,
+        assembly_round="round-7",
+        evidence={
+            "state": "candidate",
+            "source": "seed",
+            "retired": True,
+            "mining": mining,
+            "mining_history": history,
+            "excess_sharpe": excess,
+        },
+    )
+    done = rt.confirm_dust_promote(dust_id)
+    assert done["ok"] is True
+    row = rt.db.get_asteroid(aid)
+    assert row is not None
+    assert row["name"] == name
+    assert row["hypothesis_locked"]
+    assert row["assembly_round"] == "round-7"
+    raw = row["evidence"]
+    evidence = json.loads(raw) if isinstance(raw, str) else raw
+    assert evidence["mining"] == mining
+    assert evidence["mining_history"] == history
+    assert evidence["excess_sharpe"] == excess
+    assert evidence["state"] == "candidate"
+    assert evidence["retired"] is True
+    assert evidence["source"] == "dust"
+    assert evidence["dossier"] == "backtest"
+    assert evidence["verdict_zh"] == verdict
     assert rt.overview()["live_enabled"] is False
 
 
@@ -179,6 +339,7 @@ def test_pulse_rules_read_dust_and_refuse_empty_summary(tmp_path: Path):
     assert "先补齐摘要" in chat["reply"]
 
     rt.permit_dust(dust_id)
+    assert rt.backtest_dust(dust_id)["ok"] is True
     ask = rt.handle_chat(f"把{name}升为小行星")
     assert ask["tool"] == "request_dust_promote"
     assert rt.overview()["dust_promote_pending"][0]["origin"] == "pulse"
@@ -201,7 +362,80 @@ def test_pulse_prompt_sees_champions(tmp_path: Path):
     assert "自转尘埃云" in prompt
     assert "相对强弱 RSI(14)" in prompt
     assert "补齐前不能准许" in prompt
+    assert "没有说得清的回测" in prompt
+    assert "还没有升上来的小行星" in prompt
+    assert "棋盘上的小行星" in prompt
+    assert "打开总览会种下" not in prompt
     assert "布林带" in prompt
+
+
+def test_speech_reads_nested_dust_and_skips_untested_board(tmp_path: Path):
+    nested = spinning_brief(
+        {
+            "incumbents": [
+                {"sleeve_label": "美股", "label": "相对强弱 RSI(14)", "score_line": "种子冠军"}
+            ],
+            "dust_promote_pending": [{"name": "MACD", "origin": "pulse"}],
+            "dust": {
+                "rows": [{"name": "MACD", "backtest_ready": True}],
+                "season_brief": {
+                    "line": "族内赛季 · 美股 · 现任 相对强弱 RSI(14) · 相对强弱 RSI(14)在前。",
+                },
+            },
+        }
+    )
+    assert "说得清：MACD（回测已写明）" in nested
+    assert "族内赛季 · 美股" in nested
+    assert "升为小行星待确认：MACD（pulse）" in nested
+    assert "还不会进回测" not in nested
+
+    rt = _runtime(tmp_path)
+    spoken = format_asteroids(rt.list_asteroids())
+    assert "还没有升上来的小行星" in spoken
+    assert "打开总览会种下" not in spoken
+    assert "ast_rsi14" not in spoken
+    overview = format_overview(rt.overview())
+    assert "还没有升上来的小行星" in overview
+    assert "颗（策略包）" not in overview
+    assert "现任冠军" in overview
+    assert rt.overview()["live_enabled"] is False
+
+    made = rt.import_dust("MACD 12/26", "us_equity", "Appel")
+    dust_id = made["dust"]["id"]
+    name = made["dust"]["name"]
+    assert rt.permit_dust(dust_id)["ok"] is True
+    rt._save_dossier(
+        dust_id,
+        {
+            "last_backtest": {
+                "metrics": {"net_return": 0.012, "total_return": 0.012, "sharpe": 0.4},
+            },
+            "verdict_zh": "这段净收益 +1.2%，对照：相对强弱 RSI(14) +0.4%。",
+        },
+    )
+    cloud = rt.handle_chat("尘埃云")
+    assert cloud["tool"] == "dust_cloud"
+    assert "说得清：" in cloud["reply"]
+    assert name in cloud["reply"]
+    assert "回测已写明" in cloud["reply"]
+    assert "还不会进回测" not in cloud["reply"]
+    brief = rt.handle_chat("总览")
+    assert brief["tool"] == "overview"
+    assert "回测已写明" in brief["reply"]
+    assert "颗（策略包）" not in brief["reply"]
+
+    asked = rt.handle_chat(f"把{name}升为小行星")
+    assert asked["tool"] == "request_dust_promote"
+    assert "对照：" in asked["reply"]
+    assert "还不会进回测" not in asked["reply"]
+    done = rt.handle_chat(f"确认升为小行星 {name}")
+    assert done["tool"] == "confirm_dust_promote"
+    assert done["data"]["ok"] is True
+    listed = format_asteroids(rt.list_asteroids())
+    assert name in listed
+    assert "ast_rsi14" not in listed
+    assert "打开总览会种下" not in listed
+    assert rt.overview()["live_enabled"] is False
 
 
 def test_import_route_stays_off_live(tmp_path: Path):

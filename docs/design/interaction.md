@@ -41,10 +41,10 @@
 │  （固定层，用 --chrome-offset 把第一列完整让出，禁止挡住标题）
 ├ kill/error banner
 └ 板块（可整页滚动）
-   ├ 小行星（等大卡；点开展开为大卡：假设 / 策略 / 回测 / 挖掘 / 复盘）
-   ├ 尘埃云（主标题）+ 副标题「目录因子」（人手导入工作台；行默认折叠；页头现任冠军；#self-improve-status 一行外环阶段仍挂此模块旁，不是尘埃云本体。一句话生成 / 贴链接去脉冲）
+   ├ 小行星（只收人确认升级后的策略包；未回测不占格；上棋盘 ≠ 自动冻住。点开：假设 / 策略 / 回测卷宗 / 挖掘 / 复盘）
+   ├ 尘埃云（主标题）+ 副标题「目录因子」（人手导入。闸门：准许进目录 → 展开层回测，对照现任冠军 → 人确认升为小行星 → 棋盘。页头现任冠军。族内赛季只读简报 +「去脉冲开赛」。外环一行挂旁，不是本体）
    ├ 个人资产纵览（可含「分账合计 · 仅展示」）
-   ├ 行情 #mod-tape（标题锁「行情」，不再写「选股宇宙」；Apple Stocks：市场条 BTC/SPY/QQQ/MES · 关注行 · 热点；三条资产线分列，永不合成交易数字）
+   ├ 行情 #mod-tape（标题锁「行情」；市场条 BTC/SPY/QQQ/MES · 关注 · 必要时热点。不按因子出票。三条资产线分列）
    ├ 模拟实盘与复盘自进化（点开展开；两个沙箱：第一只拉真K线，第二才买卖实测）
    └ 小 Pulse 窗 → 展开即回到脉冲（共享元素变形；#pulse-context 缩小圆环，不拆成模块卡）
    ✕ 禁止主屏模块：#mod-mining-universe「挖因子宇宙」整块展览（已废）。历史成员表不是自转大模块。
@@ -54,8 +54,8 @@
 
 | 表面 | 负责 | 禁止 |
 | --- | --- | --- |
-| 脉冲 | 研究、解释未晋升、停机和限额、说明书、对准一颗小行星说话；**一句话生成 / 外部链接摘要**（帮人在自转尘埃云落草稿）；**天然感知自转现状**（现任冠军、尘埃云草稿/待准许、小行星候选等）；**只读问历史成员覆盖 / as_of 人数 / 缺口尾巴**；所有事实进线程 | 仪表盘、表、资产线列、模块网格、打开主网、一键拉全量成员、改停机限额、把问候光斑当策略对象、把递归自我改进画成一颗小行星、把试用残留 trial_run 画进界面、**把运维整页挂进 composer**、在尘埃云本地再开一套生成条 |
-| 自转 | 工作台：尘埃云**只做人手创建**（动笔 / 粘贴）；小行星审视（含回测）、分资产线**行情**、RSI 读数、模拟实盘、资产、草案模块；**顶栏轻入口进数据后台整页**；行内「升为小行星」一键（哪边发指令哪边确认） | 下单票、把分账合计当交易数字、把递归自我改进缩写成 RSI、把 “sleeve” 写进中文、把三线合成一份组合、在审视层放 Grok Bot、**主屏展览 `#mod-mining-universe` /「挖因子宇宙」**、把历史成员表做成大模块、界面出现 trial_run、运维页一键拉九千只 / 开主网、在尘埃云做一句话生成或链接取摘要 |
+| 脉冲 | 研究、解释未晋升、停机和限额、说明书、对准一颗已升上棋盘的小行星说话；**一句话生成 / 外部链接摘要**（帮人在自转尘埃云落草稿）；**族内赛季在此发动**（或由递归自我改进发动）；**天然感知自转现状**（现任冠军、尘埃云草稿/待准许、回测是否说得清、赛季简报、升级待确认）；**只读问历史成员覆盖 / as_of 人数 / 缺口尾巴**；所有事实进线程 | 仪表盘、表、资产线列、模块网格、打开主网、一键拉全量成员、改停机限额、把问候光斑当策略对象、把递归自我改进画成一颗小行星、把试用残留 trial_run 画进界面、**把运维整页挂进 composer**、在尘埃云本地再开一套生成条、替尘埃云一键开赛 |
+| 自转 | 工作台：尘埃云**人手导入 + 进目录后的回测判定**；小行星只展示已确认升级的策略包（审视层回测是卷宗，不是初筛桌）；行情只留市场条和关注（热点可留）；RSI 读数、模拟实盘、资产；**顶栏轻入口进数据后台整页**；行内「升为小行星」（哪边发指令哪边确认） | 下单票、把分账合计当交易数字、把递归自我改进缩写成 RSI、把 “sleeve” 写进中文、把三线合成一份组合、在审视层放 Grok Bot、**主屏展览 `#mod-mining-universe` /「挖因子宇宙」**、把历史成员表做成大模块、界面出现 trial_run、运维页一键拉九千只 / 开主网、在尘埃云做一句话生成或链接取摘要、**未回测占棋盘**、**按因子出票**、**尘埃云一键导入并开赛**、另做第二套回测图 |
 
 主网双开关只存在于环境变量与重启。界面只**显示** `live_enabled`。
 
@@ -78,8 +78,8 @@
 | 用户说法 | 工具 | 脉冲反馈 | 自转 |
 | --- | --- | --- | --- |
 | 开始研究 | `start_research` | 忙碌 → 回复 + 线程内事实卡 | 刷新因子 / 模拟实盘草案 |
-| 为什么没晋升 / 未过门 | `why_not_promoted` | 回复拒绝原因（按资产线分组） | 尘埃云行标「拒绝」+ 文字 |
-| 风控 / 限额 | `risk_status` | 回复 kill + 账本摘要 | pills 保持诚实 |
+| 为什么没晋升 | `why_not_promoted` | 回复拒绝原因（按资产线分组） | 尘埃云行标「拒绝」+ 文字 |
+| 停机和限额 | `risk_status` | 回复 kill + 账本摘要 | pills 保持诚实 |
 | 停机 | `kill` | **先确认对话框**，再 POST `/v1/chat` | 同左 |
 | 模拟成交 | `paper_trade` / `advance_second_sandbox` | 聊天里没有下单席。赢过现在最好的之后才进第二沙箱买卖实测。推进结果用 §11 冻结短句（有新样本 / 没有新K线 / 档案不合格 / 还在跟进） | 两个沙箱：第一只拉真K线，第二才模拟买卖。模块仍无下单席；本轮不改棋盘 |
 | 盘口怎么了 / 档案合格吗 / 为何没续上 | `read_research_archive` / qualify 读口 · `extend_us_equity_daily` / `extend_mes_daily` / `extend_btcusdt_hourly` · 开工拉真K线时的 stale 回退 | 脉冲短句见 §12（缺盘 / 不合格人话 / 续写失败 / 通道断用已存并写明过时）。不念内部键名。不做研究面板 | 本轮无棋盘改动；续写仍只走人显式说的工具 |
@@ -88,7 +88,8 @@
 | 历史成员表 / 数据后台（只读） | `membership_as_of` / `tape_coverage` / `gaps_tail`（经 `datawarehouse` 门面转发；缺门面时走现有只读读口） | 人可说「成员覆盖」「as_of 有多少」「缺口尾巴」；也可点 `#pulse-membership` 填一句只读问句。回复 + 可选线程事实卡（kicker「历史成员表」）。**不能**开主网、**不能**一键拉约九千只、**不能**改停机限额、**不能**把花名册倒进关注。口径见 §13 | **主屏无模块。** 禁止 `#mod-mining-universe`。运维整页见 §13h：自转顶栏轻入口 `#chrome-datawarehouse`「数据后台」，不占棋盘格 |
 | 总览 / 其他 | `overview` | 文本总览说清：主网/停机、本机账本、**第二沙箱对照诊断**（冻住几条、各资产线第二段几根、为何没推进）、实时订阅开没开、盈透纸面和主网都还没开权。口径见 §11。不在脉冲画三列，不自己打开订阅 | 板块用 overview 字段；本轮不改棋盘 |
 | 小行星 / 策略包 | `list_asteroids` / `get_asteroid` | 空态点等大卡对准；下一句带「关于小行星「name」」 | 点卡展开为大卡审视层 |
-| 确认小行星进回测/晋升 | `list_pending_asteroids` / `confirm_asteroids` | **只走脉冲对话**；成功 / 已满 / 还差确认见 §10。不弹对话框，不必逐个点开小行星 | 本轮无棋盘改动；确认不依赖审视层按钮 |
+| 升为小行星 / 初筛回测 | 尘埃云展开层回测 + 哪边发令哪边确认 | 指令若发自脉冲，确认在线程。须已有说得清的回测或族内赛季结论。见 §14。不弹强制对话框 | 行内确认。成功后才进棋盘。未回测不占格 |
+| 已在棋盘上的再确认 / 组建上限口述 | `list_pending_asteroids` / `confirm_asteroids` | 上限与报备仍见 §10。不得说成「先占一张小行星再回测」，不得说「升上去还不会进回测」 | 不加「未确认」占坑角标；未回测不画进棋盘 |
 | 组建上限 / 调高上限 | `assembly_limits_status` / `propose_assembly_limit` / `grant_assembly_limit` | 报备 → 人说准许 → 生效；撞上限短答可行动。外环与代理不得擅自抬高 | 本轮无上限设置页、无棋盘角标 |
 
 聊天**没有**「开启主网」芯片，也不解析成 `enable_live`。
@@ -284,7 +285,9 @@
 
 ### 4. 小行星（策略包）
 
-一颗 **小行星** = 一套命名策略（假设 + 策略 + 挖掘 + 复盘）。不是 Pulse 问候光斑。卡片上的星球是圆形裁切的真实照片，同一 `id` 永远同一张。脉冲排与自转带共用 **同一固定卡面**。资产线只在右上角标（BTC / 美股 K 线 / 期货远期），卡面不写市场词。标题一行横向滚，不用省略号。种子名去掉资产线后缀。
+一颗 **小行星** = 一套已经由人确认升上来的命名策略（冻住的假设 + 公式、卷宗、再往模拟实盘）。不是 Pulse 问候光斑，也不是尘埃云草稿桌。卡片上的星球是圆形裁切的真实照片，同一 `id` 永远同一张。脉冲排与自转带共用 **同一固定卡面**。资产线只在右上角标（BTC / 美股 K 线 / 期货远期），卡面不写市场词。标题一行横向滚，不用省略号。种子名去掉资产线后缀。
+
+> **已准许（2026-12-10，细则 §14）。** 棋盘只放人确认「升为小行星」之后的策略包。卷宗里至少有一份说得清的回测，或一份说得清的族内赛季结论。未回测不得占格。上棋盘不会自动冻住买卖；冻住仍在模拟实盘，且仍要赢过现在最好的那一匹。初筛回测在尘埃云展开层，复用本节回测组件，不另做第二套图。
 
 **种子**行星仍是 1:1 因子，不能改自己的因子。**组合**行星（`ast_mix_*`，`mix: true`）是网格上另开的一颗卡，不是把三条资产线并成一本仓（D007）。组合卡可在状态芯片旁放一枚安静的「组合」胶囊，不得挤破 140×168。
 
@@ -293,12 +296,12 @@
   → 问候球下出现一排等大小行星卡（与自转同宽同高）
   → 点选：aria-pressed，写入 pulsar.ui.asteroid，焦点回输入
   → 再点同一颗：取消对准
-  → 发送时 message 保持原句，另附 asteroid_id。不要把「小行星」写进正文（会抢走风控等路由）
+  → 发送时 message 保持原句，另附 asteroid_id。不要把「小行星」写进正文（会抢走停机等路由）
   → 数组空或字段缺失：不画这一排
 
 自转
   → 有 asteroids[]：固定网格等大卡（种子 + 同资产线组合卡，若有）
-  → 缺失或 []：三颗草案卡（未命名 · 角标仍分三条资产线），点开仍是空的五节
+  → 缺失或 []：不摆三颗未回测草案行星。空态一句：「还没有升上来的小行星。在尘埃云看完回测（对照现任冠军）并确认之后，才会出现在这里。上棋盘不会自动冻住买卖。」接口整页失败走页顶 alert，不另造假行星
   → 点卡：该卡高亮（is-open：更透 fill + 卡内虚光 + 发亮发丝 + 外晕 + 轻凸起 translateY(-1px)；**禁粗色实线 / 2px 蓝环**）/ 可选焦点环；审视层以展开大卡出现，与源卡同一套选中语（不要第二套粗蓝框）
        同一张行星照片，更大，凸面更强（投影、边缘光、高光）。卡片本身保持高亮（透+虚光+发亮发丝+轻凸起，不是色框）
        假设 → 策略 → 回测 → 挖掘 → 复盘
@@ -306,11 +309,11 @@
          风格：两键分段「保守 / 激进」（#asteroid-style，data-style=conservative|aggressive）
          止损 % / 止盈 %：表格数字输入（#asteroid-stop / #asteroid-take）
          同资产线目录因子：.leg-chip 多选；种子的本因子勾选且禁用
-         「组成新行星」（#asteroid-compose）：种子可见；组合行星与草案隐藏
+         「组成新行星」（#asteroid-compose）：种子可见；组合行星与草案隐藏。**不得**用它把未回测草稿送上棋盘。组出来若还没有说得清的回测或赛季结论，不占格，回到尘埃云走 §14。它不是初筛回测入口。若现实现只会造出未回测占坑卡，本轮把按钮保持 `hidden`，不要改成另一套图
          `#asteroid-formulas`：每条勾选的腿先标「公式」再标「Python」。公式是可还原的数学（Wilder RSI + 信号），表格/脉冲用一行 `rule`。Python 分三份可复制策略：聚宽 `initialize`/`handle_data`、Ptrade `initialize`/`handle_data`+`set_universe`、迅投 QMT `#coding:gbk` + `init`/`handlebar`。信号核是 `compute_signal`，无 import、不依赖本仓库。复制后改 `SECURITY`。走步仍走内核，不 exec 这段文字。
          说明（#asteroid-strategy-note）：风格与止盈止损只改这一本仓，不打开主网，不跨资产线
-       回测（#sec-backtest）：审视层里的一份走步报告，不是第二套应用、不是 Bloomberg 格网、不加玻璃卡。QuantJourney 式诚实标注，不改晋升 / 风控 / 主网，不扩 RSI 族
-         空态：[data-body]「还没有回测。先选风格和区间，点回测。每个因子同一窗口独立走步。公式 / Python 在上面策略节。不会打开主网，也不打到模拟实盘总账。」空态隐藏 `#backtest-packet` / `#backtest-months` / `#backtest-folds` / 盘源徽章
+       回测（#sec-backtest）：已升上棋盘之后的卷宗，用这一份走步报告。初筛在尘埃云展开层，挂同一渲染（`.dust-backtest`），不另做第二套图、不是 Bloomberg 格网、不加玻璃卡。不改晋升数学、不停机和限额、不打开主网，不扩 RSI 族
+         审视层空态（应很少见）：[data-body]「卷宗里还没有这份回测。初筛在尘埃云展开里做，对照现任冠军，人确认之后才会出现在棋盘上。不会打开主网，也不打到模拟实盘总账。」若只有族内赛季结论、还没有曲线：写结论一句和「对照：{名}」，不另画一张赛季图；要再测仍用这一套控件。空态隐藏 `#backtest-packet` / `#backtest-months` / `#backtest-folds` / 盘源徽章。尘埃云初筛空态另写，见 §14d。
          顶栏 `.backtest-kicker-end`：盘源徽章 `#backtest-tape-badge`（合成带文案「合成」）· ghost `#backtest-packet`「下载走步包」（有填好的报告才揭开，下载 JSON）· 草案
          元信息 #backtest-meta：保留现有行（标的 · 资产线 · **风格** · **止损/止盈** · 区间 · 窗口起止 · K · 盘源真K线/TWS/合成 · 费率 · 起始净值 · 年化 · 范围）。合成必须写「合成」，不得扮成真盘。把「样本外」改成「时段留出」（末段约 1/5，同一套冻结核）。再加两行成交时钟（有报告即显示，文案冻结）：
            回测成交 → 信号后下一根收盘
@@ -705,7 +708,13 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 #### 10d. 自转棋盘（本轮明确不做）
 
-**本轮无界面改动。** 不在等大卡上加「未确认」角标、不在底栏加「确认进回测」、不做上限仪表。未确认名单只在脉冲对话里用 `list_pending_asteroids` 说清楚。若以后要棋盘可见态，另开一轮：安静状态芯片「未确认」（溪水 muted，不是灯笼椒），与现有「模拟实盘 / 拒绝 / 候选」同一行，仍不强迫点开才能确认。
+**不加占坑角标。** 不在等大卡上加「未确认」角标、不在底栏加「确认进回测」、不做上限仪表。
+
+#### 10e. 与尘埃云漏斗的分工（已准许 · 2026-12-10）
+
+初筛回测改在尘埃云展开层（§14）。人看完对照现任冠军的回测，或看完一份说得清的族内赛季结论，再确认升为小行星。棋盘不再收「还没回测、先占一张」的卡。
+
+本节 §10a–10c 的上限数字和报备口吻仍可在对话里用，对准**已经升上棋盘的策略包**再说下一轮回测名额。用户可见句不得再说「升上去还不会进回测」，也不得说「先占一张小行星再回测」。未回测不得出现在棋盘，也不得出现在脉冲问候下的小行星排。未确认的不进棋盘，不是加一枚「未确认」芯片。上限数学本轮不改。
 
 ### 11. 第二沙箱对照总览与诊断（脉冲文案）
 
@@ -899,10 +908,12 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 位置 | 旧（废） | 新（锁） |
 | --- | --- | --- |
 | `#mod-tape` `h2` | 选股宇宙 | **行情** |
-| `.universe-kicker`（行情块） | 关注 · 出票 | **关注 · 出票**（可留；勿写「宇宙」） |
+| `.universe-kicker`（行情块） | 关注 · 出票 | **关注**（已准许 2026-12-10。勿写「出票」，勿写「宇宙」） |
 | `#tape-watchlist` `aria-label` | 选股宇宙 | **关注名单** |
 | 加入输入 `aria-label` / label | 加入选股宇宙 | **加入关注** |
-| `module-note` | 「不是挖因子用的宽样本」等对比句 | 改成：「这是关注名单和按因子出的票，用来盯盘。历史成员表是另一套只读花名册，不在这里展览。」勿再并列两种「宇宙」 |
+| `module-note` | 「按因子出的票」 | **已准许：**「这是市场条和关注名单，用来盯盘。初筛在回测和模拟实盘里做，不在这里出票。历史成员表是另一套只读花名册，不在这里展览。」热点可留。勿写「按因子出票」 |
+
+**已准许（2026-12-10）。** `#mod-tape` 只留 `#tape-markets` 市场条、`#tape-watchlist` 关注名单，必要时 `#tape-movers` 热点。删掉「按因子出票」分组，停止展示 `tape.picks`（含 `factorPickRow` 和空句「还没有按因子选出的票。」）。舆情 `#tape-sentiment` 本轮不动：它是笔记，不是出票。初筛仍由尘埃云回测和模拟实盘自己做，不靠这块看板。历史成员表那句「不能出票」留着，指花名册不能拿来点名买卖，不是行情 kicker。
 
 #### 13c. 脉冲：只读问入口（极空不破）
 
@@ -1065,20 +1076,25 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 2. 四块只绑 `membership_as_of` / `tape_coverage` / `gaps_tail`（及旁路只读摘要）；缺字段「—」；**禁止**回补/拉全量/开主网控件。
 3. 缺口按「日志只追加看尾巴、overlay 只留状态」展示；界面不出现 `trial_run` / 「挖因子宇宙」。
 
-### 14. 尘埃云（已准许 · 立刻改名开工）
+### 14. 尘埃云漏斗（已准许 · 2026-12-10）
 
-> **状态：已准许（2026-12-10）。** 主屏立刻改名；分工与确认口径已锁。本轮设计只改文档（`interaction` / `spinning` / `MASTER` / `visual` 必要句），**不改 `src/`**。漏斗：**脉冲**提出假设 / 一句话生成 / 链接摘要 → 草稿落到自转 **尘埃云** → 人准许进目录、对照现任冠军 → 行内或对话「升为小行星」→ **小行星**只放候选或已跑通、做模拟实盘观测。
+> **状态：已准许。** 人已准许改漏斗。本轮设计只改真源（`interaction` / `spinning` / `pulse` / `MASTER` / `visual` 相关段），**不改 `src/`**。主网关着。LLM 不下单。
 
-#### 14a. 模块定位（已锁）
+**闸门顺序（锁死）：** 准许进目录 → 回测判定（对照现任冠军）→ 人确认升为小行星 → 棋盘。
+
+升上去不是点子占坑。未回测、又没有说得清的族内赛季结论，不得占棋盘。上棋盘 ≠ 自动冻住买卖。冻住仍在模拟实盘，且仍要赢过现在最好的那一匹。
+
+#### 14a. 模块定位（已准许）
 
 | 项 | 口径 |
 | --- | --- |
-| 主标题 | **尘埃云**（立刻替换「因子挖掘与自迭代」，不并存） |
-| 副标题 | **目录因子**（`.module-note` 或副题位固定露出） |
-| 棋盘 DOM | 沿用 `.mod-factors` / `#factors-body`；模块壳加 `id="mod-dust-cloud"`（或等价 `data-module="dust-cloud"`）便于对准 |
-| 角色 | **自转 = 工作台**；尘埃云里**只做人手创建**（自己动笔 / 粘贴代码或语句） |
-| 外环 | `#self-improve-status` 仍可挂在本模块旁一行；点开对话框。外环全称「递归自我改进」，**不是**尘埃云本体，也不是 RSI |
-| 不是 | 第二仪表盘、下单席、挖因子宇宙展览、小行星棋盘替身、本地生成条 / 链接取摘要台 |
+| 主标题 | **尘埃云** |
+| 副标题 | **目录因子**（`.module-note` / `#dust-cloud-subtitle` 固定露出） |
+| 棋盘 DOM | `.mod-factors` / `#mod-dust-cloud` / `#factors-body` |
+| 角色 | **自转工作台**：人手导入；进目录之后在展开层做回测判定 |
+| 外环 | `#self-improve-status` 挂在本模块旁一行。全称「递归自我改进」，**不是**尘埃云本体，也不是 RSI |
+| 族内赛季 | 引擎仍在脉冲或递归自我改进里发动。尘埃云只读刷新冠军和简报，可有「去脉冲开赛」ghost。禁止一键导入并开赛 |
+| 不是 | 第二仪表盘、下单席、挖因子宇宙展览、未回测占坑桌、本地生成条 / 链接取摘要台、第二套回测图 |
 
 三条资产线在尘埃云里**分列**（或三分段），永不合成一份「总冠军」。界面 RSI 只指相对强弱指标。**主网关着；LLM 不下单；目录外须报备 → 人核来源并准许；引擎不会算的不赛马。**
 
@@ -1093,89 +1109,203 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 入口 | 落点 | 控件 / 流程 |
 | --- | --- | --- |
 | **自己动笔 / 粘贴** | **尘埃云** | `#dust-import`「导入语句」→ 轻玻璃 sheet：多行文本（粘贴公式 / 已发表摘要 / 本地笔记）· 资产线分段 · 可选「已发表来源」短名或 URL（仅作来源注记，**不是**取摘要流）。能解析 →「草稿」；目录外 / 不会算 →「已报备待准许」（不进赛马）→ 人点「准许进目录」才进目录。 |
-| **一句话生成** | **脉冲** | 尘埃云**不**放 `#dust-compose` 本地对话条。空态 / 工具条可放安静 ghost「去脉冲一句话生成」→ 切脉冲并预填意图（可选）。脉冲提出命名 + 摘要 → **落到尘埃云草稿**；标明目录内否、会不会算；目录外走报备，人准许后才进目录；会算才开「对照回测」。 |
-| **外部链接 / 论文链** | **脉冲** | 尘埃云**不**放 `#dust-link` 取摘要台。人在脉冲贴 URL → 取摘要 → 报备卡（标题、来源、三句摘要、建议资产线、会不会算）→ 草稿落到尘埃云。 |
+| **一句话生成** | **脉冲** | 尘埃云**不**放 `#dust-compose`。ghost `#dust-goto-pulse-compose`「去脉冲一句话生成」→ 切脉冲并预填意图。草稿落到尘埃云。目录外报备，人准许后才进目录。进目录且引擎会算，才在**本行展开层**开对照回测。 |
+| **外部链接 / 论文链** | **脉冲** | 尘埃云**不**放 `#dust-link`。人在脉冲贴 URL → 取摘要 → 报备卡 → 草稿落到尘埃云。 |
+| **族内赛季** | **脉冲 / 递归自我改进** | 尘埃云**不**发开赛。只读 `#dust-season-brief`。ghost `#dust-goto-pulse-season`「去脉冲开赛」，与「去脉冲一句话生成」同一档：切脉冲、预填「开一族内赛季，对照现任冠军。」，**不** POST `run_family_season`。 |
 
-**链接摘要失败（硬规则）：** 取摘要失败必须**明示失败**（线程短句 + 报备卡 `data-fetch="failed"`）。人必须**补齐正文 / 摘要**后，才允许点「准许进目录」。**禁止**「未取到正文仍准许」。补齐前「准许进目录」禁用或点按只提示「先补齐摘要」。
+**链接摘要失败（硬规则，保留）：** 取摘要失败必须明示失败（线程短句 + 报备卡 `data-fetch="failed"`）。人补齐正文 / 摘要后，才允许「准许进目录」。禁止未取到正文仍准许。补齐前按钮禁用，或点按只提示「先补齐摘要」。
 
-状态芯片统一：草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算（待写）/ 已对照 / 升为小行星待确认。
+**状态芯片：** 草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝。尘埃云行不再用「候选」表示占坑，也不用「模拟实盘」冒充已经冻住。
 
-空态一句：「还没有目录草稿。可在此粘贴公式；一句话生成或贴链接，请去脉冲——脉冲会帮你落到尘埃云。」禁止空白墙。禁止一键「导入并开赛」；禁止把未准许因子画进小行星。
+**空态：** 「还没有目录草稿。可在此粘贴公式；一句话生成、贴链接或开族内赛季，请去脉冲——脉冲会帮你落到尘埃云。」禁止空白墙。禁止「导入并开赛」「一键开赛」。禁止把未准许、未回测的公式画进小行星。
 
-#### 14d. 升为小行星 · 行内一键 + 两边相互校验
+#### 14d. 回测判定（已准许 · 上移，不另做图）
 
-1. **尘埃云行内一键：** 已在目录（或已对照合格、产品允许升级）的行上放 `#dust-promote-{id}`「升为小行星」（ghost ≥44px）。点后进入**待确认**，不立刻进棋盘。
-2. **哪边发指令，哪边做人工确认：**
-   - 自转行内点升级 → 同行或轻 sheet 确认（「确认升为小行星」/「取消」）。
-   - 脉冲说「把某某升为小行星」→ **只在脉冲线程**确认（短回复 + 可选事实卡 kicker「升为小行星」；与 §10a 同族：不弹强制 alertdialog、不强迫先开审视层）。
-3. **两边相互校验：** 同一 `dust_id` / 目标因子的确认态共享。脉冲若也触发升级，须看见与自转**同一**「待确认 / 已确认 / 已取消」；自转行芯片与脉冲事实卡同读一个状态源。一侧确认成功，另一侧即时同态；一侧取消，另一侧不得仍显示待确认可点成已升。
-4. **升级成功后：** 小行星棋盘出现候选卡；尘埃云该行可留「已升为小行星」静默态，不堆第二份未命名草稿。小行星仍只放候选 / 已跑通，做模拟实盘观测。
+人看完回测（对照现任冠军）才能决定升为小行星。回测在**行内展开层**，不另开第二页，不另做第二套图。
 
-与 §10a「确认小行星进回测/晋升」不打架：§10a 管**已挂起的小行星**进回测名额；本节管**目录因子 → 升成小行星**。两套确认态字段分开，文案不要混成一句「确认」。
+**复用：** 现有小行星审视 `#sec-backtest` 的组件和契约（`paintBacktest(root, report)`，报告对象与 `last_backtest` 相同：元信息、四条净曲线、统计、按月、切片、同资产线走步、成交、风格 / 区间 / 日期、「回测」钮、「对照：{名}」图例）。视觉仍是溪水纸面，不加玻璃卡，不做成终端表。字段与诚实句以 §4 和 `pages/spinning.md`「Backtest honesty」为准。
 
-#### 14e. 与小行星 / 脉冲的边界（一句图）
+**挂载：**
+
+| 宿主 | 何时 | DOM |
+| --- | --- | --- |
+| 尘埃云展开层（初筛） | 已准许进目录，且引擎会算 | `.factor-detail` 内 `.dust-backtest[data-dust-id]`。子块用 class（`.backtest-meta`、`[data-chart]`、`.backtest-legend`、`.vs-incumbent` 等），**不要**把 `#backtest-meta` 这类全局 id 克隆进每一行 |
+| 小行星审视（卷宗） | 人已确认升级 | 保留 `#sec-backtest`。展示促成升级的那一份报告。可以再测这一份已冻住的策略包，那不是初筛，也不能靠再测把未回测草稿占上棋盘 |
+
+跑尘埃云回测时，返回形状与 `POST /v1/asteroids/{id}/backtest` 的 `last_backtest` 相同。**禁止**为了复用这条路由，先升成小行星再回测。展示层建议新口 `POST /v1/dust/{dust_id}/backtest`（同一请求：风格、起、止；同一返回）。没有这个口之前，展开层不要假画曲线。
+
+**还没进目录：** 展开只见公式和原因（待准许 / 须补齐 / 引擎不会算）。不放「回测」钮。
+
+**初筛空态（尘埃云）：** 「还没有回测。先选风格和区间，点回测。对照：{冠军名}。不会打开主网，也不打到模拟实盘总账。」
+
+**说得清（回测）：** 报告填上之后，展开层必须有一行 `.dust-backtest-verdict`，人不用读图也能懂：「这段净收益 {±x%}，对照：{名} {±y%}。」没赢过就写「这段没有赢过{名}。」图例仍是「对照：{名}」。没赢过**不挡**升小行星；赢过也**不会**自动升、不会自动冻住。颜色不是唯一通道。
+
+**说得清（赛季，没有曲线也行）：** `#dust-season-brief` 或该行 `.dust-season-note` 有一句人话：哪条资产线、谁在前、`对照：{名}`。不另画赛季图。有这句，就可以走升小行星确认，不必再强迫点一次回测。两样都没有，就不能升。
+
+#### 14e. 升为小行星（已准许 · 闸门 + 两边确认）
+
+**闸门：** 至少有一份说得清的回测，或一份说得清的族内赛季结论，**再加上人确认**。`can_promote` 只在这时为真。仅「已在目录」不够。引擎不会算、摘要未补齐、未准许进目录，都不能升。
+
+1. **行内按钮：** 闸门通过才放 `#dust-promote-{id}`「升为小行星」（ghost ≥44px）。没通过就不要这颗可点按钮，改为一句 muted：「还不能升为小行星。先准许进目录，再在展开里看完回测（对照：{名}），或等族内赛季结论。」
+2. **点了进入待确认，不立刻进棋盘。** 哪边发指令，哪边确认：
+   - 自转：`#dust-promote-confirm-{id}`「确认升为小行星」/「取消」。
+   - 脉冲说「把某某升为小行星」：只在脉冲线程确认（短回复 + 可选事实卡 kicker「升为小行星」）。不弹强制 alertdialog，不强迫先打开审视层。
+3. **两边相互校验（保留）：** 同一 `dust_id` 共享「待确认 / 已确认 / 已取消」。一侧确认，另一侧同态；一侧取消，另一侧不得仍显示待确认可点成已升。
+4. **确认文案（替换「还不会进回测」）：** 「确认把「{名}」升为小行星？{依据}。升上去会冻住假设和公式，出现在棋盘上。不会自动冻住买卖，也不会打开主网。」依据二选一：「回测已写明。对照：{名}。{赢了 / 没赢过一句}。」或「族内赛季结论已写明。对照：{名}。」
+5. **成功之后：** 棋盘出现这一份策略包（冻住的假设与公式 + 卷宗）。尘埃云该行留「已升为小行星」，不堆第二份未命名草稿。卷宗就是刚才那份回测或赛季结论，审视层用同一渲染打开，不另做图。
+
+与 §10 的分工见 §10e。升小行星的确认态，和「已经在棋盘上、再说下一轮回测名额」的确认态，字段分开，不要合成一句「确认」。
+
+#### 14f. 小行星棋盘与冻住（已准许）
+
+小行星只收**人确认升级之后**的策略包：
+
+- 假设与公式已冻住。
+- 卷宗在（回测报告或赛季结论）。
+- 之后才往模拟实盘走；冻住买卖仍要赢过现在最好的，发生在模拟实盘第二沙箱。
+- 上棋盘 ≠ 自动冻住。棋盘不是「随便组包再回测」的草稿桌。
+
+`overview.asteroids[]` 和脉冲问候下的小行星排，只画已确认且卷宗在的项。未回测不得占格。空态见 §4，不摆三颗草案行星。
+
+`#asteroid-compose`「组成新行星」若仍会造出未回测占坑卡，本轮保持 `hidden`。它不是初筛入口。组包若要占棋盘，仍得先有说得清的回测或赛季结论，再由人确认。
+
+#### 14g. 族内赛季（已准许 · 只读）
+
+| 项 | 口径 |
+| --- | --- |
+| 谁发动 | 脉冲对话，或递归自我改进（工具 `run_family_season`）。人准许的规则不变 |
+| 尘埃云做什么 | 总览刷新后，页头现任冠军改名；`#dust-season-brief` 刷一行简报 |
+| 空简报 | 「族内赛季在脉冲发动。这里只刷新冠军和简报。」 |
+| 有简报 | 「族内赛季 · {资产线} · 现任 {名} · {一句}」 |
+| ghost | `#dust-goto-pulse-season`「去脉冲开赛」。与 `#dust-goto-pulse-compose` 同模式。不发开赛请求 |
+| 禁止 | 「导入并开赛」「一键开赛」、`#dust-season-start`、尘埃云按钮调用 `run_family_season` |
+
+简报不是按钮。点它不开赛。换冠后页头「对照：{名}」与简报一起改，见 §14b。
+
+#### 14h. 一句图
 
 ```
-脉冲（一句话生成 / 贴链接 / 感知自转现状）
-        │ 草稿落到尘埃云；升级确认可在此做
+脉冲（一句话 / 贴链接 / 开族内赛季 / 感知现状）
+        │ 草稿落到尘埃云；赛季在这里发动；升级确认可在此做
         ▼
-尘埃云（目录因子 · 人手导入工作台）
-  现任冠军常驻 · 对照：{冠军} · 报备/准许 · 行内「升为小行星」
-        │ 人确认升级（两边同态）
+尘埃云（目录因子 · 人手导入）
+  现任冠军常驻 · 对照：{名}
+  准许进目录 → 展开层回测（复用审视层那一套）或读赛季结论
+  → 人确认「升为小行星」（哪边发令哪边确认）
+        │
         ▼
-小行星（只放候选 / 已跑通）── 模拟实盘观测；不堆未准许草稿
+小行星棋盘（只收已确认的策略包：冻住假设与公式 + 卷宗）
+        │ 上棋盘 ≠ 冻住
+        ▼
+模拟实盘（赢过现在最好的之后，才冻住买卖）
 ```
 
-#### 14f. 脉冲天然感知自转现状（给开发的字段口）
+#### 14i. 脉冲感知（保留，补回测和赛季）
 
-脉冲系统提示 / 总览应能对准下列只读摘要（缺则「—」，不编造）：
+缺则「—」，不编造。不要把整张表画进 composer。
 
-| 感知块 | 用途 | 建议字段（展示层） |
+| 感知块 | 用途 | 字段 |
 | --- | --- | --- |
 | 现任冠军 | 对话点名对照谁 | `incumbents[]`：`sleeve` · `label` · `score_line` |
-| 尘埃云草稿 | 「你桌上还有哪些没进目录」 | `dust_drafts[]`：`id` · `name` · `sleeve` · `state` |
-| 待准许 / 摘要失败 | 对准报备与补齐 | `dust_pending[]`：`id` · `name` · `state`（`awaiting_permit` / `fetch_failed`）· `source` |
-| 小行星候选 | 对准升级与 §10a | `asteroid_candidates[]`：`id` · `name` · `sleeve` · `confirm_state` |
-| 升级待确认 | 两边同态 | `dust_promote_pending[]`：`dust_id` · `confirm_state` · `origin`（`spinning` / `pulse`） |
+| 尘埃云草稿 | 哪些还没进目录 | `dust_drafts[]`：`id` · `name` · `sleeve` · `state` |
+| 待准许 / 摘要失败 | 报备与补齐 | `dust_pending[]`：`id` · `name` · `state` · `source` |
+| 回测是否说得清 | 能不能升 | `dust_rows[].last_backtest` + `verdict_zh`（或 `backtest_ready: true/false`） |
+| 赛季简报 | 只读 | `dust.season_brief`：`sleeve` · `incumbent_label` · `line` |
+| 升级待确认 | 两边同态 | `dust_promote_pending[]`：`dust_id` · `confirm_state` · `origin` |
+| 已升上棋盘 | 对准说话 | `asteroids[]` 只含已确认且有卷宗的策略包 |
 
-脉冲可据此说：「美股现任仍是相对强弱 RSI(14)；尘埃云有 2 条待准许；有一条升小行星等你确认。」不要把整张表画进 composer。
+脉冲可说：「美股现任仍是相对强弱 RSI(14)；尘埃云有 2 条待准许；有一条回测已经写明，等你确认升为小行星。上棋盘不会自动冻住。」 
 
-#### 14g. DOM 钩子清单（设计锁定 · 待开发接）
+#### 14j. DOM 钩子（已准许）
 
-| 钩子 | 作用 |
-| --- | --- |
-| `#mod-dust-cloud`（`.mod-factors`） | 尘埃云模块壳；主标题「尘埃云」· 副标题/说明「目录因子」 |
-| `#dust-cloud-header` | 现任冠军页头区 |
-| `#incumbent-crypto_spot` / `#incumbent-us_equity` / `#incumbent-us_future` | 每条资产线：名 · 资产线中文 · 一句成绩 |
-| `.vs-incumbent` | 对照结果旁文案「对照：{label}」 |
-| `#dust-import` | 「导入语句」人手入口（尘埃云唯一创建主钮） |
-| `#dust-import-sheet` | 粘贴 / 动笔 sheet（多行 · 资产线 · 可选来源注记） |
-| `#dust-goto-pulse-compose` | 可选 ghost「去脉冲一句话生成」 |
-| `#dust-goto-pulse-link` | 可选 ghost「去脉冲贴链接」 |
-| `#factors-body` | 行列表（沿用） |
-| `.dust-row` / `[data-dust-id]` | 单行；`data-state` = 草稿 / 待准许 / 摘要失败 / 已在目录 / 不会算 / 已对照 / 升级待确认 |
-| `#dust-promote-{id}` | 行内「升为小行星」 |
-| `#dust-promote-confirm-{id}` | 自转侧确认 / 取消（行内或轻 sheet） |
-| `#self-improve-status` | 外环阶段一行（保留；非尘埃云本体） |
+| 钩子 | 作用 | 本轮 |
+| --- | --- | --- |
+| `#mod-dust-cloud` | 尘埃云壳。标题「尘埃云」，副题「目录因子」 | 保留 |
+| `#dust-cloud-header` / `#incumbent-*` | 三条现任冠军 | 保留 |
+| `.vs-incumbent` | 「对照：{名}」 | 保留。回测图例和结论句都用它 |
+| `#dust-import` / `#dust-import-sheet` | 人手导入 | 保留。唯一创建主钮 |
+| `#dust-goto-pulse-compose` | 「去脉冲一句话生成」 | 保留 |
+| `#dust-goto-pulse-link` | 「去脉冲贴链接」 | 保留 |
+| `#dust-goto-pulse-season` | 「去脉冲开赛」 | **新增。** 只切脉冲并预填，不开赛 |
+| `#dust-season-brief` | 族内赛季一行只读 | **新增** |
+| `#factors-body` / `.dust-row` | 行。`data-state` 见 §14c 芯片 | 保留 |
+| `.dust-backtest` | 展开层回测宿主 | **新增。** 复用 `paintBacktest`，class 作用域 |
+| `.dust-backtest-run` | 展开层「回测」 | **新增。** 不要用 `#asteroid-backtest` |
+| `.dust-backtest-verdict` | 说得清的一行 | **新增** |
+| `.dust-season-note` | 该行的赛季结论一句 | 有则显示 |
+| `#dust-promote-{id}` | 「升为小行星」 | 保留。仅闸门通过可点 |
+| `#dust-promote-confirm-{id}` | 确认 / 取消 | 保留。文案改 §14e |
+| `#sec-backtest` 及 `#backtest-*` / `#asteroid-backtest` | 审视层卷宗 | **保留 id，不克隆到尘埃云行** |
+| `#self-improve-status` | 外环一行 | 保留。不是尘埃云本体 |
+| `#mod-tape` / `#tape-markets` / `#tape-watchlist` / `#tape-movers` | 行情 | 保留 |
+| `tape.picks` 展示、`factorPickRow`、「按因子出票」分组 | 出票看板 | **删除展示** |
+| `.universe-kicker` | 行情眉题 | 文案改为「关注」 |
+| `#tape-sentiment` | 舆情笔记 | **不动** |
+| `#asteroid-compose` | 组成新行星 | 若只造未回测占坑，保持 `hidden` |
 
-脉冲侧（生成 / 链接 UI，**不在尘埃云**）：线程内报备 / 摘要失败卡可用 `#fact-dust-report` · `#fact-dust-fetch-failed`；升级确认可用事实卡 kicker「升为小行星」。具体 composer 控件由脉冲面补，本模块不挂第二套对话条。
+脉冲侧仍不在尘埃云挂对话条。报备 / 摘要失败：`#fact-dust-report` · `#fact-dust-fetch-failed`。升级确认 kicker 仍是「升为小行星」。
 
-#### 14h. 明确不做
+#### 14k. 明确不做
 
-- 本轮设计不改 `src/`（交给开发子代理落地）。
-- 不在尘埃云放主网开关、下单席、一句话生成条、链接取摘要台。
-- 不把递归自我改进缩写成 RSI；不把三条资产线合成一个「总冠军」P&L。
-- 不把未准许 / 引擎不会算 / 摘要未补齐的公式送进赛马或小行星棋盘。
-- 不复活 `#mod-mining-universe`「挖因子宇宙」。
+- 本轮设计不改 `src/`。
+- 不在尘埃云放主网开关、下单席、一句话生成条、链接取摘要台、开赛按钮。
+- 不把递归自我改进缩写成 RSI。不把三条资产线合成一个总冠军。
+- 不把未准许、不会算、摘要未补齐、未回测且无赛季结论的公式送上棋盘。
+- 不另做第二套回测图，不把月格做成终端日历。
+- 不复活 `#mod-mining-universe`。不在行情里做初筛看板。
+- 上棋盘不自动冻住，不自动下单。主网关着。
 
-#### 14i. 给开发落地范围（本轮可开工）
+#### 14l. 给开发的一页范围（已准许 · 可开工）
 
-1. **改名：** 自转 `.mod-factors` 主标题 →「尘埃云」；副题/说明锁定「目录因子」；加 `#mod-dust-cloud` / `#dust-cloud-header` / 三条 `#incumbent-*`；对照文案「对照：{名}」。
-2. **人手导入：** 只接 `#dust-import` + sheet；状态机含草稿 / 待准许 / 准许进目录；目录外报备；不会算不赛。
-3. **升级确认：** 行内「升为小行星」+ 自转确认；脉冲同指令须同态校验；成功后进小行星候选。
-4. **脉冲感知字段：** 总览或 `/v1/ui` 下发 §14f 只读块，供对话对准。
-5. **生成 / 链接 UI：** **只在脉冲侧**实现；失败明示、补齐前禁准许；成功草稿写入尘埃云列表。
-6. **测试：** 改名可见；人手导入态；摘要失败不可准许；升级两边同态；主网仍关。
+**改这些**
+
+1. **尘埃云回测上移。** 把 `paintBacktest` 改成能填任意根节点。尘埃云展开层 `.dust-backtest` 用 class，不复制 `#backtest-*` id。已进目录且会算才出现「回测」。空态用 §14d 初筛句，并写上「对照：{名}」。填上之后必须有 `.dust-backtest-verdict`。跑回测的返回与现有 `last_backtest` 同形；不要先升成小行星再去调 `/v1/asteroids/{id}/backtest`。
+2. **升小行星闸门。** `can_promote` 改为：已在目录、会算、摘要已齐，并且（回测说得清 **或** 赛季结论说得清）。确认文案删掉「还不会进回测」，改用 §14e。哪边发令哪边确认，状态相互校验，这条保留。
+3. **棋盘只收已确认的包。** `overview.asteroids` 的画法滤掉未回测、无赛季结论、未确认。空态用 §4 那句，去掉三颗草案行星。审视层 `#sec-backtest` 只展示卷宗（同一渲染）。`#asteroid-compose` 若会占坑，先 `hidden`。
+4. **族内赛季只读。** 加 `#dust-season-brief` 和 `#dust-goto-pulse-season`。ghost 只切脉冲并预填。尘埃云任何按钮都不得调用 `run_family_season`。页头冠军仍是「对照：{名}」。
+5. **行情去掉出票。** `#mod-tape` 不再渲染 `ov.tape.picks`、不再画「{资产线} · 按因子出票」、删掉 `factorPickRow` 和「还没有按因子选出的票。」。`.universe-kicker` 改为「关注」。`module-note` 改为 §13b 新句。市场条、关注名单、加入关注、热点、舆情留下。
+6. **脉冲感知。** 对话能对准 §14i：回测是否说得清、赛季一行、升级待确认。不在 composer 加开赛钮、不加第二张表。
+
+**不动这些**
+
+- 主网开关、停机和限额、LLM 不下单。
+- 人手导入 `#dust-import`、一句话 / 链接去脉冲、摘要失败须补齐才能准许。
+- 页头三条 `#incumbent-*` 和「对照：{名}」。
+- `#self-improve-status` 与唤醒对话框。递归自我改进写全称。
+- 模拟实盘两个沙箱、冻住买卖按标的分组、赢过现在最好的才冻住。
+- 数据后台整页、历史成员表只读问、成员脚注「不能出票」（花名册口径，不是行情眉题）。
+- `#tape-markets` / `#tape-watchlist` / `#tape-movers` / `#tape-sentiment`。
+- 审视层回测的诚实字段（成交时钟、毛/净/费用、时段留出、切片、按月、走步包）。只是多一个宿主，不改字段含义。
+- 界面 RSI 只指相对强弱指标。
+
+**测试（展示层）**
+
+- 未进目录的行没有「回测」，没有可点的「升为小行星」。
+- 进目录后展开，看到的是与审视层同一套回测，不是另一张图；结论行写着「对照：{名}」。
+- 没有回测、也没有赛季结论时，不能确认升级；确认句里没有「还不会进回测」。
+- 确认之后棋盘才出现；取消则两边都不是已升。棋盘空时不出现三颗假行星。
+- 上棋盘的卡不会因此出现在冻住名单里。
+- 「去脉冲开赛」只切到脉冲，不发开赛。
+- 行情里搜不到「按因子出票」「关注 · 出票」；关注行还在。
+- 主网仍关。中文不出现「过门」「真宇宙」「风控」。外环不写成 RSI。
+
+#### 14m. 要废的旧文案
+
+| 旧句 / 旧分组 | 为什么废 | 换成 |
+| --- | --- | --- |
+| 「确认把「{名}」升为小行星？还不会进回测。」 | 把升级说成占坑，回测被推到棋盘之后 | §14e 确认句 |
+| 「升上去还不会进回测」及同义的「先占一张再回测」 | 闸门反了 | 先回测或先有赛季结论，再升 |
+| 尘埃云芯片「候选」当占坑 | 未回测不得占棋盘 | 还没满足闸门的留在尘埃云；确认后写「已升为小行星」 |
+| 小行星空态「三颗未命名草案卡」 | 草案行星会占棋盘 | §4 空态句 |
+| 「小行星只放候选或已跑通」 | 候选不是策略包 | 只收已确认升级的策略包 |
+| 行情「关注 · 出票」 | 出票不是盯盘 | 「关注」 |
+| `module-note`「这是关注名单和按因子出的票，用来盯盘。」 | 初筛不靠这块看板 | §13b 新句 |
+| 分组「{资产线} · 按因子出票」 | 整组删除 | 不替换成另一块筛选 |
+| 「还没有按因子选出的票。」 | 空态也在教人从这里出票 | 删除。不另写一块空的出票区 |
+| 「导入并开赛」「一键开赛」 | 赛季不在尘埃云发动 | 「去脉冲开赛」 |
+| 尘埃云展开没有回测、只在升上去之后才第一次看见图 | 人要先看完再决定 | 展开层同一套回测 |
+
+历史成员表脚注「不能加入关注，不能出票，不能拿来比谁赢。」**不废**。它说的是花名册，不是行情眉题。
 
 ---
 
@@ -1225,15 +1355,17 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 位置 | 文案 | 下一步 |
 | --- | --- | --- |
 | 脉冲线程 | 问候在淡溪水光斑下，不是假气泡。无副文案、无芯片、输入无占位。左上只有 44px「新对话」 | 直接打字 |
-| 脉冲小行星排 | `asteroids` 空或缺失则不出现 | 有项才可点选对准（等大卡） |
+| 脉冲小行星排 | `asteroids` 空、缺失，或只剩未回测草稿：不出现 | 只画已确认升级、卷宗在的策略包 |
 | 脉冲历史 | 无过去会话则不出现「历史」。展开后可搜标题 / 摘要 | 新对话后才会列出 |
 | 脉冲容量圆 | 缺 context：0% · 宽裕，安静细环 | 内核写入 used/budget；偏紧只加深描边 |
 | 行情热点 | 缺涨跌幅：热点未到。缺涨跌幅时不编造 | — |
 | 历史成员表 | 脉冲：缺字段事实卡写「—」；加密/期货未落薄表用 §13d「还没有历史成员表」句。自转主屏无展览 | 对话问 as_of / 覆盖 / 缺口尾巴；点 `#pulse-membership` 只填问句 |
 | 数据后台整页 | `#page-datawarehouse` 四块缺字段「—」；缺口空「最近没有记下的缺口。」 | 自转 `#chrome-datawarehouse`；`?view=datawarehouse`；关页回到棋盘 |
 | 挖因子宇宙 | （废）主屏不再出现 | 卸 `#mod-mining-universe` |
-| 自转小行星 | 接口未到：三颗等大草案卡，点开五节皆草案（策略整节隐藏） | 点开展开大卡；有数据后替换草案 |
-| 尘埃云 | 还没有目录草稿。可在此粘贴公式；一句话生成或贴链接，请去脉冲——脉冲会帮你落到尘埃云。 | `#dust-import`；可选 ghost 去脉冲 |
+| 自转小行星 | 还没有升上来的小行星。在尘埃云看完回测（对照现任冠军）并确认之后，才会出现在这里。上棋盘不会自动冻住买卖。 | 不摆三颗草案行星。接口整页失败走页顶 alert |
+| 尘埃云 | 还没有目录草稿。可在此粘贴公式；一句话生成、贴链接或开族内赛季，请去脉冲——脉冲会帮你落到尘埃云。 | `#dust-import`；ghost 去脉冲（含「去脉冲开赛」） |
+| 尘埃云回测 | 还没有回测。先选风格和区间，点回测。对照：{冠军名}。不会打开主网，也不打到模拟实盘总账。 | 只在已进目录且会算的展开层 |
+| 族内赛季简报 | 族内赛季在脉冲发动。这里只刷新冠军和简报。 | `#dust-season-brief` 只读；`#dust-goto-pulse-season` |
 | 模拟实盘持仓 | 空仓。代理只在第二沙箱买卖实测。 | 无下单 CTA |
 | 模拟实盘成交（有 `sandbox`） | 还没有第二沙箱成交。赢过现在最好的之后才冻住策略，在新落下的真 K 线上买卖实测。聊天里没有下单席。回滚研究说明书不会回滚已经记下的成交。 | — |
 | 模拟实盘成交（缺 `sandbox`） | 还没有模拟成交。赢过现在最好的之后会自动记入，不从这里下单。 | — |
@@ -1272,9 +1404,9 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 ### 尘埃云行 / 市场卡展开
 
-- 尘埃云行默认折叠：名称、资产线、一枚状态芯片（草稿 / 待准许 / 摘要失败须补齐 / 已在目录 / 不会算 / 已对照 / 升级待确认 / 模拟实盘 / 拒绝 / 候选）。公式参数、未赢过现任的原因、长 id 只在展开后出现。行内可有「升为小行星」（§14d）。
-- 点行展开/收起。展开态只留在内存（`Set`：`expandedFactors` / `expandedFreezes`），不写 localStorage；总览轮询重绘后仍保持。
-- 行情 `#mod-tape` 取代三列市场卡；**标题「行情」**，禁止「选股宇宙」。`#tape-markets` 是 BTC / SPY / QQQ / MES 市场条（每枚标资产线，不是合成指数）。`#tape-watchlist` 是关注行：名称 · 迷你走势 · 最新价 · 涨跌%。`#tape-movers` 是分资产线热点；缺涨跌幅走空态，不编造。模拟实盘模块仍点开展开。**禁止**同屏再挂 `#mod-mining-universe`。
+- 尘埃云行默认折叠：名称、资产线、一枚状态芯片（草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝）。展开后才见公式、`.dust-backtest`（已进目录才有）、`.dust-backtest-verdict`、未赢过现任的那一句、长 id。闸门没过时不放可点的「升为小行星」（§14e）。
+- 点行展开/收起。展开态只留在内存（`Set`：`expandedFactors` / `expandedFreezes`），不写 localStorage；总览轮询重绘后仍保持。展开层回测与审视层是同一渲染，不另做图。
+- 行情 `#mod-tape` 标题「行情」。`#tape-markets` 是 BTC / SPY / QQQ / MES 市场条。`#tape-watchlist` 是关注行：名称 · 迷你走势 · 最新价 · 涨跌%。`#tape-movers` 是分资产线热点；缺涨跌幅走空态，不编造。**不画**「按因子出票」，**不读** `tape.picks`。眉题「关注」。模拟实盘模块仍点开展开。**禁止**同屏再挂 `#mod-mining-universe`。
 - `watchlists` / `replay` 缺失时用 BTCUSDT、SPY/QQQ、MES 占位，并标 **默认关注**，不是假券商数据。
 - **冻住之后的买卖按标的组：** 见上文「按标的分组」。`button.book-group-head.book-group-toggle` 只靠点击；可见 `.book-group-chevron`；组头带 `.book-group-pnl`。禁止 hover 展开 / mouseleave 收起。首次进入默认收起；同一审视层 / 沙箱面板会话内用内存 `Set`（键建议 `freeze_id|symbol`）记住点开过的组，总览重绘后不得抹成收起。
 - 命中区 ≥ 44px。顶栏不得挡住第一列标题或第一行。
@@ -1321,7 +1453,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 模式 | 脉冲 Pulse / 自转 Spinning |
 | 品牌 | Pulsar（一行，顶栏无免责声明） |
 | 问候 | 有事直接问 Pulsar（无副文案、无芯片、输入无占位） |
-| 小行星模块 | 小行星 · 一颗小行星是一套命名策略：假设、策略、挖掘、复盘 |
+| 小行星模块 | 小行星 · 人确认升级后的策略包：冻住的假设和公式、卷宗、再往模拟实盘。未回测不占棋盘。上棋盘不会自动冻住买卖 |
 | 审视五节 | 假设 / 策略 / 回测 / 挖掘 / 复盘（空则「草案」；草案隐藏策略节） |
 | 策略风格 | 保守 / 激进 |
 | 止盈止损 | 止损 % / 止盈 % |
@@ -1355,7 +1487,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 展开 | 展开到脉冲 Pulse |
 | 币种 | 脉冲与自转：顶栏币种微点 → 浮层内 $ / ¥（无常驻滑块） |
 | 资产线 | BTC 现货 / 美股 / 美股期货（下挂 `crypto_spot` 等 id，muted） |
-| 尘埃云模块 | 主标题「尘埃云」· 副标题「目录因子」· 人手导入工作台 · 外环仍写全称递归自我改进（挂旁一行，非本体） |
+| 尘埃云模块 | 主标题「尘埃云」· 副标题「目录因子」· 人手导入 · 闸门：准许进目录 → 回测 → 确认升小行星 · 外环全称递归自我改进（挂旁，非本体） |
 | 模拟实盘模块 | 模拟实盘与复盘自进化 · 两个沙箱：第一只拉真K线，第二才买卖实测 · 回滚说明书 ≠ 回滚成交 |
 | 第一沙箱 | 币安公开 K 线 / 盈透 TWS · 只拉真 K 线，不在这里下单 |
 | 第二沙箱 | 冻住后的新真 K 线 · 延迟（信号后下一根成交）· 滑点 · 佣金 · 不打开主网 |
@@ -1385,7 +1517,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 续写·失败 | {资产线} 续写失败{：人话}。缺口已记下，没有编价格，没有假装续上。 |
 | 研究档案事实卡 kicker | 研究档案（可选；合格/缺盘/不合格一句） |
 | 续写事实卡 kicker | 续写（可选；续上/失败/通道不可用一句） |
-| 市场模块 | 行情（关注 · 市场条 · 热点；三条资产线分列）。**禁止**标题「选股宇宙」 |
+| 市场模块 | 行情（市场条 · 关注 · 热点；三条资产线分列）。眉题「关注」。**禁止**「选股宇宙」「按因子出票」「关注 · 出票」 |
 | 历史成员表（工具用语） | 历史成员表 · 按研究时点点名 · 不能加入关注、不能出票、不能拿来比谁赢 |
 | 成员表入口 | 成员表（`#pulse-membership`；可选；只读问） |
 | 成员表说明 | 只读问覆盖 / as_of 人数 / 缺口尾巴，不会开主网，不会拉全量，不会改停机和限额 |
@@ -1403,7 +1535,13 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 选股宇宙 | （废）改称「行情」；关注名单留在 `#mod-tape` |
 | trial_run | （废·废弃数据）界面永不出现路径或模块 |
 | 回测 | 回测 · 对照现任冠军、买入持有和现金 |
-| 回测空态 | 还没有回测。先选风格和区间，点回测。每个因子同一窗口独立走步。公式 / Python 在上面策略节。不会打开主网，也不打到模拟实盘总账。 |
+| 回测空态·尘埃云初筛 | 还没有回测。先选风格和区间，点回测。对照：{冠军名}。不会打开主网，也不打到模拟实盘总账。 |
+| 回测空态·审视层卷宗 | 卷宗里还没有这份回测。初筛在尘埃云展开里做，对照现任冠军，人确认之后才会出现在棋盘上。不会打开主网，也不打到模拟实盘总账。 |
+| 回测结论行 | 这段净收益 {±x%}，对照：{名} {±y%}。 / 这段没有赢过{名}。 |
+| 升为小行星确认 | 确认把「{名}」升为小行星？{回测已写明 / 族内赛季结论已写明}。对照：{名}。升上去会冻住假设和公式，出现在棋盘上。不会自动冻住买卖，也不会打开主网。 |
+| 还不能升 | 还不能升为小行星。先准许进目录，再在展开里看完回测（对照：{名}），或等族内赛季结论。 |
+| 去脉冲开赛 | 去脉冲开赛 |
+| 赛季空简报 | 族内赛季在脉冲发动。这里只刷新冠军和简报。 |
 | 回测盘源 | 真K线 / TWS / 合成（合成不得写成真盘或「合成盘口」扮活） |
 | 回测徽章 | 合成（`#backtest-tape-badge`，仅 `tape=synthetic`） |
 | 回测成交时钟 | 回测成交 → 信号后下一根收盘 |
@@ -1447,7 +1585,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 自转外环行 | 递归自我改进 · 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 |
 | 资产模块 | 个人资产纵览 |
 | 分账合计 | 分账合计 · 仅展示，不是交易数字 |
-| 状态芯片 | 模拟实盘 / 拒绝 / 候选 |
+| 状态芯片·小行星 / 模拟实盘 | 模拟实盘 / 拒绝。尘埃云不用「候选」占坑 |
+| 状态芯片·尘埃云 | 草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝 |
 | 账本模式 | paper/sim → 模拟实盘；testnet → 模拟实盘（测试网作次要） |
 | RSI 脚注 | 本页 RSI 仅指相对强弱指标。 |
 | 停机确认 | 停机将拒绝后续下单。这是审计事件，可复位，但不能从对话打开主网。确认停机？ |
@@ -1474,7 +1613,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 确认事实卡 kicker | 确认（可选；已确认 n · 未确认还挂 m · 本轮回测名额剩 k） |
 | 上限报备事实卡 kicker | 组建上限（可选；旧→新 · 待准许） |
 
-禁止用户可见文案：过门、真宇宙、风控、gauntlet、把递归自我改进写成 RSI、sleeve（中文里写资产线）、开启主网、稳赚、挖因子宇宙、选股宇宙（本轮起）、trial_run / research_mining_trial_run 路径。
+禁止用户可见文案：过门、真宇宙、风控、gauntlet、把递归自我改进写成 RSI、sleeve（中文里写资产线）、开启主网、稳赚、挖因子宇宙、选股宇宙、trial_run / research_mining_trial_run 路径、还不会进回测、按因子出票、关注 · 出票、导入并开赛、一键开赛。
 
 ---
 
@@ -1512,7 +1651,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 | 字段 | 用途 |
 | --- | --- |
-| `overview.asteroids[]` | `{id,name,default_name,hypothesis_locked,sleeve_id,factor_id,factor_ids,style,stop_loss_pct,take_profit_pct,mix,state,hypothesis,mining_next}`。脉冲空态画等大卡排；自转画等大卡网格。`default_name` 用于判断是否剥掉资产线后缀。`mix: true` 的 `ast_mix_*` 是另开的组合卡，不是跨资产线合仓 |
+| `overview.asteroids[]` | `{id,name,default_name,hypothesis_locked,sleeve_id,factor_id,factor_ids,style,stop_loss_pct,take_profit_pct,mix,state,hypothesis,mining_next}`。**已准许：** 只画人确认升级、且有说得清回测或赛季结论的策略包。未回测不占脉冲排，也不占自转格。`default_name` 用于判断是否剥掉资产线后缀。`mix: true` 的 `ast_mix_*` 是另开的组合卡，不是跨资产线合仓；没有卷宗的组合卡同样不占格 |
 | `GET /v1/asteroids/{id}` | `{ok, asteroid, promotion, evaluations, mining, last_backtest, sandbox}`。`asteroid.default_name` 与 `asteroid.mining` 同步下发。审视层：假设 ← hypothesis；策略 ← `style` / `stop_loss_pct` / `take_profit_pct` / `factor_ids` / `mix`；回测 ← `last_backtest.metrics`（见下表）；挖掘 ← `mining.narrative`（若有）否则 evidence/promotion 与对照现任冠军；复盘 ← `sandbox` 这一颗的模拟实盘对照（现金、持仓、冻住后买卖）。缺则草案（策略整节隐藏）。总览仍可剥掉曲线 |
 | `PATCH /v1/asteroids/{id}` | `{name, hypothesis, style, stop_loss_pct, take_profit_pct}` 保存；组合行星可带 `factor_ids`。草案行星不调用 |
 | `POST /v1/asteroids` | 种子上「组成新行星」：同资产线至少两个目录因子。成功打开新的 `ast_mix_*` 卡 |
@@ -1580,7 +1719,12 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `overview.context` / 聊天 `result.context` | `{used,budget,pressure,pressure_zh}` → `#pulse-context`。`pressure` = `ok`/`tight`/`full`；`pressure_zh` = 宽裕/偏紧/已满。缺字段保持 0% · 宽裕，不编造预算 |
 | `overview.session_goal` 或聊天 / SSE `goal` | `{id,status,title|goal,summary?,kind?,replay_from?,start_ts?,freeze_ts|cutoff_ts?}` → `#pulse-goal`。`status`=`need_start`/`start_ready`/`proposed`/`running`/`paused`/`done`/`cleared`。`kind=blind_replay`（或带 replay 字段）揭开起点区。缺字段保持条 `hidden`。准许只开本会话长跑，`live` 恒 false；蒙眼重放 grant 必带 `replay_from`+`start_ts` |
 | 调教（内核摘取） | 从对话正向经验和调试过程进系统提示。不要接 `#pulse-memory*`。`#pulse-session-search` 仍搜标题 / 摘要 |
-| `evaluations[].metrics.equity_curve` | 回测「这颗」曲线。只在 `GET /v1/asteroids/{id}` 下发即可，总览可继续剥掉 |
+| `evaluations[].metrics.equity_curve` | 回测「这颗」曲线。尘埃云展开层与审视层共用。总览可继续剥掉曲线 |
+| `overview.dust.rows[].last_backtest` | 与小行星 `last_backtest` 同形。尘埃云 `.dust-backtest` 用它。缺则走初筛空态，不编曲线 |
+| `overview.dust.rows[].verdict_zh` | `.dust-backtest-verdict`。例：「这段净收益 +1.2%，对照：相对强弱 RSI(14) +0.4%。」或「这段没有赢过相对强弱 RSI(14)。」 |
+| `overview.dust.rows[].can_promote` | 仅当已在目录、会算、摘要已齐，且回测说得清或赛季结论说得清。人确认仍另一步 |
+| `overview.dust.season_brief` | `{sleeve, incumbent_label, line}` → `#dust-season-brief`。缺则空简报句。尘埃云不据此发 `run_family_season` |
+| `overview.tape.picks` | **展示层停止读取。** 不画「按因子出票」。字段可仍在接口里，界面当没有 |
 | `evaluations[].metrics.baseline_equity_curve` | 回测 RSI(14) 对照。缺则只画这颗 |
 | `last_backtest.metrics` | 审视层回测报告。钩子与字段见下 |
 | `watchlists[].symbols[].change_pct` / `.spark` | 行情行涨跌%与迷你走势。缺则「—」/空 spark，不编造 |
@@ -1633,7 +1777,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `#backtest-trades` | 紧凑列表 | `trade_list[]`：`side` 多/空；开/平价 `entry`/`exit`；`bars_held` 持有根数；`pnl_pct` 盈亏%。`open: true` 标 **未平**。空列表：「这段没有成交。」 |
 | `#asteroid-backtest` | 按钮文案「回测」 | 草案隐藏。忙碌「回测中…」。不 POST `/v1/research` |
 
-空态字符串（`[data-body]` 与 `fillSheetSection` emptyCopy 应对齐）：还没有回测。先选风格和区间，点回测。每个因子同一窗口独立走步。公式 / Python 在上面策略节。不会打开主网，也不打到模拟实盘总账。
+空态字符串分两处，都用同一渲染，不另做图。尘埃云初筛：「还没有回测。先选风格和区间，点回测。对照：{冠军名}。不会打开主网，也不打到模拟实盘总账。」审视层卷宗：「卷宗里还没有这份回测。初筛在尘埃云展开里做，对照现任冠军，人确认之后才会出现在棋盘上。不会打开主网，也不打到模拟实盘总账。」
 
 父级待加的回测展示字段（不改晋升数学）：
 
@@ -1646,7 +1790,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`（可选只读问）、`#chrome-datawarehouse`、`#page-datawarehouse`、`#datawarehouse-close`、`#dw-membership`、`#dw-coverage`、`#dw-gaps`、`#dw-side`、`#fact-membership` / `.fact-card[data-kind="membership"]`、`#membership-as-of`、`#membership-n`、`#membership-coverage`、`#membership-gaps`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`（可选只读问）、`#chrome-datawarehouse`、`#page-datawarehouse`、`#datawarehouse-close`、`#dw-membership`、`#dw-coverage`、`#dw-gaps`、`#dw-side`、`#fact-membership` / `.fact-card[data-kind="membership"]`、`#membership-as-of`、`#membership-n`、`#membership-coverage`、`#membership-gaps`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`.dust-backtest`、`.dust-backtest-run`、`.dust-backtest-verdict`、`#dust-season-brief`、`#dust-goto-pulse-season`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 

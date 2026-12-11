@@ -3305,19 +3305,19 @@
       margin-left: auto;
     }
     #sec-backtest .backtest-note { margin: 0 0 12px; line-height: 1.45; }
-    #backtest-meta[hidden],
-    #backtest-stats[hidden],
-    #backtest-benchmarks[hidden],
-    #backtest-folds[hidden],
-    #backtest-months[hidden],
+    :is(#backtest-meta, .dust-backtest .backtest-meta)[hidden],
+    :is(#backtest-stats, .dust-backtest .backtest-stats)[hidden],
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks)[hidden],
+    :is(#backtest-folds, .dust-backtest .backtest-folds)[hidden],
+    :is(#backtest-months, .dust-backtest .backtest-months)[hidden],
     .backtest-factors[hidden],
-    #backtest-universe[hidden],
-    #backtest-trades[hidden],
-    #backtest-tape-badge[hidden],
-    #backtest-packet[hidden],
+    :is(#backtest-universe, .dust-backtest .backtest-universe)[hidden],
+    :is(#backtest-trades, .dust-backtest .backtest-trades)[hidden],
+    :is(#backtest-tape-badge, .dust-backtest .backtest-tape-badge)[hidden],
+    :is(#backtest-packet, .dust-backtest .backtest-packet)[hidden],
     .backtest-legend[hidden],
     .backtest-axis[hidden] { display: none !important; }
-    #backtest-meta {
+    :is(#backtest-meta, .dust-backtest .backtest-meta) {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 8px 12px;
@@ -3325,19 +3325,19 @@
       padding: 0 0 10px;
       border-bottom: 1px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
     }
-    #backtest-meta > div {
+    :is(#backtest-meta, .dust-backtest .backtest-meta) > div {
       display: grid;
       gap: 2px;
       min-width: 0;
       align-content: start;
     }
-    #backtest-meta dt {
+    :is(#backtest-meta, .dust-backtest .backtest-meta) dt {
       font-size: 11px;
       font-weight: 500;
       line-height: 1.3;
       color: var(--color-muted-foreground);
     }
-    #backtest-meta dd {
+    :is(#backtest-meta, .dust-backtest .backtest-meta) dd {
       margin: 0;
       font-size: 13px;
       font-weight: 600;
@@ -3464,20 +3464,20 @@
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1;
     }
-    #backtest-stats {
+    :is(#backtest-stats, .dust-backtest .backtest-stats) {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 10px 12px;
       margin: 0 0 14px;
     }
-    #backtest-stats > div { display: grid; gap: 2px; min-width: 0; }
-    #backtest-stats dt {
+    :is(#backtest-stats, .dust-backtest .backtest-stats) > div { display: grid; gap: 2px; min-width: 0; }
+    :is(#backtest-stats, .dust-backtest .backtest-stats) dt {
       font-size: 11px;
       font-weight: 500;
       line-height: 1.3;
       color: var(--color-muted-foreground);
     }
-    #backtest-stats dd {
+    :is(#backtest-stats, .dust-backtest .backtest-stats) dd {
       margin: 0;
       font-size: 15px;
       font-weight: 600;
@@ -3486,28 +3486,28 @@
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1;
     }
-    #backtest-universe,
-    #backtest-benchmarks,
-    #backtest-folds,
-    #backtest-months,
-    #backtest-trades {
+    :is(#backtest-universe, .dust-backtest .backtest-universe),
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks),
+    :is(#backtest-folds, .dust-backtest .backtest-folds),
+    :is(#backtest-months, .dust-backtest .backtest-months),
+    :is(#backtest-trades, .dust-backtest .backtest-trades) {
       margin: 0 0 14px;
       overflow: visible;
     }
-    #backtest-folds > .muted {
+    :is(#backtest-folds, .dust-backtest .backtest-folds) > .muted {
       margin: 0 0 6px;
       font-size: 12px;
       line-height: 1.4;
     }
-    #backtest-universe .backtest-kicker,
-    #backtest-benchmarks .backtest-kicker,
-    #backtest-folds .backtest-kicker,
-    #backtest-months .backtest-kicker,
-    #backtest-trades .backtest-kicker,
-    #backtest-universe .backtest-table caption,
-    #backtest-benchmarks .backtest-table caption,
-    #backtest-folds .backtest-table caption,
-    #backtest-trades .backtest-table caption {
+    :is(#backtest-universe, .dust-backtest .backtest-universe) .backtest-kicker,
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks) .backtest-kicker,
+    :is(#backtest-folds, .dust-backtest .backtest-folds) .backtest-kicker,
+    :is(#backtest-months, .dust-backtest .backtest-months) .backtest-kicker,
+    :is(#backtest-trades, .dust-backtest .backtest-trades) .backtest-kicker,
+    :is(#backtest-universe, .dust-backtest .backtest-universe) .backtest-table caption,
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks) .backtest-table caption,
+    :is(#backtest-folds, .dust-backtest .backtest-folds) .backtest-table caption,
+    :is(#backtest-trades, .dust-backtest .backtest-trades) .backtest-table caption {
       display: block;
       margin: 0 0 6px;
       font-size: 12px;
@@ -3517,10 +3517,10 @@
       text-align: left;
       caption-side: top;
     }
-    #backtest-universe .backtest-table caption,
-    #backtest-benchmarks .backtest-table caption,
-    #backtest-folds .backtest-table caption,
-    #backtest-trades .backtest-table caption { margin: 0 0 8px; }
+    :is(#backtest-universe, .dust-backtest .backtest-universe) .backtest-table caption,
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks) .backtest-table caption,
+    :is(#backtest-folds, .dust-backtest .backtest-folds) .backtest-table caption,
+    :is(#backtest-trades, .dust-backtest .backtest-trades) .backtest-table caption { margin: 0 0 8px; }
     .backtest-scroll {
       overflow-x: auto;
       -webkit-overflow-scrolling: touch;
@@ -3532,9 +3532,9 @@
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1;
     }
-    #backtest-benchmarks .backtest-table { min-width: 420px; }
-    #backtest-universe .backtest-table { min-width: 440px; }
-    #backtest-trades .backtest-table { min-width: 560px; }
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks) .backtest-table { min-width: 420px; }
+    :is(#backtest-universe, .dust-backtest .backtest-universe) .backtest-table { min-width: 440px; }
+    :is(#backtest-trades, .dust-backtest .backtest-trades) .backtest-table { min-width: 560px; }
     .backtest-table th {
       text-align: left;
       font-size: 11px;
@@ -3563,11 +3563,11 @@
       white-space: nowrap;
     }
     .backtest-table tbody tr:first-child td { border-top-color: color-mix(in srgb, var(--creek-700) 18%, transparent); }
-    #backtest-benchmarks tr.is-self td {
+    :is(#backtest-benchmarks, .dust-backtest .backtest-benchmarks) tr.is-self td {
       font-weight: 700;
       background: color-mix(in srgb, var(--creek-200) 22%, transparent);
     }
-    #backtest-universe tr.is-primary td { font-weight: 600; }
+    :is(#backtest-universe, .dust-backtest .backtest-universe) tr.is-primary td { font-weight: 600; }
     .backtest-fold-pills {
       display: flex;
       flex-wrap: wrap;
@@ -3637,26 +3637,27 @@
       font-variant-numeric: tabular-nums;
       font-feature-settings: "tnum" 1;
     }
-    #backtest-packet {
+    :is(#backtest-packet, .dust-backtest .backtest-packet) {
       min-height: var(--hit);
       min-width: 44px;
       padding: 0 12px;
       font-size: 14px;
       font-weight: 600;
     }
-    #backtest-trades .muted { margin: 8px 0 0; font-size: 13px; }
-    #asteroid-backtest {
+    :is(#backtest-trades, .dust-backtest .backtest-trades) .muted { margin: 8px 0 0; font-size: 13px; }
+    :is(#asteroid-backtest, .dust-backtest .dust-backtest-run) {
       min-height: var(--hit);
       min-width: 96px;
       padding: 0 16px;
       font-weight: 700;
     }
-    #backtest-window-controls {
+    :is(#backtest-window-controls, .dust-backtest .backtest-window-controls) {
       display: grid;
       gap: 10px;
       margin: 0 0 12px;
     }
-    #backtest-style {
+    #backtest-style,
+    .dust-backtest .backtest-style {
       width: 100%;
     }
     .backtest-run-row {
@@ -3668,20 +3669,22 @@
     .backtest-run-row .backtest-dates {
       flex: 1 1 220px;
     }
-    .backtest-run-row #asteroid-backtest {
+    .backtest-run-row :is(#asteroid-backtest, .dust-backtest .dust-backtest-run) {
       flex: 0 0 auto;
     }
-    #backtest-span-hint {
+    :is(#backtest-span-hint, .dust-backtest .backtest-span-hint) {
       margin: 0;
       font-size: 12px;
       line-height: 1.4;
     }
-    #backtest-presets {
+    #backtest-presets,
+    .dust-backtest .backtest-presets {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
     }
-    #backtest-presets button {
+    #backtest-presets button,
+    .dust-backtest .backtest-presets button {
       min-height: var(--hit);
       padding: 0 12px;
       border-radius: var(--radius-capsule);
@@ -3690,7 +3693,8 @@
       font: 600 13px/1 var(--font-sans);
       color: var(--color-muted-foreground);
     }
-    #backtest-presets button[aria-pressed="true"] {
+    #backtest-presets button[aria-pressed="true"],
+    .dust-backtest .backtest-presets button[aria-pressed="true"] {
       color: var(--color-foreground);
       background: color-mix(in srgb, var(--creek-200) 42%, var(--white-100));
       box-shadow: inset 1.5px 2px 0 var(--glass-spec);
@@ -3699,6 +3703,13 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
+    }
+    .dust-backtest-verdict,
+    .dust-season-note,
+    .dust-season-brief {
+      margin: 8px 0 0;
+      font-size: 13px;
+      line-height: 1.45;
     }
     .backtest-dates label {
       display: grid;
@@ -3715,49 +3726,6 @@
       padding: 0 10px;
       font: inherit;
       color: var(--color-foreground);
-    }
-    .tape-factor {
-      display: grid;
-      grid-template-columns: 92px minmax(0, 1fr);
-      gap: 8px;
-      align-items: start;
-      padding: 7px 0;
-      border-bottom: 1px solid color-mix(in srgb, var(--creek-700) 10%, transparent);
-    }
-    .tape-factor-name {
-      font-size: 12px;
-      font-weight: 700;
-      line-height: 1.3;
-      color: var(--creek-700);
-      padding-top: 6px;
-    }
-    .tape-factor-picks {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .tape-pick {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 6px;
-      min-height: 28px;
-      padding: 4px 10px;
-      border-radius: var(--radius-capsule);
-      border: 1px solid color-mix(in srgb, white 70%, var(--creek-400) 30%);
-      background: color-mix(in srgb, white 36%, transparent);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-    }
-    .tape-pick em {
-      font-style: normal;
-      font-weight: 700;
-      color: var(--color-muted-foreground);
-    }
-    .tape-pick.is-long em { color: var(--creek-700); }
-    .tape-pick.is-short em { color: var(--pepper-700); }
-    .tape-pick.is-on {
-      box-shadow: inset 1.5px 2px 0 var(--glass-spec);
-      background: color-mix(in srgb, var(--creek-200) 28%, var(--white-100));
     }
     #sec-strategy .muted {
       margin: 0 0 var(--space-md);
@@ -4482,8 +4450,8 @@
       .tape-row {
         grid-template-columns: minmax(64px, 1fr) var(--tape-spark-w) minmax(64px, 0.8fr) minmax(56px, 0.7fr);
       }
-      #backtest-meta,
-      #backtest-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      :is(#backtest-meta, .dust-backtest .backtest-meta),
+      :is(#backtest-stats, .dust-backtest .backtest-stats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .composer-chrome { gap: 6px; flex-wrap: wrap; }
       #pulse-model { min-width: 120px; }
       #pulse-context { flex: 0 0 var(--hit); }
@@ -4771,7 +4739,7 @@
           <h2>小行星</h2>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">一颗小行星是一套命名策略：假设、策略、挖掘、复盘。点开审视。三条资产线分账，不合成交易数字。</p>
+        <p class="module-note">人确认升级后的策略包：冻住的假设和公式、卷宗、再往模拟实盘。未回测不占棋盘。上棋盘不会自动冻住买卖。</p>
         <div id="asteroids-body"><div class="empty">小行星拉取中…</div></div>
       </article>
 
@@ -4791,7 +4759,9 @@
           <button type="button" class="btn-ghost" id="dust-import" aria-haspopup="dialog" aria-controls="dust-import-sheet">导入语句</button>
           <button type="button" class="btn-ghost dust-ghost" id="dust-goto-pulse-compose">去脉冲一句话生成</button>
           <button type="button" class="btn-ghost dust-ghost" id="dust-goto-pulse-link">去脉冲贴链接</button>
+          <button type="button" class="btn-ghost dust-ghost" id="dust-goto-pulse-season">去脉冲开赛</button>
         </div>
+        <p id="dust-season-brief" class="dust-season-brief">族内赛季在脉冲发动。这里只刷新冠军和简报。</p>
         <button type="button" class="self-improve-status" id="self-improve-status" data-stage="" aria-haspopup="dialog" aria-controls="self-improve-dialog">递归自我改进 · 尚无阶段</button>
         <div id="factors-body"></div>
       </article>
@@ -4808,10 +4778,10 @@
       <article class="module mod-tape" id="mod-tape">
         <div class="module-head">
           <h2>行情</h2>
-          <span class="universe-kicker">关注 · 出票</span>
+          <span class="universe-kicker">关注</span>
           <span class="draft">草案</span>
         </div>
-        <p class="module-note">这是关注名单和按因子出的票，用来盯盘。历史成员表是另一套只读花名册，不在这里展览。</p>
+        <p class="module-note">这是市场条和关注名单，用来盯盘。初筛在回测和模拟实盘里做，不在这里出票。历史成员表是另一套只读花名册，不在这里展览。</p>
         <div class="tape-markets" id="tape-markets" role="list" aria-label="市场"></div>
         <div class="tape-sentiment" id="tape-sentiment" aria-label="舆情"></div>
         <div class="tape-watchlist" id="tape-watchlist" aria-label="关注名单"><div class="tape-empty">行情拉取中，真K线第一次会慢一些。</div></div>
@@ -4981,26 +4951,26 @@
         <div class="sheet-kicker">
           <span>回测</span>
           <span class="backtest-kicker-end">
-            <span class="backtest-tape is-synthetic" id="backtest-tape-badge" hidden>合成</span>
-            <button type="button" class="btn-ghost" id="backtest-packet" hidden>下载走步包</button>
+            <span class="backtest-tape backtest-tape-badge is-synthetic" id="backtest-tape-badge" hidden>合成</span>
+            <button type="button" class="btn-ghost backtest-packet" id="backtest-packet" hidden>下载走步包</button>
             <span class="draft" data-draft>草案</span>
           </span>
         </div>
-        <p class="muted backtest-note" data-body>还没有回测。先选风格和区间，点回测。每个因子同一窗口独立走步。公式 / Python 在上面策略节。不会打开主网，也不打到模拟实盘总账。</p>
-        <div id="backtest-window-controls">
-          <div class="seg asteroid-style" id="backtest-style" role="group" aria-label="回测风格">
+        <p class="muted backtest-note" data-body>卷宗里还没有这份回测。初筛在尘埃云展开里做，对照现任冠军，人确认之后才会出现在棋盘上。不会打开主网，也不打到模拟实盘总账。</p>
+        <div id="backtest-window-controls" class="backtest-window-controls">
+          <div class="seg asteroid-style backtest-style" id="backtest-style" role="group" aria-label="回测风格">
             <button type="button" data-style="conservative" aria-pressed="true">保守</button>
             <button type="button" data-style="aggressive" aria-pressed="false">激进</button>
           </div>
           <div class="seg backtest-presets" id="backtest-presets" role="group" aria-label="回测区间"></div>
           <div class="backtest-run-row">
             <div class="backtest-dates">
-              <label>起<input type="date" id="backtest-start" lang="en-CA" /></label>
-              <label>止<input type="date" id="backtest-end" lang="en-CA" /></label>
+              <label>起<input type="date" id="backtest-start" class="backtest-start" lang="en-CA" /></label>
+              <label>止<input type="date" id="backtest-end" class="backtest-end" lang="en-CA" /></label>
             </div>
             <button type="button" class="btn-ghost" id="asteroid-backtest">回测</button>
           </div>
-          <p class="muted" id="backtest-span-hint" hidden></p>
+          <p class="muted backtest-span-hint" id="backtest-span-hint" hidden></p>
         </div>
         <dl id="backtest-meta" class="backtest-meta" hidden></dl>
         <div id="backtest-benchmarks" class="backtest-benchmarks" hidden></div>
@@ -5614,35 +5584,23 @@
         take_profit_pct: raw.take_profit_pct,
         mix: !!raw.mix,
         frozen: !!raw.frozen,
+        confirmed: raw.confirmed !== false && raw.confirmed !== 0,
+        board_ready: !!raw.board_ready,
+        season_note: raw.season_note || "",
+        verdict_zh: raw.verdict_zh || "",
       };
-    }
-    function draftAsteroids() {
-      return SLEEVES.map((s) => ({
-        id: "draft:" + s.id,
-        name: "未命名",
-        default_name: "未命名",
-        hypothesis_locked: false,
-        sleeve_id: s.id,
-        factor_id: "",
-        state: "draft",
-        hypothesis: "",
-        mining: null,
-        draft: true,
-      }));
     }
     function liveAsteroids(ov) {
       const raw = ov && ov.asteroids;
       if (!Array.isArray(raw) || !raw.length) return [];
-      return raw.map((row) => normalizeAsteroid(row)).filter((row) => row && row.id);
+      return raw.map((row) => normalizeAsteroid(row)).filter((row) => row && row.id && row.board_ready && !row.draft);
     }
     function spinningAsteroids(ov) {
-      const live = liveAsteroids(ov);
-      return live.length ? live : draftAsteroids();
+      return liveAsteroids(ov);
     }
     function findAsteroid(ov, id) {
       if (!id) return null;
-      const all = liveAsteroids(ov).concat(draftAsteroids());
-      return all.find((a) => a.id === id) || null;
+      return liveAsteroids(ov).find((a) => a.id === id) || null;
     }
     function asteroidStateLabel(ast) {
       if (!ast || ast.draft || ast.state === "draft") return "草案";
@@ -6001,85 +5959,129 @@
         { id: "max", label: "全部" },
       ];
     }
-    function fillBacktestWindow(detail) {
-      const host = document.getElementById("backtest-presets");
-      const startEl = document.getElementById("backtest-start");
-      const endEl = document.getElementById("backtest-end");
+    const dustWindowBags = {};
+    function backtestScope(root) {
+      if (root && root.querySelector) return root;
+      return document.getElementById("sec-backtest");
+    }
+    function backtestBag(scope) {
+      if (!scope || scope.id === "sec-backtest") return backtestWindowState;
+      const id = scope.getAttribute("data-dust-id") || "dust";
+      if (!dustWindowBags[id]) dustWindowBags[id] = { id: "max", start: "", end: "", dirty: false };
+      return dustWindowBags[id];
+    }
+    function backtestDirty(scope) {
+      if (!scope || scope.id === "sec-backtest") return backtestWindowDirty;
+      return !!backtestBag(scope).dirty;
+    }
+    function fillBacktestWindow(detail, root) {
+      const scope = backtestScope(root);
+      if (!scope) return;
+      const host = scope.querySelector(".backtest-presets");
+      const startEl = scope.querySelector(".backtest-start");
+      const endEl = scope.querySelector(".backtest-end");
       if (!host) return;
       const sleeveId = (detail && detail.asteroid && detail.asteroid.sleeve_id)
-        || (detail && detail.last_backtest && (detail.last_backtest.metrics || {}).sleeve_id);
+        || (detail && detail.sleeve_id)
+        || (detail && detail.last_backtest && ((detail.last_backtest.metrics || {}).sleeve_id || detail.last_backtest.sleeve_id));
       const choices = (detail && detail.backtest_windows && detail.backtest_windows.length)
         ? detail.backtest_windows
         : defaultWindowChoices(sleeveId);
       const last = ((detail && detail.last_backtest) || {}).metrics || {};
-      if (!backtestWindowDirty) {
+      const bag = backtestBag(scope);
+      if (!backtestDirty(scope)) {
         const wid = last.window_id || last.id || "max";
-        backtestWindowState.id = wid;
+        bag.id = wid;
         if (wid === "custom") {
-          backtestWindowState.start = last.start || "";
-          backtestWindowState.end = last.end || "";
+          bag.start = last.start || "";
+          bag.end = last.end || "";
         } else {
-          backtestWindowState.start = "";
-          backtestWindowState.end = "";
+          bag.start = "";
+          bag.end = "";
         }
-      } else if (backtestWindowState.start || backtestWindowState.end) {
-        backtestWindowState.id = "custom";
+      } else if (bag.start || bag.end) {
+        bag.id = "custom";
       }
       const rows = choices.map((row) => ({ id: row.id || row, label: row.label || row }));
       if (!rows.some((row) => String(row.id) === "custom")) {
         rows.push({ id: "custom", label: "自选" });
       }
       host.innerHTML = rows.map((row) => {
-        const pressed = backtestWindowState.id === row.id ? "true" : "false";
+        const pressed = bag.id === row.id ? "true" : "false";
         return `<button type="button" data-window="${esc(String(row.id))}" aria-pressed="${pressed}">${esc(String(row.label))}</button>`;
       }).join("");
-      if (startEl) startEl.value = backtestWindowState.start || "";
-      if (endEl) endEl.value = backtestWindowState.end || "";
-      paintBacktestSpanHint(last);
+      if (startEl) startEl.value = bag.start || "";
+      if (endEl) endEl.value = bag.end || "";
+      paintBacktestSpanHint(last, scope);
     }
-    function paintBacktestSpanHint(m) {
-      const el = document.getElementById("backtest-span-hint");
+    function paintBacktestSpanHint(m, root) {
+      const scope = backtestScope(root);
+      const el = scope ? scope.querySelector(".backtest-span-hint") : null;
       if (!el) return;
-      const reqA = backtestWindowState.start;
-      const reqB = backtestWindowState.end;
+      const bag = backtestBag(scope);
+      const reqA = bag.start;
+      const reqB = bag.end;
       const actualA = m && (m.actual_start || (m.first_ts ? String(m.first_ts).slice(0, 10) : ""));
       const actualB = m && (m.actual_end || (m.last_ts ? String(m.last_ts).slice(0, 10) : ""));
       const bits = [];
       if (reqA || reqB) bits.push("自选 " + (reqA || "…") + " → " + (reqB || "…"));
-      else if (backtestWindowState.id && backtestWindowState.id !== "custom") {
+      else if (bag.id && bag.id !== "custom") {
         const labels = { "1m": "1 个月", "3m": "3 个月", "6m": "6 个月", "1y": "1 年", "2y": "2 年", "ytd": "今年以来", "max": "全部" };
-        bits.push(labels[backtestWindowState.id] || backtestWindowState.id);
+        bits.push(labels[bag.id] || bag.id);
       }
       if (actualA && actualB) bits.push("实际 " + actualA + " → " + actualB);
       if (m && m.window_truncated) bits.push("K线短于所选起日");
       el.hidden = !bits.length;
       el.textContent = bits.join(" · ");
     }
-    function paintBacktest(detail, draft) {
-      const sec = document.getElementById("sec-backtest");
-      if (!sec) return;
-      const bt = (detail && detail.last_backtest) || {};
+    function paintBacktest(root, report, opts) {
+      if (root && typeof root.querySelector !== "function") {
+        opts = { draft: !!report, detail: root };
+        report = root.last_backtest || null;
+        root = document.getElementById("sec-backtest");
+      }
+      opts = opts || {};
+      const scope = backtestScope(root);
+      if (!scope) return;
+      const detail = opts.detail || null;
+      const draft = !!opts.draft;
+      const bt = (report && (report.metrics || report.equity_curve || report.sharpe != null || report.total_return != null))
+        ? report
+        : ((detail && detail.last_backtest) || {});
       const m = bt.metrics || bt;
       const selfC = m.equity_curve || bt.equity_curve;
       const filled = curveNums(selfC).length > 1 || m.sharpe != null || m.total_return != null;
-      const sleeve = SLEEVES.find((s) => s.id === (m.sleeve_id || (detail && detail.asteroid && detail.asteroid.sleeve_id))) || {};
-      const emptyCopy = "还没有回测。先选风格和区间，点回测。每个因子同一窗口独立走步。公式 / Python 在上面策略节。不会打开主网，也不打到模拟实盘总账。";
-      fillSheetSection("sec-backtest", filled ? backtestHeaderNote(bt, m) : "", emptyCopy);
-      fillBacktestWindow(detail);
-      const legend = sec.querySelector(".backtest-legend");
-      const chart = sec.querySelector("[data-chart]");
-      const meta = document.getElementById("backtest-meta");
-      const stats = document.getElementById("backtest-stats");
-      const axis = document.getElementById("backtest-axis");
-      const universe = document.getElementById("backtest-universe");
-      const factorsEl = document.getElementById("backtest-factors");
-      const benches = document.getElementById("backtest-benchmarks");
-      const foldsEl = document.getElementById("backtest-folds");
-      const monthsEl = document.getElementById("backtest-months");
-      const tradesEl = document.getElementById("backtest-trades");
-      const badge = document.getElementById("backtest-tape-badge");
-      const packetBtn = document.getElementById("backtest-packet");
-      const btn = document.getElementById("asteroid-backtest");
+      const sleeve = SLEEVES.find((s) => s.id === (m.sleeve_id || (detail && detail.sleeve_id) || (detail && detail.asteroid && detail.asteroid.sleeve_id))) || {};
+      const seasonNote = detail && detail.evidence && detail.evidence.season_note;
+      const sheetEmpty = seasonNote
+        ? String(seasonNote)
+        : "卷宗里还没有这份回测。初筛在尘埃云展开里做，对照现任冠军，人确认之后才会出现在棋盘上。不会打开主网，也不打到模拟实盘总账。";
+      const emptyCopy = opts.emptyCopy || (scope.id === "sec-backtest"
+        ? sheetEmpty
+        : "还没有回测。先选风格和区间，点回测。对照：现任冠军。不会打开主网，也不打到模拟实盘总账。");
+      const header = filled ? backtestHeaderNote(bt, m) : "";
+      if (scope.id === "sec-backtest") fillSheetSection("sec-backtest", header, emptyCopy);
+      else {
+        const body = scope.querySelector("[data-body]");
+        if (body) body.textContent = header || emptyCopy;
+      }
+      fillBacktestWindow(detail || { last_backtest: bt, sleeve_id: m.sleeve_id }, scope);
+      const legend = scope.querySelector(".backtest-legend");
+      const chart = scope.querySelector("[data-chart]");
+      const meta = scope.querySelector(".backtest-meta");
+      const stats = scope.querySelector(".backtest-stats");
+      const axis = scope.querySelector(".backtest-axis");
+      const universe = scope.querySelector(".backtest-universe");
+      const factorsEl = scope.querySelector(".backtest-factors");
+      const benches = scope.querySelector(".backtest-benchmarks");
+      const foldsEl = scope.querySelector(".backtest-folds");
+      const monthsEl = scope.querySelector(".backtest-months");
+      const tradesEl = scope.querySelector(".backtest-trades");
+      const badge = scope.querySelector(".backtest-tape-badge");
+      const packetBtn = scope.querySelector(".backtest-packet");
+      const btn = scope.id === "sec-backtest"
+        ? document.getElementById("asteroid-backtest")
+        : scope.querySelector(".dust-backtest-run");
       const hasChart = curveNums(selfC).length > 1;
       if (badge) badge.hidden = !(filled && m.tape === "synthetic");
       if (legend) {
@@ -6289,11 +6291,19 @@
             }).join("")}</div>`;
         }
       }
-      lastBacktestPacket = filled ? (m.packet || fallbackBacktestPacket(detail, bt, m)) : null;
-      if (packetBtn) packetBtn.hidden = !(filled && lastBacktestPacket);
-      if (btn) {
+      if (scope.id === "sec-backtest") {
+        lastBacktestPacket = filled ? (m.packet || fallbackBacktestPacket(detail, bt, m)) : null;
+      }
+      if (packetBtn) packetBtn.hidden = !(filled && scope.id === "sec-backtest" && lastBacktestPacket);
+      if (btn && scope.id === "sec-backtest") {
         btn.hidden = !!draft;
         btn.disabled = !!draft;
+      }
+      const verdictEl = scope.querySelector(".dust-backtest-verdict");
+      if (verdictEl) {
+        const text = String(opts.verdict || "");
+        verdictEl.hidden = !(filled && text);
+        verdictEl.textContent = text;
       }
     }
     function fallbackBacktestPacket(detail, bt, m) {
@@ -6635,7 +6645,7 @@
           return `<label class="leg-chip"${locked ? ' title="种子行星不能改自己的因子"' : ""}><input type="checkbox" data-leg="${esc(fid)}" ${on ? "checked" : ""} ${locked ? "disabled" : ""}>${esc(seedFactorLabel(fid, sleeve))}</label>`;
         }).join("");
       }
-      if (composeBtn) composeBtn.hidden = mix || draft;
+      if (composeBtn) composeBtn.hidden = true;
       paintFactorFormulas(merged, detail);
       const note = document.getElementById("asteroid-strategy-note");
       if (note) {
@@ -6690,7 +6700,10 @@
       fillSheetSection("sec-replay", replay, "还没有进模拟实盘对照。赢过现在最好的之后，对照会跟着新 K 线自己往前走。");
       paintReplayLedger(detail);
       paintStrategy(merged, detail);
-      paintBacktest(detail, isDraftAsteroid(ast && ast.id));
+      paintBacktest(document.getElementById("sec-backtest"), detail && detail.last_backtest, {
+        draft: isDraftAsteroid(ast && ast.id),
+        detail,
+      });
       const draft = isDraftAsteroid(ast && ast.id);
       const hypBody = document.querySelector("#sec-hypothesis [data-body]");
       if (hypBody) hypBody.hidden = !draft;
@@ -6797,21 +6810,20 @@
     }
     function renderAsteroidBelt(ov) {
       const list = spinningAsteroids(ov);
-      const live = liveAsteroids(ov);
       const putAway = Number(ov && ov.asteroids_hidden_n || 0);
       const putNote = putAway
         ? `<p class="module-note">${putAway} 颗已经收起：没赢过现在最好的，或和已经失败的太像。</p>`
         : "";
-      const note = live.length
+      const note = list.length
         ? putNote
-        : `${putNote}<div class="empty">还没有挂上小行星。下面三颗是草案，点开仍是空的假设 / 策略 / 挖掘 / 复盘。</div>`;
+        : `${putNote}<div class="empty">还没有升上来的小行星。在尘埃云看完回测（对照现任冠军）并确认之后，才会出现在这里。上棋盘不会自动冻住买卖。</div>`;
       const cards = list.map((ast) => asteroidCardMarkup(ast, {
         ov,
         action: "open",
         pressed: !ast.draft && selectedAsteroidId === ast.id,
         expanded: !ast.draft && asteroidSheetId === ast.id,
       })).join("");
-      document.getElementById("asteroids-body").innerHTML = note + `<div class="asteroid-belt">${cards}</div>`;
+      document.getElementById("asteroids-body").innerHTML = note + (list.length ? `<div class="asteroid-belt">${cards}</div>` : "");
       markOpenAsteroid(asteroidSheetId);
     }
     function modeLabel(acct) {
@@ -6859,18 +6871,6 @@
       const svg = sparkline(curve, 56, 28, "tape-spark" + (Number(item && item.change_pct) < 0 ? " is-down" : ""));
       return svg || `<svg class="tape-spark" viewBox="0 0 56 28" width="56" height="28" aria-hidden="true"><line x1="4" y1="14" x2="52" y2="14" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.2"/></svg>`;
     }
-    function factorPickRow(group) {
-      const chips = (group.items || []).map((item) => {
-        const side = item.side_zh || "观望";
-        const cls = item.side === "long" ? "is-long" : (item.side === "short" ? "is-short" : "");
-        const on = item.triggered ? " is-on" : "";
-        return `<span class="tape-pick ${cls}${on}">${esc(item.symbol)} <em>${esc(side)}</em> <span class="${chgClass(item.change_pct)}">${fmtChg(item.change_pct)}</span></span>`;
-      }).join("");
-      return `<div class="tape-factor">
-        <span class="tape-factor-name">${esc(group.factor_name || group.factor_id || "因子")}</span>
-        <div class="tape-factor-picks">${chips || `<span class="muted">还没有票</span>`}</div>
-      </div>`;
-    }
     function tapeRow(item, ov) {
       const last = item.last != null ? fmtMoney(item.last, ov) : "—";
       const chg = fmtChg(item.change_pct);
@@ -6914,24 +6914,20 @@
         </button>`;
       }).join("");
       watchEl.innerHTML = catalog.map((sleeve) => {
-        const groups = ((ov.tape && ov.tape.picks) || []).filter((g) => g.sleeve_id === sleeve.id);
-        const synth = groups.some((g) => (g.items || []).some((i) => i.tape === "synthetic"));
+        const wl = watchlistFor(ov, sleeve);
+        const synth = wl.items.some((item) => item.tape === "synthetic");
         const tag = (synth ? ` <span class="draft-tag">合成盘口</span>` : "")
           + (sleeve.id === "us_equity" || sleeve.id === "us_future" ? ` <span class="draft-tag">日K·昨收</span>` : "");
-        const wl = watchlistFor(ov, sleeve);
         const watchRows = wl.items.length
           ? `<div role="list">${wl.items.map((item) => tapeRow(item, ov)).join("")}</div>`
           : `<div class="tape-empty">默认关注未到。缺行情时不编价格。</div>`;
         const draft = wl.draft ? ` <span class="draft-tag">默认关注</span>` : "";
-        const picks = groups.length
-          ? `<div role="list">${groups.map(factorPickRow).join("")}</div>`
-          : `<div class="tape-empty">还没有按因子选出的票。</div>`;
         const add = `<form class="tape-add" data-sleeve="${esc(sleeve.id)}">
           <label class="sr-only" for="tape-add-${esc(sleeve.id)}">加入关注</label>
           <input id="tape-add-${esc(sleeve.id)}" name="symbol" autocomplete="off" spellcheck="false" aria-label="${esc(sleeve.label)} 加入关注" />
           <button type="submit" class="btn-ghost">加入</button>
         </form>`;
-        return `<div class="tape-group" data-sleeve="${esc(sleeve.id)}"><span class="dot" aria-hidden="true"></span>${esc(sleeve.label)} · 关注${draft}${tag}</div>${watchRows}<div class="tape-group" data-sleeve="${esc(sleeve.id)}">${esc(sleeve.label)} · 按因子出票</div>${picks}${add}`;
+        return `<div class="tape-group" data-sleeve="${esc(sleeve.id)}"><span class="dot" aria-hidden="true"></span>${esc(sleeve.label)} · 关注${draft}${tag}</div>${watchRows}${add}`;
       }).join("");
       const moverBlocks = catalog.map((sleeve) => {
         const wl = watchlistFor(ov, sleeve);
@@ -7535,6 +7531,9 @@
       const dust = (data && data.dust) || {};
       const id = esc(dust.id || "");
       const pending = dust.state === "promote_pending";
+      const sentence = pending
+        ? (dust.confirm_zh || (data && data.note) || "")
+        : ((data && data.note) || "");
       const actions = pending
         ? `<div class="dust-row-actions">
             <button type="button" class="btn-ghost" data-dust-confirm="${id}">确认升为小行星</button>
@@ -7543,7 +7542,8 @@
         : "";
       return `<div class="fact-card glass" id="fact-dust-promote">
         <div class="fact-kicker">升为小行星</div>
-        <div class="fact-row">${esc(dust.name || "—")} · ${esc(dust.state_zh || data.note || "—")}</div>
+        <div class="fact-row">${esc(dust.name || "—")} · ${esc(dust.state_zh || "—")}</div>
+        ${sentence ? `<p>${esc(sentence)}</p>` : ""}
         ${actions}
       </div>`;
     }
@@ -9091,7 +9091,7 @@
 
     function dustChipClass(state) {
       if (state === "fetch_failed" || state === "not_computable") return "rejected";
-      if (state === "in_catalog" || state === "compared" || state === "promoted") return "paper";
+      if (state === "in_catalog" || state === "backtested" || state === "season_said" || state === "promoted") return "paper";
       if (state === "promote_pending" || state === "awaiting_permit") return "candidate";
       return "other";
     }
@@ -9111,6 +9111,87 @@
         el.innerHTML = `${esc(name)} · <span class="dust-sleeve">${esc(sleeve)}</span> · <span class="dust-score">${esc(score)}</span>`;
       });
     }
+    function paintSeasonBrief(ov) {
+      const el = document.getElementById("dust-season-brief");
+      if (!el) return;
+      const brief = (ov && ov.dust && ov.dust.season_brief) || {};
+      el.textContent = brief.line || "族内赛季在脉冲发动。这里只刷新冠军和简报。";
+    }
+    function dustIncumbentName(row) {
+      const vs = String((row && row.vs) || "");
+      if (vs.indexOf("对照：") === 0 && vs.slice(3)) return vs.slice(3);
+      return "现任冠军";
+    }
+    function dustCanBacktest(row) {
+      return !!(row && row.computable && ["in_catalog", "backtested", "season_said", "promote_pending", "promoted"].indexOf(row.state) >= 0);
+    }
+    function dustBacktestHtml(row) {
+      if (!dustCanBacktest(row)) return "";
+      const name = dustIncumbentName(row);
+      const empty = `还没有回测。先选风格和区间，点回测。对照：${name}。不会打开主网，也不打到模拟实盘总账。`;
+      const season = row.season_note ? `<p class="dust-season-note">${esc(row.season_note)}</p>` : "";
+      return `<div class="dust-backtest" data-dust-id="${esc(row.id)}">
+        <p class="muted backtest-note" data-body>${esc(empty)}</p>
+        <div class="backtest-window-controls">
+          <div class="seg asteroid-style backtest-style" role="group" aria-label="回测风格">
+            <button type="button" data-style="conservative" aria-pressed="true">保守</button>
+            <button type="button" data-style="aggressive" aria-pressed="false">激进</button>
+          </div>
+          <div class="seg backtest-presets" role="group" aria-label="回测区间"></div>
+          <div class="backtest-run-row">
+            <div class="backtest-dates">
+              <label>起<input type="date" class="backtest-start" lang="en-CA" /></label>
+              <label>止<input type="date" class="backtest-end" lang="en-CA" /></label>
+            </div>
+            <button type="button" class="btn-ghost dust-backtest-run">回测</button>
+          </div>
+          <p class="muted backtest-span-hint" hidden></p>
+        </div>
+        <dl class="backtest-meta" hidden></dl>
+        <div class="backtest-benchmarks" hidden></div>
+        <div class="backtest-legend" hidden>
+          <span class="is-self"><i aria-hidden="true"></i>这颗</span>
+          <span class="is-base vs-incumbent"><i aria-hidden="true"></i>对照：${esc(name)}</span>
+          <span class="is-hold"><i aria-hidden="true"></i>买入持有</span>
+          <span class="is-cash"><i aria-hidden="true"></i>现金</span>
+        </div>
+        <div data-chart></div>
+        <p class="backtest-axis muted" hidden></p>
+        <dl class="backtest-stats" hidden></dl>
+        <div class="backtest-months" hidden></div>
+        <div class="backtest-folds" hidden></div>
+        <div class="backtest-factors" hidden></div>
+        <div class="backtest-universe" hidden></div>
+        <div class="backtest-trades" hidden></div>
+        <p class="dust-backtest-verdict" hidden></p>
+        ${season}
+      </div>`;
+    }
+    function paintDustBacktests(rows) {
+      const list = rows || [];
+      document.querySelectorAll("#factors-body .dust-backtest").forEach((host) => {
+        const id = host.getAttribute("data-dust-id");
+        const row = list.find((item) => String(item.id) === id);
+        if (!row) return;
+        const name = dustIncumbentName(row);
+        paintBacktest(host, row.last_backtest, {
+          detail: {
+            last_backtest: row.last_backtest,
+            sleeve_id: row.sleeve,
+            backtest_windows: row.backtest_windows || [],
+            evidence: row.season_note ? { season_note: row.season_note } : {},
+          },
+          verdict: row.verdict_zh || "",
+          emptyCopy: `还没有回测。先选风格和区间，点回测。对照：${name}。不会打开主网，也不打到模拟实盘总账。`,
+        });
+        const bag = dustWindowBags[id];
+        if (bag && bag.style) {
+          host.querySelectorAll("[data-style]").forEach((btn) => {
+            btn.setAttribute("aria-pressed", btn.getAttribute("data-style") === bag.style ? "true" : "false");
+          });
+        }
+      });
+    }
     function dustRowHtml(row, catalog) {
       const id = String(row.id || "");
       const open = expandedFactors.has(id);
@@ -9128,17 +9209,22 @@
       const blocked = failed
         ? `<button type="button" class="btn-ghost" disabled title="先补齐摘要">准许进目录</button>`
         : "";
+      const hold = !row.can_promote && !pending && state !== "promoted" && row.promote_block
+        ? `<p class="muted">${esc(row.promote_block)}</p>`
+        : "";
       const fill = failed
         ? `<label class="sheet-field">补齐摘要<textarea data-dust-fill="${esc(id)}" rows="3"></textarea></label>
            <button type="button" class="btn-ghost" data-dust-complete="${esc(id)}">补齐摘要</button>`
         : "";
-      const confirm = `<div id="dust-promote-confirm-${esc(id)}" class="dust-confirm" role="dialog" aria-label="确认升为小行星" ${pending ? "" : "hidden"}>
-          <p>确认把「${esc(row.name || "未命名")}」升为小行星？还不会进回测。</p>
+      const confirmText = row.confirm_zh
+        || `确认把「${row.name || "未命名"}」升为小行星？对照：${dustIncumbentName(row)}。升上去会冻住假设和公式，出现在棋盘上。不会自动冻住买卖，也不会打开主网。`;
+      const confirm = pending ? `<div id="dust-promote-confirm-${esc(id)}" class="dust-confirm" role="dialog" aria-label="确认升为小行星">
+          <p>${esc(confirmText)}</p>
           <div class="dust-row-actions">
             <button type="button" class="btn-ghost" data-dust-confirm="${esc(id)}">确认升为小行星</button>
             <button type="button" class="btn-ghost" data-dust-cancel="${esc(id)}">取消</button>
           </div>
-        </div>`;
+        </div>` : "";
       return `<div class="expand-item dust-row" data-dust-id="${esc(id)}" data-state="${esc(row.state_zh || state)}" ${failed ? 'data-fetch="failed"' : ""}>
         <button type="button" class="factor-row" data-dust-key="${esc(id)}" aria-expanded="${open}">
           <span class="factor-name">${esc(row.name || "未命名")}</span>
@@ -9147,6 +9233,7 @@
         </button>
         ${row.vs ? `<p class="vs-incumbent">${esc(row.vs)}</p>` : ""}
         <div class="dust-row-actions">${fill}${permit}${blocked}${promote}</div>
+        ${hold}
         ${confirm}
         <div class="factor-detail" ${open ? "" : "hidden"}>
           ${row.note ? `<p class="muted">${esc(row.note)}</p>` : ""}
@@ -9154,6 +9241,7 @@
             <span class="factor-kicker">公式</span>
             ${formula ? `<pre class="factor-formula">${esc(formula)}</pre>` : `<p class="muted">还没有公式正文。</p>`}
           </div>
+          ${dustBacktestHtml(row)}
         </div>
       </div>`;
     }
@@ -9197,7 +9285,7 @@
       const dustRows = (ov.dust && ov.dust.rows) || [];
       const facHtml = dustRows.length
         ? dustRows.map((row) => dustRowHtml(row, catalog)).join("")
-        : `<div class="empty">还没有目录草稿。可在此粘贴公式；一句话生成或贴链接，请去脉冲——脉冲会帮你落到尘埃云。</div>`;
+        : `<div class="empty">还没有目录草稿。可在此粘贴公式；一句话生成、贴链接或开族内赛季，请去脉冲——脉冲会帮你落到尘埃云。</div>`;
       const memories = ov.memories || [];
       const memOpen = expandedExtra.has("memories");
       const memHtml = memories.length
@@ -9223,6 +9311,8 @@
           </div>`
         : "";
       document.getElementById("factors-body").innerHTML = facHtml + memHtml + harnessHtml;
+      paintDustBacktests(dustRows);
+      paintSeasonBrief(ov);
       paintSelfImproveStatus(ov);
 
       const rawFills = ov.orders || ov.fills || ((ov.replay && ov.replay.fills) || []);
@@ -9788,7 +9878,9 @@
     asteroidDialog.addEventListener("click", (e) => { if (e.target === asteroidDialog) closeAsteroidSheet(); });
     let dustSleeve = "";
     function gotoPulseDust(kind) {
-      const text = kind === "link" ? "贴链接取摘要：" : "一句话生成目录因子：";
+      const text = kind === "link"
+        ? "贴链接取摘要："
+        : (kind === "season" ? "开一族内赛季，对照现任冠军。" : "一句话生成目录因子：");
       if (draftEl) {
         draftEl.value = text;
         draftEl.focus();
@@ -9818,6 +9910,63 @@
         body: JSON.stringify(body || {}),
       });
       return res.json().catch(() => ({}));
+    }
+    async function onDustBacktest(e) {
+      const host = e.target.closest(".dust-backtest");
+      if (!host) return false;
+      const styleHit = e.target.closest("[data-style]");
+      if (styleHit && host.contains(styleHit)) {
+        const bag = backtestBag(host);
+        bag.style = styleHit.getAttribute("data-style") || "conservative";
+        host.querySelectorAll("[data-style]").forEach((btn) => {
+          btn.setAttribute("aria-pressed", btn === styleHit ? "true" : "false");
+        });
+        return true;
+      }
+      const winHit = e.target.closest("[data-window]");
+      if (winHit && host.contains(winHit)) {
+        const bag = backtestBag(host);
+        bag.dirty = true;
+        bag.id = winHit.getAttribute("data-window") || "max";
+        if (bag.id !== "custom") {
+          bag.start = "";
+          bag.end = "";
+          const startEl = host.querySelector(".backtest-start");
+          const endEl = host.querySelector(".backtest-end");
+          if (startEl) startEl.value = "";
+          if (endEl) endEl.value = "";
+        }
+        host.querySelectorAll("[data-window]").forEach((btn) => {
+          btn.setAttribute("aria-pressed", btn === winHit ? "true" : "false");
+        });
+        return true;
+      }
+      const run = e.target.closest(".dust-backtest-run");
+      if (!run || !host.contains(run)) return false;
+      e.preventDefault();
+      const id = host.getAttribute("data-dust-id");
+      if (!id) return true;
+      const bag = backtestBag(host);
+      const styleBtn = host.querySelector('.backtest-style [aria-pressed="true"]');
+      const custom = bag.id === "custom";
+      run.disabled = true;
+      run.textContent = "回测中…";
+      try {
+        await postDust("/v1/dust/" + encodeURIComponent(id) + "/backtest", {
+          window: bag.id || "max",
+          start: custom ? (bag.start || null) : null,
+          end: custom ? (bag.end || null) : null,
+          style: bag.style || (styleBtn ? styleBtn.getAttribute("data-style") : "conservative"),
+        });
+        bag.dirty = false;
+        await refresh();
+      } finally {
+        if (run.isConnected) {
+          run.disabled = false;
+          run.textContent = "回测";
+        }
+      }
+      return true;
     }
     async function onDustClick(e) {
       const permit = e.target.closest("[data-dust-permit]");
@@ -9851,6 +10000,7 @@
     document.getElementById("dust-import").addEventListener("click", openDustImport);
     document.getElementById("dust-goto-pulse-compose").addEventListener("click", () => gotoPulseDust("compose"));
     document.getElementById("dust-goto-pulse-link").addEventListener("click", () => gotoPulseDust("link"));
+    document.getElementById("dust-goto-pulse-season").addEventListener("click", () => gotoPulseDust("season"));
     document.getElementById("dust-import-cancel").addEventListener("click", closeDustImport);
     if (dustSheet) dustSheet.addEventListener("click", (e) => { if (e.target === dustSheet) closeDustImport(); });
     document.getElementById("dust-import-sleeves").addEventListener("click", (e) => {
@@ -9886,8 +10036,22 @@
       await refresh();
     });
     logEl.addEventListener("click", async (e) => { await onDustClick(e); });
+    boardEl.addEventListener("change", (e) => {
+      const input = e.target.closest(".dust-backtest .backtest-start, .dust-backtest .backtest-end");
+      if (!input) return;
+      const host = input.closest(".dust-backtest");
+      if (!host) return;
+      const bag = backtestBag(host);
+      const startEl = host.querySelector(".backtest-start");
+      const endEl = host.querySelector(".backtest-end");
+      bag.start = startEl ? startEl.value : "";
+      bag.end = endEl ? endEl.value : "";
+      bag.dirty = true;
+      if (bag.start || bag.end) bag.id = "custom";
+    });
     boardEl.addEventListener("click", async (e) => {
-      if (e.target.closest("#dust-import, #dust-goto-pulse-compose, #dust-goto-pulse-link, #dust-import-sheet")) return;
+      if (e.target.closest("#dust-import, #dust-goto-pulse-compose, #dust-goto-pulse-link, #dust-goto-pulse-season, #dust-season-brief, #dust-import-sheet")) return;
+      if (await onDustBacktest(e)) return;
       if (await onDustClick(e)) return;
       const dustKey = e.target.closest("[data-dust-key]");
       if (dustKey) {

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from pulsar.asteroids import factor_short, seed_name
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.market import Bar
 from pulsar.backtest.planet import mix_signal
@@ -100,30 +99,6 @@ def pick_symbols(
     return [str(row["symbol"]) for row in pick_rows(spec, quotes, bars_by_symbol, top_n=top_n) if row.get("symbol")]
 
 
-def sleeve_factor_picks(
-    sleeve_id: str,
-    quotes: list[dict[str, Any]],
-    bars_by_symbol: dict[str, list[Bar]],
-) -> list[dict[str, Any]]:
-    from pulsar.asteroids import asteroid_id
-
-    pool = usable_quotes(quotes)
-    groups: list[dict[str, Any]] = []
-    for spec in screening_specs():
-        items = [_public_pick(row) for row in pick_rows(spec, pool, bars_by_symbol)]
-        groups.append(
-            {
-                "sleeve_id": sleeve_id,
-                "factor_id": spec.id,
-                "factor_name": factor_short(spec),
-                "asteroid_id": asteroid_id(spec.id, sleeve_id),
-                "name": seed_name(spec, sleeve_id),
-                "items": items,
-            }
-        )
-    return groups
-
-
 def _rank(
     quotes: list[dict[str, Any]],
     bars_by_symbol: dict[str, list[Bar]],
@@ -141,29 +116,3 @@ def _rank(
     scored.sort(key=lambda item: (1 if item.get("triggered") else 0, float(item.get("score") or 0)), reverse=True)
     return scored[: max(1, int(top_n))]
 
-
-def _public_pick(row: dict[str, Any]) -> dict[str, Any]:
-    sign = float(row.get("sign") or 0)
-    if sign > 0:
-        side = "long"
-        side_zh = "多"
-    elif sign < 0:
-        side = "short"
-        side_zh = "空"
-    else:
-        side = "flat"
-        side_zh = "观望"
-    return {
-        "symbol": row.get("symbol"),
-        "last": row.get("last"),
-        "change_pct": row.get("change_pct"),
-        "tape": row.get("tape"),
-        "sparkline": row.get("sparkline"),
-        "rsi": row.get("rsi"),
-        "sign": sign,
-        "side": side,
-        "side_zh": side_zh,
-        "triggered": bool(row.get("triggered")),
-        "score": row.get("score"),
-        "timeframe": row.get("timeframe"),
-    }

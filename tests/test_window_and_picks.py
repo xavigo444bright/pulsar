@@ -65,15 +65,12 @@ def test_slice_window_keeps_requested_year():
     assert len(sliced) < len(bars)
 
 
-def test_tape_board_exposes_per_factor_picks(tmp_path: Path):
+def test_tape_board_does_not_expose_factor_picks(tmp_path: Path):
     rt = _runtime(tmp_path)
     tape = rt.tape_board()
-    assert tape["picks"]
-    crypto = [row for row in tape["picks"] if row["sleeve_id"] == "crypto_spot"]
-    names = {row["factor_id"] for row in crypto}
-    assert "rsi2_mr" in names
-    assert "rsi21_mr" in names
-    assert all(row["items"] for row in crypto)
+    assert "picks" not in tape
+    assert tape["watchlist"]
+    assert "picks" not in rt.overview()["tape"]
 
 
 def test_backtest_api_accepts_window(tmp_path: Path):

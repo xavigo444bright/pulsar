@@ -156,12 +156,12 @@ ROUTE_THOUGHT_ZH = {
     "list_catalog": "这句话在问因子目录或自行挖掘：列出已登记的马，而不是说只能挖相对强弱。",
     "propose_horse": "这句话要按已发表来源登记一匹新马，须等人准许。",
     "grant_horse": "这句话准许一匹已报备的马进入目录赛季。",
-    "dust_cloud": "这句话在读自转尘埃云：现任冠军、草稿、待准许和升小行星待确认。",
+    "dust_cloud": "这句话在读自转尘埃云：现任冠军、草稿、待准许、回测或赛季是否说得清、赛季简报和升小行星待确认。",
     "compose_dust": "这句话在脉冲里一句话生成目录因子，草稿落到尘埃云，不在自转里开生成条。",
     "fetch_dust_link": "这句话在脉冲里贴链接取摘要。取不到就明示失败，补齐前不能准许。",
     "complete_dust": "这句话在补齐没取到的摘要。",
     "permit_dust": "这句话准许尘埃云里的一条进目录。摘要没补齐就不能准许。",
-    "request_dust_promote": "这句话要把一条已在目录的因子升为小行星，先待确认，不立刻进棋盘。",
+    "request_dust_promote": "这句话要把已有说得清回测或赛季结论的目录因子升为小行星，先待确认，不立刻进棋盘。",
     "confirm_dust_promote": "这句话确认升为小行星。和自转读同一条确认态。",
     "cancel_dust_promote": "这句话取消升为小行星。另一边也不再显示待确认。",
     "risk_status": "这句话在问停机和限额有没有触发。",
@@ -210,12 +210,12 @@ CHAT_TOOLS = {
     "list_catalog": "List registered catalog horses. Mining is not RSI-only; the model cannot invent operators.",
     "propose_horse": "Propose a catalog horse. Needs a source. Unknown kinds stay pending until a human grants; they do not race until the engine can compute them.",
     "grant_horse": "Grant a proposed catalog horse after the user 准许.",
-    "dust_cloud": "Read spinning dust-cloud incumbents, drafts, pending permits, and promote-confirm state.",
+    "dust_cloud": "Read the dust cloud: incumbents, drafts, permits, whether a backtest or season line is readable, the season brief, and pending promotions.",
     "compose_dust": "Turn one sentence into a dust-cloud draft. Generation stays on Pulse.",
     "fetch_dust_link": "Fetch a link summary onto the dust cloud. Failure must stay explicit until the summary is filled in.",
     "complete_dust": "Fill a failed link summary so it can be permitted.",
     "permit_dust": "Permit a dust row into the catalog after the user 准许. Blocked while the summary fetch failed.",
-    "request_dust_promote": "Ask to promote a catalog dust row to an asteroid. Stays pending until confirm.",
+    "request_dust_promote": "Ask to promote a dust row that already has a readable backtest or season line. Stays pending until confirm.",
     "confirm_dust_promote": "Confirm a pending dust promotion. Same state as Spinning.",
     "cancel_dust_promote": "Cancel a pending dust promotion on both surfaces.",
     "risk_status": "Show kill switch and books",
@@ -328,14 +328,20 @@ def format_overview(payload: dict[str, Any]) -> str:
     paper = [b for b in board if b.get("state") == "paper"]
     rejected = [b for b in board if b.get("state") == "rejected"]
     lines.append(f"晋升到模拟实盘 {len(paper)} 条；拒绝 {len(rejected)} 条（键是因子 × 资产线）。")
-    if payload.get("incumbents") is not None:
-        from pulsar.research.dust import spinning_brief
+    if payload.get("incumbents") is not None or "asteroids" in payload:
+        from pulsar.research.dust import BOARD_EMPTY_ZH, board_packs, spinning_brief
 
-        lines.append(spinning_brief(payload))
-    asteroids = payload.get("asteroids") or []
-    if asteroids:
-        live_n = [a for a in asteroids if a.get("state") == "paper"]
-        lines.append(f"小行星 {len(asteroids)} 颗（策略包）；其中模拟实盘 {len(live_n)} 颗。")
+        if payload.get("incumbents") is not None:
+            lines.append(spinning_brief(payload))
+        if "asteroids" in payload:
+            shown = board_packs(payload.get("asteroids") or [])
+            if shown:
+                live_n = [row for row in shown if row.get("state") == "paper"]
+                lines.append(
+                    f"小行星 {len(shown)} 颗（策略包）；其中模拟实盘 {len(live_n)} 颗。上棋盘不会自动冻住买卖。"
+                )
+            else:
+                lines.append(BOARD_EMPTY_ZH)
     return "\n".join(lines)
 
 
@@ -492,14 +498,18 @@ def format_grokbot(payload: dict[str, Any]) -> str:
 
 
 def format_asteroids(rows: list[dict[str, Any]]) -> str:
-    if not rows:
-        return "还没有小行星。打开总览会种下目录里的策略包。"
-    paper = [row for row in rows if row.get("state") == "paper"]
-    lines = [f"小行星 {len(rows)} 颗。一套策略 = 一个假设 × 一条资产线。模拟实盘 {len(paper)} 颗："]
-    show = paper or rows
+    from pulsar.research.dust import BOARD_EMPTY_ZH, board_packs
+
+    shown = board_packs(rows)
+    if not shown:
+        return BOARD_EMPTY_ZH
+    paper = [row for row in shown if row.get("state") == "paper"]
+    lines = [
+        f"小行星 {len(shown)} 颗。已确认的策略包。模拟实盘 {len(paper)} 颗。上棋盘不会自动冻住买卖。",
+    ]
     lines.extend(
         f"- {row.get('name')} [{STATE_ZH.get(row.get('state'), row.get('state'))}] {row.get('id')}"
-        for row in show[:12]
+        for row in shown[:12]
     )
     return "\n".join(lines)
 

@@ -52,7 +52,8 @@ _STATE_ZH = {
     "fetch_failed": "摘要失败须补齐",
     "in_catalog": "已在目录",
     "not_computable": "引擎不会算",
-    "compared": "已对照",
+    "backtested": "已回测",
+    "season_said": "赛季结论已写明",
     "promote_pending": "升为小行星待确认",
     "promoted": "已升为小行星",
 }
@@ -148,7 +149,113 @@ def blocks_permit(row: dict[str, Any] | None) -> bool:
     return fetch == "failed" and not body
 
 
-def derive_state(row: dict[str, Any], *, compared: bool) -> str:
+def _num(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number:
+        return None
+    return number
+
+
+def pct_text(value: Any) -> str:
+    number = _num(value)
+    if number is None:
+        return "—"
+    sign = "+" if number > 0 else ""
+    return f"{sign}{number * 100:.1f}%"
+
+
+def verdict_from_metrics(metrics: dict[str, Any] | None, incumbent: str) -> str:
+    name = incumbent if incumbent and incumbent != "—" else "现任冠军"
+    data = metrics or {}
+    net = data.get("net_return")
+    if net is None:
+        net = data.get("total_return")
+    benches = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
+    base_row = benches.get("incumbent") or benches.get("rsi14") or {}
+    base = base_row.get("total_return")
+    net_n = _num(net)
+    base_n = _num(base)
+    if net_n is not None and base_n is not None and net_n > base_n:
+        return f"这段净收益 {pct_text(net_n)}，对照：{name} {pct_text(base_n)}。"
+    return f"这段没有赢过{name}。对照：{name}。"
+
+
+def backtest_readable(last_backtest: Any, verdict: str) -> bool:
+    if not isinstance(last_backtest, dict):
+        return False
+    metrics = last_backtest.get("metrics") if isinstance(last_backtest.get("metrics"), dict) else {}
+    if not metrics and any(key in last_backtest for key in ("total_return", "net_return", "sharpe")):
+        metrics = last_backtest
+    has_number = any(
+        _num(metrics.get(key)) is not None for key in ("net_return", "total_return", "sharpe")
+    )
+    return bool(has_number and "对照：" in str(verdict or ""))
+
+
+def season_readable(note: str) -> bool:
+    text = " ".join(str(note or "").split())
+    return "对照：" in text and ("在前" in text or "现任" in text)
+
+
+def season_row_note(sleeve_label: str, ahead: str, incumbent: str) -> str:
+    name = incumbent if incumbent and incumbent != "—" else "现任冠军"
+    who = ahead or name
+    sleeve = sleeve_label or "这条资产线"
+    return f"{sleeve} · {who}在前。对照：{name}。"
+
+
+def season_brief_line(sleeve_label: str, incumbent: str, ahead: str) -> str:
+    name = incumbent if incumbent and incumbent != "—" else "现任冠军"
+    who = ahead or name
+    sleeve = sleeve_label or "—"
+    return f"族内赛季 · {sleeve} · 现任 {name} · {who}在前。"
+
+
+def blocked_promote_line(incumbent: str) -> str:
+    name = incumbent if incumbent and incumbent != "—" else "现任冠军"
+    return (
+        f"还不能升为小行星。先准许进目录，再在展开里看完回测（对照：{name}），或等族内赛季结论。"
+    )
+
+
+def promote_basis(
+    incumbent: str,
+    verdict: str,
+    *,
+    backtest_ready: bool,
+    season_ready: bool,
+) -> str:
+    name = incumbent if incumbent and incumbent != "—" else "现任冠军"
+    if backtest_ready and verdict:
+        text = str(verdict).strip()
+        if not text.endswith("。"):
+            text += "。"
+        if text.startswith("回测已写明"):
+            return text
+        return f"回测已写明。{text}"
+    if season_ready:
+        return f"族内赛季结论已写明。对照：{name}。"
+    return ""
+
+
+def confirm_sentence(name: str, basis: str) -> str:
+    who = str(name or "未命名")
+    why = str(basis or "").rstrip("。")
+    return (
+        f"确认把「{who}」升为小行星？{why}。"
+        "升上去会冻住假设和公式，出现在棋盘上。不会自动冻住买卖，也不会打开主网。"
+    )
+
+
+def derive_state(
+    row: dict[str, Any],
+    *,
+    backtest_ready: bool = False,
+    season_ready: bool = False,
+) -> str:
     promote = str(row.get("promote_state") or "")
     if promote == "confirmed":
         return "promoted"
@@ -160,8 +267,10 @@ def derive_state(row: dict[str, Any], *, compared: bool) -> str:
     ready = is_computable(row)
     if status == "granted_pending" or (status == "granted" and not ready):
         return "not_computable"
-    if status == "granted" and compared:
-        return "compared"
+    if status == "granted" and backtest_ready:
+        return "backtested"
+    if status == "granted" and season_ready:
+        return "season_said"
     if status == "granted":
         return "in_catalog"
     if status == "draft":
@@ -245,13 +354,27 @@ def filing_fields(text: str, source: str | None) -> dict[str, Any]:
     }
 
 
-def dust_row(row: dict[str, Any], *, compared: bool, incumbent: str) -> dict[str, Any]:
-    state = derive_state(row, compared=compared)
+def dust_row(
+    row: dict[str, Any],
+    *,
+    incumbent: str,
+    last_backtest: dict[str, Any] | None = None,
+    verdict_zh: str = "",
+    season_note: str = "",
+) -> dict[str, Any]:
+    label = incumbent or "—"
+    verdict = str(verdict_zh or "")
+    season = str(season_note or "")
+    tested = backtest_readable(last_backtest, verdict)
+    raced = season_readable(season)
+    state = derive_state(row, backtest_ready=tested, season_ready=raced)
     ready = is_computable(row)
+    granted = str(row.get("status") or "") == "granted"
+    promote_ready = bool(granted and ready and not blocks_permit(row) and (tested or raced))
     sleeve_id = str(row.get("sleeve_id") or "")
     sleeve = SLEEVE_BY_ID.get(sleeve_id)
-    label = incumbent or "—"
     vs = f"对照：{label}" if label and label != "—" else ""
+    basis = promote_basis(label, verdict, backtest_ready=tested, season_ready=raced)
     note = ""
     if state == "fetch_failed":
         note = "先补齐摘要，才能准许进目录。"
@@ -260,7 +383,7 @@ def dust_row(row: dict[str, Any], *, compared: bool, incumbent: str) -> dict[str
     elif state == "promote_pending":
         note = "待确认。脉冲和自转读同一条。"
     elif state == "promoted":
-        note = "已升为小行星。"
+        note = "已升为小行星。不会自动冻住买卖。"
     elif state == "draft":
         note = "草稿。准许后才进目录。"
     return {
@@ -279,8 +402,16 @@ def dust_row(row: dict[str, Any], *, compared: bool, incumbent: str) -> dict[str
         "body": row.get("body") or "",
         "vs": vs,
         "note": note,
+        "last_backtest": last_backtest if tested else None,
+        "verdict_zh": verdict if tested else "",
+        "season_note": season if raced else "",
+        "backtest_ready": tested,
+        "season_ready": raced,
+        "promote_ready": promote_ready,
+        "confirm_zh": confirm_sentence(str(row.get("name") or "未命名"), basis) if promote_ready and basis else "",
+        "promote_block": "" if promote_ready or state == "promoted" else blocked_promote_line(label),
         "can_permit": state in {"draft", "awaiting_permit"},
-        "can_promote": state in {"in_catalog", "compared"},
+        "can_promote": promote_ready and state not in {"promote_pending", "promoted"},
     }
 
 
@@ -337,6 +468,16 @@ def asteroid_candidates(rows: list[dict[str, Any]] | None) -> list[dict[str, Any
     return out
 
 
+BOARD_EMPTY_ZH = (
+    "还没有升上来的小行星。在尘埃云看完回测（对照现任冠军）并确认之后，才会出现在这里。"
+    "上棋盘不会自动冻住买卖。"
+)
+
+
+def board_packs(rows: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    return [row for row in rows or [] if isinstance(row, dict) and row.get("board_ready")]
+
+
 def spinning_brief(payload: dict[str, Any] | None) -> str:
     data = payload or {}
     lines = ["自转尘埃云（只读）："]
@@ -378,5 +519,27 @@ def spinning_brief(payload: dict[str, Any] | None) -> str:
         lines.append("升为小行星待确认：" + ("、".join(bits) or "—"))
     else:
         lines.append("升为小行星待确认：—")
-    lines.append("链接摘要失败必须补齐后才能准许。引擎不会算的不赛马。主网关着。")
+    rows_raw = data.get("rows")
+    if not isinstance(rows_raw, list):
+        nested = data.get("dust") if isinstance(data.get("dust"), dict) else {}
+        rows_raw = nested.get("rows") if isinstance(nested.get("rows"), list) else []
+    rows = [row for row in rows_raw if isinstance(row, dict)]
+    said = [row for row in rows if row.get("backtest_ready") or row.get("season_ready")]
+    if said:
+        bits = []
+        for row in said[:8]:
+            mark = "回测已写明" if row.get("backtest_ready") else "赛季结论已写明"
+            bits.append(f"{row.get('name') or row.get('id')}（{mark}）")
+        lines.append("说得清：" + ("、".join(bits) or "—"))
+    else:
+        lines.append("回测或赛季结论：—")
+    brief = data.get("season_brief") if isinstance(data.get("season_brief"), dict) else None
+    if brief is None:
+        nested = data.get("dust") if isinstance(data.get("dust"), dict) else {}
+        brief = nested.get("season_brief") if isinstance(nested.get("season_brief"), dict) else {}
+    if brief.get("line"):
+        lines.append(str(brief["line"]))
+    else:
+        lines.append("族内赛季：—")
+    lines.append("链接摘要失败必须补齐后才能准许。引擎不会算的不赛马。主网关着。上棋盘不会自动冻住买卖。")
     return "\n".join(lines)

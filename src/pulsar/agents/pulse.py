@@ -31,7 +31,7 @@ from pulsar.agents.coaching import prompt_lines
 from pulsar.agents.compress import context_budget, dumps_for_prompt, fold_history
 from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
 from pulsar.agents.external_tools import merge_tools
-from pulsar.research.dust import spinning_brief
+from pulsar.research.dust import BOARD_EMPTY_ZH, board_packs, spinning_brief
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
 from pulsar.llm import LlmEndpoint, chat_completions_url
 
@@ -119,7 +119,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "list_asteroids",
-            "description": "List named strategy packs (小行星).",
+            "description": "List strategy packs already confirmed onto the board. Untested catalog rows are not on the board and do not freeze trading.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
@@ -499,7 +499,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "dust_cloud",
-            "description": "Read the spinning dust cloud: incumbents per sleeve, drafts, pending permits, fetch failures, and asteroid-promote confirmations. Read only. Does not open live.",
+            "description": "Read the spinning dust cloud: incumbents, drafts, permits, whether a backtest or season line is readable, the season brief, and pending promotions. Read only. Does not start a season or open live.",
             "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     },
@@ -565,7 +565,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "request_dust_promote",
-            "description": "Mark one in-catalog dust row as pending promotion to an asteroid. Does not place it on the board until confirm. Origin is pulse or spinning.",
+            "description": "Ask to promote a dust row that already has a readable backtest or season line. Stays pending until confirm. Does not place it on the board early and does not open live.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -580,7 +580,7 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "confirm_dust_promote",
-            "description": "Confirm a pending dust promotion. Creates one candidate asteroid. Same state as Spinning. Does not open live.",
+            "description": "Confirm a pending dust promotion onto the board. Same state as Spinning. Does not freeze trading and does not open live.",
             "parameters": {
                 "type": "object",
                 "properties": {"dust_id": {"type": "string"}},
@@ -1660,12 +1660,12 @@ class PulseAgent:
         focus = asteroid_id or "未对准"
         rows = []
         try:
-            for row in self.runtime.list_asteroids()[:24]:
+            for row in board_packs(self.runtime.list_asteroids())[:24]:
                 pin = "钉住" if row.get("pinned") else ""
                 rows.append(f"{row.get('id')} {row.get('name')} {row.get('state')} {row.get('sleeve_id')} {pin}".strip())
         except Exception:  # noqa: BLE001
             rows = []
-        catalog = "\n".join(rows) or "还没有小行星。"
+        catalog = "\n".join(rows) or BOARD_EMPTY_ZH
         notes = []
         for item in memories or []:
             title = str(item.get("title") or "").strip()
@@ -1754,7 +1754,10 @@ class PulseAgent:
             "用户要登记新马：propose_horse（名称、kind、参数、已发表来源；目录外公式可带 formula_text），等人说准许后再 grant_horse。"
             "引擎还不会算的记待写目录，不晋升。舆情写成缺口。\n"
             "尘埃云在自转，只做人手粘贴。一句话生成和贴链接只在脉冲做，草稿落到尘埃云。"
-            "摘要没取到要明说失败，补齐前不能准许进目录。升为小行星先待确认，自转和脉冲读同一条。引擎不会算的不赛马。\n"
+            "摘要没取到要明说失败，补齐前不能准许进目录。"
+            "没有说得清的回测或族内赛季结论，就不能升为小行星。确认要写明对照谁。"
+            "升为小行星先待确认，自转和脉冲读同一条。上棋盘不会自动冻住买卖。"
+            "族内赛季在脉冲发动，不要从尘埃云直接开赛。引擎不会算的不赛马。\n"
             f"{dust_text}"
             f"{assembly_prompt_block()}"
             "用户要优胜劣汰、赛马、不断生成、开赛：调用 run_family_season，不要只讲解冻结，失败后也不要问再说。"
@@ -1781,7 +1784,7 @@ class PulseAgent:
             f"{unfinished_text}"
             f"{goal_text}"
             f"当前对准的小行星：{focus}。\n"
-            f"小行星目录：\n{catalog}\n"
+            f"棋盘上的小行星：\n{catalog}\n"
             f"钉住的调教：\n{coaching_block}\n"
             f"长期记忆：\n{memory_block}\n"
             f"递归自我改进教训（下一阶段必须读，不许重复无效旋钮）：\n{lesson_block}"

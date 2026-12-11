@@ -410,6 +410,22 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     def dust_promote_cancel(dust_id: str) -> dict[str, Any]:
         return get_runtime().cancel_dust_promote(dust_id)
 
+    @app.post("/v1/dust/{dust_id}/backtest")
+    def dust_backtest(
+        dust_id: str,
+        payload: Annotated[BacktestIn | None, Body()] = None,
+    ) -> dict[str, Any]:
+        body = payload or BacktestIn()
+        return get_runtime().backtest_dust(
+            dust_id,
+            window=body.window,
+            start=body.start,
+            end=body.end,
+            style=body.style,
+            stop_loss_pct=body.stop_loss_pct,
+            take_profit_pct=body.take_profit_pct,
+        )
+
     @app.post("/v1/asteroids")
     def compose_asteroid(payload: Annotated[AsteroidCompose, Body()]) -> dict[str, Any]:
         result = get_runtime().compose_asteroid(

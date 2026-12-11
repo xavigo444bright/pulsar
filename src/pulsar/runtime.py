@@ -96,15 +96,19 @@ from pulsar.asteroids import asteroid_id, seed_hypothesis, seed_name
 from pulsar.research.dust import (
     asteroid_candidates,
     blocks_permit,
+    board_packs,
     build_incumbents,
-    derive_state,
     dust_lists,
     dust_row,
     dust_storage_id,
     filing_fields,
     is_computable,
     parse_sleeve,
+    season_brief_line,
+    season_row_note,
+    spinning_brief,
     source_is_real,
+    verdict_from_metrics,
 )
 from pulsar.research.gaps import data_gaps
 from pulsar.research.knowledge import knowledge_catalog, render_sleeve_card, sleeve_card
@@ -220,7 +224,7 @@ from pulsar.research.ledger import (
     symbol_reads,
 )
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
-from pulsar.research.picks import pick_symbols, screening_specs, sleeve_factor_picks
+from pulsar.research.picks import pick_symbols, screening_specs
 from pulsar.research.rsi.miner import bind_user_horses, candidate_universe
 from pulsar.research.season import champion_id_or_seed, match_note, schedule_horses, season_horses
 from pulsar.research.second_sandbox import (
@@ -1550,20 +1554,9 @@ class Runtime:
             key=lambda row: abs(float(row["change_pct"])),
             reverse=True,
         )[:8]
-        screens = self._screen_rows or watches
-        picks: list[dict[str, Any]] = []
-        for group in screens:
-            sid = str(group.get("sleeve_id") or "")
-            quotes = list(group.get("symbols") or [])
-            bars_map = {
-                str(item.get("symbol") or ""): self._bars_by_key.get((sid, str(item.get("symbol") or "")), [])
-                for item in quotes
-            }
-            picks.extend(sleeve_factor_picks(sid, quotes, bars_map))
         return {
             "markets": markets,
             "watchlist": flat,
-            "picks": picks,
             "movers": movers,
             "sentiment": self.sentiment_board(),
         }
@@ -1914,7 +1907,13 @@ class Runtime:
         }
         honesty = audit_season(summary)
         summary["honesty"] = honesty
-        self.db.audit("season", "run", {"season_id": season_id, "champions": champions, "n": len(matches)})
+        brief = self._stamp_season_notes(matches)
+        summary["brief"] = brief
+        self.db.audit(
+            "season",
+            "run",
+            {"season_id": season_id, "champions": champions, "n": len(matches), "brief": brief},
+        )
         return [
             {
                 "ok": True,
@@ -1925,6 +1924,26 @@ class Runtime:
                 "honesty": honesty,
             }
         ]
+
+    def _stamp_season_notes(self, matches: list[dict[str, Any]]) -> dict[str, Any]:
+        incumbents = {item["sleeve"]: item for item in build_incumbents(self.db)}
+        brief: dict[str, Any] = {}
+        for match in matches:
+            sid = str(match.get("sleeve_id") or "")
+            sleeve = SLEEVE_BY_ID.get(sid)
+            if sleeve is None:
+                continue
+            label = str((incumbents.get(sid) or {}).get("label") or "现任冠军")
+            ahead = str(match.get("name") or label) if match.get("belt_changed") else label
+            fid = str(match.get("challenger") or "")
+            if fid and self.db.get_catalog_horse(fid):
+                self._save_dossier(fid, {"season_note": season_row_note(sleeve.label_zh, ahead, label)})
+            brief = {
+                "sleeve": sid,
+                "incumbent_label": label,
+                "line": season_brief_line(sleeve.label_zh, label, ahead),
+            }
+        return brief
 
     def _latest_holdout(self, factor_id: str, sleeve_id: str) -> float | None:
         row = self.db.fetchone(
@@ -2041,12 +2060,15 @@ class Runtime:
                 merged["mining"] = current["mining"]
             if current.get("mining_history"):
                 merged["mining_history"] = current["mining_history"]
+            _retain_dust_evidence(merged, current)
+            row = existing.get(aid)
+            name, hypothesis = _label_for_existing_dust(spec, promo["sleeve_id"], row, current)
             self.db.upsert_asteroid(
                 aid,
-                seed_name(spec, promo["sleeve_id"]),
+                name,
                 promo["sleeve_id"],
                 spec.id,
-                seed_hypothesis(spec),
+                hypothesis,
                 merged,
             )
 
@@ -2101,12 +2123,14 @@ class Runtime:
                     merged["mining"] = previous["mining"]
                 if previous.get("mining_history"):
                     merged["mining_history"] = previous["mining_history"]
+            _retain_dust_evidence(merged, previous)
+            name, hypothesis = _label_for_existing_dust(spec, rec.sleeve_id, existing, previous)
             self.db.upsert_asteroid(
                 aid,
-                seed_name(spec, rec.sleeve_id),
+                name,
                 rec.sleeve_id,
                 spec.id,
-                seed_hypothesis(spec),
+                hypothesis,
                 merged,
             )
 
@@ -2145,6 +2169,12 @@ class Runtime:
                     "hypothesis_locked": bool(row.get("hypothesis_locked")),
                     "pinned": pinned,
                     "confirmed": bool(row.get("confirmed", 1)),
+                    "dossier": str(evidence.get("dossier") or "") in {"backtest", "season"},
+                    "board_ready": bool(row.get("confirmed", 1))
+                    and str(evidence.get("source") or "") == "dust"
+                    and str(evidence.get("dossier") or "") in {"backtest", "season"},
+                    "season_note": evidence.get("season_note") or "",
+                    "verdict_zh": evidence.get("verdict_zh") or "",
                     "assembly_round": row.get("assembly_round"),
                     "mining_next": mining.get("next_action"),
                     "updated": row["updated"],
@@ -4636,7 +4666,7 @@ class Runtime:
                 "accounts": accounts,
                 "sandbox_books": books,
                 "paper": sum(1 for row in ov.get("board") or [] if row.get("state") == "paper"),
-                "pinned": [row.get("name") for row in ov.get("asteroids") or [] if row.get("pinned")],
+                "pinned": [row.get("name") for row in board_packs(ov.get("asteroids")) if row.get("pinned")],
                 "assembly_limits": ov.get("assembly_limits"),
             }
         if name == "list_asteroids":
@@ -4650,7 +4680,7 @@ class Runtime:
                         "pinned": row["pinned"],
                         "mining_next": row.get("mining_next"),
                     }
-                    for row in self.list_asteroids()
+                    for row in board_packs(self.list_asteroids())
                 ]
             }
         if name == "get_asteroid":
@@ -5435,18 +5465,58 @@ class Runtime:
             }
         return None
 
-    def _dust_compared(self) -> set[tuple[str, str]]:
-        rows = self.db.fetchall("SELECT DISTINCT factor_id, sleeve_id FROM evaluations")
-        return {(str(row.get("factor_id") or ""), str(row.get("sleeve_id") or "")) for row in rows}
-
-    def _dust_card(self, row: dict[str, Any] | None, compared: set[tuple[str, str]] | None = None) -> dict[str, Any]:
+    def _horse_dossier(self, row: dict[str, Any] | None) -> dict[str, Any]:
         if not row:
             return {}
-        pairs = compared if compared is not None else self._dust_compared()
+        raw = row.get("dossier")
+        if isinstance(raw, dict):
+            return dict(raw)
+        if isinstance(raw, str) and raw.strip():
+            try:
+                loaded = json.loads(raw)
+            except json.JSONDecodeError:
+                return {}
+            return dict(loaded) if isinstance(loaded, dict) else {}
+        return {}
+
+    def _save_dossier(self, horse_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        current = self._horse_dossier(self.db.get_catalog_horse(horse_id))
+        current.update(patch)
+        self.db.patch_catalog_horse(horse_id, {"dossier": current})
+        return current
+
+    def _latest_season_brief(self) -> dict[str, Any]:
+        row = self.db.fetchone(
+            "SELECT payload FROM audit_log WHERE actor = ? AND action = ? ORDER BY id DESC LIMIT 1",
+            ("season", "run"),
+        )
+        if not row:
+            return {}
+        raw = row.get("payload")
+        if isinstance(raw, str) and raw.strip():
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError:
+                return {}
+        brief = raw.get("brief") if isinstance(raw, dict) else None
+        return dict(brief) if isinstance(brief, dict) and brief.get("line") else {}
+
+    def _dust_card(self, row: dict[str, Any] | None) -> dict[str, Any]:
+        if not row:
+            return {}
         incumbents = {item["sleeve"]: item["label"] for item in build_incumbents(self.db)}
         sleeve_id = str(row.get("sleeve_id") or "")
-        hit = (str(row.get("id") or ""), sleeve_id) in pairs
-        return dust_row(row, compared=hit, incumbent=incumbents.get(sleeve_id) or "—")
+        dossier = self._horse_dossier(row)
+        last = dossier.get("last_backtest") if isinstance(dossier.get("last_backtest"), dict) else None
+        card = dust_row(
+            row,
+            incumbent=incumbents.get(sleeve_id) or "—",
+            last_backtest=last,
+            verdict_zh=str(dossier.get("verdict_zh") or ""),
+            season_note=str(dossier.get("season_note") or ""),
+        )
+        card["backtest_windows"] = window_choices(quote_timeframe(sleeve_id)) if sleeve_id in SLEEVE_BY_ID else []
+        return card
 
     def _dust_open_block(self) -> dict[str, Any] | None:
         caps = self.assembly_caps()
@@ -5464,21 +5534,13 @@ class Runtime:
 
     def dust_public(self, asteroids: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         incumbents = build_incumbents(self.db)
-        labels = {item["sleeve"]: item["label"] for item in incumbents}
-        compared = self._dust_compared()
-        rows = [
-            dust_row(
-                row,
-                compared=(str(row.get("id") or ""), str(row.get("sleeve_id") or "")) in compared,
-                incumbent=labels.get(str(row.get("sleeve_id") or "")) or "—",
-            )
-            for row in self.db.list_catalog_horses()
-        ]
+        rows = [self._dust_card(row) for row in self.db.list_catalog_horses()]
         packed = dust_lists(rows)
         ast_rows = asteroids if asteroids is not None else self.list_asteroids()
         return {
             "incumbents": incumbents,
             "rows": rows,
+            "season_brief": self._latest_season_brief(),
             "asteroid_candidates": asteroid_candidates(ast_rows),
             **packed,
         }
@@ -5696,12 +5758,12 @@ class Runtime:
         card = self._dust_card(row)
         if str(row.get("promote_state") or "") == "confirmed" or card.get("state") == "promoted":
             return self._dust_result(row, ok=True, already=True, note="这一条已经升为小行星。")
-        if card.get("state") not in {"in_catalog", "compared", "promote_pending"}:
+        if not card.get("promote_ready"):
             return self._dust_result(
                 row,
                 ok=False,
                 reason="not_ready",
-                note="还没进目录，或引擎不会算，不能升为小行星。",
+                note=card.get("promote_block") or "还不能升为小行星。",
             )
         where = origin if origin in {"spinning", "pulse"} else "spinning"
         if str(row.get("promote_state") or "") != "pending":
@@ -5709,7 +5771,10 @@ class Runtime:
                 str(row["id"]),
                 {"promote_state": "pending", "promote_origin": where},
             ) or row
-        return self._dust_result(row, ok=True, note="升为小行星还待确认。自转和脉冲读的是同一条。")
+        fresh = self._dust_result(row, ok=True)
+        note = (fresh.get("dust") or {}).get("confirm_zh") or "升为小行星还待确认。自转和脉冲读的是同一条。"
+        fresh["note"] = note
+        return fresh
 
     def confirm_dust_promote(self, dust_id: str) -> dict[str, Any]:
         row = self.db.get_catalog_horse(str(dust_id or ""))
@@ -5717,40 +5782,72 @@ class Runtime:
             return {"ok": False, "reason": "unknown_dust", "note": "没有这一条。"}
         if str(row.get("promote_state") or "") != "pending":
             return self._dust_result(row, ok=False, reason="not_pending", note="没有等待确认的升小行星。")
-        if blocks_permit(row) or not is_computable(row) or str(row.get("status") or "") != "granted":
-            return self._dust_result(row, ok=False, reason="not_ready", note="还不能升为小行星。")
+        card = self._dust_card(row)
+        if not card.get("promote_ready"):
+            return self._dust_result(
+                row,
+                ok=False,
+                reason="not_ready",
+                note=card.get("promote_block") or "还不能升为小行星。",
+            )
         sleeve_id = str(row.get("sleeve_id") or "")
         if sleeve_id not in SLEEVE_BY_ID:
             return self._dust_result(row, ok=False, reason="need_sleeve", note="这条还没有资产线。")
         fid = str(row["id"])
         aid = asteroid_id(fid, sleeve_id)
-        if self.db.get_asteroid(aid) is None:
-            caps = self.assembly_caps()
-            pending_n = len(self.db.list_unconfirmed_asteroids())
-            if pending_n >= caps["unconfirmed_pending_max"]:
-                fail = cap_failure(
-                    "unconfirmed_pending_max",
-                    n=pending_n,
-                    cap=caps["unconfirmed_pending_max"],
-                )
-                return {**fail, "dust": self._dust_card(row)}
+        dossier_kind = "backtest" if card.get("backtest_ready") else "season"
+        evidence = {
+            "state": "hypothesis",
+            "source": "dust",
+            "dust_id": fid,
+            "dossier": dossier_kind,
+            "verdict_zh": card.get("verdict_zh") or "",
+            "season_note": card.get("season_note") or "",
+        }
+        name = str(row.get("name") or fid)[:80]
+        hypothesis = "从尘埃云升为小行星。假设和公式冻住。不会自动冻住买卖，不打开主网。"
+        existing = self.db.get_asteroid(aid)
+        if existing is None:
             self.db.insert_asteroid(
                 aid,
-                str(row.get("name") or fid)[:80],
+                name,
                 sleeve_id,
                 fid,
-                "从尘埃云升为小行星。仍对照现任冠军，不打开主网。",
+                hypothesis,
                 legs=[fid],
-                confirmed=False,
-                evidence={"state": "candidate", "source": "dust", "dust_id": fid},
+                confirmed=True,
+                evidence=evidence,
+            )
+            stamped = evidence
+        else:
+            self.db.set_asteroid_confirmed(aid, True)
+            stamped = _json_obj(existing.get("evidence"))
+            for key in _DUST_EVIDENCE_KEYS:
+                stamped[key] = evidence[key]
+        self.db.update_asteroid(
+            aid,
+            {"name": name, "hypothesis": hypothesis, "evidence": stamped},
+        )
+        last = self._horse_dossier(row).get("last_backtest")
+        metrics = last.get("metrics") if isinstance(last, dict) and isinstance(last.get("metrics"), dict) else None
+        if metrics and self.db.last_asteroid_backtest(aid) is None:
+            self.db.add_asteroid_backtest(
+                f"bt_{uuid.uuid4().hex[:12]}",
+                aid,
+                sleeve_id,
+                list(last.get("factor_ids") or [fid]),
+                str(last.get("style") or "conservative"),
+                metrics,
+                list(last.get("reasons") or []),
+                bool(last.get("passed")),
             )
         updated = self.db.patch_catalog_horse(fid, {"promote_state": "confirmed"}) or row
-        self.db.audit("user", "dust_promote", {"id": fid, "asteroid_id": aid})
+        self.db.audit("user", "dust_promote", {"id": fid, "asteroid_id": aid, "dossier": dossier_kind})
         return self._dust_result(
             updated,
             ok=True,
             asteroid_id=aid,
-            note="已升为小行星。棋盘上是候选。进回测还要另一次确认。主网没开。",
+            note="已升为小行星。假设和公式已冻住，出现在棋盘上。不会自动冻住买卖，也不会打开主网。",
         )
 
     def cancel_dust_promote(self, dust_id: str) -> dict[str, Any]:
@@ -5833,11 +5930,7 @@ class Runtime:
         else:
             rows = []
             for row in self.db.list_catalog_horses():
-                state = derive_state(
-                    row,
-                    compared=(str(row.get("id") or ""), str(row.get("sleeve_id") or "")) in self._dust_compared(),
-                )
-                if state in {"in_catalog", "compared"}:
+                if self._dust_card(row).get("can_promote"):
                     rows.append(row)
         if len(rows) == 1:
             return rows[0]
@@ -6218,25 +6311,7 @@ class Runtime:
         except OSError:
             return []
 
-    def backtest_asteroid(
-        self,
-        asteroid_id: str,
-        window: str | None = None,
-        start: str | None = None,
-        end: str | None = None,
-        style: str | None = None,
-        stop_loss_pct: float | None = None,
-        take_profit_pct: float | None = None,
-        snapshot_id: str | None = None,
-        snapshot_ids: dict[str, str] | None = None,
-    ) -> dict[str, Any]:
-        self.ensure_seed_asteroids()
-        row = self.db.get_asteroid(asteroid_id)
-        if row is None:
-            return {"ok": False, "reason": "unknown_asteroid"}
-        blocked = self._gate_unconfirmed(asteroid_id)
-        if blocked is not None:
-            return blocked
+    def _backtest_cap_block(self) -> dict[str, Any] | None:
         caps = self.assembly_caps()
         if self._assembly_backtests >= caps["backtests_per_round"]:
             fail = cap_failure(
@@ -6249,20 +6324,138 @@ class Runtime:
                 suggest=suggest_raise(caps["backtests_per_round"]),
             )
             return fail
-        sleeve = resolve_sleeve(row["sleeve_id"])
-        if sleeve is None:
-            return {"ok": False, "reason": "unknown_sleeve"}
-        legs = parse_legs(row)
-        style = normalize_style(style if style else row.get("style"))
-        if stop_loss_pct is None:
-            stop_loss_pct = row.get("stop_loss_pct")
-        if take_profit_pct is None:
-            take_profit_pct = row.get("take_profit_pct")
-        sl, tp = resolve_stops(style, stop_loss_pct, take_profit_pct)
+        return None
+
+    def backtest_asteroid(
+        self,
+        asteroid_id: str,
+        window: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        style: str | None = None,
+        stop_loss_pct: float | None = None,
+        take_profit_pct: float | None = None,
+        snapshot_id: str | None = None,
+        snapshot_ids: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        return self._backtest_subject(
+            asteroid_id=asteroid_id,
+            dust_id="",
+            window=window,
+            start=start,
+            end=end,
+            style=style,
+            stop_loss_pct=stop_loss_pct,
+            take_profit_pct=take_profit_pct,
+            snapshot_id=snapshot_id,
+            snapshot_ids=snapshot_ids,
+        )
+
+    def backtest_dust(
+        self,
+        dust_id: str,
+        window: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        style: str | None = None,
+        stop_loss_pct: float | None = None,
+        take_profit_pct: float | None = None,
+    ) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust", "note": "尘埃云里没有这一条。"}
+        if blocks_permit(row) or not is_computable(row) or str(row.get("status") or "") != "granted":
+            return self._dust_result(
+                row,
+                ok=False,
+                reason="not_ready",
+                note="还没进目录，或引擎不会算，或摘要没补齐。先准许进目录，才能回测。",
+            )
+        sleeve_id = str(row.get("sleeve_id") or "")
+        if sleeve_id not in SLEEVE_BY_ID:
+            return self._dust_result(row, ok=False, reason="need_sleeve", note="这条还没有资产线。")
+        self.bind_catalog()
+        walked = self._backtest_subject(
+            asteroid_id="",
+            dust_id=str(row["id"]),
+            window=window,
+            start=start,
+            end=end,
+            style=style,
+            stop_loss_pct=stop_loss_pct,
+            take_profit_pct=take_profit_pct,
+            sleeve_id=sleeve_id,
+            legs_in=[str(row["id"])],
+        )
+        fresh = self.db.get_catalog_horse(str(row["id"]))
+        if not walked.get("ok"):
+            return self._dust_result(
+                fresh or row,
+                ok=False,
+                reason=walked.get("reason"),
+                note="回测没有写成。没有编 K 线，也没有升成小行星。",
+                placed_fills=False,
+            )
+        return self._dust_result(
+            fresh or row,
+            ok=True,
+            placed_fills=False,
+            last_backtest=walked.get("backtest"),
+            backtest=walked.get("backtest"),
+            note="回测已写明。对照现任冠军。没有升成小行星，也没有打开主网。",
+        )
+
+    def _backtest_subject(
+        self,
+        *,
+        asteroid_id: str,
+        dust_id: str,
+        window: str | None = None,
+        start: str | None = None,
+        end: str | None = None,
+        style: str | None = None,
+        stop_loss_pct: float | None = None,
+        take_profit_pct: float | None = None,
+        snapshot_id: str | None = None,
+        snapshot_ids: dict[str, str] | None = None,
+        sleeve_id: str = "",
+        legs_in: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if dust_id:
+            blocked = self._backtest_cap_block()
+            if blocked is not None:
+                return blocked
+            sleeve = resolve_sleeve(sleeve_id)
+            if sleeve is None:
+                return {"ok": False, "reason": "unknown_sleeve"}
+            legs = [str(item) for item in (legs_in or []) if item]
+            style = normalize_style(style or "conservative")
+            sl, tp = resolve_stops(style, stop_loss_pct, take_profit_pct)
+        else:
+            self.ensure_seed_asteroids()
+            row = self.db.get_asteroid(asteroid_id)
+            if row is None:
+                return {"ok": False, "reason": "unknown_asteroid"}
+            blocked = self._gate_unconfirmed(asteroid_id)
+            if blocked is not None:
+                return blocked
+            capped = self._backtest_cap_block()
+            if capped is not None:
+                return capped
+            sleeve = resolve_sleeve(row["sleeve_id"])
+            if sleeve is None:
+                return {"ok": False, "reason": "unknown_sleeve"}
+            legs = parse_legs(row)
+            style = normalize_style(style if style else row.get("style"))
+            if stop_loss_pct is None:
+                stop_loss_pct = row.get("stop_loss_pct")
+            if take_profit_pct is None:
+                take_profit_pct = row.get("take_profit_pct")
+            sl, tp = resolve_stops(style, stop_loss_pct, take_profit_pct)
         market = self.markets.get(sleeve.market_id)
         tf = quote_timeframe(sleeve.id)
         guessed = resolve_window(timeframe=tf, bars=[], window=window, start=start, end=end)
-        conclusion_id = f"backtest_{asteroid_id}"
+        conclusion_id = f"backtest_{asteroid_id or dust_id}"
         data_dir = self.settings.pulsar_data_dir
         feed: dict[str, str] = dict(snapshot_ids) if snapshot_ids is not None else {}
         primary_key = snapshot_feed_key(sleeve.market_id, sleeve.symbol, tf)
@@ -6437,7 +6630,10 @@ class Runtime:
         report.metrics["snapshot_id"] = snapshot_id
         report.metrics["snapshot_ids"] = dict(feed)
         report.metrics["universe"] = extras
-        report.metrics["asteroid_id"] = asteroid_id
+        if asteroid_id:
+            report.metrics["asteroid_id"] = asteroid_id
+        if dust_id:
+            report.metrics["dust_id"] = dust_id
         mining_day = window_as_of(bars, end)
         mining_estimate = None
         if sleeve.id == "us_equity":
@@ -6461,25 +6657,47 @@ class Runtime:
             attach_packet(report)
         honesty = audit_metrics(report.metrics, sleeve_id=sleeve.id, symbol=sleeve.symbol)
         report.metrics["honesty"] = {key: honesty[key] for key in ("ok", "gaps", "synthetic", "tape") if key in honesty}
-        stored = self.db.add_asteroid_backtest(
-            f"bt_{uuid.uuid4().hex[:12]}",
-            asteroid_id,
-            sleeve.id,
-            legs,
-            style,
-            persistable_research_metrics(report.metrics),
-            report.reasons,
-            report.passed,
-        )
+        packed_metrics = persistable_research_metrics(report.metrics)
+        if asteroid_id:
+            stored = self.db.add_asteroid_backtest(
+                f"bt_{uuid.uuid4().hex[:12]}",
+                asteroid_id,
+                sleeve.id,
+                legs,
+                style,
+                packed_metrics,
+                report.reasons,
+                report.passed,
+            )
+        else:
+            labels = {item["sleeve"]: item["label"] for item in build_incumbents(self.db)}
+            verdict = verdict_from_metrics(packed_metrics, labels.get(sleeve.id) or "—")
+            stored = {
+                "id": f"bt_{uuid.uuid4().hex[:12]}",
+                "dust_id": dust_id,
+                "sleeve_id": sleeve.id,
+                "factor_ids": list(legs),
+                "style": style,
+                "metrics": packed_metrics,
+                "reasons": list(report.reasons or []),
+                "passed": bool(report.passed),
+            }
+            self._save_dossier(dust_id, {"last_backtest": stored, "verdict_zh": verdict})
         after = self.db.fetchone("SELECT COUNT(*) AS n FROM orders") or {"n": 0}
         self.db.audit(
             "pulse",
             "backtest",
-            {"asteroid_id": asteroid_id, "passed": report.passed, "placed_fills": False, "honesty_ok": honesty["ok"]},
+            {
+                "asteroid_id": asteroid_id or None,
+                "dust_id": dust_id or None,
+                "passed": report.passed,
+                "placed_fills": False,
+                "honesty_ok": honesty["ok"],
+            },
         )
         filed = self._file_result_report(
             report.metrics,
-            strategy_id=asteroid_id,
+            strategy_id=asteroid_id or dust_id,
             sleeve_id=sleeve.id,
             reasons=list(report.reasons or []),
         )
@@ -7795,6 +8013,9 @@ class Runtime:
         elif tool == "cancel_dust_promote":
             payload = self.cancel_dust_promote_text(text)
             reply = format_dust(payload)
+        elif tool == "dust_cloud":
+            payload = self.dust_public()
+            reply = spinning_brief(payload)
         elif tool == "list_pending_asteroids":
             payload = self.list_pending_asteroids()
             pending = payload.get("pending") or []
@@ -9578,6 +9799,32 @@ def _harness_public(spec: HarnessSpec) -> dict[str, Any]:
     hold_txt = f" holdout={hold:.3f}" if isinstance(hold, (int, float)) else ""
     data["reason"] = f"记忆 top-k={spec.memory_topk} 每轮假设={spec.max_hypotheses}{hold_txt}"
     return data
+
+
+_DUST_EVIDENCE_KEYS = ("source", "dust_id", "dossier", "verdict_zh", "season_note")
+
+
+def _retain_dust_evidence(merged: dict[str, Any], previous: dict[str, Any]) -> None:
+    """覆盖证据前留下尘埃云来源、编号、卷宗和结论。这几项不看名字有没有冻住。"""
+    for key in _DUST_EVIDENCE_KEYS:
+        if key in previous and previous[key] is not None:
+            merged[key] = previous[key]
+
+
+def _label_for_existing_dust(
+    spec: Any,
+    sleeve_id: str,
+    row: dict[str, Any] | None,
+    evidence: dict[str, Any],
+) -> tuple[str, str]:
+    """来源已是尘埃云时，沿用库里的名字和假设。"""
+    name = seed_name(spec, sleeve_id)
+    hypothesis = seed_hypothesis(spec)
+    if str(evidence.get("source") or "") != "dust" or not row:
+        return name, hypothesis
+    stored_name = str(row.get("name") or "").strip()
+    stored_hypothesis = str(row.get("hypothesis") or "").strip()
+    return stored_name or name, stored_hypothesis or hypothesis
 
 
 def _state_from_evidence(evidence: dict[str, Any], derived: str) -> str:
