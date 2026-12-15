@@ -38,7 +38,13 @@ class IBKRFuturesAdapter:
         self._broker_ok = False
         self._ibkr_accounts: list[str] = []
 
-    def candles(self, symbol: str, timeframe: str = "1h", limit: int = 500) -> list[Bar]:
+    def candles(
+        self,
+        symbol: str,
+        timeframe: str = "1h",
+        limit: int = 500,
+        allow_synthetic: bool = True,
+    ) -> list[Bar]:
         bars, tape, err = cached_bars(
             self._cache,
             symbol=symbol,
@@ -61,6 +67,7 @@ class IBKRFuturesAdapter:
             load_synth=lambda sym, tf, n: generate_bars(sym, n=max(n, 200), timeframe=tf),
             load_store=self._store.load,
             save_store=self._store.save,
+            allow_synthetic=allow_synthetic,
         )
         commit_tape(self, tape, err)
         if bars:

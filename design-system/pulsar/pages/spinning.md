@@ -33,25 +33,44 @@ Sticky header must not cover 「小行星」/「尘埃云」. Hit ≥44px. Do no
 | 大模块（小行星等） | pad 20 · radius 24–28 | 轻玻璃 **0.34–0.46** · blur **16–22** · 发丝更透 · 近零影 | 标题 17/700 · 草案 12 · 说明 13/1.4 |
 | 策略卡 | **140×168** · radius 20 · pad 12 | 轻玻璃 **0.38–0.50** · blur **14–20** | 卡名 14/600 |
 | 照片球 | Ø80（英雄 176） | 真照片圆裁 | **无描边** · 贴边软影 ≤2px + inset 高光 |
-| 资产线角标 | 右上 inset 8 · badge 22 或色点 8 | 资产线色 | 无市场词 |
+| 已钉住图标 | **卡面右上** inset ≈8 · 钉字形 12–14px · **无底色** | 溪水或 ink | 禁「已 pin」；不与资产线标叠右上 |
+| 资产线角标 | **板块头旁** 16–18（主挂载）；未钉卡面右上可空 | BTC `#F7931A` 橙圆₿ · **折带 N `#00A3C4`** · **折角单据+币**（小尺寸可简化） | 无市场词；废 wordmark/远期箭头；禁外链/CDN/emoji；对照 `marks/` |
 
-## Board (draft — order not locked)
+## Board（**已准许 · 2026-12-13 · §16**）
 
-Flexible 2×2 + full-width 资产线 row. Each module carries 「草案」.
+> 人已说「行 开发吧」——可交开发落地。细节：`docs/design/interaction.md` §16。
 
-0. 小行星 — equal **140×168** cards (radius 20, pad 12) on **light glass** (fill 0.38–0.50); circle-cropped planet photo Ø80 with **no colored stroke** — flush soft rim shadow ≤2px + inset highlight only (no thick dark halo / detached ring / hard rim line); sleeve badge/dot top-right inset 8; mix cards may add a quiet 组合 chip on the status row. **已准许（2026-12-10）：** 棋盘只收人确认从尘埃云升上来的策略包。未回测不占格，不摆三颗草案行星。上棋盘不会自动冻住买卖。不在卡上加「未确认」占坑角标。组建上限口述仍见 `docs/design/interaction.md` §10 / §10e。初筛回测不在这张卡上。Click expands a highlighted large card (假设 / 策略 / **回测** `#sec-backtest` / 挖掘 / 复盘); source `is-open` + sheet share one select language (**clearer fill · inset glow · bright near-white hairline 78% · outer halo 20–22px/12–11% · translateY(-1px) + short drop** — locked in `visual.md` §选中态) — **no thick colored solid rim / no 2px blue ring**; hero soft rim still ≤**2px**, still no stroke. **Sheet fit (visual #8):** pad **16–20**; **`#asteroid-close` = corner ✕** — absolute top-right on the sheet frame, `--sheet-close-inset` **6–8**, visual **20–24** / hit ≥**44**, `aria-label="关闭"`, light glass/hairline (no solid pill, no visible「关闭」copy); **not** inside `.asteroid-sheet-body`, does not steal title-row flex or crush body copy; body scrolls vertically only (`overflow-x: hidden`); actions inset ≥**12–16**; tabs may wrap — never clip QMT half-off with a horizontal scrollbar. Canonical: `docs/design/visual.md` §关闭控件. Backtest is **creek paper on the sheet**, not a blotter, not Bloomberg, not a fifth module. Keep `#backtest-meta` · four **net** series vs 现任冠军/买入持有/现金 · `#backtest-stats` · `#backtest-style` 保守/激进 · `#backtest-presets` · `#asteroid-backtest` · `#backtest-factors` · `#backtest-universe` (caption「同资产线独立走步，不是组合盈亏。」) · `#backtest-trades`. Honesty add-ons (do not invent brokers / live / a fifth gross curve): execution clocks in `#backtest-meta`；毛/净/费用 in `#backtest-stats`；`#backtest-folds` kicker「全样本切片诊断」；`#backtest-months` caption「净收益·按月」；ghost `#backtest-packet`「下载走步包」 in `.backtest-kicker-end`. Synthetic tape **合成**. Button `#asteroid-backtest` 「回测」 POSTs the **on-paper** style / stops / dates — never POST `/v1/research`, never live, never the paper book. Strategy cluster: 保守/激进 segmented, 止损 % / 止盈 %, same-sleeve RSI `.leg-chip`s, `#asteroid-formulas` labeled 公式 then Python per leg, ghost 「组成新行星」. Sheet actions: 钉到脉冲 · 保存 only (two ghost capsules). Do not add 针对挖掘, 重新对照, or Grok Bot. Mining section still shows records (`miningCopy` unchanged); empty copy points to Pulse wake / 「开始研究」. Replay is this planet's paper book, not a sheet mine button. No live enable. Mix is another planet on the same sleeve, not a blended book. Recursive Self-Improvement is a whole-agent round, not this planet.
-1. **尘埃云**（主标题）+ 副标题「目录因子」— `#mod-dust-cloud` / `.mod-factors`。**已准许。** 人手导入仍只在这里（`#dust-import`）。闸门：准许进目录 → 展开层回测（对照现任冠军）→ 人确认升为小行星 → 棋盘。回测复用审视层 `#sec-backtest` 的 `paintBacktest`，挂在 `.dust-backtest`，不另做图、不复制全局 id。说得清的一行是 `.dust-backtest-verdict`。没赢过也可以由人决定升，但不会自动升，也不会自动冻住。族内赛季仍在脉冲或递归自我改进里发动；这里只读 `#dust-season-brief`，ghost `#dust-goto-pulse-season`「去脉冲开赛」与「去脉冲一句话生成」同模式，禁止一键导入并开赛。页头现任冠军和「对照：{名}」保留。哪边发令哪边确认，状态相互校验。外环 **递归自我改进** 仍是旁边一行 `#self-improve-status`，不是本体，不写成 RSI。真源：`docs/design/interaction.md` §14。
-2. 个人资产纵览 — per 资产线; 分账合计 is display-only; amounts follow chrome USD/CNY
-3. **行情** `#mod-tape` — 标题锁 **行情**（禁止「选股宇宙」）。**已准许：** 只留市场条、关注名单、必要时热点。眉题 `.universe-kicker` 改为 **关注**（废「关注 · 出票」）。不渲染 `tape.picks`，不画「按因子出票」，删掉「还没有按因子选出的票。」。`#tape-markets` BTC / SPY / QQQ / MES；`#tape-watchlist`（aria「关注名单」）；`#tape-movers` 热点；`#tape-sentiment` 本轮不动。加入控件仍是「加入关注」。三条资产线分列。初筛在回测和模拟实盘，不在这块看板。
-4. 模拟实盘与复盘自进化 — click-to-expand `.mod-paper` / `#paper-body`. **Two sandboxes, never one blended blotter.** First sandbox: 币安公开 K 线 / 盈透 TWS, pull real K only, no orders. Second sandbox: after beating the current best, freeze the rule; newly fallen real K is the second sample; the agent only buys/sells here with delay (next bar after signal), slippage, and commission. No live. Chat still has no order ticket. If `overview.sandbox` is missing, keep the old summary 「成交 n 笔 · 持仓 n · 三条资产线分账」. Harness rollback ≠ fill rollback. Fill rows may show 延迟 / 滑点 / 佣金 / 中间价 when those fields exist.
-5. 小 Pulse 窗 — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` as a smaller creek stroke ring in composer chrome. Hide `#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership` (`display: none`) — Pulse-only. Do not split capacity into a board module, do not draw it as an RSI track, and do not put the quote-stream / membership switch on the asteroid sheet.
+宽屏 `grid-template-areas`（锁）：
 
-### 禁止主屏模块（2026-12-09 数仓拍板）
+```text
+"asteroids asteroids"
+"factors  factors"
+"tape     pulse"
+```
 
-- **`#mod-mining-universe` /「挖因子宇宙」整块展览：从自转主屏去掉。** 能力改称 **历史成员表**（后台/工具用语），不是主屏大模块；只读问答走脉冲（`docs/design/interaction.md` §13）。
+窄屏 ≤900px 单列：`asteroids` → `factors` → `tape` → `pulse`。通栏小行星（三线板块）→ 通栏尘埃云 → 并排行情 ∥ 小 Pulse。**退出 `.board`：** 个人资产纵览、`#mod-paper`。Each remaining module carries 「草案」。
+
+0. **小行星** — `#mod-asteroids` 内三大板块 `#asteroid-sleeve-crypto_spot` / `us_equity` / `us_future`：板块头（**商标形 SVG 显示 18–20px、viewBox≥64**：BTC ₿ / **青色三折带 N** / **折角单据+币**；定稿见 `marks/*` 与 visual.md） + 资产线中文 + 本线通道 + 本线模拟账摘要）→ 本线星带（**钉住优先；已钉住始终露出**）→ 本线「已收起」可折。Equal **140×168** cards on **light glass**; circle-cropped photo Ø80, **no colored stroke**, soft rim ≤2px。**已钉住 → 卡面右上钉图标 12–14px、无底色**（占原角标位；资产线 SVG 不叠右上，主在板块头）。未钉住：卡面右上可空。诚实状态：已钉住（右上钉）· 没赢过 · 模拟实测中 · 已收起 · 尚未冻住买卖。禁「已 pin」字芯片；禁美股 wordmark/烛台；禁期货远期箭头抽象标。人控只留 **钉住**（字段 `pin`/`pinned`；`#asteroid-pin` 动作可写「钉住」「取消钉住」；废「关注」档与「钉到脉冲」）。**边界1：** 未升格草稿不能靠钉住进板块。**已准许（2026-12-10）：** 只收人确认从尘埃云升上来的包；未回测不占格；上棋盘 ≠ 自动冻住买卖。「没赢过」挡冻住买卖，不挡钉住可见（§16F）。Click expands sheet（假设 / 策略 / **回测** / 挖掘 / **复盘含冻住与第二沙箱**）— select language locked in `visual.md` §选中态; sheet fit #8; close = corner ✕. Sheet actions: **钉住 · 保存** only. 模拟实测从原 `#mod-paper` 迁入板块头摘要 + 审视层复盘；第一沙箱说明脚注级。No live. Mix = same-sleeve extra card. 递归自我改进 = whole-agent，不挂单星。细则仍见原 `#sec-backtest` / §4 仓表。
+1. **尘埃云**（主标题）+ 副标题「目录因子」— `#mod-dust-cloud` / `.mod-factors`。**已准许。** 人手导入仍只在这里（`#dust-import`）。闸门：准许进目录 → 展开层回测（对照现任冠军）→ 人确认升为小行星 → 棋盘。回测复用审视层 `paintBacktest` → `.dust-backtest`。没赢过也可由人决定升，但不自动冻住。族内赛季只读 `#dust-season-brief` + ghost「去脉冲开赛」。外环 **递归自我改进** 旁行 `#self-improve-status`，不写成 RSI。真源：`interaction.md` §14。
+2. **行情** `#mod-tape` — 标题锁 **行情**。**已准许 · 2026-12-12（§15 / §15g）：** 唯一轻玻璃 `#tape-search-form`（单层外轮廓 + `#tape-suggest`）+ `#tape-watchlist`；禁合成假价；删 `#tape-markets` / `#tape-movers` / `.tape-add`；舆情沉底 `<details>`；眉题「关注」+ 只读「实时订阅中」。三线分列。初筛在尘埃云回测与小行星审视层买卖实测。**与小 Pulse 并排**（§16E）。完整搜索/诚实价细则仍以 `interaction.md` §15 / §15g 为准。
+3. **小 Pulse 窗** — compact `#agent-surface`; 「展开到脉冲 Pulse」. Keep `#pulse-context` smaller ring. Hide wake / quote / membership. **与行情并排**（不再与 `#mod-paper` 并排）。
+
+### 顶栏资产点（§16D · 已准许 · 2026-12-13）
+
+- `#chrome-assets-dot` 6px + `#chrome-assets-pop` 半高轻玻璃：三线真实&模拟分标签摘要；点行跳 `#asteroid-sleeve-{sleeve}`。
+- **只读**（边界2）：不能开主网、不能下单。
+- 取代主屏「个人资产纵览」大模块。
+
+### 禁止主屏模块（2026-12-09 数仓 · 2026-12-12 行情 · **2026-12-13 §16 已准许**）
+
+- **`#mod-mining-universe` /「挖因子宇宙」整块展览：从自转主屏去掉。** 能力改称 **历史成员表**；只读问答走脉冲（`interaction.md` §13）。
+- **`#mod-paper` / `.mod-paper`「模拟实盘与复盘自进化」：退出棋盘**（并进小行星；勿留 `grid-area: paper` 空槽）。
+- **个人资产纵览 / `.mod-assets`：退出棋盘**（改 `#chrome-assets-dot`；勿留 `grid-area: assets` 空槽）。
 - 卸子钩子：`#mining-as-of` · `#mining-n` · `#mining-relation` · `#mining-channels` · `#mining-gaps` · `#mining-filter` · `#mining-members` · `#mining-empty` · `.mod-mining`；棋盘勿留 `grid-area: mining` 空槽。
-- **`trial_run` / `research_mining_trial_run`：界面永不出现**（不写路径、不做角标、不进事实卡）。
+- **`trial_run`：界面永不出现**。
 - **不做**第二张「成员」棋盘大模块。运维看 **数据后台整页**（下节）。
+- **`#tape-markets` / `#tape-movers` / `.tape-add`：删除，禁止复活。**
+- **行情看板内的合成假价 / 假折线：彻底废除。** 联想禁编价；不做全网荐股榜；不因联想开主网。
 
 ## 数据后台（运维整页 · 不占棋盘格）
 
@@ -155,9 +174,9 @@ Protocol: `monthly_net[]` = `{ year, month, net_return }` (month 1–12). Net on
 
 Ghost capsule, `min-height: var(--hit)`, label **下载走步包**. Click downloads JSON of the filled sheet report (run metadata + net metrics + clocks + fold_kind + monthly_net). Filename `pulsar-walk-{asteroid_id}.json`. Do not include paper-book fills, live flags, or a HTML dashboard. Hide until filled.
 
-## Paper sandboxes（`#mod-paper`）
+## Paper sandboxes（**宿主改小行星 · `#mod-paper` 废 · §16 已准许 · 2026-12-13**）
 
-One click-to-expand module. Glass stays on chrome — **do not glass these two blocks**. Not a second order blotter. Parent fills `overview.sandbox` and `orders[]`; this page does not change live flags, kill, or limits.
+> **已准许 · 2026-12-13：** 独立模块 `#mod-paper` 退出 `.board`。两个沙箱口径与仓表仍有效；UI 宿主 = 资产线板块头摘要 + 该星审视层复盘。Glass stays on chrome — **do not glass these two blocks**. Not a second order blotter. Parent fills `overview.sandbox` and `orders[]`; this page does not change live flags, kill, or limits.
 
 | 钩子 | 有 `overview.sandbox` | 缺字段 |
 | --- | --- | --- |
@@ -176,7 +195,7 @@ Newest fill first inside a group; groups ordered by each group's newest fill. Ti
 
 页头与审视层复盘共用一块字（`.book-brief`），不另做盈利卡：手头现金、权益、净盈亏，同一块再写已实现、手里浮盈、佣金，以及冻住截止、成交记到、现价用到。**口径：只算冻住截止之后**（从那时带着的仓接续走到现在）。棋盘「对照」净数同口径。不要写「含冻住前」「从第一笔算到现在」。表题是「冻住截止前带着的仓 / 现在持仓 / 冻住之后的买卖」，题旁 12px 小字；带着的仓只说明接续，不进页头净盈亏。盈亏格主数字是这一手浮盈，以前卖掉的只在现在持仓里作第二行。
 
-Asteroid sheet `#asteroid-actions` is a **card footer** (flex column: `.asteroid-sheet-body` scrolls, actions stay at the bottom of `.sheet-dialog`). Not sticky over holdings. Two ghost capsules only: 钉到脉冲 · 保存. Same `--hit` 44px, padding 0 12px (`--sheet-action-pad-x`), gap 8px (`--sheet-action-gap`), 1px border. Right-aligned, hairline top, transparent. No `#asteroid-mine`, no 重新对照.
+Asteroid sheet `#asteroid-actions` is a **card footer** (flex column: `.asteroid-sheet-body` scrolls, actions stay at the bottom of `.sheet-dialog`). Not sticky over holdings. Two ghost capsules only: **钉住**（`#asteroid-pin`；动作文案「钉住」「取消钉住」）· 保存. Card pinned state = **top-right 12–14px pin glyph, no fill/pill** + `aria-label`「已钉住」— never 「pin / 已 pin」; sleeve SVG stays on section head. Same `--hit` 44px, padding 0 12px (`--sheet-action-pad-x`), gap 8px (`--sheet-action-gap`), 1px border. Right-aligned, hairline top, transparent. No `#asteroid-mine`, no 重新对照, no second「关注」tier.
 
 Copy (frozen):
 
@@ -187,8 +206,8 @@ Copy (frozen):
 
 ## Honest empty
 
-No fake brokers, no invented fills, no blended trading P&L. Missing `watchlists` → 默认关注 placeholders (BTCUSDT, SPY/QQQ, MES). Missing `harness_snapshots` / `replay` / `orders` → labeled empty, ask Pulse. Missing `overview.sandbox` → old paper summary, do not invent two-sandbox counts. Missing backtest on the sheet → 卷宗空态（§4），hide `#backtest-packet`, `#backtest-months`, `#backtest-folds`, tape badge. Dust expand uses the 初筛 sentence with 「对照：{名}」. No promoted asteroids → the §14 empty sentence, not three draft planets. Do not render an empty 「按因子出票」 group when `tape.picks` is missing or ignored. Missing membership stats → **do not** resurrect `#mod-mining-universe`; ask Pulse 「历史成员表 as_of 有多少」.
+No fake brokers, no invented fills, no blended trading P&L, **no synthetic fake quotes/sparklines in `#mod-tape`**. Unavailable quote row (no live channel and no local stored real K) → `.is-unavailable` with quiet「无真K线」, last `—`, change `—`, empty/faint-dashed spark slot (never a zig-zag curve). Stored-only real K → mark「已存真K线」+ `last_bar_at` so staleness is explicit. Missing `watchlists` → 默认关注 placeholders (BTCUSDT, SPY/QQQ, MES) with 主 on the primary row. Missing `last_bar_at` → group head 「—」, do not invent a clock. Missing sentiment → one gray line inside collapsed `<details>`, no tall empty box. Missing `harness_snapshots` / `replay` / `orders` → labeled empty, ask Pulse. Missing `overview.sandbox` → old paper summary, do not invent two-sandbox counts. Missing backtest on the sheet → 卷宗空态（§4），hide `#backtest-packet`, `#backtest-months`, `#backtest-folds`, tape badge. Dust expand uses the 初筛 sentence with 「对照：{名}」. No promoted asteroids → the §14 empty sentence, not three draft planets. Do not render `tape.picks`, `#tape-markets`, `#tape-movers`, or per-sleeve `.tape-add` forms. Missing membership stats → **do not** resurrect `#mod-mining-universe`; ask Pulse 「历史成员表 as_of 有多少」.
 
 ## ~900px
 
-Single column. Mini Pulse sticky bottom. Page still scrolls to 模拟实盘. `#backtest-meta` / `#backtest-stats` two columns. `.backtest-kicker-end` may wrap; packet stays ≥44px.
+Single column: asteroids → factors → tape → pulse. Mini Pulse sticky bottom. Page still scrolls through asteroid sleeve sections（含模拟实测复盘）. `#backtest-meta` / `#backtest-stats` two columns. `.backtest-kicker-end` may wrap; packet stays ≥44px.

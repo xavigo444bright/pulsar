@@ -42,6 +42,7 @@ TAPE_ZH = {
     "ibkr": "TWS",
     "binance_stored": "已存真K线",
     "ibkr_stored": "已存真K线",
+    "unavailable": "无真K线",
     "synthetic": "合成",
 }
 

@@ -243,7 +243,7 @@ def test_api_and_mcp_surface(tmp_path: Path):
     assert "self-improve-steps" in home.text
     assert "self-improve-plan" in home.text
     assert "tape-sentiment" in home.text
-    assert "舆情 · 笔记" in home.text
+    assert "舆情笔记（不作因子）" in home.text
     assert "/v1/self-improve" in home.text
     assert "/start" in home.text
     proposed = client.post("/v1/self-improve", json={"mode": "thrifty"}).json()

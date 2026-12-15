@@ -151,3 +151,73 @@ def test_short_pull_does_not_replace_longer_archive(tmp_path: Path):
     assert loaded["n"] == 40
     assert loaded["bars"][0].close == 100
     assert loaded["bars"][-1].close == 139
+
+
+def test_cached_bars_disallow_synthetic_returns_unavailable(tmp_path: Path):
+    synth_calls = {"n": 0}
+
+    def synth(_s, _t, n):
+        synth_calls["n"] += 1
+        return generate_bars("SPCX", n=n)
+
+    # remote=False 且无本机已存真 K 线：返回 unavailable，绝不调 load_synth
+    cache: dict[str, list[Bar]] = {"SPCX:1d": generate_bars("SPCX", n=40, timeframe="1d")}
+    bars, tape, err = cached_bars(
+        cache,
+        symbol="SPCX",
+        timeframe="1d",
+        limit=40,
+        remote=False,
+        remote_name="ibkr",
+        current_tape="synthetic",
+        load_remote=lambda _s, _t, _n: [],
+        load_synth=synth,
+        load_store=TapeStore(tmp_path, "ibkr_equity").load,
+        allow_synthetic=False,
+    )
+    assert bars == []
+    assert tape == "unavailable"
+    assert err is None
+    assert synth_calls["n"] == 0
+
+    # remote=True 失败且无内存真 K 线、无本机已存真 K 线：返回 unavailable，绝不调 load_synth
+    bars, tape, err = cached_bars(
+        {},
+        symbol="SPCX",
+        timeframe="1d",
+        limit=40,
+        remote=True,
+        remote_name="ibkr",
+        current_tape="synthetic",
+        load_remote=lambda _s, _t, _n: (_ for _ in ()).throw(TimeoutError("tws down")),
+        load_synth=synth,
+        load_store=TapeStore(tmp_path, "ibkr_equity").load,
+        allow_synthetic=False,
+    )
+    assert bars == []
+    assert tape == "unavailable"
+    assert err and "tws down" in err
+    assert synth_calls["n"] == 0
+
+    # 三条资产线适配器无真 K 线时 allow_synthetic=False 均不调用 book.mark()，也不写脏已有的研究盘状态
+    settings = Settings(
+        pulsar_db_path=tmp_path / "m.db",
+        pulsar_data_dir=tmp_path,
+        pulsar_remote_tape=False,
+        ibkr_enabled=False,
+    )
+    reg = MarketRegistry(settings)
+    for market_id, sym, tf, prior_tape in (
+        ("ibkr_equity", "SPCX", "1d", "ibkr"),
+        ("ibkr_futures", "MES", "1d", "ibkr"),
+        ("binance_spot", "BTCUSDT", "1h", "binance_public"),
+    ):
+        adapter = reg.get(market_id)
+        adapter.tape_source = prior_tape
+        marked: list[tuple[str, float]] = []
+        adapter.book.mark = lambda s, px, m=marked: m.append((s, px))  # type: ignore[method-assign]
+        out = adapter.candles(sym, timeframe=tf, limit=40, allow_synthetic=False)
+        assert out == []
+        assert marked == []
+        assert adapter._last_tape == "unavailable"
+        assert adapter.tape_source == prior_tape

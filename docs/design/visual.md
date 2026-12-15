@@ -31,6 +31,8 @@
 旁注（2026-12-09 · 浮层半高 / 溪色渐进 / 水波）：人继续拧——① 状态浮层仍太大 → **视觉高度与按钮砍半（~22）**、字缩小，触控用透明热区 ≥44；② 卡与模块之间 **同族渐变 / alpha 阶梯**，缝隙透出连续溪色，禁止死白/死蓝硬切；③ 底板在日光+浅溪上再试 **更可见但仍克制的水波/焦散**（略强一档，不脏不绿）。对照 `方案甲-浮层半高水波.jpg` + `_preview-rim-groove.html`。  
 旁注（2026-12-09 · 状态点浮层三 bug）：已核实——① 叠层互斥；② 只读浮层等高；③ 钥匙点同样 hover 预览。写入 #10 /「状态点浮层」硬规则，实现不得再回潮。  
 旁注（2026-12-09 · 关闭小叉）：人要审视层「关闭」文案胶囊改成 **右上边缘小叉号**——可见 ✕/×、`aria-label` 仍「关闭」；贴外框右上 inset **6–8**；视觉 **20–24** / 热区 **≥44**；轻玻璃发丝，禁粗实心块；**不进** sheet-body、不占标题行、不挤正文。数字见「关闭控件」。
+旁注（2026-12-12 · 行情搜索多重蓝框 + 联想）：人准许——`#tape-search-form` **整条只一层**外轮廓；「加入」无独立描边；`input[type=search]` `appearance:none` 清原生 chrome；`:focus-within` 只提亮外槽发丝，**禁止**再叠 `--focus-ring` 双框。联想 `#tape-suggest` 本机优先再联网，候选禁编价。真源：`interaction.md` §15g。
+旁注（2026-12-13 · 小行星三线 + 钉住 + 资产点 · **已准许 · 2026-12-13**）：① 取消策略「关注」档，人控只留 **钉住**（字段 `pin`/`pinned`）；**已钉住→卡面右上钉图标（12–14px，无底色/无药丸）**，禁「pin / 已 pin」；与资产线标冲突时钉优先占右上，资产线 SVG 让位板块头；② 模拟实盘大模块并进小行星（废 `#mod-paper`）；③ 小行星按三线三大板块 + 板块头；三线角标内嵌 SVG（BTC 橙圆₿ / **纳斯达克青色折带 N `#00A3C4`** / **期货折角单据+币**；废 wordmark 与远期箭头）；④ 个人资产大模块 → 顶栏 `#chrome-assets-dot`；⑤ 棋盘 `tape ∥ pulse`。真源：`interaction.md` §16。可交开发落地。
 
 **漂移教训（2026-12-08）：** 拧淡晕 / 去色线 / 凹槽时，把 3:55–4:09 已准的**透视玻璃**漂成实心白卡。再拧单项反馈时，必须先过本清单，禁止「只记住最新一句」。
 
@@ -85,7 +87,8 @@
 | 滑动拇指 | **单颗**白髓拇指（不透明近 1.0）在凹槽内水平滑动到选中位；字 14–15px / 600–700 abyss；拇指水平内边 **≥14px** |
 | 未选中 | 字仍在凹槽里、muted creek-800；**无**独立实心底、**不是**两颗按钮跳变 |
 | 拇指动效 | **220–280ms**（默认 ~250ms）`--ease-out`；可选极轻回弹 `--ease-liquid`；`prefers-reduced-motion` → **瞬时到位** |
-| 右侧状态点 | 直径 **6px** · 间距 **4px** · **全部收束成点**（停机 / 暂停 / 行情 / 币种 / 钥匙…）；**禁止**顶栏常驻 `$ / ¥` 滑块或异形控件与点混排；靠近/点击出轻玻璃浮层（清单 #6 / #10） |
+| 右侧状态点 | 直径 **6px** · 间距 **4px** · **全部收束成点**（停机 / 暂停 / 行情 / 币种 / 钥匙 / **资产 `#chrome-assets-dot`**…）；**禁止**顶栏常驻 `$ / ¥` 滑块或异形控件与点混排；靠近/点击出轻玻璃浮层（清单 #6 / #10） |
+| 资产状态点（§16 · 已准许 · 2026-12-13） | `#chrome-assets-dot` 同 6px 语法；浮层 `#chrome-assets-pop` 半高只读：三线「真实」与「模拟」分标签摘要；点某线跳小行星对应板块；**不能开主网、不能下单** |
 
 ### 模块容器（自转大模块，如「小行星」）
 
@@ -101,6 +104,21 @@
 | 草案芯片 | 标题同行右侧 · **12px** 字 · 胶囊 · muted 底 · 不抢标题 |
 | 正文说明 | **13px / 400** · 行高 **1.4** · `--color-muted-foreground` · 标题下 8px |
 
+### 小行星资产线板块头（§16 · 已准许 · 2026-12-13）
+
+三线板块嵌在 `#mod-asteroids` 内，不是三个独立大模块玻璃砖。板块之间 gutter 透出底板溪色。
+
+| 项 | 规格 |
+| --- | --- |
+| 板块容器 | `#asteroid-sleeve-{sleeve}`；内边距上下 **12–16**；与邻板块间距 **16–20** |
+| 板块头 | `#asteroid-sleeve-head-{sleeve}`：一行标题（**商标形 SVG 16–18px** + 资产线中文）**15px / 700** + 本线通道状态 **12px muted** + 本线模拟账摘要 **13px / 600 tabular**。标题旁 SVG 是资产线标**主挂载**（已钉住时卡面右上让给钉） |
+| 模拟摘要 | 有冻住才写净盈亏等；无则「尚未冻住买卖」；**不假装有仓** |
+| 第一沙箱脚注 | **11–12px muted**，一行内；不占半屏 |
+| 星带 | `#asteroid-belt-{sleeve}`：仍 `140×168` 等大卡；钉住优先 |
+| 已收起 | `#asteroid-collapsed-{sleeve}` `<details>`；summary「已收起（n）」12–13 muted；展开后同卡语法 |
+| 诚实状态 | 「已钉住（右上钉图标）」「没赢过」「模拟实测中」「已收起」「尚未冻住买卖」——可读线索必有，颜色不是唯一通道。**已钉住禁「已 pin」文字芯片** |
+| 禁止 | 三线合成总收益交易数字；板块头开主网/下单；未升格草稿因钉住出现；角标外链/CDN/emoji |
+
 ### 策略卡（小行星卡）
 
 | 项 | 规格 |
@@ -114,8 +132,8 @@
 | 照片球直径 | 卡内 **80px**（`--asteroid-size-card`）；展开英雄 **176px**；对准标记 **22px** |
 | 裁切 | `border-radius: 50%` + `object-fit: cover`；垫底 `--planet-void`（不得露出成宽暗井） |
 | **球缘（rim light）** | **无有色描边 / 色圈**。体积 = 贴边软影发光（`--asteroid-rim-glow` **≤2px**）+ 极淡 inset 高光 + 底部接触影。**禁止** `box-shadow: 0 0 0 Npx` 实体色线、分离圆环、离球有缝、宽暗环。对照：`方案甲-定稿-淡晕球影凹槽.jpg` |
-| 资产线色点 / 角标 | **右上** · 距边 inset **8px** · 色点 **8×8** 或图标角标 **22×22**（现产品用图标角标）；`aria-hidden`，市场名进按钮 `aria-label` |
-| 钉等角标 | 卡面左上可留安静「钉」字/图标（≤12px muted）；真正「钉到脉冲」在审视层底栏 ghost。卡面**禁止**市场词、「套袖」长文案 |
+| 已钉住图标（优先） | **卡面右上** · inset **≈8px**（原 sleeve 角标位）。钉/图钉 glyph **12–14px**；溪水或 ink；**无底色、无 creek-soft 圆底/药丸**——只留字形。仅 `pinned`；`aria-label`/`title`「已钉住」。**禁止**「pin / 已 pin」。脉冲问候排同款 |
+| 资产线角标 | **主挂板块头**标题旁 16–18px（内嵌 SVG，见「三线商标形 SVG」）。已钉住时**不得**再占卡面右上（与钉冲突层级：钉优先）。未钉住：卡面右上可空；可选左下/状态行旁小号同形 ≤22px。`aria-hidden`，市场名进 `aria-label`。卡面**不写**市场词 |
 | 卡标题 | 球下 · **14px / 600** · abyss · 一行横滚 · **禁止省略号** |
 | 状态芯片 | 可选；`mix: true` 时同行安静「组合」11px 胶囊 |
 
@@ -272,7 +290,8 @@
 | 动作钮命中 | 透明热区 **≥44px**（`::after` 或等价扩大；视觉仍 22） |
 | 币种 | 点开浮层内 `$` / `¥` 两键（或短列表）；**顶栏不再常驻滑块** |
 | 只读态 | 主网 / 停机 / 行情等：浮层写说明 + 当前态；**仍不可点开主网**；只读浮层同样半高字号；**统一高度**（固定 min-height 或等分），禁止文案长短错位 |
-| 全点可浮 | 停机 / 暂停 / 行情 / 币种 / **钥匙** 等**每一个点**都能出浮层；钥匙不得仅 click、无 hover 预览 |
+| 全点可浮 | 停机 / 暂停 / 行情 / 币种 / **钥匙** / **资产 `#chrome-assets-dot`** 等**每一个点**都能出浮层；钥匙不得仅 click、无 hover 预览 |
+| 资产浮层 | `#chrome-assets-pop`：三行 `#chrome-assets-row-{sleeve}`；每行「真实 … · 模拟 …」分标签；点行跳小行星板块；**只读**（边界2）；等高只读浮层规则适用 |
 | 指针 | **hover** 出浮层预览；**click** 锁定打开（再 click 外 / Esc 关）；换点关其它 |
 | 触控 | **无 hover**；仅 **click / press** 开关浮层（仍互斥，只开一个） |
 | 减少透明 | 浮层回退实色 `--color-surface`，关 blur |
@@ -551,12 +570,19 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --asteroid-size-hero: 176px;
   --asteroid-size-token: 22px;
   --asteroid-rim-glow: 2px;     /* 贴边软影发光 ≤2px；禁止有色描边 / 色圈 / 分离圆环 */
-  --asteroid-badge: 22px;       /* 右上资产线图标角标；色点档用 8px */
+  --asteroid-badge: 22px;       /* 角标槽：已钉住时右上钉占位；资产线 SVG 主在板块头 */
   --asteroid-dot: 8px;
   --planet-void: #05080c;
   --sessions-rail: 52px;
   --tape-spark-w: 56px;
   --tape-spark-h: 28px;
+  --tape-search-fill: color-mix(in srgb, var(--white-100) 22%, color-mix(in srgb, var(--creek-100) 14%, transparent));
+  --tape-search-fill-focus: color-mix(in srgb, var(--white-100) 32%, color-mix(in srgb, var(--creek-100) 16%, transparent));
+  --tape-search-hairline: color-mix(in srgb, var(--creek-700) 18%, transparent);
+  --tape-search-hairline-focus: color-mix(in srgb, var(--creek-500) 42%, transparent);
+  --tape-suggest-bg: color-mix(in srgb, var(--white-100) 72%, color-mix(in srgb, var(--creek-50) 28%, transparent));
+  --tape-suggest-hairline: color-mix(in srgb, var(--creek-700) 16%, transparent);
+  --tape-suggest-active: color-mix(in srgb, var(--creek-200) 36%, transparent);
 
   --pulse-context-size: 22px;
   --pulse-context-size-spin: 16px;
@@ -672,16 +698,17 @@ box-shadow:
 
 | `sleeve_id` | 中文 | 市场 / 标的 | Token | Hex | 用法 |
 | --- | --- | --- | --- | --- | --- |
-| `crypto_spot` | BTC 现货 | `binance_spot` / BTCUSDT | `--sleeve-crypto` | `#2F9AE6` | 左条、列名点 |
-| `us_equity` | 美股 | `ibkr_equity` / SPY | `--sleeve-equity` | `#FDE68A` | 同上 |
-| `us_future` | 美股期货 | `ibkr_futures` / MES | `--sleeve-future` | `#3B6F8C` | 同上 |
+| `crypto_spot` | BTC 现货 | `binance_spot` / BTCUSDT | `--sleeve-crypto` | `#2F9AE6` | 列身份左条等；**卡面/板块头角标**用 Bitcoin 橙圆₿（`#F7931A`），见「三线商标形 SVG」 |
+| `us_equity` | 美股 | `ibkr_equity` / SPY | `--sleeve-equity` | `#FDE68A` | 列身份；角标 = **青色折带 N** `#00A3C4`（非 wordmark） |
+| `us_future` | 美股期货 | `ibkr_futures` / MES | `--sleeve-future` | `#3B6F8C` | 列身份；角标 = **折角单据+币**扁平插画（非远期箭头） |
 
 规则：
 
 - 三列永远同时渲染，缺数据用空态，不隐藏列。
-- 禁止把合计做成第四个可交易数字。资产模块可在脚注写 **分账合计 · 仅展示，不是交易数字**。
-- 色点旁必须有文字标签。
+- 禁止把合计做成第四个可交易数字。**分账合计 · 仅展示，不是交易数字** 只可出现在顶栏资产浮层脚注（§16；个人资产大模块已废），不可写成可交易第四列。
+- 列身份色点旁必须有文字标签；小行星卡面/板块头改用**商标形 SVG**，不再只靠色点。
 - 晋升键是 `(factor_id, sleeve_id)`；界面写「因子 × 资产线」。
+- 小行星板块按上表三线分列；模拟实测挂板块头 + 审视层，不复活 `#mod-paper`。
 
 金额默认 USD，顶栏切换 USD ↔ CNY。`$12,345.67` / `¥12,345.67`。三本账仍分列，不合成交易权益。
 
@@ -695,7 +722,7 @@ box-shadow:
 | LIVE 开启 | `--color-live-on` | LIVE 开启 |
 | 停机待命 | `--color-kill-armed` | 停机待命 |
 | 已停机 / 拒绝 | `--color-destructive-text` | 已停机 / 拒绝 |
-| 模拟实盘过门 | `--color-live-off` | 模拟实盘 |
+| 模拟实盘 | `--color-live-off` | 模拟实盘 / 模拟实测中 |
 | 权益涨 | `--color-pnl-up` | `+` 前缀 |
 | 权益跌 | `--color-pnl-down` | `−` 前缀 |
 
@@ -737,7 +764,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 | 球体 | 88px 正圆溪水玻璃 | 卡内 80px / 展开 176px / 对准标记 22px。正圆照片，背景 `--planet-void`（不得成宽暗井） |
 | 球缘 | 无暗环 · 软缘即可 | **无描边**；`--asteroid-rim-glow` **≤2px** 贴边软影 + inset 高光 + 接触影 |
 | 材质 | 溪水高光混约 40% 向白，无夜面 | 512px JPG 圆裁。卡面与英雄共用一张图。统一光照是 CSS 叠层，不改反照率。英雄可略加强软影，**仍禁止色线描边** |
-| 色 | 单一淡溪水 | 照片本身的颜色。角标：BTC 符 / 美股 K 线 / 期货远期合约。卡面禁止「BTC 现货」「美股」「美股期货」文案 |
+| 色 | 单一淡溪水 | 照片本身的颜色。资产线标主挂板块头（BTC 橙圆₿ / **折带 N** / **折角单据+币**）；已钉住卡面右上只钉。卡面禁止市场词文案 |
 | 标题 | 无 | 行星正下一行。`white-space: nowrap; overflow-x: auto; text-overflow: clip;` **禁止省略号**。种子名去掉资产线后缀；自定义名按用户所写 |
 | 运动 | 4.8s 呼吸 | 卡静止。展开卡可短弹簧放大；英雄在允许动态时有轻微透视。`prefers-reduced-motion` 去掉放大和透视，凸面静帧保留 |
 | 可点 | 否 | 脉冲对准（`aria-pressed`）；自转展开为大卡（`aria-expanded` + 选中：更透 fill / inset 虚光 / 发亮发丝 / 外晕 / 轻凸起；**禁粗色实线**） |
@@ -780,9 +807,118 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 
 `.asteroid-belt` 用 `grid-template-columns: repeat(auto-fill, var(--asteroid-card-w))` + `grid-auto-rows: var(--asteroid-card-h)`。脉冲空态同一套 `.asteroid-card`，横向滚。禁止 shrink-to-content。
 
-### 角标
+### 角标与钉（冲突层级）
 
-右上资产线：图标角标 **22px**（`--asteroid-badge`）或色点 **8px**（`--asteroid-dot`），inset **8px**。`aria-hidden="true"`（市场名只进按钮 `aria-label`）。左上可选安静「钉」≤12px muted。状态芯片可留，市场词从 meta 行删除。
+| 优先级 | 卡面右上（inset ≈8px） | 资产线 SVG |
+| --- | --- | --- |
+| **已钉住** | **只放钉图标**（见下） | **让位**到板块头标题旁（必有）；卡面可选左下/状态行旁小号，**勿叠右上** |
+| **未钉住** | **可空** | 主挂板块头；卡面右上可不画资产线标（靠板块语境识别） |
+
+**钉图标规格：** 钉/图钉 glyph **12–14px**；溪水（`--creek-500`）或 ink；**无底色、无 creek-soft 圆底、无药丸**——只留字形。读屏「已钉住」。禁「pin / 已 pin」。脉冲问候排同款卡同样右上钉。
+
+**资产线 SVG：** 一律产品内嵌；禁外链/CDN/字体图标包/emoji。`aria-hidden`；市场名进 `aria-label`。其它诚实状态芯片可留，市场词从卡面 meta 删除。
+
+### 三线商标形 SVG（已准许 · 2026-12-13 · 锐利定稿）
+
+**主挂载：板块头** 显示 **18–20px**（也可 16–18）。卡面次要位（仅未与钉冲突时）≤ `--asteroid-badge` ≈22px。整卡仍服从溪水玻璃。
+
+#### 渲染硬规则（开发替换 `sleeveBadgeSvg()` 必守）
+
+| 规则 | 要求 |
+| --- | --- |
+| 矢量 | **只许 inline SVG**；禁 PNG / 栅格 / `<img>` / CDN / emoji / 字体图标包 |
+| viewBox | **≥ 64×64**（定稿均为 `0 0 64 64`）。显示宽高可以很小，坐标精度必须大——根因就是旧版 ~16×16 放大发糊 |
+| 显示尺寸 | CSS / 属性 `width`/`height` **18–20px**（板块头）；不要为了「清晰」把显示尺寸撑大 |
+| overflow | SVG 设 **`overflow="visible"`**（折带圆头、单据铅笔可能略出视口） |
+| 无障碍 | 角标 `aria-hidden="true"`；市场名进板块头 / 按钮 `aria-label` |
+| `$` | **禁止 `<text>`** 画美元符（易糊、受字体影响）；必须 `path` |
+| 废 | 旧版 `viewBox="0 0 16 16"` / `0 0 20 16` 粗 path；纳斯达克画成随意三根无比例斜条；美股 wordmark / 烛台；期货远期箭头 |
+
+定稿文件（可直接复制进 `sleeveBadgeSvg()`）：
+
+- `design-system/pulsar/marks/crypto-spot-bitcoin.svg`
+- `design-system/pulsar/marks/us-equity-nasdaq-n.svg`
+- `design-system/pulsar/marks/us-future-contract.svg`
+
+对照参考（勿当运行时角标）：`nasdaq-ribbon-n.png` · `us-future-contract-flat.png`。本地对照页：`marks/_badge-preview.html`。
+
+| `sleeve_id` | 形 | 色 |
+| --- | --- | --- |
+| `crypto_spot` | 正圆橙底 + 白 ₿（双竖线 B） | `#F7931A` / `#FFFFFF` |
+| `us_equity` | 纳斯达克**连续折带 N**：一条 path——左斜竖 → 中间折叠桥 → 右斜竖（右顶可更高）；顶底近水平；外角微圆；对照 `nasdaq-ribbon-n.png`。**禁止**三根互不相连的平行 stroke | `#00A3C4` |
+| `us_future` | 折角纸 + 横铅笔 + 叠金币（顶币 `$` path） | 纸 `#EEF1F5`；折角 `#C5CCD6`；蓝线 `#4B8FD9`；笔红头 `#E05252` / 杆 `#3A4150`；币 `#E8C547` 等 |
+
+#### 定稿 markup（粘进 `index.html`）
+
+**crypto_spot**
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" overflow="visible" aria-hidden="true">
+  <circle cx="32" cy="32" r="30" fill="#F7931A"/>
+  <path fill="#FFFFFF" d="M44.08 27.55c.59-3.94-2.41-6.06-6.52-7.47l1.33-5.35-3.25-.81-1.3 5.2c-.85-.21-1.73-.41-2.6-.6l1.31-5.24-3.25-.81-1.33 5.34c-.71-.16-1.4-.32-2.08-.49l0-.02-4.48-1.12-.87 3.47s2.41.55 2.36.59c1.32.33 1.56 1.2 1.52 1.89l-1.52 6.09c.09.02.21.06.34.11l-.34-.09-2.13 8.54c-.16.4-.57 1-1.45.77.03.05-2.36-.59-2.36-.59l-1.61 3.72 4.24 1.06c.79.2 1.56.4 2.32.6l-1.35 5.4 3.25.81 1.33-5.34c.89.24 1.74.46 2.58.67l-1.32 5.31 3.25.81 1.34-5.4c5.54 1.05 9.71.62 11.47-4.39 1.42-4.03-.07-6.35-3-7.86 2.13-.49 3.73-1.89 4.15-4.78zm-7.92 11.12c-1.07 4.31-8.33 1.98-10.68 1.39l1.91-7.65c2.35.59 9.91 1.76 8.77 6.26zm1.08-11.19c-.98 3.93-7.04 1.93-9 1.44l1.73-6.94c1.96.49 8.3 1.4 7.27 5.5z"/>
+</svg>
+```
+
+**us_equity**（对照参考：一条连续折带 N，非三根断开平行线）
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" overflow="visible" aria-hidden="true">
+  <path fill="#00A3C4" d="
+    M 9.2 54.2
+    C 8.4 54.2 7.9 53.3 8.3 52.6
+    L 16.8 15.2
+    C 17.1 14.3 17.9 13.7 18.9 13.7
+    L 27.2 13.7
+    C 28.3 13.7 28.9 15.1 28.2 16.0
+    L 24.0 28.5
+    L 43.2 13.5
+    C 44.0 12.8 45.1 12.5 46.1 12.5
+    L 54.8 12.5
+    C 56.0 12.5 56.7 14.0 56.0 15.0
+    L 47.0 52.6
+    C 46.7 53.5 45.8 54.2 44.8 54.2
+    L 35.8 54.2
+    C 34.7 54.2 34.1 52.8 34.8 51.9
+    L 39.2 39.0
+    L 20.0 52.8
+    C 19.2 53.5 18.1 53.9 17.1 53.9
+    L 9.2 53.9
+    C 9.2 53.9 9.2 54.2 9.2 54.2
+    Z
+  "/>
+</svg>
+```
+
+**us_future**（`$` 为 path）
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" overflow="visible" aria-hidden="true">
+  <path fill="#EEF1F5" d="M15 5h25l11 11v41H15V5z"/>
+  <path fill="#C5CCD6" d="M40 5v11h11z"/>
+  <path fill="#D8DDE5" d="M40 5l11 11h-7L40 12V5z"/>
+  <rect x="19" y="15" width="13" height="2.6" rx="1.3" fill="#4B8FD9"/>
+  <rect x="19" y="21" width="23" height="1.9" rx="0.95" fill="#9AA3AD"/>
+  <rect x="19" y="26" width="21" height="1.9" rx="0.95" fill="#9AA3AD"/>
+  <rect x="19" y="37" width="14" height="1.7" rx="0.85" fill="#B0B8C2"/>
+  <rect x="19" y="42" width="12" height="1.7" rx="0.85" fill="#B0B8C2"/>
+  <rect x="3" y="29" width="4.5" height="5.4" rx="1.1" fill="#E05252"/>
+  <rect x="7.2" y="29.5" width="17" height="4.4" rx="0.7" fill="#3A4150"/>
+  <path fill="#E8D5B0" d="M24.2 29.5l6.5 2.2-6.5 2.2V29.5z"/>
+  <path fill="#4A5160" d="M30.7 31.7l2.4.05-2.4 1.1v-1.15z"/>
+  <rect x="40" y="49.5" width="17" height="3.4" rx="1.5" fill="#C99212"/>
+  <rect x="40.6" y="46.4" width="15.8" height="3.4" rx="1.5" fill="#D4A017"/>
+  <rect x="41.2" y="43.3" width="14.6" height="3.4" rx="1.5" fill="#E0B12A"/>
+  <circle cx="48.5" cy="40.2" r="7.6" fill="#E8C547"/>
+  <circle cx="48.5" cy="40.2" r="7.6" fill="none" stroke="#C99212" stroke-width="1.3"/>
+  <path fill="#FFFFFF" d="M47.5 33.8v1.5c1.7.15 2.75.95 2.75 2.35 0 1.25-.85 2-2.3 2.35l-1.15.28c-1.7.4-2.65 1.15-2.65 2.55 0 1.55 1.25 2.5 3.2 2.65V47h1.7v-1.35c1.8-.12 3.1-.95 3.1-2.65h-1.7c0 .9-.6 1.4-1.7 1.4h-.75c-1.05 0-1.7-.45-1.7-1.25 0-.75.55-1.2 1.65-1.45l1.25-.32c1.9-.45 2.95-1.35 2.95-3 0-1.7-1.25-2.65-3.25-2.8V33.8h-1.7z"/>
+  <circle cx="9" cy="18" r="1.5" fill="#C8CED6"/>
+  <circle cx="7" cy="44" r="1.2" fill="#B0B8C2"/>
+  <circle cx="57" cy="20" r="1.4" fill="#C8CED6"/>
+  <circle cx="59" cy="34" r="1.1" fill="#B0B8C2"/>
+</svg>
+```
+
+`--asteroid-dot`（8px 色点）**不再**作小行星默认角标；仅非商标次要列身份点。
 
 ### 球缘 rim light（必守）
 
@@ -834,7 +970,7 @@ box-shadow:
 ## 组件视觉摘要
 
 - **内容模块（自转）：** 轻玻璃 fill **0.34–0.46** · blur **16–22** · 半径 24–28px · 内边距 `--module-pad` 20px · 发丝边更透 · 近零外影。透过底板渐变。**不是**厚凸面浓玻璃砖（已否决）；也不是实心白髓砖。
-- **策略卡：** 固定 140×168 · 圆角 20px · 轻玻璃 fill **0.38–0.50** · blur **14–20** · 照片球 80px · **球缘无描边，仅贴边软影 ≤2px** · 右上资产线角标 · **选中 = 透+虚光+发亮发丝+轻凸起；禁粗色实线**（清单 #7）。
+- **策略卡：** 固定 140×168 · 圆角 20px · 轻玻璃 fill **0.38–0.50** · blur **14–20** · 照片球 80px · **球缘无描边，仅贴边软影 ≤2px** · 已钉住右上钉图标（无底色）/ 资产线标主在板块头 · **选中 = 透+虚光+发亮发丝+轻凸起；禁粗色实线**（清单 #7）。
 - **审视层框内：** pad **16–20** · 关闭小叉贴右上 inset **6–8**（视觉 20–24 / 热区 ≥44 · aria「关闭」）· 底栏 inset **≥12–16** · 内容区纵滚、禁横滑救命 · tab 可换行（清单 #8）。
 - **关闭控件：** `#asteroid-close` 可见 ✕、不进 body、不挤标题；轻玻璃发丝，禁文案胶囊「关闭」、禁粗实心块。
 - **顶栏（方案甲）：** 扁 48–52px 轻玻璃 fill **0.20–0.30**；主 tab = **凹槽轨道 + 滑动拇指**（命中 ≥44 · 段宽 ≥120）· 右**全部**状态微点 6px / 间距 4px（禁常驻 `$ / ¥` 滑块）· 靠近/点击出**半高**轻玻璃浮层（视觉 22 / 热区 ≥44，清单 #10）。
@@ -853,7 +989,7 @@ box-shadow:
   禁止进度条轨道、禁止第二层玻璃卡、禁止 Cursor 深色主题、禁止牛油果绿。减少透明：等待行实色表面。
 - **事实卡：** 线程里允许小块玻璃（控制层的延伸），不是第三套仪表盘。
 - **对话框：** 玻璃 sheet + 泡沫遮罩 `color-mix(abyss-950 28%, transparent)`。不是暗色 OLED 模态。
-- **小行星卡：** 固定 140×168。右上角标 + 80px 圆形行星照片 + 一行可滚标题 + 可选状态芯片。`mix: true` 时状态芯片旁一枚 11px 「组合」胶囊（`--creek-700` 字 / creek-100 底），同一行，不换行、不挤高。点开变成高亮展开大卡（选中：更透 + inset 虚光 + 发亮发丝 + 外晕 + 轻凸起；**禁粗色实线**），英雄位是同一张照片。
+- **小行星卡：** 固定 140×168。已钉住：**右上钉图标**（12–14px，无底色）+ 80px 圆形行星照片 + 一行可滚标题 + 可选状态芯片（资产线标不叠右上）。`mix: true` 时状态芯片旁一枚 11px 「组合」胶囊（`--creek-700` 字 / creek-100 底），同一行，不换行、不挤高。点开变成高亮展开大卡（选中：更透 + inset 虚光 + 发亮发丝 + 外晕 + 轻凸起；**禁粗色实线**），英雄位是同一张照片。
 - **策略簇（#sec-strategy）：** 溪水玻璃控制层，不是第二套仪表盘。风格是两键胶囊分段（轨道 inset 高光，选中 700 + 凸面填充，不是滑动拇指）。止损 % / 止盈 % 并排，`--radius-control` 输入、`tabular-nums`、命中 44px。同资产线目录因子是 `.leg-chip` 胶囊多选：勾选 = 字重 700 + 内高光，不只靠颜色；种子本因子禁用。组成新行星 / 保存是 ghost 胶囊。标签 `--creek-700` 13px，正文 abyss。减少透明：轨道与芯片实色 `--color-surface`。减少动态：无额外运动。禁止 OLED 模态、Inter、牛油果绿。
 - **回测（#sec-backtest）：** 审视层连续纸面，不是 Bloomberg、不加玻璃卡、不把月格做成终端日历。`#backtest-meta` 是可折 dl（11px 标签 muted / 13px 600 abyss tabular）。保留现有元信息行，并加两行成交时钟：dt「回测成交」dd「信号后下一根收盘」；dt「纸面成交」dd「第二沙箱：信号后下一根开盘，含滑点与佣金」。长句允许折行，不要改成第二套控件。盘源：真K线 / TWS / **合成**（徽章 `#backtest-tape-badge` 同样写「合成」，creek-200 洗，不是活盘绿）。图例四项：`.is-self` 实线 `--creek-700` 2.5px；`.is-base` 虚线 `--stone-600`；`.is-hold` 细线 `color-mix(creek-700 48%, stone-600)` 1.15px；`.is-cash` 发丝 `--creek-800` 0.7px / 42% 透明（权益=1.0）。`[data-chart]` SVG 高 ~200px；仅「这颗」净权益 20% 溪水填色。禁止第五条毛收益曲线。`.backtest-axis` 12px muted，左起右止。`#backtest-stats` 四列定义格（11px 标签 / 15px 600 值；~900px 两列）。**毛收益 / 净收益 / 费用拖累** 打头，带 +/−，`.pnl-up` 用 `--color-pnl-up`（`--creek-800`），`.pnl-down` 用 `--color-pnl-down`（`--pepper-700`），不只靠颜色。费用拖累按吃掉的收益着色，不要画成牛油果「成本绿」。`#backtest-folds` 与其它走步块同一套 kicker（12px muted）+ 折片（白髓 78% / 发丝边 / 半径 12px）或紧凑表。kicker「全样本切片诊断」——不要用走步折叠的仪表盘口吻。`#backtest-months`：kicker/caption「净收益·按月」。`.backtest-month-grid`（flex wrap，gap `--backtest-month-gap` 6px）里 `.backtest-month` 胶囊，与折片同语法：min-width 72px、padding 8px 10px、半径 12px、发丝边。`.is-up` 底 `--backtest-month-up`；`.is-down` 底 `--backtest-month-down`；`.is-zero` 底 `--backtest-month-zero`；可选 `.is-strong` 用 `-strong` 档。`dt` 11px muted（`3月` 或 `2026-03`）；`dd` 14px 600 tabular，`.pnl-up` / `.pnl-down`。两档洗色即可，不要 10 档热力，不要 weekday 日历头。缺月不填假零。`#backtest-packet` 沿用 `.btn-ghost`：`min-height: var(--hit)`，字号 14px（不要缩成 12px 徽章）。`#backtest-universe` 五行：标的 收益 Sharpe 回撤 盘源；caption muted「同资产线独立走步，不是组合盈亏。」`#backtest-trades`：方向 开价 平价 持有根数 盈亏%；未平 muted「未平」。空：「这段没有成交。」`.backtest-kicker-end`：徽章 · `#backtest-packet` ghost 胶囊（`--hit` 44px，字重 600，「下载走步包」）· 草案。空报告：packet / months / folds / 徽章 `hidden`。按钮「回测」溪水 ghost ≥44px。缺报告走草案 caption，不画假走势。禁止 OLED、Inter、牛油果、终端格网、毛曲线。
 - **脉冲会话（#pulse-sessions）：** 覆盖层，不是侧栏仪表盘。空脉冲只有 44px「新对话」玻璃圆。历史展开才变成 260px 玻璃片，并出现 `#pulse-session-search` 同族胶囊（搜标题 / 摘要）。不把 composer 挤离视口中心。
@@ -874,16 +1010,20 @@ box-shadow:
 - **实时行情：** `#pulse-quote-stream` 与唤醒同一套玻璃同伴胶囊：`--hit` 44px、inset 高光、creek-700、13px 600。未订「实时行情」；已订 `aria-pressed=true`「已订阅」，字更实（600 + creek-700），凹面按下。忙碌「订阅中…」/「断开中…」同一凹面，不另加进度条。禁止灯笼椒、禁止活盘绿。点一下开关，不弹对话框。自转 `display: none`。不要放到小行星底栏，不要做成第二颗发送。
 - **成员表（#pulse-membership）：** 可选；坐在实时行情右侧。同族 ghost 胶囊、更安静一档（字仍 creek-700 / 13px，勿灯笼椒）。文案「成员表」。点一下只填只读问句，不凹面「已拉全量」。自转 `display: none`。减少透明：与同伴胶囊一起变实色。
 - **唤醒递归自我改进：** `#pulse-self-improve` 是 composer 右缘玻璃同伴胶囊（与模型同一套 inset 高光），溪水 700 字，命中 ≥44px，不是第二颗发送，也不是仪表盘入口。自转小窗隐藏。对话框 `#self-improve-dialog` 与停机同材料：浓玻璃 sheet + 泡沫遮罩。清单/报价是定义格，不是 Bloomberg。冻结核是发丝边段落，不用灯笼椒底。文案「永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。」`#self-improve-live` 未勾选、disabled、opacity 0.5，不是开主网控件。准许开工溪水 700 填充靠右；取消 ghost 靠左。定时区 `.self-improve-cadence` 坐在控制页脚：开关 + 间隔胶囊同一行，进度再长也看得见，不是设置页、不是偏好表。`#self-improve-standing` 是下一行 44px 勾选，短说明，不写成长篇帮助。`#self-improve-horses` 紧挨定时条。中途介入 `#self-improve-pause` / `#self-improve-stop` 与取消/准许同一动作条。`#self-improve-informed` 是标题旁 ghost「看简报」。`#self-improve-horses` 是待人准许名单，空态一句。阶段简报 `#self-improve-briefing` 与线程 `.self-improve-briefing-card` 同一套紧凑 dl/事实卡，对话框里一直能打开。自转 `#self-improve-status` 是 13px muted 一行按钮（命中 ≥44px），`running` / `unread` 才加 600 + creek-700，文字备份阶段名。禁止把外环画成 RSI 轨道、禁止画成一颗小行星、禁止 OLED、Inter、牛油果、潜湖青绿。
-- **行情（#mod-tape）：** 模块标题锁 **行情**（禁止「选股宇宙」）。**已准许：** 眉题 `.universe-kicker` 只写 **关注**（废「关注 · 出票」）。Apple Stocks 行：名称 / 迷你走势 / 最新 / ±%。市场条胶囊 BTC · SPY · QQQ · MES，左条色只标资产线身份。热点按资产线分组，可留。**不画**「按因子出票」分组，不给 `tape.picks` 留空槽。禁止合成组合、禁止终端黑底。**禁止**同屏再挂「挖因子宇宙」展览 `#mod-mining-universe`（已废；能力改称历史成员表，只走脉冲只读问 / 事实卡，见 `interaction.md` §13）。
+- **行情（#mod-tape）：** 模块标题锁 **行情**（禁止「选股宇宙」）。**已准许 · 2026-12-12 修订（§15 / §15g）：** 眉题 `.universe-kicker` 只写 **关注**；`quote_stream.running` 时旁加 12px muted 只读「实时订阅中」（不是开关、不凹面）。
+  - **统一轻玻璃发丝搜索/加入条（`#tape-search-form` · 替换 3 个实心白 `.tape-add` · **已准许 · 2026-12-12 · 多重蓝框一并修**）：** 放在 `.module-note` 下方、`#tape-watchlist` 上方，**全模块唯一一条**。形态为方案甲轻玻璃发丝槽：单条圆角胶囊（`border-radius: var(--radius-capsule)`，高 `min-height: var(--hit)` 44px，padding `0 4px 0 14px`），低透明度透底 `background: var(--tape-search-fill)`（有效 fill **0.20–0.28**，严禁沿用 `--input-bg` 78% 实心白底大药丸）。**整条只保留一层外轮廓：** 边用 `0 0 0 0.5px var(--tape-search-hairline)` + 极淡内凹槽影 `inset 0 1px 2px color-mix(in srgb, var(--abyss-950) 6%, transparent)` + `inset 0 -0.5px 0 rgba(255,255,255,0.36)`。`:focus-within` **只**把发丝升为 `--tape-search-hairline-focus`（creek-500 ~42%）并把 fill 提到 `--tape-search-fill-focus`（≤0.34，仍透底）——**禁止**再叠 `--focus-ring` / `0 0 0 2px`+`4px` / 粗蓝环，避免外槽+焦点环双框。内嵌 `#tape-search-input`：**必须** `appearance: none` / `-webkit-appearance: none`；透明底；`border: none`；`outline: none`；`box-shadow: none`；清掉 Safari 原生 `type=search` chrome（含可隐藏的 cancel）；14px / 500 abyss；placeholder `搜索或加入代码，如 NVDA、ETHUSDT、MES` 用 creek-800 ~68%。右侧 `#tape-search-submit`「加入」**融进槽内**：无独立描边框（`border: none`，禁止 0.5px 发丝边、禁止独立粗白框药丸）；只用底色 creek-200 ~20% + 字 13px / 600 creek-700 区分；命中热区 ≥44；hover 轻溪水洗。条下方 `#tape-search-hint` 12px muted（报错用 `--color-destructive-text` + 文字，不只靠颜色；无提示时 `hidden`；禁原生 alert）。`prefers-reduced-transparency: reduce` 时槽回退实色 `--color-surface` + `1px solid var(--color-border)`（仍只一层）。**彻底删除** `.tape-add` 与三个 `#tape-add-*` 表单。
+  - **关注联想下拉（`#tape-suggest` · **已准许 · 2026-12-12**）：** 挂在搜索条正下方，控制层轻玻璃（fill 用 `--tape-suggest-bg` 或等价 0.68–0.78 白髓+溪沫、blur ≤28、发丝 `--tape-suggest-hairline`、圆角 16–20、与槽同心）。`.tape-suggest-item` 行高 ≥44：左 **代码** 14/600 abyss tabular → 资产线 12 muted → 来源芯片（`.tape-suggest-src-watched`「已关注」/ `.tape-suggest-src-local`「本机」/ `.tape-suggest-src-remote`「联网」：安静溪水胶囊 11–12，勿灯笼椒）→ 短名 13 muted（有则写）。**禁止**行内价格、涨跌%、迷你折线。高亮项底 `--tape-suggest-active`，字重可略升，**不要**粗蓝框。空输入可 `hidden` 或只露极短最近关注。联网中 / 失败：一行 12 muted「联网检索中…」或「联网检索未通：…」，不是假列表。减少透明：下拉变实色 `--color-surface`。减少动态：开合瞬时或 ≤160ms。交互真源：`interaction.md` §15g。
+  - **行情行与无真K线空态（彻底禁合成假价 · 对齐 D036）：** Apple Stocks 行：名称 / 迷你走势 / 最新 / ±% /（自定义）移除；主标的置顶安静「主」（12px muted 胶囊，勿灯笼椒、勿第二套市场条）。数据优先级严格三档：① 实时真K线（`真K线`/`TWS`）正常画折线、现价、±%；② 通道断开但本机有已存真K线 → 画真实已存走势与收盘价，代码旁/分组头明确标 `.tape-stale-tag`「已存真K线」+ 最后一根日期/时间（11–12px muted 胶囊，明示过时）；③ 既无实时又无本机已存真K线（`unavailable`，并兜底拦截任何旧 `synthetic`）→ 行挂 `.is-unavailable`：代码旁安静标 `.tape-unavailable-tag`「无真K线」（12px muted 淡溪底 `color-mix(in srgb, var(--creek-100) 45%, transparent)`），**最新价 `—`、涨跌 `—`（muted，不挂 `.pnl-up`/`.pnl-down`）、折线位留空或极淡水平虚线（`stroke-dasharray="2 3"` `stroke-opacity="0.22"`，严禁画锯齿假折线）**。**废除**在行情行展示「合成 $954.07」假数字与假折线。
+  - **分组头 · 移除 · 舆情 · 棋盘：** 分组头 12–13 muted：资产线 · 关注 · 周期 · 真实盘源（`真K线` / `TWS` / `已存真K线` / `无真K线`；禁写「合成」「合成盘口」）· 最后一根（无真K线写 `—`）；**废**「日K·昨收」。自定义行尾 `.tape-remove`：视觉轻量（发丝 ghost / ✕），热区 ≥44（无真K线行同样可删）。**删除** `#tape-markets`、`#tape-movers`。舆情 `#tape-sentiment`：模块底部 `<details>`，默认折叠；summary 一行「舆情笔记（不作因子）· …」；未拉取一行灰字，**不撑大空框**。棋盘（§16 · 已准许 · 2026-12-13）：小行星通栏（三线板块）→ 尘埃云通栏 → 行情∥小 Pulse；**退出**个人资产大模块与 `#mod-paper`（方案甲轻玻璃不变）。**不画**「按因子出票」，不给 `tape.picks` 留空槽。禁止合成组合、禁止终端黑底。**禁止**同屏再挂「挖因子宇宙」展览 `#mod-mining-universe`（已废；能力改称历史成员表，只走脉冲只读问 / 事实卡，见 `interaction.md` §13 / §15 / §16）。
 - **历史成员表（非模块）：** 不是自转大模块，不加棋盘模块轻玻璃槽。脉冲可选 `#pulse-membership` 与唤醒/实时行情同族 ghost 胶囊（更安静一档即可）；线程 `#fact-membership` 与其它事实卡同语法。禁止卡内成员大网格、筛选条、回补钮、trial_run 字样。
 - **数据后台运维整页（`#page-datawarehouse`）：** 自转顶栏轻入口 `#chrome-datawarehouse`「数据后台」——控制层玻璃族 ghost 文字钮（13px / 600 creek-700），热区 ≥44，坐在主 tab 与状态微点之间；**不是** 6px 状态点，**不是** 棋盘第六格。整页在顶栏下滚动：四块 `#dw-membership` / `#dw-coverage` / `#dw-gaps` / `#dw-side` 用**模块轻玻璃**（fill 0.34–0.46 · blur 16–22 · 发丝 · 圆角 24–28 · pad 20），标题 17/700，lede / 脚注 13 muted。定义格与缺口行是溪水纸面内容，**不要**再套一层厚玻璃卡。状态芯片 `.dw-overlay-state` 安静胶囊（缺口 / 放弃 / 不可用），禁灯笼椒除非「放弃」需强调且仍带文字。关页 `#datawarehouse-close` 与审视小叉同族或 ghost「回到自转」。禁止全员大表、回补主按钮、紫 SaaS、Bloomberg 黑底、trial_run 字样。减少透明：模块变实色 `--color-surface`。脉冲不画此入口。
-- **审视层动作：** `#asteroid-actions` 是卡片底栏，不是盖在仓上的 sticky 条。只留两颗 ghost 胶囊：钉到脉冲 / 保存。同一套尺寸：`--hit` 44px 高、`--sheet-action-pad-x` 12px 横内边、`--sheet-action-gap` 8px、1px 边框。底栏右对齐、发丝顶边、透明底；距右/底 **≥12–16px**，按钮完整可见。不要一条不透明宽工具条，不要 sticky 盖仓。不画「针对挖掘」、不改成「重新对照」、不画 Grok Bot。减少透明时玻璃变实色。
+- **审视层动作：** `#asteroid-actions` 是卡片底栏，不是盖在仓上的 sticky 条。只留两颗 ghost 胶囊：**钉住**（`#asteroid-pin`）/ 保存。动作文案「钉住」「取消钉住」；卡面已钉住 = **右上 12–14px 钉字形、无底色** + 读屏「已钉住」，禁「已 pin」。同一套尺寸：`--hit` 44px 高、`--sheet-action-pad-x` 12px 横内边、`--sheet-action-gap` 8px、1px 边框。底栏右对齐、发丝顶边、透明底；距右/底 **≥12–16px**，按钮完整可见。不要一条不透明宽工具条，不要 sticky 盖仓。不画「针对挖掘」、不改成「重新对照」、不画 Grok Bot、不画第二档「关注」。减少透明时玻璃变实色。
 - **草案角标：** 12px 胶囊，muted，不抢主标题。
 - **尘埃云模块（`#mod-dust-cloud` / `.mod-factors`）：** **已准许。** 主标题「尘埃云」17/700；副标题或 `.module-note` 固定「目录因子」13 muted。页头 `#dust-cloud-header` 是溪水纸面摘要（非第二仪表盘）：三条 `#incumbent-*` 分行，名 14/600 + 资产线 12 muted + 一句成绩 13。对照旁 `.vs-incumbent` 同字重家族，文案「对照：{名}」。人手主钮 `#dust-import` 溪水 ghost ≥44px。「去脉冲一句话生成 / 贴链接 / 开赛」更安静一档 ghost。`#dust-season-brief` 是 13px muted 一行，不是按钮，不是第二张卡。行内「升为小行星」ghost 胶囊，待确认用字重/凹面表达，不只靠颜色。禁止在本模块挂一句话生成条、链接取摘要台、开赛主钮。外环 `#self-improve-status` 仍是 13px muted 一行，挂旁不抢主标题。
 - **因子行（默认折叠）：** 名称 + 资产线 + 一枚状态芯片（草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝）。不用「候选」占坑。展开后才见公式，以及 `.dust-backtest`。回测块与审视层 `#sec-backtest` 同一套溪水纸面（元信息、四条净曲线、统计、按月、切片），**不加玻璃卡、不另做图**。结论行 `.dust-backtest-verdict` 13px，带 +/− 和「对照：{名}」，颜色不是唯一通道。行高 ≥ 44px。
-- **小行星空棋盘：** 一句空态，不摆三颗未回测草案行星。已升上棋盘的卡仍是 140×168 轻玻璃；审视层回测是卷宗，材料与尘埃云展开层相同。
-- **市场卡 / 模拟实盘（默认折叠）：** 身份 + RSI(14) + 最新/权益一行。展开：关注列表 + 该资产线模拟成交。
-- **冻住账本（`.book-stack` / `.book-table`）：** 自转冻住小面板与小行星复盘共用。页头 `.book-brief` 是一块字，不加玻璃、不另做卡；大数字与棋盘「对照」净数只展示 **冻住截止之后** 口径，不要「含冻住前」整段数。复盘里几张仓表包在一个 `.book-stack` 里，列模板 `--book-cols` 六列：买卖 28px / 标的 / 股数 `--book-qty` 4em / 成本 / 现价 / 盈亏（成交表后三列换成成交价 / 佣金 / 时间）。表题 `.book-caption-title` 旁是 12px `.book-aside`。盈亏格 `.pnl-cell`：主数字这一手浮盈，第二行 12px `.pnl-prior` 只在现在持仓出现。能 subgrid 就共用轨道，禁止各表 `max-content` 把列撑歪。每行只留 `.side-mark`：原来的圆点里买写 B（溪水）、卖写 S（灯笼椒），读屏仍是「买」「卖」，不再用上下箭头。仓表不要再贴 `.asteroid-badge`。冻住之后的买卖在同一张表里按标的分组：
+- **小行星空棋盘 / 三线板块（§16 · 已准许 · 2026-12-13）：** 一句空态，不摆三颗未回测草案行星。已升上棋盘的卡仍是 140×168 轻玻璃；按三线板块 + 已收起；审视层回测是卷宗，材料与尘埃云展开层相同；模拟实测挂复盘，不复活 `#mod-paper`。
+- **市场卡（行情内）：** 身份 + 相对强弱 RSI(14) 读数可在行情/审视出现。旧「市场卡折叠展开模拟成交」并进小行星板块头与审视层。
+- **冻住账本（`.book-stack` / `.book-table`）：** 小行星复盘（及原沙箱冻住小面板迁入处）共用。页头 `.book-brief` 是一块字，不加玻璃、不另做卡；大数字与对照净数只展示 **冻住截止之后** 口径，不要「含冻住前」整段数。复盘里几张仓表包在一个 `.book-stack` 里，列模板 `--book-cols` 六列：买卖 28px / 标的 / 股数 `--book-qty` 4em / 成本 / 现价 / 盈亏（成交表后三列换成成交价 / 佣金 / 时间）。表题 `.book-caption-title` 旁是 12px `.book-aside`。盈亏格 `.pnl-cell`：主数字这一手浮盈，第二行 12px `.pnl-prior` 只在现在持仓出现。能 subgrid 就共用轨道，禁止各表 `max-content` 把列撑歪。每行只留 `.side-mark`：原来的圆点里买写 B（溪水）、卖写 S（灯笼椒），读屏仍是「买」「卖」，不再用上下箭头。仓表不要再贴 `.asteroid-badge`。冻住之后的买卖在同一张表里按标的分组：
   - **组头** `button.book-group-head.book-group-toggle`：左列永远可见的 `.book-group-chevron`（收起 ▸ / 展开 ▾，装饰 `aria-hidden`）+ `.book-group-label` 内 `.sym`（完整标的）+ `.book-group-count`（买 n · 卖 n）+ 右侧 `.book-group-pnl`（该标的冻住后总盈亏，`tabular-nums`，带 `+`/`−`，`.pnl-up`=`--color-pnl-up` / `.pnl-down`=`--color-pnl-down`；缺写「—」）。盈亏一眼可读，不要缩成 11px 灰字。**不要**把成交价加总画成盈利。
   - **首次进入默认收起**：刚打开审视层 / 沙箱冻住小面板时 `aria-expanded="false"`，流水在 `.book-group-body` 且 `hidden`。**只靠点击**切换；展开后鼠标移开仍保持展开。**禁止** hover / mouseenter 展开、mouseleave 收起；hover 只许 cursor / 极淡底色。复盘与自转沙箱同一套。
   - **会话内记住展开：** 同一审视层 / 同一沙箱面板会话内，点开过的标的组（键建议 `freeze_id|symbol`）在总览轮询重绘后仍保持展开，直到人再点收起，或关掉面板 / 换行星 / 整页刷新。重绘不得把已展开的组抹成收起。视觉上仍是可见 chevron + 点击切换，不新做卡、不加玻璃层。

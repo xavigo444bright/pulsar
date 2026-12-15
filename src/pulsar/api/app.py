@@ -57,7 +57,7 @@ class CapabilityIn(BaseModel):
 
 
 class WatchIn(BaseModel):
-    sleeve_id: str
+    sleeve_id: str | None = None
     symbol: str
 
 
@@ -358,11 +358,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.get("/v1/asteroids")
     def asteroids() -> dict[str, Any]:
         rt = get_runtime()
-        hidden = rt.list_asteroids(include_hidden=True)
-        visible = [row for row in hidden if not row.get("hidden")]
-        n = len(hidden) - len(visible)
+        all_rows = rt.list_asteroids(include_hidden=True)
+        visible = [row for row in all_rows if not row.get("hidden")]
+        hidden = [row for row in all_rows if row.get("hidden")]
+        n = len(hidden)
         return {
             "asteroids": visible,
+            "asteroids_hidden": hidden,
             "asteroids_hidden_n": n,
             "asteroids_hidden_note": (
                 f"{n} 颗已经收起：没赢过现在最好的，或和已经失败的太像。" if n else ""
@@ -632,9 +634,13 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
     @app.get("/v1/tape")
     def tape() -> dict[str, Any]:
-        rt = get_runtime()
-        rt.screen_quotes()
-        return rt.tape_board()
+        return get_runtime().tape_board()
+
+    @app.get("/v1/tape/suggest")
+    def tape_suggest(q: str = "", limit: int = 8, remote: bool = True) -> dict[str, Any]:
+        """关注代码只读联想。禁价量字段；空 q 不拉联网。"""
+
+        return get_runtime().tape_suggest(q, limit=limit, include_remote=bool(remote))
 
     @app.get("/v1/universe")
     def universe(as_of: str | None = None, sleeve_id: str = "us_equity") -> dict[str, Any]:
@@ -793,6 +799,9 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     planets = STATIC_DIR / "planets"
     planets.mkdir(exist_ok=True)
     app.mount("/planets", StaticFiles(directory=planets), name="planets")
+    marks = STATIC_DIR / "marks"
+    marks.mkdir(exist_ok=True)
+    app.mount("/marks", StaticFiles(directory=marks), name="marks")
     return app
 
 

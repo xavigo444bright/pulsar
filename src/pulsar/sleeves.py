@@ -42,7 +42,14 @@ def resolve_sleeve(sleeve_id: str) -> Sleeve | None:
 
 
 CRYPTO_QUOTES = ("USDT", "USDC", "BUSD", "FDUSD", "TUSD")
+# 已准许美股期货主根。根集合随产品准许名单扩展，不写死只能 MES/MNQ 两根。
 FUTURE_ROOTS = frozenset({"MES", "MNQ", "ES", "NQ", "MES1", "MNQ1"})
+
+
+def approved_future_roots() -> frozenset[str]:
+    """联想/归线用的期货主根白名单。随产品准许名单扩展。"""
+
+    return FUTURE_ROOTS
 
 
 WATCHLISTS: dict[str, tuple[str, ...]] = {
@@ -104,13 +111,6 @@ SCREEN: dict[str, tuple[str, ...]] = {
     ),
     "us_future": ("MES", "MNQ"),
 }
-
-MARKETS_STRIP: tuple[tuple[str, str], ...] = (
-    ("crypto_spot", "BTCUSDT"),
-    ("us_equity", "SPY"),
-    ("us_equity", "QQQ"),
-    ("us_future", "MES"),
-)
 
 
 def quote_timeframe(sleeve_id: str) -> str:

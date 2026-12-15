@@ -72,6 +72,45 @@ def test_spinning_page_is_dust_cloud():
     assert "factorPickRow" not in html
     assert 'class="universe-kicker">关注<' in html
     assert 'id="tape-watchlist"' in html
+    assert html.count('id="tape-search-input"') == 1
+    assert 'id="tape-search-form"' in html
+    assert 'id="tape-search-submit"' in html
+    assert 'id="tape-search-hint"' in html
+    assert "--tape-search-fill" in html
+    assert ".tape-add" not in html
+    assert "tape-add-" not in html
+    assert "tape-unavailable-tag" in html
+    assert "tape-stale-tag" in html
+    assert 'data-tape-state="unavailable"' in html
+    assert "无真K线" in html
+    assert "已存真K线" in html
+    tape_row_start = html.index("function tapeRow(")
+    tape_row_end = html.index("function paintTapeLive(")
+    tape_row_src = html[tape_row_start:tape_row_end]
+    assert "合成" not in tape_row_src
+    assert "isRealTapeItem" in tape_row_src
+    assert 'id="tape-markets"' not in html
+    assert 'id="tape-movers"' not in html
+    assert "日K·昨收" not in html
+    assert "热点未到" not in html
+    assert "市场条" not in html
+    assert 'id="tape-sentiment"' in html
+    assert "舆情笔记（不作因子）" in html
+    assert "tape-remove" in html
+    assert "实时订阅中" in html
+    assert '"tape     pulse"' in html
+    assert '"factors  factors"' in html
+    assert '"assets   tape"' not in html
+    assert 'id="mod-paper"' not in html
+    assert 'id="chrome-assets-dot"' in html
+    assert 'id="mod-asteroids"' in html
+    assert "这是关注名单，用来盯盘。主标的在各资产线第一行。" in html
+    assert "DELETE" in html and "/v1/tape/watch/" in html
+    tape_submit_start = html.index('const tapeSearchForm = document.getElementById("tape-search-form");')
+    tape_submit_end = html.index('document.getElementById("backtest-presets")')
+    tape_submit_src = html[tape_submit_start:tape_submit_end]
+    assert "alert(" not in tape_submit_src
+    assert "refresh(true)" in tape_submit_src
     assert "dust-season-start" not in html
     assert "一键开赛" not in html
     assert "导入并开赛" not in html

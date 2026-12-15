@@ -37,7 +37,9 @@
 
 **数据后台。** 历史成员表目录仍是 `membership`。只读门面 `src/pulsar/datawarehouse/` 转发成员、研究档覆盖、缺口尾巴和冻结说明。加密和期货各有一张薄成员表。非研究主档已 move 到旁路根 `data/warehouse/side/`，同键复用、不复制；短缓存仍在 `data/realtime/`。自转顶栏「数据后台」打开只读运维页。缺口日志只追加，overlay 只留状态。试用残留标废弃，门面不读。不开主网，不一次拉全量。
 
-**表面。** `src/pulsar/api/static/index.html`。设计真源 `docs/design/interaction.md`、`visual.md`、`design-system/pulsar/`。设计师不改交易逻辑。代码管家（`.cursor/agents/steward.md`）审优雅度、重复、死代码、模块边界、技术债、测试，并每次给出质量评估（优 / 合格 / 需改）；每轮收尾调用，只审查不改仓。必须改交回开发子代理改完再收口，主会话不自己改产品代码。收口后附一段给架构师的白话进度，人复制给 Grok Bot 上的项目架构师用；Grok Bot 不替人准许、不开工。2026-11-24 的进度和下一轮见 [cursor-session-handoff-2026-11-24.md](../cursor-session-handoff-2026-11-24.md)。
+**表面。** `src/pulsar/api/static/index.html`。设计真源 `docs/design/interaction.md`、`visual.md`、`design-system/pulsar/`。设计师不改交易逻辑。代码管家（`.cursor/agents/steward.md`）审优雅度、重复、死代码、模块边界、技术债、测试，并每次给出质量评估（优 / 合格 / 需改）；每轮收尾调用，只审查不改仓。必须改交回开发子代理改完再收口，主会话不自己改产品代码。收口后附一段给架构师的白话进度，人复制给 Grok Bot 上的项目架构师用；Grok Bot 不替人准许、不开工。进度以 [cursor-session-handoff-2026-11-24.md](../cursor-session-handoff-2026-11-24.md) 文首「此刻进度（2026-12-15）」为准。
+
+**自转棋盘（2026-12-15 已落地）。** 小行星按三条资产线分板块；钉住在卡右上；模拟实盘与个人资产大模块已并进板块头、审视层和顶栏只读资产点。行情只留关注名单和一条搜索联想，不编价、不画假折线。回测仍是净值曲线加成交表。详细 K 线与买卖点、关注编辑态、投研基站都还没做。
 
 **代理骨架。** 有 Grok / DeepSeek 钥匙时，脉冲 `converse_events` 自己选工具。先交可见计划，圈数跟计划走，上限 `PULSAR_PULSE_MAX_ROUNDS=24` / `PULSAR_PULSE_MAX_SECONDS=600`。每轮走上下文容量圈。计划可混用工作区工具和账本动词。优胜劣汰走 `run_family_season`：目录里的马挑战现任冠军，RSI(14) 是种子冠军。`grant_self_improve` 与赛季仍是原子工具，shell 不能冒充赛马。同一准许若包含研究且轮次预算至少 2，第一轮写完教训后自动再跑一轮赛季，然后停；不再次报备，不打开主网。定时须人打开。缺约束就 `ask_user`。写工作区 / 终端 / 联网 / 改仓库 / 插件须报备 → 人准许；子代理不能准许、停机、开赛、改仓库。页面用 httpx 验，不是 Playwright。停机和限额仍冻。事实必须来自工具。无钥匙走规则路径，一句话一个工具。
 

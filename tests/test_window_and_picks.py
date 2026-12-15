@@ -69,6 +69,8 @@ def test_tape_board_does_not_expose_factor_picks(tmp_path: Path):
     rt = _runtime(tmp_path)
     tape = rt.tape_board()
     assert "picks" not in tape
+    assert "markets" not in tape
+    assert "movers" not in tape
     assert tape["watchlist"]
     assert "picks" not in rt.overview()["tape"]
 

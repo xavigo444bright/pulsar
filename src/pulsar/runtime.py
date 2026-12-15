@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from functools import partial
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 from urllib.parse import urlparse
 
 import httpx
@@ -162,6 +162,7 @@ from pulsar.markets.research_snapshot import (
     snapshot_feed_key,
 )
 from pulsar.markets.tape_extend_log import first_extend_previous
+from pulsar.markets.tapes import is_research_tape, is_stored_tape
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
@@ -273,7 +274,6 @@ from pulsar.recursive_self_improvement.loop import paper_count, sleeve_holdout
 from pulsar.risk.killswitch import KillSwitch
 from pulsar.risk.limits import limits_from_settings
 from pulsar.sleeves import (
-    MARKETS_STRIP,
     SHORT_EQUITY_SLEEVE_ID,
     SLEEVE_BY_ID,
     SLEEVE_BY_MARKET,
@@ -1292,7 +1292,8 @@ class Runtime:
         harness = [_harness_public(self.get_harness(sleeve.id)) for sleeve in SLEEVES]
         harness_snapshots = self.harness_status()
         asteroids = self.list_asteroids(include_hidden=True)
-        hidden_n = sum(1 for row in asteroids if row.get("hidden"))
+        hidden = [row for row in asteroids if row.get("hidden")]
+        hidden_n = len(hidden)
         visible = [row for row in asteroids if not row.get("hidden")]
         return {
             "live_enabled": self.settings.live_enabled(),
@@ -1335,6 +1336,7 @@ class Runtime:
             "replay": self.replay_index(),
             "grokbot_jobs": self.grokbot_public_jobs(),
             "asteroids": visible,
+            "asteroids_hidden": hidden,
             "asteroids_hidden_n": hidden_n,
             "asteroids_hidden_note": (
                 f"{hidden_n} 颗已经收起：没赢过现在最好的，或和已经失败的太像。" if hidden_n else ""
@@ -1464,7 +1466,8 @@ class Runtime:
             return self._watch_rows
         extras = self._tape_extras()
         rows, bars_by_key = self._quote_groups(
-            {sleeve.id: watchlist_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES}
+            {sleeve.id: watchlist_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES},
+            allow_synthetic=False,
         )
         self._bars_by_key.update(bars_by_key)
         self._watch_at = now
@@ -1477,7 +1480,8 @@ class Runtime:
             return self._screen_rows
         extras = self._tape_extras()
         rows, bars_by_key = self._quote_groups(
-            {sleeve.id: screen_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES}
+            {sleeve.id: screen_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES},
+            allow_synthetic=True,
         )
         self._bars_by_key.update(bars_by_key)
         self._screen_at = time.time()
@@ -1495,7 +1499,10 @@ class Runtime:
         return extra_by_sleeve
 
     def _quote_groups(
-        self, names_by_sleeve: dict[str, tuple[str, ...] | list[str]]
+        self,
+        names_by_sleeve: dict[str, tuple[str, ...] | list[str]],
+        *,
+        allow_synthetic: bool = False,
     ) -> tuple[list[dict[str, Any]], dict[tuple[str, str], list[Any]]]:
         rows: list[dict[str, Any]] = []
         bars_by_key: dict[tuple[str, str], list[Any]] = {}
@@ -1506,23 +1513,26 @@ class Runtime:
             quote_n = 60 if tf.startswith("1d") else 40
             seeds = set(watchlist_for(sleeve.id))
             for symbol in names_by_sleeve.get(sleeve.id, ()):
-                try:
-                    bars = market.candles(symbol, timeframe=tf, limit=quote_n)
-                except Exception:  # noqa: BLE001
-                    bars = []
-                tape = getattr(market, "_last_tape", None) or getattr(market, "tape_source", "synthetic")
-                if not bars:
-                    continue
-                quote = _quote_from_bars(
-                    symbol, bars, tape, primary=symbol == sleeve.symbol, timeframe=tf
+                bars, tape = _candles_for_quotes(
+                    market, symbol, timeframe=tf, limit=quote_n, allow_synthetic=allow_synthetic
                 )
+                if bars and (allow_synthetic or is_research_tape(tape)):
+                    quote = _quote_from_bars(
+                        symbol, bars, tape, primary=symbol == sleeve.symbol, timeframe=tf
+                    )
+                    quote["stale"] = is_stored_tape(tape)
+                    bars_by_key[(sleeve.id, symbol)] = bars
+                elif not allow_synthetic:
+                    quote = _unavailable_quote(
+                        symbol, primary=symbol == sleeve.symbol, timeframe=tf
+                    )
+                else:
+                    continue
                 quote["custom"] = symbol not in seeds
-                quote["timeframe"] = tf
                 quote["display_only"] = True
                 quote["source"] = "market_candles"
                 quote["research_archive"] = False
                 symbols.append(quote)
-                bars_by_key[(sleeve.id, symbol)] = bars
             rows.append(
                 {
                     "sleeve_id": sleeve.id,
@@ -1536,7 +1546,6 @@ class Runtime:
     def tape_board(self, *, force: bool = False) -> dict[str, Any]:
         watches = self.watchlists(force=force)
         flat: list[dict[str, Any]] = []
-        index: dict[tuple[str, str], dict[str, Any]] = {}
         for group in watches:
             for item in group.get("symbols") or []:
                 row = {
@@ -1545,21 +1554,47 @@ class Runtime:
                     "market_id": group.get("market_id"),
                     "label_zh": group.get("label_zh"),
                 }
-                key = (str(row["sleeve_id"]), str(row["symbol"]))
-                index[key] = row
                 flat.append(row)
-        markets = [index[key] for key in MARKETS_STRIP if key in index]
-        movers = sorted(
-            [row for row in flat if row.get("change_pct") is not None],
-            key=lambda row: abs(float(row["change_pct"])),
-            reverse=True,
-        )[:8]
         return {
-            "markets": markets,
             "watchlist": flat,
-            "movers": movers,
             "sentiment": self.sentiment_board(),
         }
+
+    def tape_suggest(
+        self,
+        q: str = "",
+        *,
+        limit: int = 8,
+        include_remote: bool = True,
+        crypto_fn: Callable[..., tuple[list[dict[str, Any]], str | None]] | None = None,
+        equity_fn: Callable[..., tuple[list[dict[str, Any]], str | None]] | None = None,
+    ) -> dict[str, Any]:
+        """关注搜索只读联想。本机优先，联网可补；不回价量，不开主网，不订实时。"""
+
+        from pulsar.markets.tape_suggest import suggest as build_suggest
+
+        local_limit = max(1, min(int(limit or 8), 16))
+        remote_limit = local_limit
+        # 与 _stream_watchlists 同口径：只取代码名单，不进 _quote_groups / 读价。
+        extras = self._tape_extras()
+        watched: list[tuple[str, str]] = []
+        for sleeve in SLEEVES:
+            for sym in watchlist_for(sleeve.id, extras.get(sleeve.id, [])):
+                name = str(sym or "").strip().upper()
+                if name:
+                    watched.append((sleeve.id, name))
+        packed = build_suggest(
+            q,
+            watched=watched,
+            data_dir=self.settings.pulsar_data_dir,
+            local_limit=local_limit,
+            remote_limit=remote_limit,
+            include_remote=include_remote,
+            crypto_fn=crypto_fn,
+            equity_fn=equity_fn,
+        )
+        packed["live_enabled"] = bool(self.settings.live_enabled())
+        return packed
 
     def sentiment_board(self, *, force: bool = False) -> dict[str, Any]:
         if not getattr(self.settings, "pulsar_sentiment", True):
@@ -4923,7 +4958,10 @@ class Runtime:
                 return {"ok": False, "reason": "grant_requires_explicit_user_request"}
             return self.grant_capabilities(str(args.get("grant_id") or "") or None, args.get("scopes"))
         if name == "add_watch":
-            return self.add_watch(str(args.get("sleeve_id") or ""), str(args.get("symbol") or ""))
+            return self.add_watch(
+                str(args.get("sleeve_id") or "") or None,
+                str(args.get("symbol") or ""),
+            )
         if name == "remove_watch":
             return self.remove_watch(str(args.get("sleeve_id") or ""), str(args.get("symbol") or ""))
         if name == "propose_self_improve":
@@ -6200,24 +6238,48 @@ class Runtime:
             return {"ok": False, "reason": "unknown_memory"}
         return {"ok": True, "memory_id": mid}
 
-    def add_watch(self, sleeve_id: str, symbol: str) -> dict[str, Any]:
-        if sleeve_id not in SLEEVE_BY_ID:
+    def add_watch(self, sleeve_id: str | None, symbol: str) -> dict[str, Any]:
+        raw_sleeve = str(sleeve_id or "").strip()
+        if raw_sleeve and raw_sleeve not in SLEEVE_BY_ID:
             return {"ok": False, "reason": "unknown_sleeve"}
         name = _clean_symbol(symbol)
         if not name:
             return {"ok": False, "reason": "bad_symbol"}
-        if not symbol_fits_sleeve(sleeve_id, name):
+        if raw_sleeve:
+            resolved_sleeve = raw_sleeve
+            if not symbol_fits_sleeve(resolved_sleeve, name):
+                return {
+                    "ok": False,
+                    "reason": "cross_sleeve",
+                    "symbol": name,
+                    "sleeve_id": resolved_sleeve,
+                    "belongs_to": infer_sleeve(name),
+                }
+        else:
+            inferred = infer_sleeve(name)
+            if not inferred or inferred not in SLEEVE_BY_ID:
+                return {"ok": False, "reason": "unknown_symbol", "symbol": name}
+            resolved_sleeve = inferred
+        existing_custom = {
+            _clean_symbol(str(row.get("symbol") or ""))
+            for row in self.db.list_tape_watch(resolved_sleeve)
+        }
+        if name in watchlist_for(resolved_sleeve) or name in existing_custom:
             return {
                 "ok": False,
-                "reason": "cross_sleeve",
+                "reason": "already_watched",
                 "symbol": name,
-                "sleeve_id": sleeve_id,
-                "belongs_to": infer_sleeve(name),
+                "sleeve_id": resolved_sleeve,
             }
-        self.db.add_tape_watch(sleeve_id, name)
+        self.db.add_tape_watch(resolved_sleeve, name)
         self._watch_rows = []
         self._screen_rows = []
-        return {"ok": True, "symbol": name, "sleeve_id": sleeve_id, "tape": self.tape_board(force=True)}
+        return {
+            "ok": True,
+            "symbol": name,
+            "sleeve_id": resolved_sleeve,
+            "tape": self.tape_board(force=True),
+        }
 
     def remove_watch(self, sleeve_id: str, symbol: str) -> dict[str, Any]:
         name = _clean_symbol(symbol)
@@ -9752,6 +9814,52 @@ def _slim_backtest(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _candles_for_quotes(
+    market: Any,
+    symbol: str,
+    *,
+    timeframe: str,
+    limit: int,
+    allow_synthetic: bool,
+) -> tuple[list[Any], str]:
+    if market is None:
+        return [], "unavailable"
+    try:
+        try:
+            bars = market.candles(
+                symbol, timeframe=timeframe, limit=limit, allow_synthetic=allow_synthetic
+            )
+        except TypeError:
+            bars = market.candles(symbol, timeframe=timeframe, limit=limit)
+    except Exception:  # noqa: BLE001
+        return [], "unavailable"
+    tape = str(getattr(market, "_last_tape", None) or getattr(market, "tape_source", "") or "synthetic")
+    return list(bars or []), tape
+
+
+def _unavailable_quote(
+    symbol: str,
+    *,
+    primary: bool,
+    timeframe: str = "1h",
+) -> dict[str, Any]:
+    daily = str(timeframe or "").startswith("1d")
+    return {
+        "symbol": symbol,
+        "last": None,
+        "prev": None,
+        "change_pct": None,
+        "rsi14": None,
+        "sparkline": [],
+        "primary": primary,
+        "tape": "unavailable",
+        "stale": False,
+        "timeframe": timeframe,
+        "last_bar_at": None,
+        "change_basis": "prev_close" if daily else "approx_1d",
+    }
+
+
 def _quote_from_bars(
     symbol: str,
     bars: list[Any],
@@ -9774,6 +9882,11 @@ def _quote_from_bars(
     change = ((last - ref) / ref) * 100.0 if last is not None and ref else None
     values = rsi_indicator(close, 14) if len(close) else []
     spark = downsample_equity(close, 24) if len(close) >= 2 else []
+    last_bar_at = None
+    if bars:
+        ts = getattr(bars[-1], "ts", None)
+        if ts is not None:
+            last_bar_at = ts.isoformat() if hasattr(ts, "isoformat") else str(ts)
     return {
         "symbol": symbol,
         "last": last,
@@ -9784,6 +9897,7 @@ def _quote_from_bars(
         "primary": primary,
         "tape": tape,
         "timeframe": timeframe,
+        "last_bar_at": last_bar_at,
         "change_basis": "prev_close" if daily else "approx_1d",
     }
 

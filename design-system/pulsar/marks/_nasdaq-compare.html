@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <title>Nasdaq N 对照</title>
+  <style>
+    body { font: 13px/1.35 -apple-system, sans-serif; background: #0d1117; color: #e6edf3; padding: 20px; }
+    .row { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; }
+    .col { text-align: center; }
+    .col h2 { font-size: 12px; margin: 0 0 10px; color: #8babb8; font-weight: 600; }
+    .frame { background: #fff; border-radius: 10px; width: 240px; height: 240px; display: grid; place-items: center; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <div class="col">
+      <h2>参考 PNG</h2>
+      <div class="frame"><img src="nasdaq-ribbon-n.png" width="200" alt="ref"/></div>
+    </div>
+    <div class="col">
+      <h2>当前 SVG（连续折带 N）</h2>
+      <div class="frame" id="cur"></div>
+    </div>
+    <div class="col">
+      <h2>18 / 20 / 64</h2>
+      <div class="frame" id="sizes" style="display:flex;gap:16px;align-items:flex-end;justify-content:center"></div>
+    </div>
+  </div>
+  <script>
+    fetch('us-equity-nasdaq-n.svg?t=' + Date.now()).then(r => r.text()).then(t => {
+      function mount(host, px) {
+        const w = document.createElement('div');
+        w.innerHTML = t.trim();
+        const svg = w.querySelector('svg');
+        svg.setAttribute('width', String(px));
+        svg.setAttribute('height', String(px));
+        host.appendChild(svg);
+      }
+      mount(document.getElementById('cur'), 200);
+      const sizes = document.getElementById('sizes');
+      [18, 20, 64].forEach(px => mount(sizes, px));
+    });
+  </script>
+</body>
+</html>

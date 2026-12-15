@@ -23,8 +23,8 @@
 │     composer 上一行安静 chrome：溪水玻璃胶囊 #pulse-model（Grok/DeepSeek/兼容/本地规则）+ #pulse-context 溪水描边圆环（role=meter，只读）+ #pulse-self-improve「唤醒递归自我改进」+ #pulse-quote-stream「实时行情」+ 可选 #pulse-membership「成员表」（只读问入口，极空不破）
 │     唤醒靠右（margin-left: auto），实时行情紧贴唤醒右侧；成员表再贴实时行情右侧（或与工具结果卡二选一，见 §13）。唤醒是整台代理一轮（默认 mode=global），不是一颗小行星。换模型、读容量、唤醒、订实时行情或问成员表都不会打开主网。实时行情只订关注名单、写短缓存，不是准许流、不弹对话框。成员表不能一键拉全量、不能改停机限额。圆环不是按钮、不是设置页、不是 RSI 轨道。不要第二仪表盘。
    │     调教不是 composer 模块：从对话里的正向经验和调试过程摘取，自动进系统提示。没有钉住 / 退役 / 种类筛。
-   │     仅当 overview.asteroids 有项：光斑下静默一排等大小行星卡（点选对准）
-   │     数组空 / 缺字段：什么都不加
+   │     仅当 overview.asteroids 有 **已钉住**（`pinned=true`）且已升格项：光斑下静默一排等大卡（点选对准 · §16）
+   │     无已钉住 / 数组空 / 缺字段：什么都不加
    └ 有对话：线程（回复 + 线程内事实卡）
       └ 底部停靠玻璃输入
          ├ #pulse-goal 目标常驻条（有目标才出现；不是第二仪表盘）
@@ -39,23 +39,22 @@
 自转 Spinning（传统应用画布，模块均为草案）
 ┌ 同一套：顶栏一行（品牌 · 模式 · 右侧全点状态）+ 点开轻玻璃浮层（币种等）
 │  （固定层，用 --chrome-offset 把第一列完整让出，禁止挡住标题）
+│  （右侧含 **资产状态点** `#chrome-assets-dot`：三线真实&模拟极简摘要；只读；点某线跳到小行星对应板块 · 见 §16）
 ├ kill/error banner
-└ 板块（可整页滚动）
-   ├ 小行星（只收人确认升级后的策略包；未回测不占格；上棋盘 ≠ 自动冻住。点开：假设 / 策略 / 回测卷宗 / 挖掘 / 复盘）
-   ├ 尘埃云（主标题）+ 副标题「目录因子」（人手导入。闸门：准许进目录 → 展开层回测，对照现任冠军 → 人确认升为小行星 → 棋盘。页头现任冠军。族内赛季只读简报 +「去脉冲开赛」。外环一行挂旁，不是本体）
-   ├ 个人资产纵览（可含「分账合计 · 仅展示」）
-   ├ 行情 #mod-tape（标题锁「行情」；市场条 BTC/SPY/QQQ/MES · 关注 · 必要时热点。不按因子出票。三条资产线分列）
-   ├ 模拟实盘与复盘自进化（点开展开；两个沙箱：第一只拉真K线，第二才买卖实测）
-   └ 小 Pulse 窗 → 展开即回到脉冲（共享元素变形；#pulse-context 缩小圆环，不拆成模块卡）
-   ✕ 禁止主屏模块：#mod-mining-universe「挖因子宇宙」整块展览（已废）。历史成员表不是自转大模块。
+└ 板块（可整页滚动 · **棋盘网格见 §16 · 已准许 · 2026-12-13**）
+   ├ 小行星（通栏 · 按三条资产线三大板块：BTC 现货 / 美股 / 美股期货。只收人确认升格的策略包。人控只留 **钉住**（字段 `pin`/`pinned`）；已钉住（图标）始终露出；未钉住且没赢过/退役 →「已收起」可折。冻住与第二沙箱买卖挂在本线板块头 + 该星审视层。点开：假设 / 策略 / 回测卷宗 / 挖掘 / 复盘含模拟实测）
+   ├ 尘埃云（主标题）+ 副标题「目录因子」（人手导入。闸门：准许进目录 → 展开层回测，对照现任冠军 → 人确认升为小行星 → 棋盘。页头现任冠军。族内赛季只读简报 +「去脉冲开赛」。外环一行挂旁，不是本体）· **通栏**
+   ├ 行情 #mod-tape ∥ 小 Pulse 窗 · **并排**（行情：标题锁「行情」；只留关注名单；无市场假按钮条、无热点。小 Pulse → 展开即回到脉冲）
+   ✕ 退出棋盘：个人资产纵览大模块、模拟实盘与复盘自进化 `#mod-paper`（整块并进小行星 · §16）
+   ✕ 禁止主屏模块：#mod-mining-universe「挖因子宇宙」整块展览（已废）。历史成员表不是自转大模块。禁止 #tape-markets / #tape-movers。
    ├ 顶栏轻入口 #chrome-datawarehouse「数据后台」（不占棋盘格；脉冲极空不出现）
    └ 运维整页 #page-datawarehouse（?view=datawarehouse；只读；盖住棋盘，不改模式记忆）
 ```
 
 | 表面 | 负责 | 禁止 |
 | --- | --- | --- |
-| 脉冲 | 研究、解释未晋升、停机和限额、说明书、对准一颗已升上棋盘的小行星说话；**一句话生成 / 外部链接摘要**（帮人在自转尘埃云落草稿）；**族内赛季在此发动**（或由递归自我改进发动）；**天然感知自转现状**（现任冠军、尘埃云草稿/待准许、回测是否说得清、赛季简报、升级待确认）；**只读问历史成员覆盖 / as_of 人数 / 缺口尾巴**；所有事实进线程 | 仪表盘、表、资产线列、模块网格、打开主网、一键拉全量成员、改停机限额、把问候光斑当策略对象、把递归自我改进画成一颗小行星、把试用残留 trial_run 画进界面、**把运维整页挂进 composer**、在尘埃云本地再开一套生成条、替尘埃云一键开赛 |
-| 自转 | 工作台：尘埃云**人手导入 + 进目录后的回测判定**；小行星只展示已确认升级的策略包（审视层回测是卷宗，不是初筛桌）；行情只留市场条和关注（热点可留）；RSI 读数、模拟实盘、资产；**顶栏轻入口进数据后台整页**；行内「升为小行星」（哪边发指令哪边确认） | 下单票、把分账合计当交易数字、把递归自我改进缩写成 RSI、把 “sleeve” 写进中文、把三线合成一份组合、在审视层放 Grok Bot、**主屏展览 `#mod-mining-universe` /「挖因子宇宙」**、把历史成员表做成大模块、界面出现 trial_run、运维页一键拉九千只 / 开主网、在尘埃云做一句话生成或链接取摘要、**未回测占棋盘**、**按因子出票**、**尘埃云一键导入并开赛**、另做第二套回测图 |
+| 脉冲 | 研究、解释未晋升、停机和限额、说明书、对准一颗**已钉住**（且已升格）小行星说话；问候下小行星排默认只露已钉住；**一句话生成 / 外部链接摘要**；**族内赛季在此发动**；**天然感知自转现状**；**只读问历史成员覆盖**；所有事实进线程 | 仪表盘、表、资产线列、模块网格、打开主网、一键拉全量成员、改停机限额、把问候光斑当策略对象、把递归自我改进画成一颗小行星、把试用残留 trial_run 画进界面、**把运维整页挂进 composer**、在尘埃云本地再开一套生成条、替尘埃云一键开赛、用钉住把未升格草稿抬上问候排 |
+| 自转 | 工作台：尘埃云**人手导入 + 进目录后的回测判定**；小行星按三线分板块（pin 可见性 · 模拟实测挂星上）；行情只留关注名单；RSI 读数在行情/审视；资产摘要收进顶栏状态点；**顶栏轻入口进数据后台整页**；行内「升为小行星」 | 下单票、把分账合计当交易数字、把递归自我改进缩写成 RSI、把 “sleeve” 写进中文、把三线合成一份组合、在审视层放 Grok Bot、**主屏展览 `#mod-mining-universe`**、**复活 `#mod-paper` / 个人资产大模块**、界面出现 trial_run、运维页一键拉九千只 / 开主网、在尘埃云做一句话生成或链接取摘要、**未回测占棋盘**、**按因子出票**、**尘埃云一键导入并开赛**、另做第二套回测图、**复活 `#tape-markets` / `#tape-movers`**、从资产点开主网/下单 |
 
 主网双开关只存在于环境变量与重启。界面只**显示** `live_enabled`。
 
@@ -285,26 +284,29 @@
 
 ### 4. 小行星（策略包）
 
-一颗 **小行星** = 一套已经由人确认升上来的命名策略（冻住的假设 + 公式、卷宗、再往模拟实盘）。不是 Pulse 问候光斑，也不是尘埃云草稿桌。卡片上的星球是圆形裁切的真实照片，同一 `id` 永远同一张。脉冲排与自转带共用 **同一固定卡面**。资产线只在右上角标（BTC / 美股 K 线 / 期货远期），卡面不写市场词。标题一行横向滚，不用省略号。种子名去掉资产线后缀。
+一颗 **小行星** = 一套已经由人确认升上来的命名策略（冻住的假设 + 公式、卷宗、再往模拟实盘）。不是 Pulse 问候光斑，也不是尘埃云草稿桌。卡片上的星球是圆形裁切的真实照片，同一 `id` 永远同一张。脉冲排与自转带共用 **同一固定卡面**。资产线商标形 SVG 主落在**板块头标题旁**（BTC 橙圆₿ / **纳斯达克青色折带 N** / **期货折角单据+币**；见 §16C 与 `visual.md`）。**已钉住时卡面右上只放钉图标**（不叠资产线标）；未钉住时卡面右上可空，靠板块头识别资产线。卡面不写市场词。标题一行横向滚，不用省略号。种子名去掉资产线后缀。
 
-> **已准许（2026-12-10，细则 §14）。** 棋盘只放人确认「升为小行星」之后的策略包。卷宗里至少有一份说得清的回测，或一份说得清的族内赛季结论。未回测不得占格。上棋盘不会自动冻住买卖；冻住仍在模拟实盘，且仍要赢过现在最好的那一匹。初筛回测在尘埃云展开层，复用本节回测组件，不另做第二套图。
+> **已准许（2026-12-10，细则 §14）。** 棋盘只放人确认「升为小行星」之后的策略包。卷宗里至少有一份说得清的回测，或一份说得清的族内赛季结论。未回测不得占格。上棋盘不会自动冻住买卖；冻住买卖仍要赢过现在最好的那一匹，挂在**该星审视层 + 所属资产线板块**（§16；不再有独立 `#mod-paper`）。初筛回测在尘埃云展开层，复用本节回测组件，不另做第二套图。
+>
+> **已准许 · 2026-12-13 · §16：** 人控只留 **钉住**（字段 `pin`/`pinned`；取消「关注」档）。自转小行星按三线三大板块。脉冲问候排默认只露已钉住。**已钉住：卡面右上钉图标（无底色）**；禁可见「pin / 已 pin」；读屏「已钉住」。美股角标 = 纳斯达克青色折带 N；期货 = 扁平折角单据+币（非远期箭头）。诚实状态必有。边界：未从尘埃云确认升格的草稿，不能靠钉住出现在小行星板块。
 
-**种子**行星仍是 1:1 因子，不能改自己的因子。**组合**行星（`ast_mix_*`，`mix: true`）是网格上另开的一颗卡，不是把三条资产线并成一本仓（D007）。组合卡可在状态芯片旁放一枚安静的「组合」胶囊，不得挤破 140×168。
+**种子**行星仍是 1:1 因子，不能改自己的因子。**组合**行星（`ast_mix_*`，`mix: true`）是同资产线板块里另开的一颗卡，不是把三条资产线并成一本仓（D007）。组合卡可在状态芯片旁放一枚安静的「组合」胶囊，不得挤破 140×168。
 
 ```
-脉冲空态，overview.asteroids 有项
-  → 问候球下出现一排等大小行星卡（与自转同宽同高）
+脉冲空态，overview.asteroids 里有 **pinned=true** 且已升格项
+  → 问候球下出现一排等大小行星卡（与自转同宽同高；**只画已钉住**）
   → 点选：aria-pressed，写入 pulsar.ui.asteroid，焦点回输入
-  → 再点同一颗：取消对准
+  → 再点同一颗：取消对准（对准 ≠ 钉住；取消对准不取消钉住）
   → 发送时 message 保持原句，另附 asteroid_id。不要把「小行星」写进正文（会抢走停机等路由）
-  → 数组空或字段缺失：不画这一排
+  → 无已钉住 / 数组空 / 字段缺失：不画这一排
 
-自转
-  → 有 asteroids[]：固定网格等大卡（种子 + 同资产线组合卡，若有）
+自转（§16 三线板块）
+  → #mod-asteroids 内三个板块：#asteroid-sleeve-crypto_spot / us_equity / us_future
+  → 每板块：板块头（本线商标形 SVG 16–18px + 资产线中文 + 本线通道状态 + 本线模拟账摘要）→ 本线已钉住星（及未收起的可见星）→ 本线「已收起」可折区
   → 缺失或 []：不摆三颗未回测草案行星。空态一句：「还没有升上来的小行星。在尘埃云看完回测（对照现任冠军）并确认之后，才会出现在这里。上棋盘不会自动冻住买卖。」接口整页失败走页顶 alert，不另造假行星
   → 点卡：该卡高亮（is-open：更透 fill + 卡内虚光 + 发亮发丝 + 外晕 + 轻凸起 translateY(-1px)；**禁粗色实线 / 2px 蓝环**）/ 可选焦点环；审视层以展开大卡出现，与源卡同一套选中语（不要第二套粗蓝框）
        同一张行星照片，更大，凸面更强（投影、边缘光、高光）。卡片本身保持高亮（透+虚光+发亮发丝+轻凸起，不是色框）
-       假设 → 策略 → 回测 → 挖掘 → 复盘
+       假设 → 策略 → 回测 → 挖掘 → 复盘（含冻住 / 第二沙箱买卖实测 · 原 #mod-paper 内容）
        策略（#sec-strategy；草案整节隐藏）：
          风格：两键分段「保守 / 激进」（#asteroid-style，data-style=conservative|aggressive）
          止损 % / 止盈 %：表格数字输入（#asteroid-stop / #asteroid-take）
@@ -367,10 +369,13 @@ Esc / 点叉 / 点遮罩 → 关层回等大网格（行为不变）
   → #asteroid-actions 在 flex 底，position:static，不 sticky、不罩行；距右 ≥12、距底 ≥12–16
   → 滚动区自己滚到底；仓表最后一行完整可见，不被底栏挡住
   → 草案行星：#asteroid-actions[hidden]，底栏不占位；关闭叉仍在
-钉到脉冲 / 保存
+钉住 / 保存（§16 · 人控只留钉住）
   → 两颗 ghost 胶囊：min-height / height = --hit 44px，padding 0 12px（--sheet-action-pad-x），gap 8px（--sheet-action-gap）
-  → 都有 1px 边（ghost 用描边色），所以看起来一样大
-  → 不要第三颗「针对挖掘」，也不要改成「重新对照」
+  → `#asteroid-pin`：未钉「钉住」；已钉 `aria-pressed=true`，动作文案「取消钉住」（或「钉住」+ pressed）。字段 `pinned` / `pin` 不变。可复用现有 pinned。**只对已升格策略包生效**；草稿点了也不进板块
+  → 卡面已钉住：**右上角钉图标 12–14px**（溪水或 ink；**无底色/无药丸底**），`aria-label`/`title`「已钉住」；**禁止**可见「pin / 已 pin」芯片；右上不与资产线标叠放
+  → `#asteroid-save`：保存。都有 1px 边（ghost 用描边色），所以看起来一样大
+  → 废旧文案「钉到脉冲」若仍出现，一律改成「钉住」（钉住同时影响自转板块露出与脉冲问候排）
+  → 不要第三颗「针对挖掘」，也不要改成「重新对照」；不要第二档「关注」
   → 底栏右对齐、紧凑；发丝顶边即可。不要一条不透明宽工具条
 点按 ≥ 44px。不打开主网。
 ```
@@ -560,16 +565,18 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 减少动态：不转圈。减少透明：描边变实色，不填灯笼椒 / OLED
 ```
 
-### 9. 模拟实盘两个沙箱（自转模块）
+### 9. 模拟实盘两个沙箱（挂进小行星 · 见 §16）
 
-模块 `.mod-paper`「模拟实盘与复盘自进化」。点 `.paper-summary` 展开 `#paper-body`。监控不是下单席。不打开主网。聊天里没有真实下单席。**脉冲总览 / 推进诊断文案**见 §11（本轮只定口述，不改本模块 DOM）。
+> **已准许 · 2026-12-13 · §16：** 取消自转独立大模块「模拟实盘与复盘自进化」`#mod-paper` / `.mod-paper`。冻住、第二沙箱买卖、按标的流水，挂在**所属资产线板块头 + 该颗小行星审视层复盘**。卡面可有一句冻住后摘要；没冻住不假装有仓。第一沙箱只拉行情的说明收成**脚注级**，不占半屏。下文保留两个沙箱口径与仓表规则，DOM 宿主改到小行星；独立模块退出 `.board`。
+
+监控不是下单席。不打开主网。聊天里没有真实下单席。**脉冲总览 / 推进诊断文案**见 §11。
 
 两条分开写，不要合成一份总账：
 
-1. **第一沙箱**：币安公开 K 线 / 盈透 TWS。只拉真 K 线，不在这里下单。
+1. **第一沙箱**：币安公开 K 线 / 盈透 TWS。只拉真 K 线，不在这里下单。（脚注级说明，挂板块头或审视层脚注）
 2. **第二沙箱**：赢过现在最好的之后才进。策略冻住之后，新落下的真 K 线是第二段样本。代理只在这里买卖实测。完全模拟实盘：延迟（信号后下一根成交）、滑点、佣金。不打开主网。
 
-`.module-note` 固定写这两个沙箱，加上「回滚研究说明书不会回滚已经记下的成交」。
+板块头 / 审视层脚注固定写清两个沙箱，加上「回滚研究说明书不会回滚已经记下的成交」。
 
 ```
 有 overview.sandbox
@@ -910,10 +917,12 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `#mod-tape` `h2` | 选股宇宙 | **行情** |
 | `.universe-kicker`（行情块） | 关注 · 出票 | **关注**（已准许 2026-12-10。勿写「出票」，勿写「宇宙」） |
 | `#tape-watchlist` `aria-label` | 选股宇宙 | **关注名单** |
-| 加入输入 `aria-label` / label | 加入选股宇宙 | **加入关注** |
-| `module-note` | 「按因子出的票」 | **已准许：**「这是市场条和关注名单，用来盯盘。初筛在回测和模拟实盘里做，不在这里出票。历史成员表是另一套只读花名册，不在这里展览。」热点可留。勿写「按因子出票」 |
+| 搜索/加入输入 `aria-label` | 加入选股宇宙 / 各线单独「加入关注」 | **搜索或加入关注代码**（`#tape-search-input`，placeholder「搜索或加入代码，如 NVDA、ETHUSDT、MES」；联想 `#tape-suggest` 见 §15g） |
+| `module-note` | 「按因子出的票」/「市场条和关注名单…」 | **已准许（2026-12-12 §15）：**「这是关注名单，用来盯盘。主标的在各资产线第一行。初筛在回测和模拟实盘里做，不在这里出票。历史成员表是另一套只读花名册，不在这里展览。」勿写「按因子出票」、勿提市场条/热点 |
 
-**已准许（2026-12-10）。** `#mod-tape` 只留 `#tape-markets` 市场条、`#tape-watchlist` 关注名单，必要时 `#tape-movers` 热点。删掉「按因子出票」分组，停止展示 `tape.picks`（含 `factorPickRow` 和空句「还没有按因子选出的票。」）。舆情 `#tape-sentiment` 本轮不动：它是笔记，不是出票。初筛仍由尘埃云回测和模拟实盘自己做，不靠这块看板。历史成员表那句「不能出票」留着，指花名册不能拿来点名买卖，不是行情 kicker。
+**已准许（2026-12-10）。** 删掉「按因子出票」分组，停止展示 `tape.picks`。
+
+**已准许（2026-12-12 · 行情第 1 步瘦身）。** `#mod-tape` **只留** `#tape-watchlist` 关注名单；**删除** `#tape-markets`、`#tape-movers`。主标的留在各资产线关注第一行，安静「主」标记。舆情 `#tape-sentiment` 沉到模块底部，`<details>` 默认折叠。初筛仍由尘埃云回测和模拟实盘自己做。细则与给开发范围见 **§15**。历史成员表那句「不能出票」留着，指花名册不能拿来点名买卖，不是行情 kicker。
 
 #### 13c. 脉冲：只读问入口（极空不破）
 
@@ -1156,16 +1165,17 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 与 §10 的分工见 §10e。升小行星的确认态，和「已经在棋盘上、再说下一轮回测名额」的确认态，字段分开，不要合成一句「确认」。
 
-#### 14f. 小行星棋盘与冻住（已准许）
+#### 14f. 小行星棋盘与冻住（已准许 · 2026-12-13 · 叠 §16）
 
 小行星只收**人确认升级之后**的策略包：
 
-- 假设与公式已冻住。
+- 假设与公式已冻住（策略包冻住 ≠ 买卖冻住）。
 - 卷宗在（回测报告或赛季结论）。
-- 之后才往模拟实盘走；冻住买卖仍要赢过现在最好的，发生在模拟实盘第二沙箱。
-- 上棋盘 ≠ 自动冻住。棋盘不是「随便组包再回测」的草稿桌。
+- 之后才往第二沙箱买卖实测走；冻住买卖仍要赢过现在最好的，挂在**该星审视层**（不再有独立 `#mod-paper`）。
+- 上棋盘 ≠ 自动冻住买卖。棋盘不是「随便组包再回测」的草稿桌。
+- **钉住可见性（§16）：** 「没赢过」决定能否冻住做买卖实测，**不单独**决定能否被钉住看见。已钉住的星（含没赢过、已拒绝但仍要调的）始终在对应资产线板块露出；**卡面右上钉图标**（无底色），禁「已 pin」字芯片。未从尘埃云确认升格的草稿，不能靠钉住进板块。
 
-`overview.asteroids[]` 和脉冲问候下的小行星排，只画已确认且卷宗在的项。未回测不得占格。空态见 §4，不摆三颗草案行星。
+`overview.asteroids[]` 只含已确认且卷宗在的项。自转按三线板块画；脉冲问候排**默认只画 `pinned=true`**。未回测不得占格。空态见 §4，不摆三颗草案行星。
 
 `#asteroid-compose`「组成新行星」若仍会造出未回测占坑卡，本轮保持 `hidden`。它不是初筛入口。组包若要占棋盘，仍得先有说得清的回测或赛季结论，再由人确认。
 
@@ -1187,17 +1197,21 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 ```
 脉冲（一句话 / 贴链接 / 开族内赛季 / 感知现状）
         │ 草稿落到尘埃云；赛季在这里发动；升级确认可在此做
+        │ 问候排默认只露已钉住的已升格星
         ▼
 尘埃云（目录因子 · 人手导入）
   现任冠军常驻 · 对照：{名}
   准许进目录 → 展开层回测（复用审视层那一套）或读赛季结论
   → 人确认「升为小行星」（哪边发令哪边确认）
-        │
+        │ 升格闸门不变；pin 不能跳过升格
         ▼
-小行星棋盘（只收已确认的策略包：冻住假设与公式 + 卷宗）
-        │ 上棋盘 ≠ 冻住
+小行星棋盘（三线板块 · 只收已确认的策略包）
+  已钉住（卡面右上钉图标）→ 板块始终露出
+  未钉住且没赢过/退役 →「已收起」可折找回再钉住
+        │ 上棋盘 ≠ 自动冻住买卖
         ▼
-模拟实盘（赢过现在最好的之后，才冻住买卖）
+该星审视层 · 第二沙箱（赢过现在最好的之后，才冻住买卖实测）
+  （独立 #mod-paper 已废 · §16）
 ```
 
 #### 14i. 脉冲感知（保留，补回测和赛季）
@@ -1237,10 +1251,11 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `#dust-promote-confirm-{id}` | 确认 / 取消 | 保留。文案改 §14e |
 | `#sec-backtest` 及 `#backtest-*` / `#asteroid-backtest` | 审视层卷宗 | **保留 id，不克隆到尘埃云行** |
 | `#self-improve-status` | 外环一行 | 保留。不是尘埃云本体 |
-| `#mod-tape` / `#tape-markets` / `#tape-watchlist` / `#tape-movers` | 行情 | 保留 |
+| `#mod-tape` / `#tape-watchlist` | 行情壳 + 关注 | 保留（§15 瘦身） |
+| `#tape-markets` / `#tape-movers` | 市场假按钮条 / 热点 | **删除**（§15） |
 | `tape.picks` 展示、`factorPickRow`、「按因子出票」分组 | 出票看板 | **删除展示** |
-| `.universe-kicker` | 行情眉题 | 文案改为「关注」 |
-| `#tape-sentiment` | 舆情笔记 | **不动** |
+| `.universe-kicker` | 行情眉题 | 文案「关注」；`quote_stream.running` 时旁加只读「实时订阅中」 |
+| `#tape-sentiment` | 舆情笔记 | **沉底折叠**（§15；不作因子） |
 | `#asteroid-compose` | 组成新行星 | 若只造未回测占坑，保持 `hidden` |
 
 脉冲侧仍不在尘埃云挂对话条。报备 / 摘要失败：`#fact-dust-report` · `#fact-dust-fetch-failed`。升级确认 kicker 仍是「升为小行星」。
@@ -1263,8 +1278,10 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 2. **升小行星闸门。** `can_promote` 改为：已在目录、会算、摘要已齐，并且（回测说得清 **或** 赛季结论说得清）。确认文案删掉「还不会进回测」，改用 §14e。哪边发令哪边确认，状态相互校验，这条保留。
 3. **棋盘只收已确认的包。** `overview.asteroids` 的画法滤掉未回测、无赛季结论、未确认。空态用 §4 那句，去掉三颗草案行星。审视层 `#sec-backtest` 只展示卷宗（同一渲染）。`#asteroid-compose` 若会占坑，先 `hidden`。
 4. **族内赛季只读。** 加 `#dust-season-brief` 和 `#dust-goto-pulse-season`。ghost 只切脉冲并预填。尘埃云任何按钮都不得调用 `run_family_season`。页头冠军仍是「对照：{名}」。
-5. **行情去掉出票。** `#mod-tape` 不再渲染 `ov.tape.picks`、不再画「{资产线} · 按因子出票」、删掉 `factorPickRow` 和「还没有按因子选出的票。」。`.universe-kicker` 改为「关注」。`module-note` 改为 §13b 新句。市场条、关注名单、加入关注、热点、舆情留下。
+5. **行情去掉出票。** `#mod-tape` 不再渲染 `ov.tape.picks`、不再画「{资产线} · 按因子出票」、删掉 `factorPickRow` 和「还没有按因子选出的票。」。`.universe-kicker` 改为「关注」。`module-note` 见 §13b / §15。
 6. **脉冲感知。** 对话能对准 §14i：回测是否说得清、赛季一行、升级待确认。不在 composer 加开赛钮、不加第二张表。
+
+> **后续（已准许 2026-12-12）：** 行情第 1 步瘦身见 **§15**（删市场条/热点、舆情沉底、自定义可删、状态诚实、棋盘网格）。
 
 **不动这些**
 
@@ -1274,7 +1291,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 - `#self-improve-status` 与唤醒对话框。递归自我改进写全称。
 - 模拟实盘两个沙箱、冻住买卖按标的分组、赢过现在最好的才冻住。
 - 数据后台整页、历史成员表只读问、成员脚注「不能出票」（花名册口径，不是行情眉题）。
-- `#tape-markets` / `#tape-watchlist` / `#tape-movers` / `#tape-sentiment`。
+- `#tape-watchlist`；舆情沉底见 §15（不再保留独立 `#tape-markets` / `#tape-movers`）。
 - 审视层回测的诚实字段（成交时钟、毛/净/费用、时段留出、切片、按月、走步包）。只是多一个宿主，不改字段含义。
 - 界面 RSI 只指相对强弱指标。
 
@@ -1306,6 +1323,238 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 尘埃云展开没有回测、只在升上去之后才第一次看见图 | 人要先看完再决定 | 展开层同一套回测 |
 
 历史成员表脚注「不能加入关注，不能出票，不能拿来比谁赢。」**不废**。它说的是花名册，不是行情眉题。
+
+---
+
+## 15. 行情第 1 步：瘦身去重与基础闭环（**已准许 · 2026-12-12 修订**）
+
+人已准许开工（2026-12-12 看截图后修订两项必须改；同日再准许 **关注搜索联想 + 多重蓝框一并修**，见 **§15g**）。主网关着。本轮只改自转行情模块、关注写入的自动归线与行情行数据诚实度、棋盘网格展示；不改晋升 / 停机限额 / 主网；实时开关仍只在脉冲 `#pulse-quote-stream`；初筛仍在尘埃云回测与模拟实盘；舆情不作因子、不晋升；三线分列；方案甲轻玻璃。
+
+### 15a. 锁定口径
+
+1. **删 `#tape-movers`。** 热点整块去掉（DOM、绘制、空态「热点未到」全删）。关注名单内**同一只票只出现一次**。主标的（`primary: true` / 资产线种子主品种）置顶；其余按涨跌幅绝对值，或按添加顺序排（缺涨跌幅时用添加顺序；无真K线的行排在有真K线的行之后）。
+2. **删独立 `#tape-markets`。** BTC / SPY / QQQ / MES 假按钮横条去掉。主标的留在各资产线关注**第一行**，安静「主」标记（`.tape-primary` 或等价；不是第二套胶囊条）。
+3. **舆情 `#tape-sentiment` 沉底。** 模块底部 `<details class="tape-sentiment" id="tape-sentiment">`，默认折叠。`<summary>` 一行：「舆情笔记（不作因子）· {一句摘要}」。未拉取 / 空：一行灰字（如「本轮未拉取公共舆情。」/「公共舆情源未到。」），**不撑大空框**、不画芯片行。展开后才见笔记条目。舆情永远不是因子、不晋升。
+4. **自定义关注可删。** 种子名单不可删。`custom: true` 行尾轻量移除钮（视觉小、热区 ≥44），调已有 `DELETE /v1/tape/watch/{sleeve_id}/{symbol}`。成功后刷新关注；失败短句诚实，不编造。禁止对种子行画移除。即使该自定义代码当前「无真K线」，移除钮仍可点。
+5. **三大线合并为一个统一搜索/加入框（修订 #1 · 被 §15g 叠加强制修订）。**
+   - **彻底删掉**每条资产线底下的 `.tape-add` 独立表单（`#tape-add-crypto_spot` / `#tape-add-us_equity` / `#tape-add-us_future` 全删），不要 3 个输入框，也不要实心白底大药丸。
+   - 在 `#mod-tape` 顶部（`.module-head` / `.module-note` 下方、`#tape-watchlist` 上方）放**唯一一条**轻玻璃发丝搜索/加入条：`#tape-search-form`（内含 `#tape-search-input` + 轻按钮 `#tape-search-submit`「加入」+ 联想 listbox `#tape-suggest`），条下方留安静提示行 `#tape-search-hint`（无提示时 `hidden`）。
+   - **整条只留一层外轮廓（§15g A）：** 轻玻璃发丝槽是唯一描边；「加入」融进槽内无独立框；`input[type=search]` 清掉原生 chrome；`:focus-within` 只提亮外槽发丝或极淡光晕，**禁止**外槽 + 焦点环 + 按钮边 + Safari 原生描边叠成多重蓝框。
+   - **边打边出联想（§15g B · 取代「只过滤现有关注」）：** 有输入时防抖出候选——先本机、再联网；**选中才加入**。空输入不拉联网。候选不是全网荐股榜，也不编价格/涨跌/折线。详见 §15g。
+   - **自动归线加入：** 确认高亮项或输入原文后，先规范化代码（去空白、转大写），自动识别所属资产线（`BTCUSDT`/`ETHUSDT` 等现货交易对 → BTC 现货 `crypto_spot`；`MES`/`MNQ` 等**已准许期货主根** → 美股期货 `us_future`，根集合随产品准许名单扩展，不写死只能两根；`AAPL`/`AMD`/`NVDA` 等 1–5 字母代码 → 美股 `us_equity`），加入对应分组，**三条资产线不混仓、不混名单**。后端 `POST /v1/tape/watch` 同步按 `infer_sleeve` 校验/归类（允许 `sleeve_id` 缺省时由后端归类，或前端先归类再交后端复核）。
+   - **重复 / 无法归类提示：** 若代码已在对应关注名单，或无法识别归属资产线，或接口报错，只在 `#tape-search-hint` 给一行安静中文提示，**禁止原生 `alert()`**。成功加入后清空输入与联想、刷新关注名单。轮询重绘时须守住 `#tape-search-form` 焦点，不得打断用户打字。
+6. **行情看板彻底禁止展示合成假价格（修订 #2 · 对齐 D036）。**
+   - **彻底废除**行情行里用合成随机数列编出来的假价格、假涨跌幅与假折线（例如「SPCX 合成 $954.07 +2.27%」和锯齿折线一律不许再出现）。
+   - 行情行数据优先级锁死三档：
+     1. **实时通道真 K 线**（`binance_public` → `真K线`；`ibkr` → `TWS`）：正常展示真实迷你走势、最新价、涨跌幅。
+     2. **通道断了但本机有已存真 K 线**（`stored` / `recorded_stale` / 带 `stale: true` 的本机真 K 线）：展示已存真 K 线的走势、最新收盘价与涨跌幅，并在代码旁或分组头明确标「已存真K线」+ 最后一根 K 线日期/时间，明示过时，绝不冒充此刻实时价。
+     3. **既无实时通道又无本机已存真 K 线**（`unavailable`；且前端若收到任何旧 `synthetic` 行也必须按 `unavailable` 兜底拦截）：**绝不编造价格、绝不编造涨跌幅、绝不画折线**。价格写 `—`，涨跌写 `—`（muted，不挂 `.pnl-up`/`.pnl-down`），折线位留空或极淡水平虚线（无锯齿），代码旁安静标「无真K线」（`.tape-unavailable-tag`）。
+   - **分组头诚实：** 各资产线分组头按实际可用盘源写 `真K线` / `TWS` / `已存真K线` 或 `无真K线`，以及真实 `timeframe` 与 `last_bar_at`（无真K线时 `最后一根 —`）；**废**「日K·昨收」，**禁止**在行情分组头或行情行里再写「合成」「合成盘口」。`overview.quote_stream.running === true` 时，眉题 `.universe-kicker`「关注」旁加只读「实时订阅中」（不是开关；自转不出现 `#pulse-quote-stream`）。
+7. **棋盘网格（被 §16 叠加强制修订 · 已准许 · 2026-12-13）。** 通栏小行星（三线板块）→ 通栏尘埃云 → 并排行情 ∥ 小 Pulse。**退出 `.board`：** 个人资产大模块、`#mod-paper`。窄屏（≤900px）单列。
+
+### 15b. DOM 钩子
+
+| 钩子 | 本轮 |
+| --- | --- |
+| `#mod-tape` | 保留。标题「行情」。`.universe-kicker`「关注」；订阅中时旁写「实时订阅中」 |
+| `#tape-search-form` / `.tape-search` | **唯一搜索/加入条**（置于 `.module-note` 下、`#tape-watchlist` 上）。`role="search"`；方案甲轻玻璃发丝槽，**整条只一层外轮廓**（§15g A）；低透明度透底，禁实心白底大药丸 |
+| `#tape-search-input` | 搜索与加入共用；`type="search"`；`appearance: none` / `-webkit-appearance: none`；placeholder「搜索或加入代码，如 NVDA、ETHUSDT、MES」；无边框、无第二层 outline；`aria-expanded` / `aria-controls="tape-suggest"` / `aria-activedescendant` |
+| `#tape-search-submit` | 「加入」融进槽内（无独立描边框，底色/字色区分）；命中 ≥44；确认高亮项或输入原文 |
+| `#tape-suggest` | **新增** listbox（§15g B）；挂在条下；空输入可藏或只露极短最近关注 |
+| `.tape-suggest-item` | option 行；代码 · 资产线 · 来源标签 · 短名（有则写）；禁价格/涨跌/折线 |
+| `.tape-suggest-src-watched` / `.tape-suggest-src-local` / `.tape-suggest-src-remote` | 来源芯片：「已关注」/「本机」/「联网」 |
+| `#tape-search-hint` | 条下方安静提示行（`role="status"` `aria-live="polite"`；无提示时 `hidden`）；报重复 / 无法归类 / 联网未通 / 报错，禁原生 alert |
+| `#tape-watchlist` | **唯一名单面**。aria「关注名单」。三线分组；行：名（+「主」/「已存真K线」/「无真K线」）· 迷你走势（无真K线留空或极淡水平虚线）· 最新（无真K线 `—`）· 涨跌%（无真K线 `—`）·（自定义）移除 |
+| `.tape-group` / `[data-sleeve]` | 分组头：资产线名 · 关注 · 周期 · 真实盘源（真K线 / TWS / 已存真K线 / 无真K线）· 最后一根 `{last_bar_at}`；默认关注草稿标可留 |
+| `.tape-row` / `.tape-row.is-unavailable` | 主标的置顶 + 安静「主」；无真K线挂 `.is-unavailable`（`data-tape-state="unavailable"`）与 `.tape-unavailable-tag`「无真K线」；已存过时挂 `.tape-stale-tag`「已存真K线」；`custom: true` 才有 `.tape-remove` |
+| `.tape-remove` | `button`；aria「从关注移除 {symbol}」；热区 ≥44；DELETE 上表 |
+| `#tape-sentiment` | 底部 `<details>`；summary 固定前缀「舆情笔记（不作因子）」 |
+| `#tape-add-{sleeve}` / `.tape-add` | **删除**（HTML + JS 绘制 + 提交监听 + 焦点守卫 + CSS 全删） |
+| `#tape-markets` | **删除**（HTML + JS 绘制 + CSS） |
+| `#tape-movers` | **删除**（同上） |
+| `tape.picks` / `factorPickRow` | 继续不展示（§13b） |
+
+### 15c. 棋盘 `grid-template-areas`（被 §16 取代 · 已准许 · 2026-12-13）
+
+> **旧锁（2026-12-12）作废。** 正式网格见 **§16E**。摘要：
+
+宽屏（≥901px）：
+
+```text
+"asteroids asteroids"
+"factors  factors"
+"tape     pulse"
+```
+
+窄屏（≤900px）单列：`asteroids` → `factors` → `tape` → `pulse`。
+
+列宽仍可用现有 `minmax(0, 1.25fr) minmax(0, 0.95fr)` 或等价；尘埃云 / 小行星通栏。**删除** `grid-area: assets` / `grid-area: paper`。
+
+### 15d. 废旧文案 / 节点
+
+| 废 | 换成 |
+| --- | --- |
+| `#tape-add-{sleeve}` / `.tape-add` 三个独立实心白输入框 | `#tape-search-form` 顶部唯一轻玻璃发丝搜索/加入条（单层外轮廓 + 联想下拉 + 自动归线加入） |
+| 行情行「合成 $954.07 +2.27%」及合成锯齿折线 | 仅展示实时真K线或本机已存真K线（标过时）；无真K线时价格 `—`、涨跌 `—`、无折线（空位或极淡水平虚线）、代码旁安静标「无真K线」 |
+| 行情分组头写「合成」「合成盘口」 | 按实际写 `真K线` / `TWS` / `已存真K线` / `无真K线` |
+| `#tape-markets` 整块与「市场」aria | （无）主标的在关注第一行 |
+| `#tape-movers` 与「{线} · 热点」「热点未到…」 | （无） |
+| 「日K·昨收」`draft-tag` | 分组头真实 `timeframe` / 盘源 / `last_bar_at` |
+| `module-note`「这是市场条和关注名单…」 | §13b 表内新句（只提关注名单与主标的） |
+| 舆情常开大框 / 「舆情 · 笔记，不是因子」作分组头撑空 | `<details>` summary「舆情笔记（不作因子）· …」 |
+| 市场模块文案「市场条 · 关注 · 热点」 | 「关注名单 · 主标的置顶 · 舆情沉底」 |
+
+### 15e. 给开发的一页范围（**已准许 · 2026-12-12 修订** · 搜索条视觉/联想以 **§15g** 为准）
+
+**改这些**
+
+1. **统一搜索/加入条（替换 3 个 `.tape-add`）+ §15g 叠加强制：**
+   - 删掉 `paintTapeBoard` 里每线底部渲染的 `.tape-add` / `#tape-add-{sleeve}` HTML、CSS（`.tape-add*`）及旧提交监听；焦点守卫改认 `#tape-search-form`。
+   - 在 `#mod-tape` `.module-note` 下、`#tape-watchlist` 上放入唯一 `#tape-search-form`（`#tape-search-input` + `#tape-search-submit`「加入」+ `#tape-suggest`）和下方 `#tape-search-hint`。
+   - 样式按 `docs/design/visual.md`「行情搜索/加入条」：**单层外轮廓**轻玻璃发丝槽（fill 0.20–0.28 + 0.5px 发丝；加入无独立描边；`appearance: none`；`:focus-within` 只提亮外槽）。联想与验收见 **§15g**。
+2. **后端与前端彻底废除行情合成假价（对齐 D036）：**
+   - 后端行情取数（`watchlists` / `_quote_groups`）：按 ① 实时通道真 K 线（`binance_public`/`ibkr`）→ ② 本机已存真 K 线（`stored` / `stale: true`，保留真实 `last_bar_at`）→ ③ 均无时返回 `tape: "unavailable"`、`last: null`、`change_pct: null`、`sparkline: []`、`last_bar_at: null`（**不再回落 `synthetic` 编随机 K 线当行情报价**；该代码仍保留在关注名单里以便展示空态与允许用户移除）。
+   - 后端 `POST /v1/tape/watch` 支持自动归类（`WatchIn.sleeve_id` 允许可选，缺省时用 `infer_sleeve(symbol)`；无法识别返回 `unknown_symbol`，已在关注名单返回 `already_watched` 或幂等提示）。
+   - 前端 `tapeRow` / `tapeSpark` / `sleeveTapeMeta`：对 `unavailable`（以及兜底拦截任何 `tape === "synthetic"`）绝不画折线、绝不写数字价格与涨跌，统一渲染 `—` / `—` / 极淡水平虚线或空位 + 代码旁 `.tape-unavailable-tag`「无真K线」；对已存真 K 线标 `.tape-stale-tag`「已存真K线」；分组头诚实写 `真K线` / `TWS` / `已存真K线` / `无真K线`，彻底删掉行情里的 `合成` 徽章。
+3. 保留第 1 步已落地成果：无 `#tape-markets` / `#tape-movers`、去重、主标的「主」、自定义 `.tape-remove`、`#tape-sentiment` 沉底 `<details>`、§15c 棋盘网格、眉题「实时订阅中」。
+
+**不动这些**
+
+- 主网、停机和限额、LLM 不下单。
+- `#pulse-quote-stream` 仍只在脉冲；自转不出现开关。
+- 回测审视层 `#sec-backtest` 自己的 `#backtest-tape-badge`「合成」诚实标记（那是回测报告，不是行情报价）。
+- 尘埃云初筛回测、模拟实盘两个沙箱、三线分列、舆情不晋升。
+- 界面 RSI 只指相对强弱；外环写「递归自我改进」。
+
+**验收（瘦身/诚实价；联想与蓝框见 §15g）**
+
+- `#mod-tape` 里只有**唯一 1 个**搜索/加入输入框 `#tape-search-input`，页面不存在 `.tape-add` 或 `#tape-add-*`；输入框轻玻璃透底，不是突兀实心大白药丸；聚焦时**只有一层**外槽轮廓。
+- 输入 `NVDA` / `ETHUSDT` / `MES` 经联想确认或回车/点「加入」自动归入对应资产线，三线不混仓；无效或重复在 `#tape-search-hint` 安静中文，无 `alert()`。
+- 断网 / 无 TWS / 查不到真K线的代码（例如 `SPCX`）：行情行显示代码 + 安静「无真K线」、价格 `—`、涨跌 `—`、无锯齿折线；全屏 `#mod-tape` 绝不出现「合成」假价；自定义行仍可点 `✕` 移除。
+- 通道断开但本机存有历史真 K 线时：展示已存真 K 线，并标明「已存真K线」与最后一根时间（过时诚实标）。
+- 宽屏网格以 **§16E** 为准（小行星通栏 · 尘埃云通栏 · 行情∥小 Pulse）；窄屏单列可滚；主网仍关；中文无禁用黑话。
+
+### 15f. 明确不做
+
+- 不在自转行情里做实时开关、下单席、按因子出票、初筛看板。
+- 不复活三线独立白输入框、市场假按钮条或热点块。
+- 不在行情看板用合成随机数列编造假价格、假涨跌或假折线。
+- 不把舆情做成可晋升因子或芯片墙。
+- 不改 Python 晋升 / 停机限额 / 主网。设计师本轮只改真源文档；落地交开发。
+
+### 15g. 关注搜索联想 + 多重蓝框（**已准许 · 2026-12-12**）
+
+人已准许修订。主网关着。真源优先；落地交开发。不改晋升 / 停机限额 / 主网；联想**不得**开主网或自动打开实时订阅；界面 RSI 只指相对强弱；外环写「递归自我改进」。
+
+#### A. 多重蓝框（视觉必改）
+
+截图问题：`#tape-search-form` 外槽发丝 + `:focus-within` 焦点环 + 「加入」按钮自带发丝 + Safari/`type=search` 原生圆角描边 → 叠成多重蓝框。
+
+| 修法 | 规格 |
+| --- | --- |
+| 整条轮廓 | **只保留一层**外轮廓：轻玻璃发丝槽（`0 0 0 0.5px var(--tape-search-hairline)` + 极淡 inset）。禁止再叠粗焦点环当第二框 |
+| 「加入」 | 融进槽内：`border: none` / 无独立描边框；只用底色（creek-200 ~20%）与字色（creek-700）区分；热区仍 ≥44 |
+| 输入 | `#tape-search-input`：`appearance: none`；`-webkit-appearance: none`；清掉原生搜索 chrome（含 cancel 按钮若可隐藏）；`border: none`；`outline: none`；`box-shadow: none`；背景透明 |
+| 焦点 | `:focus-within` **只**提亮外槽发丝（creek-500 ~42%）或极淡光晕（fill → `--tape-search-fill-focus` ≤0.34）；**不要**再叠 `--focus-ring` / `0 0 0 2px` / `0 0 0 4px` 造成双框。可访问性靠发丝对比度 + `aria`，不靠第二层蓝环 |
+| 减少透明 | `prefers-reduced-transparency: reduce` 时槽回退实色 `--color-surface` + `1px solid var(--color-border)`，仍只一层 |
+
+#### B. 联想下拉（本机优先 + 联网补全）
+
+边打边出候选。**先本机、再联网**；**选中才加入**。不是只过滤现有关注。
+
+**来源优先级（同码去重，高优先留下）：**
+
+1. **当前关注** → 标签「已关注」（`.tape-suggest-src-watched`）。点选 = **定位/高亮**该关注行，**不重复加入**。
+2. **本机真数据** →「本机」（`.tape-suggest-src-local`）：该资产线历史成员表出现过的代码；本机已存真K线 / 研究档出现过的代码。
+3. **联网** →「联网」（`.tape-suggest-src-remote`）：
+   - 币：币安公开交易对检索
+   - 美股：**即使 TWS 未开也要接公开代码检索**（只回代码 + 短名，不编价）
+   - 期货：当前只允许已准许主根（MES / MNQ 等）；架构上检索白名单可配置——**根集合随产品准许名单扩展，不写死只能两根**；以后期货多根支持时检索同步扩
+
+**候选行内容：** 代码 · 资产线（中文短名或 muted id）· 来源标签 · 短名（有则写）。**禁止**在联想里编价格、涨跌、折线。
+
+**交互：**
+
+| 态 | 行为 |
+| --- | --- |
+| 空输入 | 不拉联网；可不展示下拉，或只露极短「最近关注」（≤3） |
+| 有输入 | 防抖 **200–300ms**；本机先出；联网异步补（可一行「联网检索中…」） |
+| 断网 / 通道失败 | 本机仍出；联网区一行诚实「联网检索未通：…」，**不编**联网列表 |
+| 键盘 | ↑↓ 选择；回车确认高亮项；Esc 收起 |
+| 「加入」 | 确认当前高亮项；无高亮则用输入原文（规范化后归线） |
+| 条数 | 本机 ≤8 + 联网 ≤8；三线自动归类不混仓 |
+| 点选已关注 | 滚动/高亮名单行，hint 可写「已在关注里」；不 POST 加入 |
+
+**DOM 钩子（写死；可微调样式，不可丢 id/class）：**
+
+| 钩子 | 角色 |
+| --- | --- |
+| `#tape-search-form` | 外槽；`role="search"`；`:focus-within` 只提亮本层 |
+| `#tape-search-input` | combobox 输入；`aria-autocomplete="list"`；`aria-controls="tape-suggest"`；`aria-expanded`；`aria-activedescendant` |
+| `#tape-search-submit` | 「加入」；槽内无独立框 |
+| `#tape-search-hint` | 安静提示；联网失败也可写在此或写在 suggest 区一行 |
+| `#tape-suggest` | `role="listbox"`；打开时揭开 |
+| `.tape-suggest-item` | `role="option"`；`id` 供 `aria-activedescendant` |
+| `.tape-suggest-src-watched` / `-local` / `-remote` | 来源芯片 |
+
+#### C. 给开发的一页范围（**已准许 · 2026-12-12 · 可开工**）
+
+**1. 蓝框修法（前端 CSS / 少量 DOM）**
+
+- `#tape-search-form`：保留唯一 `box-shadow` 发丝；`:focus-within` **去掉**全局 `--focus-ring` 叠层，改为发丝变亮 / fill 略升。
+- `#tape-search-input`：强制 `appearance: none`、`-webkit-appearance: none`、无 border/outline/box-shadow；必要时 `::-webkit-search-decoration` / `::-webkit-search-cancel-button` 隐藏或弱化。
+- `#tape-search-submit`：去掉独立 0.5px 发丝边与粗白框；底色/字色区分即可；`min-height`/`min-width` 热区 ≥44。
+- 验收：Safari + Chrome 聚焦时肉眼只有**一层**轮廓，无多重蓝框。
+
+**2. 联想 DOM / 空态 / 联网态（前端）**
+
+- 挂载 `#tape-suggest` + `.tape-suggest-item`；维护 `aria-expanded` / `aria-activedescendant`。
+- 空输入：关闭 listbox 或只渲染最近关注短列表；**不发**联网请求。
+- 有输入：200–300ms 防抖 → 先渲染本机（关注+本地索引）→ 异步填联网；可插「联网检索中…」占位行（非 option，或 `aria-disabled`）。
+- 失败：保留本机项；追加一行非可选诚实文案「联网检索未通：{短因}」。
+- 确认路径：点 option / 回车 / 点「加入」→ 已关注则定位；否则 `POST /v1/tape/watch`（归线规则同 §15a.5）。
+- 成功后：清空输入、收起 suggest、刷新名单；轮询重绘守焦点。
+
+**3. 后端只读检索字段（不写交易逻辑）**
+
+建议只读口（名称可微调，语义锁死）：
+
+| 字段 / 口 | 用途 |
+| --- | --- |
+| `GET …/tape/suggest?q=&limit=`（或拆 local/remote） | 返回候选数组；**先由服务端或前端拼：watched → local → remote** |
+| 每项 `symbol` | 代码（规范化大写） |
+| 每项 `sleeve_id` | `crypto_spot` / `us_equity` / `us_future` |
+| 每项 `source` | `watched` \| `local` \| `remote` |
+| 每项 `name` / `short_name` | 可选短名；没有就省略 |
+| 每项 **禁止** | `last` / `change_pct` / `sparkline` / 任何价量字段 |
+| 本机源 | 历史成员表（该线）∪ 本机已存真K线/研究档出现过的代码 |
+| 联网·币 | 币安公开交易对检索 |
+| 联网·美股 | 公开代码检索（**不依赖 TWS 已开**）；只代码+短名 |
+| 联网·期货 | 可配置白名单；当前 = 已准许主根；**根集合随产品准许名单扩展** |
+| 错误 | 联网失败时 local 仍 200；remote 区带诚实 `remote_error` 文案，不编造列表 |
+
+**不动：** 主网、停机限额、晋升数学、自动开实时订阅、全网荐股/热点榜、合成价、把成员表整表摊开、LLM 下单。
+
+**验收点**
+
+- [ ] 聚焦搜索条：一层外轮廓，无多重蓝框（含 Safari `type=search`）。
+- [ ] 「加入」无独立描边，热区 ≥44。
+- [ ] 空输入不联网；有输入防抖后本机先出、联网后补。
+- [ ] 候选行无价格/涨跌/折线；有来源芯片「已关注 / 本机 / 联网」。
+- [ ] 点「已关注」项 → 名单定位/高亮，不重复加入。
+- [ ] 点「本机/联网」项或回车/「加入」→ 归线写入关注；三线不混。
+- [ ] 断网：本机仍出；联网区诚实失败句，不编列表。
+- [ ] 美股联想在 TWS 未开时仍可出公开代码+短名。
+- [ ] 期货联想仅已准许根；真源/配置写明根集合可扩展。
+- [ ] 主网仍关；无黑话；RSI 只指相对强弱。
+
+#### D. 明确不做（联想专项）
+
+- 全网荐股 / 热点榜当联想。
+- 联想里合成价、涨跌、折线。
+- 把历史成员表整表摊开当下拉。
+- 因联想开主网或自动打开实时订阅。
+- 主会话改 `src/` 产品逻辑（本条只进真源；落地交开发）。
 
 ---
 
@@ -1358,7 +1607,9 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 脉冲小行星排 | `asteroids` 空、缺失，或只剩未回测草稿：不出现 | 只画已确认升级、卷宗在的策略包 |
 | 脉冲历史 | 无过去会话则不出现「历史」。展开后可搜标题 / 摘要 | 新对话后才会列出 |
 | 脉冲容量圆 | 缺 context：0% · 宽裕，安静细环 | 内核写入 used/budget；偏紧只加深描边 |
-| 行情热点 | 缺涨跌幅：热点未到。缺涨跌幅时不编造 | — |
+| 行情关注 | 缺名单：默认关注未到。无真K线时价格 `—`、涨跌 `—`、无折线、安静标「无真K线」——彻底禁合成假价 | 主标的仍占第一行「主」；顶部唯一搜索/加入条（单层外轮廓 + 联想 §15g）自动归线；自定义可删 |
+| 关注联想 | 空输入：不拉联网，可不展示或只露极短最近关注。联网失败：本机仍出 +「联网检索未通：…」 | 边打边出；先本机再联网；选中才加入；禁编价 |
+| 舆情沉底 | 未拉取：一行灰字（本轮未拉取 / 源未到）。不撑大空框 | `<details>` 默认折叠；不作因子 |
 | 历史成员表 | 脉冲：缺字段事实卡写「—」；加密/期货未落薄表用 §13d「还没有历史成员表」句。自转主屏无展览 | 对话问 as_of / 覆盖 / 缺口尾巴；点 `#pulse-membership` 只填问句 |
 | 数据后台整页 | `#page-datawarehouse` 四块缺字段「—」；缺口空「最近没有记下的缺口。」 | 自转 `#chrome-datawarehouse`；`?view=datawarehouse`；关页回到棋盘 |
 | 挖因子宇宙 | （废）主屏不再出现 | 卸 `#mod-mining-universe` |
@@ -1406,8 +1657,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 - 尘埃云行默认折叠：名称、资产线、一枚状态芯片（草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝）。展开后才见公式、`.dust-backtest`（已进目录才有）、`.dust-backtest-verdict`、未赢过现任的那一句、长 id。闸门没过时不放可点的「升为小行星」（§14e）。
 - 点行展开/收起。展开态只留在内存（`Set`：`expandedFactors` / `expandedFreezes`），不写 localStorage；总览轮询重绘后仍保持。展开层回测与审视层是同一渲染，不另做图。
-- 行情 `#mod-tape` 标题「行情」。`#tape-markets` 是 BTC / SPY / QQQ / MES 市场条。`#tape-watchlist` 是关注行：名称 · 迷你走势 · 最新价 · 涨跌%。`#tape-movers` 是分资产线热点；缺涨跌幅走空态，不编造。**不画**「按因子出票」，**不读** `tape.picks`。眉题「关注」。模拟实盘模块仍点开展开。**禁止**同屏再挂 `#mod-mining-universe`。
-- `watchlists` / `replay` 缺失时用 BTCUSDT、SPY/QQQ、MES 占位，并标 **默认关注**，不是假券商数据。
+- 行情 `#mod-tape` 标题「行情」。（**已准许 · 2026-12-12 修订 §15 / §15g**）顶部唯一轻玻璃发丝搜索/加入条 `#tape-search-form`（**单层外轮廓**；边打边出联想先本机再联网；选中才加入 + 自动归线；删掉三线独立 `.tape-add` 白输入框）；下方只留 `#tape-watchlist`：名称（+「主」/「已存真K线」/「无真K线」）· 迷你走势 · 最新价 · 涨跌% ·（自定义）移除。彻底禁止展示合成假价与假折线；无真K线时显示 `—` / `—` / 无折线 /「无真K线」。**无** `#tape-markets`、**无** `#tape-movers`。舆情 `#tape-sentiment` 沉底 `<details>` 默认折叠。**不画**「按因子出票」，**不读** `tape.picks`。眉题「关注」；`quote_stream.running` 时旁写只读「实时订阅中」。模拟实盘模块仍点开展开。**禁止**同屏再挂 `#mod-mining-universe`。
+- `watchlists` / `replay` 缺失时用 BTCUSDT、SPY/QQQ、MES 占位，并标 **默认关注**，不是假券商数据。主标的仍在各线第一行。
 - **冻住之后的买卖按标的组：** 见上文「按标的分组」。`button.book-group-head.book-group-toggle` 只靠点击；可见 `.book-group-chevron`；组头带 `.book-group-pnl`。禁止 hover 展开 / mouseleave 收起。首次进入默认收起；同一审视层 / 沙箱面板会话内用内存 `Set`（键建议 `freeze_id|symbol`）记住点开过的组，总览重绘后不得抹成收起。
 - 命中区 ≥ 44px。顶栏不得挡住第一列标题或第一行。
 
@@ -1418,7 +1669,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | | ≥901px | ≤900px |
 | --- | --- | --- |
 | 脉冲 | 整视口代理；空态居中；有消息后线程滚、输入停靠 | 同结构；composer 全宽；触控 ≥ 44px |
-| 自转 | 顶栏玻璃 + 板块：因子\|资产 / 三资产线 / 模拟实盘\|小 Pulse | 单列堆叠；小 Pulse 粘底 |
+| 自转 | 顶栏玻璃 + 板块：小行星通栏 → 尘埃云通栏 → 个人资产∥行情 → 模拟实盘∥小 Pulse（§15c） | 单列堆叠；小 Pulse 粘底 |
 | 资产线 | 三列并排，互不共用数字 | 纵向堆叠 crypto → equity → future |
 | 模式控件 | 顶栏一行胶囊，两项都看得见 | 仍一行，不把品牌挤到第二行 |
 | 币种 | 顶栏币种微点 → 轻玻璃浮层内 $ ↔ ¥，命中 ≥44px | 同左；触控靠 click/press |
@@ -1517,7 +1768,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 续写·失败 | {资产线} 续写失败{：人话}。缺口已记下，没有编价格，没有假装续上。 |
 | 研究档案事实卡 kicker | 研究档案（可选；合格/缺盘/不合格一句） |
 | 续写事实卡 kicker | 续写（可选；续上/失败/通道不可用一句） |
-| 市场模块 | 行情（市场条 · 关注 · 热点；三条资产线分列）。眉题「关注」。**禁止**「选股宇宙」「按因子出票」「关注 · 出票」 |
+| 市场模块 | 行情（关注名单 · 主标的置顶「主」· 舆情沉底折叠；三条资产线分列）。眉题「关注」；订阅中旁写「实时订阅中」。**禁止**「选股宇宙」「按因子出票」「关注 · 出票」、市场假按钮条、热点块、「日K·昨收」 |
 | 历史成员表（工具用语） | 历史成员表 · 按研究时点点名 · 不能加入关注、不能出票、不能拿来比谁赢 |
 | 成员表入口 | 成员表（`#pulse-membership`；可选；只读问） |
 | 成员表说明 | 只读问覆盖 / as_of 人数 / 缺口尾巴，不会开主网，不会拉全量，不会改停机和限额 |
@@ -1570,6 +1821,10 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 实时行情 | 未订「实时行情」；已订「已订阅」 |
 | 实时行情忙碌 | 订阅中… / 断开中… |
 | 实时行情说明 | 只订关注名单，写入短缓存，不会改研究档案，不会打开主网 |
+| 自转行情订阅只读 | 实时订阅中（眉题旁；仅 `quote_stream.running`；不是开关） |
+| 关注主标的 | 主（安静标记；各资产线第一行） |
+| 舆情 summary | 舆情笔记（不作因子）· {摘要或灰字空态} |
+| 移除关注 | aria「从关注移除 {symbol}」（仅 custom） |
 | 准许 / 取消 | 准许开工 / 取消 |
 | 冻结核 | 永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。 |
 | 主网成交勾选 | 主网成交 · 不会被外环自己打开（保持未勾选） |
@@ -1583,9 +1838,9 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 缺口 | 缺口会写明缺什么，不编造舆情或真金。 |
 | 阶段简报 | 阶段简报 · 是否达成（模拟收益 / 对照现在最好的 / 说明书去留）· 缺口 |
 | 自转外环行 | 递归自我改进 · 尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看 |
-| 资产模块 | 个人资产纵览 |
-| 分账合计 | 分账合计 · 仅展示，不是交易数字 |
-| 状态芯片·小行星 / 模拟实盘 | 模拟实盘 / 拒绝。尘埃云不用「候选」占坑 |
+| 资产点（§16） | 顶栏 `#chrome-assets-dot`（废主屏「个人资产纵览」大模块） |
+| 分账合计 | 分账合计 · 仅展示，不是交易数字（仅资产浮层脚注） |
+| 状态芯片·小行星 | 已钉住（**卡面右上钉图标**，禁「已 pin」字芯片）/ 没赢过 / 模拟实测中 / 已收起 / 尚未冻住买卖 / 拒绝。尘埃云不用「候选」占坑 |
 | 状态芯片·尘埃云 | 草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝 |
 | 账本模式 | paper/sim → 模拟实盘；testnet → 模拟实盘（测试网作次要） |
 | RSI 脚注 | 本页 RSI 仅指相对强弱指标。 |
@@ -1593,7 +1848,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 待分资产线 | 晋升行缺少资产线，不能并入任一列。 |
 | 默认关注 | 默认关注（占位，不是券商数据） |
 | 草案 | 草案 |
-| 审视动作 | 钉到脉冲 · 保存 |
+| 审视动作 | 钉住 / 已钉住 · 保存（废「钉到脉冲」） |
 | 挖掘空态 | 还没有挖掘记录。对照现在最好的那一匹走脉冲唤醒或说「开始研究」，赢了才会写到这里。 |
 | 确认成功（多张） | 已确认：{名…}。可以进回测（或对照晋升）。本轮回测名额还剩 {k} 张。未确认还挂 {m} 张。 |
 | 确认成功（单张） | 已确认「{名}」。可以进回测。未确认还挂 {m} 张。 |
@@ -1613,7 +1868,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 确认事实卡 kicker | 确认（可选；已确认 n · 未确认还挂 m · 本轮回测名额剩 k） |
 | 上限报备事实卡 kicker | 组建上限（可选；旧→新 · 待准许） |
 
-禁止用户可见文案：过门、真宇宙、风控、gauntlet、把递归自我改进写成 RSI、sleeve（中文里写资产线）、开启主网、稳赚、挖因子宇宙、选股宇宙、trial_run / research_mining_trial_run 路径、还不会进回测、按因子出票、关注 · 出票、导入并开赛、一键开赛。
+禁止用户可见文案：过门、真宇宙、风控、gauntlet、把递归自我改进写成 RSI、sleeve（中文里写资产线）、开启主网、稳赚、挖因子宇宙、选股宇宙、trial_run / research_mining_trial_run 路径、还不会进回测、按因子出票、关注 · 出票、导入并开赛、一键开赛、策略包「关注」档（行情盯盘「关注」名单不废）、钉到脉冲（改钉住）、状态展示层「pin / 已 pin」英文字母芯片（已钉住用图标 + 读屏「已钉住」）。
 
 ---
 
@@ -1725,9 +1980,13 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `overview.dust.rows[].can_promote` | 仅当已在目录、会算、摘要已齐，且回测说得清或赛季结论说得清。人确认仍另一步 |
 | `overview.dust.season_brief` | `{sleeve, incumbent_label, line}` → `#dust-season-brief`。缺则空简报句。尘埃云不据此发 `run_family_season` |
 | `overview.tape.picks` | **展示层停止读取。** 不画「按因子出票」。字段可仍在接口里，界面当没有 |
+| `overview.tape.markets` / `overview.tape.movers` | **展示层停止读取（§15）。** 删 `#tape-markets` / `#tape-movers`。字段可仍在接口 |
 | `evaluations[].metrics.baseline_equity_curve` | 回测 RSI(14) 对照。缺则只画这颗 |
 | `last_backtest.metrics` | 审视层回测报告。钩子与字段见下 |
-| `watchlists[].symbols[].change_pct` / `.spark` | 行情行涨跌%与迷你走势。缺则「—」/空 spark，不编造 |
+| `watchlists[].symbols[].change_pct` / `.spark` / `.primary` / `.custom` / `.timeframe` / `.tape` / `.last_bar_at` | 行情行：涨跌%与迷你走势；主标的置顶「主」；`custom: true` 才可删；分组头绑周期/盘源/`last_bar_at`。缺涨跌/spark「—」/空；缺 `last_bar_at` 写「—」，**不编时间**（待主会话补字段） |
+| `DELETE /v1/tape/watch/{sleeve_id}/{symbol}` | 自定义关注行尾移除。种子不可删。已有读口 |
+| `GET /v1/tape/suggest?q=&limit=`（名称可微调） | **§15g 已准许 · 2026-12-12。** 只读联想：返回 `{symbol, sleeve_id, source: watched\|local\|remote, name?}`；禁价量字段。本机优先，联网异步可补；美股公开检索不依赖 TWS；期货根白名单可配置（随准许名单扩展）。失败时本机仍可出，带诚实 `remote_error` |
+| `overview.quote_stream.running` | 自转行情眉题旁只读「实时订阅中」。不是开关 |
 | `membership_as_of` / `tape_coverage` / `gaps_tail`（经 `datawarehouse`） | 脉冲 §13 只读问。返回 as_of、人数、覆盖、缺口尾巴摘要。界面不画全量表。缺字段「—」。**禁止** UI 触发全量回补 / live_pull |
 | `overview.membership`（可选展示） | `{sleeve_id, as_of, member_n, covered_n?, gaps_tail_n?}` → `#fact-membership`。缺则只靠工具回复，不编造九千 |
 | `overview.sandbox` | `{first, second, freezes[], pending_n, freeze_n, second_sample_n, auto_follow}`。自转 `#paper-body` 已接。脉冲总览口述见 §11。缺对象则退回旧摘要/旧空态，不编造两个沙箱的数字 |
@@ -1790,7 +2049,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `monthly_net[]` | `{year, month, net_return}` |
 | 走步包 JSON | 把当前填好的 `last_backtest`（含上列字段）序列化下载。不要新开主网接口 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`（可选只读问）、`#chrome-datawarehouse`、`#page-datawarehouse`、`#datawarehouse-close`、`#dw-membership`、`#dw-coverage`、`#dw-gaps`、`#dw-side`、`#fact-membership` / `.fact-card[data-kind="membership"]`、`#membership-as-of`、`#membership-n`、`#membership-coverage`、`#membership-gaps`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`.dust-backtest`、`.dust-backtest-run`、`.dust-backtest-verdict`、`#dust-season-brief`、`#dust-goto-pulse-season`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#mod-tape`、`#tape-watchlist`、`#tape-markets`、`#tape-movers`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`（可选只读问）、`#chrome-datawarehouse`、`#page-datawarehouse`、`#datawarehouse-close`、`#dw-membership`、`#dw-coverage`、`#dw-gaps`、`#dw-side`、`#fact-membership` / `.fact-card[data-kind="membership"]`、`#membership-as-of`、`#membership-n`、`#membership-coverage`、`#membership-gaps`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`.dust-backtest`、`.dust-backtest-run`、`.dust-backtest-verdict`、`#dust-season-brief`、`#dust-goto-pulse-season`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#mod-tape`、`#tape-search-form`、`#tape-search-input`、`#tape-search-submit`、`#tape-search-hint`、`#tape-suggest`、`.tape-suggest-item`、`.tape-suggest-src-watched`、`.tape-suggest-src-local`、`.tape-suggest-src-remote`、`#tape-watchlist`、`#tape-sentiment`（底部 `<details>`）、`.tape-remove`、`.tape-primary`、`.tape-row.is-unavailable`、`.tape-unavailable-tag`、`.tape-stale-tag`、`.mod-paper`、`#paper-body`、`.paper-summary`、`.paper-detail`、`.sandbox-block`。**不要**再画 `#tape-markets` / `#tape-movers` / `.tape-add` / `#tape-add-*`。不要画 `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
 **递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 
@@ -1845,3 +2104,207 @@ CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking
 | `#pulse-replay-days` / `.pulse-replay-day` | 冻结次日…今天；nowrap 标签，行可 wrap | `data-action="replay-day"` + `data-start-ts` → `pulsar:replay-start` `{replay_from:"custom", start_ts}` |
 | `#pulse-replay-date` | 原生 `type=date`；min=冻结日次日 max=今天 | 改值同 custom 事件 |
 | `#pulse-replay-hint` | 固定「蒙眼重放到现在」 | 装饰说明，不是第二进度条 |
+
+---
+
+### 16. 小行星三线板块 · pin 可见性 · 模拟实测并进 · 资产点（**已准许 · 2026-12-13**）
+
+> **状态：已准许 · 2026-12-13。** 人已说「行 开发吧」——可交开发落地。主网关着。LLM 不下单。界面 RSI 只指相对强弱；外环写「递归自我改进」。说人话，禁「过门 / 真宇宙 / 风控」。
+>
+> 升格闸门（§14）不变。本节省锁：人控只留钉住（字段 `pin`/`pinned`；**已钉住→卡面右上钉图标无底色**）、棋盘三大板块、三线商标形 SVG（美股=折带 N · 期货=折角单据）、模拟实测挂星上、个人资产收进顶栏状态点、`.board` 网格后果。
+
+#### 16A. pin 唯一可见性
+
+| 项 | 口径 |
+| --- | --- |
+| 人控档位 | **只留钉住**（协议字段仍叫 `pin` / `pinned`）。取消小行星上的「关注」档（行情 `#tape-watchlist` 的「关注」名单**不废**，那是盯盘名单，不是策略包可见性） |
+| 字段 | 对内统一 `pin` / `pinned`（布尔；可复用现有 `pinned`）。**协议键名不变**，只改人对着看的层 |
+| 动作按钮（审视层 `#asteroid-pin`） | 未钉「钉住」；已钉 `aria-pressed=true`，可见文案「取消钉住」（或保持「钉住」+ pressed）。**允许**中文动作词 |
+| 已钉住（状态） | **始终**在对应资产线板块露出——含还没赢过现在最好的、已拒绝但仍要调的 |
+| 未钉住 + 系统判定没赢过 / 退役 | 落入该板块「已收起」；人可展开找回再钉住 |
+| 脉冲问候排 | 默认**只露已钉住**且已升格的星。对准（`aria-pressed`）仍是另一套：取消对准 ≠ 取消钉住 |
+| **边界1** | 未从尘埃云确认升格的草稿，**不能**靠钉住出现在小行星板块或脉冲问候排。钉住只作用于已升格策略包 |
+
+**已钉住 · 显示规则（已准许 · 2026-12-13）**
+
+| 层 | 规则 |
+| --- | --- |
+| 位置 | **统一卡面右上角**（脉冲问候排与自转星带同款卡）。inset 约原 sleeve 角标区（`--asteroid-badge` 位，约 inset **8px**）。例：MACD 12/26 卡上，钉就在原先热点「3」那一角（右上） |
+| 冲突层级 | **已钉住 → 右上只放钉图标**；资产线 SVG 角标**让位**到板块头标题旁（必有），卡面可选左下/状态行旁作次要身份——**卡面右上禁止叠两个标**。未钉住：卡面右上**可空**；资产线靠板块头识别（卡面仍禁写市场词）。脉冲问候排无板块头时，未钉卡面右上仍可空，或仅在 `aria-label` 带资产线名 |
+| 图标规格 | 钉 / 图钉 glyph（SVG path 或同形，**禁 emoji**）；**12–14px**；色用溪水（`--creek-500`）或 ink（`--abyss` / 主字色）；**不要底色、不要 creek-soft 圆底/药丸底**——只留字形本身。装饰 `aria-hidden`；若可点，热区 ≥44px |
+| 禁文案 | **禁止**可见「pin」「已 pin」「PIN」芯片 |
+| 读屏 | `aria-label` / `title` 写中文 **「已钉住」**（未钉不画图标） |
+| 动作层 | 审视层 `#asteroid-pin` 仍可写「钉住」「取消钉住」；废旧「钉到脉冲」 |
+| 协议 | 字段名 `pinned` / `pin` **不变** |
+
+**诚实状态（卡面或状态行必有可读线索，不只靠颜色）**
+
+至少能表达（可组合，缺则不装有）：
+
+| 状态展示 | 含义 |
+| --- | --- |
+| 已钉住（右上钉图标） | `pinned === true`；**卡面右上钉字形、无底色**；不用「已 pin」文字芯片 |
+| 没赢过 | 对照现任最好的，尚未赢过（可钉住，不可因此自动冻住买卖） |
+| 模拟实测中 | 已冻住买卖、第二沙箱在跟 |
+| 已收起 | 未钉住且落入收起区（展开区外的摘要也可用） |
+| 尚未冻住买卖 | 上了棋盘但还没冻住做买卖实测 |
+
+真正切换钉住在审视层 `#asteroid-pin`。
+
+#### 16B. 模拟实盘整块并进小行星
+
+| 废 | 换成 |
+| --- | --- |
+| 自转独立大模块「模拟实盘与复盘自进化」`#mod-paper` / `.mod-paper` / `#paper-body` | 内容拆到 **资产线板块头** + **该星审视层复盘**（§4 / §9 仓表规则仍有效） |
+| 半屏「第一沙箱」说明 | **脚注级**一句：第一沙箱只拉真 K 线，不下单 |
+
+- 冻住、第二沙箱买卖、按标的流水：挂在**所属资产线 + 该颗星**。
+- 卡面可有一句冻住后摘要（如「冻住后净盈亏 +…」或「模拟实测中」）；**没冻住不假装有仓**。
+- 两个沙箱口径、`.book-stack`、按标的组展开规则：仍遵 §4 / §9；只改宿主，不改账本数学、不开主网。
+
+#### 16C. 小行星按三条资产线三大板块
+
+```text
+小行星 #mod-asteroids
+├ BTC 现货 #asteroid-sleeve-crypto_spot
+│     板块头 #asteroid-sleeve-head-crypto_spot
+│       （商标形 SVG 16–18px + 资产线中文 + 本线真实通道状态 + 本线模拟账摘要）
+│     本线星带 #asteroid-belt-crypto_spot（钉住优先；已钉住始终在）
+│     本线已收起 #asteroid-collapsed-crypto_spot（可折；默认收起）
+├ 美股 #asteroid-sleeve-us_equity · 同上
+└ 美股期货 #asteroid-sleeve-us_future · 同上
+```
+
+- 三线分列，**不混仓、不混因子、不合成总收益交易数字**。
+- 板块头通道状态用本线真实盘源话（真K线 / TWS / 已存真K线 / 无真K线），与行情诚实口径对齐（D036）。
+- 本线模拟账摘要：只写本线；缺则「—」或「尚未冻住买卖」；禁止三线加总成可交易数字。可选脚注「分账合计 · 仅展示」只出现在顶栏资产浮层（§16D），不进板块头交易栏。
+
+**三线商标形角标（已准许 · 2026-12-13）**
+
+**主挂载：板块头标题旁**（16–18px）。卡面与右上钉图标的冲突规则见 §16A：**已钉住时卡面右上只放钉，不叠资产线标**；未钉住时卡面右上可空（靠板块头识别）。若未钉且仍要在卡上给次要身份，可放**左下/状态行旁**小号同形 SVG——**永不与右上钉叠放**。一律 **产品内嵌 inline SVG**：**禁外链**、**禁 CDN**、**禁字体图标包**、**禁 emoji**。卡面硬规则保留：**卡面不写市场词**（「BTC 现货 / 美股 / 美股期货」只出现在板块头标题与 `aria-label`）。
+
+| `sleeve_id` | 中文 | 形（SVG 要点） | 色 | 尺寸 |
+| --- | --- | --- | --- | --- |
+| `crypto_spot` | BTC 现货 | **比特币商业标识**：正圆橙底 + 白 ₿。定稿 `viewBox="0 0 64 64"`，见 `marks/crypto-spot-bitcoin.svg` | 橙圆 `#F7931A` | 板块头显示 **18–20px**（viewBox 仍 64）；卡面次要 ≤≈22px |
+| `us_equity` | 美股 | **纳斯达克青色连续折带 N**：一条 path（左斜竖→中折叠桥→右斜竖）；对照 `nasdaq-ribbon-n.png`。定稿 `marks/us-equity-nasdaq-n.svg`。**废**三根互不相连平行 stroke、~16 viewBox 糊图、wordmark、烛台 | `#00A3C4`；透明底 | 同上 |
+| `us_future` | 美股期货 | **折角纸 + 铅笔 + 叠金币**；`$` 必须 path（禁 `<text>`）。定稿 `marks/us-future-contract.svg`。**废**远期箭头、PNG 当角标 | 纸/金/红头等见 visual.md | 同上 |
+
+实现备忘：
+
+- **完整 markup + 渲染硬规则在 `docs/design/visual.md`「三线商标形 SVG」**——开发替换 `sleeveBadgeSvg()` 时整段照抄；`overflow="visible"`；禁把 PNG 当角标。
+- 角标装饰 `aria-hidden="true"`；市场名进按钮 / 板块头 `aria-label`。
+- 参考图仅对照：`marks/nasdaq-ribbon-n.png` · `us-future-contract-flat.png`（勿运行时外链）。
+- 废：纯色圆点当唯一角标、卡面写市场词、外链 logo、NASDAQ 蓝底白字 wordmark、美股烛台/上升柱、期货远期箭头、卡面右上钉+资产线双标叠放、`viewBox`≈16 的粗 SVG。
+- BTC 橙、Nasdaq Cyan `#00A3C4`、期货插画金/纸色是**商标/插画色例外**；不改列身份 `--sleeve-*` 其它用途。
+
+#### 16D. 个人资产总览 → 顶栏状态点
+
+| 废 | 换成 |
+| --- | --- |
+| 主屏「个人资产纵览」大模块（`.mod-assets` / `#mod-assets` 等） | 右上 **6px 状态点** `#chrome-assets-dot` + 轻玻璃浮层（方案甲 #6 / #10） |
+
+浮层内容（只读）：
+
+- 三线各一行：真实通道极简 · 模拟账极简（标签**分开**写「真实」「模拟」，勿混成一句）。
+- 点某一行 → 滚到 / 聚焦小行星对应板块（`#asteroid-sleeve-{sleeve}`）；不改模式记忆以外的东西。
+- **边界2：** 只读。不能开主网、不能下单、不能改停机和限额。浮层互斥规则同其它状态点。
+
+#### 16E. 棋盘后果（更新 grid）
+
+宽屏（≥901px）：
+
+```text
+"asteroids asteroids"
+"factors  factors"
+"tape     pulse"
+```
+
+窄屏（≤900px）单列：
+
+```text
+"asteroids"
+"factors"
+"tape"
+"pulse"
+```
+
+| 退出 `.board` | 说明 |
+| --- | --- |
+| `.mod-assets` / 个人资产纵览 | 改顶栏 `#chrome-assets-dot` |
+| `#mod-paper` / `.mod-paper` | 并进小行星板块头 + 审视层 |
+| `grid-area: assets` / `paper` | CSS 删除，勿留空槽 |
+
+尘埃云仍通栏。行情 ∥ 小 Pulse 并排。方案甲轻玻璃不变。必须可整页滚动。
+
+#### 16F. 与尘埃云漏斗对齐
+
+- 升格闸门不变（§14）：回测 / 赛季结论 → **人确认**才上棋盘。
+- 「没赢过」→ 决定能否**冻住做买卖实测**；**不单独**决定能否被钉住看见。
+- 钉住不能把尘埃云草稿抬上小行星板块（边界1）。
+- 上棋盘 ≠ 自动冻住买卖；上棋盘 ≠ 自动钉住（人控钉住；产品可给种子默认 `pinned`，须在实现时写明，不得 silently 钉一切）。
+
+#### 16G. DOM 钩子草案
+
+| 钩子 | 作用 | 本轮 |
+| --- | --- | --- |
+| `#mod-asteroids` / `.mod-asteroids` | 小行星通栏壳 | 保留；内部改三板块 |
+| `#asteroid-sleeve-crypto_spot` / `us_equity` / `us_future` | 三线板块容器 | **新增** |
+| `#asteroid-sleeve-head-{sleeve}` | 板块头：通道 + 模拟摘要 | **新增** |
+| `#asteroid-belt-{sleeve}` | 本线可见星网格 | **新增**（或改现有 `.asteroid-belt` 为三份） |
+| `#asteroid-collapsed-{sleeve}` | 本线已收起 `<details>` | **新增** |
+| `#asteroid-collapsed-toggle-{sleeve}` | 「已收起（n）」展开钮 | **新增** |
+| `.asteroid-card[data-pinned]` | 卡面 pin 态 | **新增属性** |
+| `#asteroid-pin` | 审视层钉住切换 | **新增/改名**（替「钉到脉冲」文案） |
+| `#asteroid-save` | 保存 | 保留 |
+| `#chrome-assets-dot` | 顶栏 6px 资产点 | **新增** |
+| `#chrome-assets-pop` | 资产轻玻璃浮层 | **新增** |
+| `#chrome-assets-row-{sleeve}` | 浮层内某线行（可点跳板块） | **新增** |
+| `#mod-paper` / `.mod-paper` / `#paper-body` | 旧模拟实盘大模块 | **废 · 删 DOM 与 grid-area** |
+| `.mod-assets` / `#mod-assets` | 旧个人资产大模块 | **废 · 删 DOM 与 grid-area** |
+
+脉冲侧：问候排过滤器 `asteroids.filter(a => a.pinned)`；无已钉住不画排。
+
+#### 16H. 废旧文案 / 旧模块
+
+| 废 | 说明 |
+| --- | --- |
+| 小行星「关注」档 / 「加关注」「已关注」作策略可见性 | 人控只留钉住（字段 `pin`/`pinned`）；行情关注名单文案不废 |
+| 「钉到脉冲」底栏文案 | 改为「钉住」/「取消钉住」（动作层）；状态展示改钉图标，禁「已 pin」 |
+| 卡面/状态行可见「pin」「已 pin」英文字母芯片 | 改**卡面右上**钉图标 12–14px、无底色 + `aria-label`「已钉住」 |
+| 角标只用抽象色点、wordmark、烛台/上升柱、远期箭头、或卡面写「美股」 | 改三线内嵌 SVG（BTC ₿ / **折带 N `#00A3C4`** / **折角单据+币**）；卡面仍不写市场词 |
+| `#mod-paper`「模拟实盘与复盘自进化」整块 | 并进小行星 |
+| 「个人资产纵览」主屏大模块 | 改顶栏资产点 |
+| 棋盘 `assets ∥ tape` · `paper ∥ pulse` | 改 `tape ∥ pulse`；小行星/尘埃通栏 |
+| 把「没赢过」当成不能钉住 | 错；没赢过仍可钉住，只是不能冻住买卖 |
+| 用钉住抬尘埃云草稿 | 禁止（边界1） |
+| 资产浮层开主网 / 下单 | 禁止（边界2） |
+| 三线合成总收益当交易数字 | 禁止 |
+| 外链 / CDN / emoji / 字体图标包当资产线角标 | 禁止；一律产品内嵌 SVG |
+
+#### 16I. 给开发的一页范围（**已准许 · 2026-12-13 · 可开工**）
+
+> 人已说「行 开发吧」。下列可交开发子代理落地；主网仍关。
+
+**落地清单**
+
+1. `.board` grid：删 `assets`/`paper`；锁 §16E。
+2. `#mod-asteroids` 拆三板块 + 板块头（含 16–18px 商标形 SVG：折带 N / 折角单据）+ 已收起；钉住过滤；诚实状态（已钉住→卡面右上钉图标无底色）。
+3. 卡面右上：已钉住只放钉图标；资产线 SVG 主在板块头；审视层 `#asteroid-pin`；复盘继续挂冻住/第二沙箱；删 `#mod-paper`。
+4. 顶栏 `#chrome-assets-dot` + 浮层；删个人资产大模块。
+5. 脉冲问候排只画 `pinned`；边界1 前端硬过滤未升格；状态层禁「已 pin」字芯片。
+6. 相关测试：三线不混、钉住/收起、无 `#mod-paper`、资产点只读、角标无外链。
+
+**不动**
+
+- 主网、停机和限额、晋升数学、尘埃云升格闸门（§14）。
+- 行情「关注」名单与 `#tape-search-form`（§15 / §15g）。
+- 界面 RSI = 相对强弱；外环全称「递归自我改进」。
+- 协议字段名 `pin` / `pinned`。
+
+**验收（开工后）**
+
+- 已钉住的没赢过星仍在板块可见；未钉住退役星在「已收起」；卡面无「已 pin」英文字芯片。
+- 三线角标为内嵌 SVG（BTC 橙圆₿ / **青色折带 N** / **折角单据+币**），主挂板块头；已钉住卡面右上只钉、不叠标；卡面不写市场词。
+- 尘埃云草稿钉住了也不进 `#mod-asteroids`。
+- 无 `#mod-paper`、无个人资产大模块；资产点浮层不能开主网。
+- 宽屏：小行星通栏 → 尘埃云通栏 → 行情∥小 Pulse。

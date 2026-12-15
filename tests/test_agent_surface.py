@@ -7,10 +7,11 @@ from pulsar.api.app import create_app
 from pulsar.backtest.engine import extract_trades, run_signal
 from pulsar.backtest.planet import evaluate_planet, mix_signal
 from pulsar.markets.synthetic import generate_bars
+from pulsar.markets.tapes import TapeStore
 from pulsar.research.planet import combine_raw
-from pulsar.runtime import build_runtime
+from pulsar.runtime import _quote_from_bars, build_runtime
 from pulsar.config import Settings
-from pulsar.sleeves import MARKETS_STRIP, watchlist_for
+from pulsar.sleeves import SLEEVES, watchlist_for
 
 
 def _runtime(tmp_path: Path, **extra):
@@ -170,6 +171,11 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert 'id="sec-mining"' in home.text
     assert 'id="asteroid-save"' in home.text
     assert 'id="asteroid-pin"' in home.text
+    assert "钉到脉冲" not in home.text
+    assert 'id="mod-asteroids"' in home.text
+    assert 'id="chrome-assets-dot"' in home.text
+    assert 'id="mod-paper"' not in home.text
+    assert 'id="assets-body"' not in home.text
     assert 'id="asteroid-backtest"' in home.text
     assert 'id="asteroid-mine"' not in home.text
     assert "针对挖掘" not in home.text
@@ -245,39 +251,148 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert "没有记模拟成交" in chat_bt.json()["reply"]
 
 
-def test_tape_board_has_markets_movers_and_custom_watch(tmp_path: Path):
+def test_tape_board_watchlist_custom_remove_and_last_bar_at(tmp_path: Path):
     rt = _runtime(tmp_path)
+    client = TestClient(create_app(rt))
+    tape_resp = client.get("/v1/tape")
+    assert tape_resp.status_code == 200
+    http_tape = tape_resp.json()
+    assert "markets" not in http_tape
+    assert "movers" not in http_tape
+    assert "picks" not in http_tape
+    assert http_tape["watchlist"]
+    assert all(
+        row["tape"] == "unavailable" and row["last"] is None and row["stale"] is False
+        for row in http_tape["watchlist"]
+    )
+    for sleeve in SLEEVES:
+        market = rt.markets.get(sleeve.market_id)
+        assert market is not None
+        assert market.book._last == {}
+
     ov = rt.overview()
     tape = ov["tape"]
-    symbols = {row["symbol"] for row in tape["markets"]}
-    assert {"BTCUSDT", "SPY", "QQQ", "MES"} <= symbols
-    assert all("change_pct" in row for row in tape["watchlist"])
-    assert all("sparkline" in row for row in tape["watchlist"])
+    assert "markets" not in tape
+    assert "movers" not in tape
+    assert "picks" not in tape
+    assert tape["watchlist"]
+    for row in tape["watchlist"]:
+        assert row["tape"] == "unavailable"
+        assert row["last"] is None
+        assert row["prev"] is None
+        assert row["change_pct"] is None
+        assert row["rsi14"] is None
+        assert row["sparkline"] == []
+        assert row["last_bar_at"] is None
+        assert row["stale"] is False
+    for group in ov["watchlists"]:
+        assert all(item["tape"] == "unavailable" and item["last"] is None for item in group["symbols"])
+    # 离线 screen_quotes 不会把合成缓存污染到行情看盘
+    rt.screen_quotes(force=True)
+    after_screen = rt.tape_board(force=True)
+    assert all(row["tape"] == "unavailable" and row["last"] is None for row in after_screen["watchlist"])
+
     crypto = watchlist_for("crypto_spot")
     assert "BNBUSDT" in crypto
-    assert MARKETS_STRIP[0] == ("crypto_spot", "BTCUSDT")
-    added = rt.add_watch("us_equity", "amd")
-    assert added["ok"] is True
+    known = generate_bars("SPY", n=80, timeframe="1d")
+    quoted = _quote_from_bars("SPY", known, "ibkr", primary=True, timeframe="1d")
+    assert quoted["last_bar_at"] == known[-1].ts.isoformat()
+    assert _quote_from_bars("SPY", [], "ibkr", primary=True, timeframe="1d")["last_bar_at"] is None
+
+    # 写入本机已存真 K 线后，离线行情能读出真实价格并诚实标注过时
+    spy_bars = generate_bars("SPY", n=80, timeframe="1d")
+    btc_bars = generate_bars("BTCUSDT", n=80, timeframe="1h")
+    TapeStore(tmp_path, "ibkr_equity").save("SPY", "1d", spy_bars, "ibkr")
+    TapeStore(tmp_path, "binance_spot").save("BTCUSDT", "1h", btc_bars, "binance_public")
+    rt._watch_at = 0.0
+    stored_resp = client.get("/v1/tape")
+    assert stored_resp.status_code == 200
+    stored_board = stored_resp.json()
+    assert "markets" not in stored_board
+    assert "movers" not in stored_board
+    assert "picks" not in stored_board
+    spy = next(row for row in stored_board["watchlist"] if row["symbol"] == "SPY")
+    btc = next(row for row in stored_board["watchlist"] if row["symbol"] == "BTCUSDT")
+    aapl = next(row for row in stored_board["watchlist"] if row["symbol"] == "AAPL")
+    assert spy["tape"] == "ibkr_stored"
+    assert spy["stale"] is True
+    assert spy["last"] == spy_bars[-1].close
+    assert spy["change_pct"] is not None
+    assert spy["sparkline"]
+    assert spy["last_bar_at"] == spy_bars[-1].ts.isoformat()
+    assert spy["custom"] is False
+    assert btc["tape"] == "binance_stored"
+    assert btc["stale"] is True
+    assert btc["last"] == btc_bars[-1].close
+    assert btc["last_bar_at"] == btc_bars[-1].ts.isoformat()
+    assert aapl["tape"] == "unavailable"
+    assert aapl["last"] is None
+    assert aapl["change_pct"] is None
+    assert aapl["sparkline"] == []
+    assert aapl["last_bar_at"] is None
+
+    # POST /v1/tape/watch 不传 sleeve_id 自动归线 + 去重 + 非法代码 + 显式跨线
+    eth_dup = rt.add_watch(None, "ETHUSDT")
+    assert eth_dup["ok"] is False
+    assert eth_dup["reason"] == "already_watched"
+    assert eth_dup["sleeve_id"] == "crypto_spot"
+    eth_http = client.post("/v1/tape/watch", json={"symbol": "ETHUSDT"})
+    assert eth_http.status_code == 400
+    assert eth_http.json()["detail"] == "already_watched"
+
+    xrp_http = client.post("/v1/tape/watch", json={"symbol": "xrpusdt"})
+    assert xrp_http.status_code == 200
+    assert xrp_http.json()["sleeve_id"] == "crypto_spot"
+    assert xrp_http.json()["symbol"] == "XRPUSDT"
+    xrp_dup = client.post("/v1/tape/watch", json={"symbol": "XRPUSDT"})
+    assert xrp_dup.status_code == 400
+    assert xrp_dup.json()["detail"] == "already_watched"
+
+    amd_http = client.post("/v1/tape/watch", json={"symbol": "amd"})
+    assert amd_http.status_code == 200
+    assert amd_http.json()["sleeve_id"] == "us_equity"
+    amd = next(row for row in amd_http.json()["tape"]["watchlist"] if row["symbol"] == "AMD")
+    assert amd["custom"] is True
+    assert amd["tape"] == "unavailable"
+    assert amd["last"] is None
+    amd_dup = client.post("/v1/tape/watch", json={"symbol": "AMD"})
+    assert amd_dup.status_code == 400
+    assert amd_dup.json()["detail"] == "already_watched"
+
+    mnq_http = client.post("/v1/tape/watch", json={"symbol": "MNQ"})
+    assert mnq_http.status_code == 200
+    assert mnq_http.json()["sleeve_id"] == "us_future"
+    mnq_dup = client.post("/v1/tape/watch", json={"symbol": "MNQ"})
+    assert mnq_dup.status_code == 400
+    assert mnq_dup.json()["detail"] == "already_watched"
+
+    bad_http = client.post("/v1/tape/watch", json={"symbol": "12345!"})
+    assert bad_http.status_code == 400
+    assert bad_http.json()["detail"] == "unknown_symbol"
+
     cross = rt.add_watch("crypto_spot", "RKLB")
     assert cross["ok"] is False
     assert cross["reason"] == "cross_sleeve"
     assert cross["belongs_to"] == "us_equity"
+    cross_http = client.post("/v1/tape/watch", json={"sleeve_id": "crypto_spot", "symbol": "RKLB"})
+    assert cross_http.status_code == 400
+    assert cross_http.json()["detail"] == "cross_sleeve"
+
     equity_rklb = rt.add_watch("us_equity", "RKLB")
     assert equity_rklb["ok"] is True
     crypto_names = {row["symbol"] for row in equity_rklb["tape"]["watchlist"] if row["sleeve_id"] == "crypto_spot"}
     assert "RKLB" not in crypto_names
     equity_names = {row["symbol"] for row in equity_rklb["tape"]["watchlist"] if row["sleeve_id"] == "us_equity"}
     assert "RKLB" in equity_names
-    names = {row["symbol"] for row in added["tape"]["watchlist"] if row["sleeve_id"] == "us_equity"}
-    assert "AMD" in names
-    by_sym = {row["symbol"]: row["change_pct"] for row in tape["watchlist"] if row["sleeve_id"] == "us_equity"}
-    assert by_sym["AAPL"] != by_sym["NVDA"]
-    assert by_sym["MSFT"] != by_sym["TSLA"]
-    aapl = generate_bars("AAPL", n=80)
-    nvda = generate_bars("NVDA", n=80)
-    assert aapl[-1].close != nvda[-1].close
+    assert "AMD" in equity_names
+
     locked = rt.remove_watch("us_equity", "SPY")
+    assert locked["ok"] is False
     assert locked["reason"] == "seed_watch_locked"
-    client = TestClient(create_app(rt))
+    seed_http = client.delete("/v1/tape/watch/us_equity/SPY")
+    assert seed_http.status_code == 400
+    # FastAPI 失败口径走 detail；前端据此显示「种子关注不能移除。」
+    assert seed_http.json()["detail"] == "seed_watch_locked"
     gone = client.delete("/v1/tape/watch/us_equity/AMD")
     assert gone.status_code == 200
+    assert rt.overview()["live_enabled"] is False
