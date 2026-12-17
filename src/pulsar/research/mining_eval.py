@@ -598,11 +598,14 @@ def compact_mining_estimate(estimate: dict[str, Any]) -> dict[str, Any]:
 
 
 def persistable_research_metrics(metrics: dict[str, Any] | None) -> dict[str, Any]:
-    """Counts only. Full mining lists stay in the sidecar, not evaluation rows."""
+    """Counts only. Full mining lists and chart arrays stay out of evaluation/overview rows."""
 
     packed = dict(metrics or {})
     packed.pop("mining_symbols", None)
     packed.pop("mining_estimate_detail", None)
+    packed.pop("bars", None)
+    packed.pop("overlays", None)
+    packed.pop("indicators", None)
     mining = packed.get("mining_estimate")
     if isinstance(mining, dict):
         packed["mining_estimate"] = compact_mining_estimate(mining)

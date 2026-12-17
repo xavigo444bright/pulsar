@@ -287,6 +287,25 @@ CREATE TABLE IF NOT EXISTS catalog_horses (
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tape_watch_prefs (
+  sleeve_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  updated TEXT NOT NULL,
+  PRIMARY KEY (sleeve_id, symbol)
+);
+CREATE TABLE IF NOT EXISTS sputnik_intel (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sleeve_id TEXT,
+  symbol TEXT,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  source TEXT NOT NULL,
+  published_at TEXT,
+  created_at TEXT NOT NULL
+);
 """
 
 
@@ -815,6 +834,31 @@ class Database:
             ("dossier", "dossier TEXT"),
         ):
             self._add_column("catalog_horses", name, ddl, horse_cols)
+        if "tape_watch_prefs" not in tables:
+            self._conn.execute(
+                """CREATE TABLE tape_watch_prefs (
+                  sleeve_id TEXT NOT NULL,
+                  symbol TEXT NOT NULL,
+                  hidden INTEGER NOT NULL DEFAULT 0,
+                  sort_order INTEGER NOT NULL DEFAULT 0,
+                  updated TEXT NOT NULL,
+                  PRIMARY KEY (sleeve_id, symbol)
+                )"""
+            )
+        if "sputnik_intel" not in tables:
+            self._conn.execute(
+                """CREATE TABLE sputnik_intel (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  sleeve_id TEXT,
+                  symbol TEXT,
+                  kind TEXT NOT NULL,
+                  title TEXT NOT NULL,
+                  body TEXT NOT NULL,
+                  source TEXT NOT NULL,
+                  published_at TEXT,
+                  created_at TEXT NOT NULL
+                )"""
+            )
         if "sleeve_champions" not in tables:
             self._conn.execute(
                 """CREATE TABLE sleeve_champions (
@@ -1971,6 +2015,109 @@ class Database:
         )
         self._conn.commit()
         return cur.rowcount > 0
+
+    def list_tape_watch_prefs(self, sleeve_id: str | None = None) -> list[dict[str, Any]]:
+        if sleeve_id:
+            rows = self.fetchall(
+                "SELECT * FROM tape_watch_prefs WHERE sleeve_id = ? ORDER BY sort_order ASC, symbol ASC",
+                (sleeve_id,),
+            )
+        else:
+            rows = self.fetchall(
+                "SELECT * FROM tape_watch_prefs ORDER BY sleeve_id ASC, sort_order ASC, symbol ASC"
+            )
+        for row in rows:
+            row["hidden"] = bool(int(row.get("hidden") or 0))
+            row["sort_order"] = int(row.get("sort_order") or 0)
+        return rows
+
+    def upsert_tape_watch_pref(
+        self,
+        sleeve_id: str,
+        symbol: str,
+        *,
+        hidden: bool = False,
+        sort_order: int = 0,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        self._conn.execute(
+            """INSERT INTO tape_watch_prefs (sleeve_id, symbol, hidden, sort_order, updated)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(sleeve_id, symbol) DO UPDATE SET
+                 hidden = excluded.hidden,
+                 sort_order = excluded.sort_order,
+                 updated = excluded.updated""",
+            (sleeve_id, symbol, 1 if hidden else 0, int(sort_order), now),
+        )
+        self._conn.commit()
+        row = self.fetchone(
+            "SELECT * FROM tape_watch_prefs WHERE sleeve_id = ? AND symbol = ?",
+            (sleeve_id, symbol),
+        )
+        assert row is not None
+        row["hidden"] = bool(int(row.get("hidden") or 0))
+        row["sort_order"] = int(row.get("sort_order") or 0)
+        return row
+
+    def delete_tape_watch_pref(self, sleeve_id: str, symbol: str) -> bool:
+        cur = self._conn.execute(
+            "DELETE FROM tape_watch_prefs WHERE sleeve_id = ? AND symbol = ?",
+            (sleeve_id, symbol),
+        )
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    def add_sputnik_intel(
+        self,
+        *,
+        sleeve_id: str | None,
+        symbol: str | None,
+        kind: str,
+        title: str,
+        body: str,
+        source: str,
+        published_at: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        cur = self._conn.execute(
+            """INSERT INTO sputnik_intel (
+                 sleeve_id, symbol, kind, title, body, source, published_at, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (sleeve_id, symbol, kind, title, body, source, published_at, now),
+        )
+        self._conn.commit()
+        row = self.fetchone("SELECT * FROM sputnik_intel WHERE id = ?", (cur.lastrowid,))
+        assert row is not None
+        row["promotion_eligible"] = False
+        row["note"] = "仅作研究笔记 · 不作晋升依据"
+        return row
+
+    def list_sputnik_intel(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        symbol: str | None = None,
+        kind: str | None = None,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        sql = "SELECT * FROM sputnik_intel WHERE 1=1"
+        params: list[Any] = []
+        if sleeve_id:
+            sql += " AND sleeve_id = ?"
+            params.append(sleeve_id)
+        if symbol:
+            sql += " AND symbol = ?"
+            params.append(symbol)
+        if kind:
+            sql += " AND kind = ?"
+            params.append(kind)
+        sql += " ORDER BY id DESC LIMIT ?"
+        params.append(max(1, min(200, int(limit))))
+        rows = self.fetchall(sql, tuple(params))
+        for row in rows:
+            row["promotion_eligible"] = False
+            row["note"] = "仅作研究笔记 · 不作晋升依据"
+        return rows
 
     def add_self_improve_stage(
         self,

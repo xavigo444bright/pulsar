@@ -61,6 +61,22 @@ class WatchIn(BaseModel):
     symbol: str
 
 
+class WatchOrderIn(BaseModel):
+    sleeve_id: str
+    symbols: list[str]
+    allow_seed: bool = False
+
+
+class SputnikIntelIn(BaseModel):
+    sleeve_id: str | None = None
+    symbol: str | None = None
+    kind: str
+    title: str
+    body: str
+    source: str
+    published_at: str | None = None
+
+
 class KillIn(BaseModel):
     reason: str = "api"
 
@@ -428,6 +444,15 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             take_profit_pct=body.take_profit_pct,
         )
 
+    @app.get("/v1/dust/{dust_id}/chart")
+    def dust_chart(dust_id: str, symbol: str | None = None) -> dict[str, Any]:
+        result = get_runtime().dust_chart(dust_id, symbol=symbol)
+        if not result.get("ok"):
+            reason = str(result.get("reason") or "chart_failed")
+            status = 404 if reason in {"unknown_dust", "no_backtest", "unknown_symbol"} else 400
+            raise HTTPException(status_code=status, detail=reason)
+        return result
+
     @app.post("/v1/asteroids")
     def compose_asteroid(payload: Annotated[AsteroidCompose, Body()]) -> dict[str, Any]:
         result = get_runtime().compose_asteroid(
@@ -661,6 +686,42 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
 
         return get_runtime().datawarehouse_page(as_of=as_of, limit=limit, live_pull=live_pull)
 
+    @app.get("/v1/sputnik/intel")
+    def sputnik_intel(
+        sleeve_id: str | None = None,
+        symbol: str | None = None,
+        kind: str | None = None,
+        limit: int = 40,
+    ) -> dict[str, Any]:
+        """L4 投研情报只读汇总。严禁进晋升。"""
+
+        result = get_runtime().list_sputnik_intel(
+            sleeve_id=sleeve_id,
+            symbol=symbol,
+            kind=kind,
+            limit=limit,
+        )
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "bad_intel_query")
+        return result
+
+    @app.post("/v1/sputnik/intel")
+    def add_sputnik_intel(payload: Annotated[SputnikIntelIn, Body()]) -> dict[str, Any]:
+        """L4 投研情报留痕。仅写笔记，不触发研究或晋升。"""
+
+        result = get_runtime().add_sputnik_intel(
+            sleeve_id=payload.sleeve_id,
+            symbol=payload.symbol,
+            kind=payload.kind,
+            title=payload.title,
+            body=payload.body,
+            source=payload.source,
+            published_at=payload.published_at,
+        )
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "bad_intel")
+        return result
+
     @app.get("/v1/sentiment")
     def sentiment() -> dict[str, Any]:
         return get_runtime().sentiment_board()
@@ -672,9 +733,20 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=result.get("reason") or "watch_failed")
         return result
 
+    @app.put("/v1/tape/watch/order")
+    def reorder_watch(payload: Annotated[WatchOrderIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().reorder_watch(
+            payload.sleeve_id,
+            payload.symbols,
+            allow_seed=bool(payload.allow_seed),
+        )
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=result.get("reason") or "watch_order_failed")
+        return result
+
     @app.delete("/v1/tape/watch/{sleeve_id}/{symbol}")
-    def remove_watch(sleeve_id: str, symbol: str) -> dict[str, Any]:
-        result = get_runtime().remove_watch(sleeve_id, symbol)
+    def remove_watch(sleeve_id: str, symbol: str, allow_seed: bool = False) -> dict[str, Any]:
+        result = get_runtime().remove_watch(sleeve_id, symbol, allow_seed=bool(allow_seed))
         if not result.get("ok"):
             status = 400 if result.get("reason") == "seed_watch_locked" else 404
             raise HTTPException(status_code=status, detail=result.get("reason") or "unknown_watch")
@@ -698,6 +770,19 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if not result.get("ok"):
             status = 404 if result.get("reason") == "unknown_asteroid" else 400
             raise HTTPException(status_code=status, detail=result.get("reason") or "backtest_failed")
+        return result
+
+    @app.get("/v1/asteroids/{asteroid_id}/chart")
+    def asteroid_chart(
+        asteroid_id: str,
+        symbol: str | None = None,
+        mode: str = "backtest",
+    ) -> dict[str, Any]:
+        result = get_runtime().asteroid_chart(asteroid_id, symbol=symbol, mode=mode)
+        if not result.get("ok"):
+            reason = str(result.get("reason") or "chart_failed")
+            status = 404 if reason in {"unknown_asteroid", "no_backtest", "unknown_symbol"} else 400
+            raise HTTPException(status_code=status, detail=reason)
         return result
 
     @app.post("/v1/chat")
@@ -802,6 +887,9 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     marks = STATIC_DIR / "marks"
     marks.mkdir(exist_ok=True)
     app.mount("/marks", StaticFiles(directory=marks), name="marks")
+    vendor = STATIC_DIR / "vendor"
+    vendor.mkdir(exist_ok=True)
+    app.mount("/vendor", StaticFiles(directory=vendor), name="vendor")
     return app
 
 

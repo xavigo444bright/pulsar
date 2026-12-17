@@ -13,12 +13,12 @@
 
 | # | 不可回退项 | 规格 |
 | --- | --- | --- |
-| 1 | 模块轻玻璃透底 | fill **0.34–0.46** + blur **16–22**；底板溪色必须透过模块可见；**玻璃/边缘可再透一档**；fill 用**同族溪色渐变**（见「层间色阶」），禁止实心死白 |
-| 2 | 策略卡轻玻璃透底 | fill **0.38–0.50** + blur **14–20**；禁止实心白砖；卡后须有可透的色/晕；边缘同可再透；与模块/卡带 **alpha 阶梯衔接**，禁止死白/死蓝硬切 |
-| 3 | 浅溪渐变底板 + 光晕 + 日光 + 克制水波 | 以渐变玻璃球缘.jpg 为满强度活力基准；**水晕已加回但仍淡于满强度**（约 −20–28%）；再叠 **左上极淡日光黄/暖白晕**；再加 **可见但仍克制的水波/焦散**（比「滑条状态日光」略强一档，仍低于写实大波；不脏、不绿叶、不橙、不紫）；禁止平庸实底、禁止删光、禁止回满强度抢戏 |
+| 1 | L1 内容玻璃透底（`.module` / `.dw-block`） | 无色白透磨砂 `0.42 → 0.20 → 0.30` + `blur(32px) saturate(2.05) brightness(1.03)` + 顶 1.5px 亮白发丝；**严禁模块自己再叠淡蓝渐变遮罩**，底板光晕自然透出，禁止实心白砖 |
+| 2 | L2 卡面轻玻璃透底（`.asteroid-card` / 尘埃行） | 透亮珍珠光感 `0.64 → 0.36` + 顶 1.5px 高光边 + `--gx`/`--gy` 指针随动高光；禁止实心白砖；禁止死白/死蓝硬切 |
+| 3 | 溪光日照底板 + 四层漂动光晕 | `#F7FAFD → #EFF6FC → #E2F0FA`（155°）+ 四层 `blur(68px)` 漂动光晕（左上自然日光金 `--glow-sun` / 珊瑚暖晕 `--glow-peach`、右中及底部溪水蓝 `--glow-creek` / `--glow-aqua` / `--glow-deep`、中间焦散亮斑）；禁止暗黑终端、禁止绿叶/脏灰/紫 |
 | 4 | 球缘无有色描边 | 仅贴边软影（blur ≤2px）+ 极淡 inset 高光 + 接触影；禁止色圈 / 色线 / 离球有缝 |
-| 5 | 主 tab = 凹槽滑动 | inset 凹槽轨道 + 单颗滑动拇指（~250ms）；不是两颗跳变 pill |
-| 6 | 扁顶栏 + **全部状态收束成点** | 方案甲扁胶囊顶栏；右侧 **一律 6px 微点**（停机 / 暂停 / 行情 / 币种 / 钥匙等），间距 4px；**禁止**顶栏内常驻 `$ / ¥` 滑块或与点混排的异形控件；不是第二厚玻璃岛。靠近/点击出轻玻璃浮层（见 #10） |
+| 5 | 主 tab = 凹槽滑动 + 液态水滴透镜 | inset 凹槽轨道 + 半透明液态水滴透镜 `.mode-thumb`（按压 `scale(1.06, 1.08)` + 滑动 `scaleX(1.10) scaleY(0.94)` + 弹簧回弹 `cubic-bezier(0.24, 1.44, 0.44, 1)`）；不是实心纯白贴片或两颗跳变 pill |
+| 6 | 三栏悬浮顶栏 + `#chrome-datawarehouse` 双态露出 | `.chrome-dock` 统一宽度 `min(1240px, calc(100% - 24px))`、`.chrome-bar` 三栏网格 `1fr auto 1fr`（高 54px）；右侧 `#chrome-datawarehouse[data-surface="sputnik"]` 脉冲和自转均露出（脉冲：`S1` 卫星胶囊；自转：`S1` +「斯普特尼克」，≤900px 收成图标）；`#pills`、`#chrome-assets-dot`、`#ccy-open`、`#llm-open` 收进右侧整齐的状态胶囊/微点槽（禁常驻 `$ / ¥` 滑块），靠近/点击出 L3 半高轻玻璃浮层（见 #10） |
 | 7 | 选中 = 透 + 虚光 + 发亮发丝 + 轻凸起；禁粗色实线 | 小行星 `is-open` 与审视层展开态 **同一套**：更透 fill + 卡内 inset 虚光 + **发亮近白/溪水发丝**（0.5px，不是粗实线）+ 极淡外晕 + **轻 3D 凸起**（短外影 + `translateY(-1px)` 或等价 inset 高光加强）。**禁止**粗色描边、`border: Npx solid` 溪水蓝、`0 0 0 Npx` 实体色环 / 2px 亮蓝环、第二套粗蓝框。锁定数字见「选中态」 |
 | 8 | 审视层 / 内嵌卡框内完整落点 | **默认不许靠横滑条救命**。关闭叉、分段 tab、底栏动作必须落在外框内、完整可见。长内容只滚内容区；窄宽 tab 可换行或收缩，禁止裁掉末项还留横条。关闭改 **右上小叉**（见「关闭控件」）；数字见「框内完整落点」 |
 | 9 | 卡片内滑条贴缘且细 | 纵滑条 **紧贴滚动容器内右缘**；**不挤正文**（正文与滑条 gutter ≥10–12px）；thumb 默认 **2px**、hover **≤3px**（约为旧 4–6 的一半）；轨道竖直 **克制**（上下 inset，勿顶天立地占满感）。数字见「滚动条样式」 |
@@ -33,6 +33,12 @@
 旁注（2026-12-09 · 关闭小叉）：人要审视层「关闭」文案胶囊改成 **右上边缘小叉号**——可见 ✕/×、`aria-label` 仍「关闭」；贴外框右上 inset **6–8**；视觉 **20–24** / 热区 **≥44**；轻玻璃发丝，禁粗实心块；**不进** sheet-body、不占标题行、不挤正文。数字见「关闭控件」。
 旁注（2026-12-12 · 行情搜索多重蓝框 + 联想）：人准许——`#tape-search-form` **整条只一层**外轮廓；「加入」无独立描边；`input[type=search]` `appearance:none` 清原生 chrome；`:focus-within` 只提亮外槽发丝，**禁止**再叠 `--focus-ring` 双框。联想 `#tape-suggest` 本机优先再联网，候选禁编价。真源：`interaction.md` §15g。
 旁注（2026-12-13 · 小行星三线 + 钉住 + 资产点 · **已准许 · 2026-12-13**）：① 取消策略「关注」档，人控只留 **钉住**（字段 `pin`/`pinned`）；**已钉住→卡面右上钉图标（12–14px，无底色/无药丸）**，禁「pin / 已 pin」；与资产线标冲突时钉优先占右上，资产线 SVG 让位板块头；② 模拟实盘大模块并进小行星（废 `#mod-paper`）；③ 小行星按三线三大板块 + 板块头；三线角标内嵌 SVG（BTC 橙圆₿ / **纳斯达克青色折带 N `#00A3C4`** / **期货折角单据+币**；废 wordmark 与远期箭头）；④ 个人资产大模块 → 顶栏 `#chrome-assets-dot`；⑤ 棋盘 `tape ∥ pulse`。真源：`interaction.md` §16。可交开发落地。
+旁注（2026-12-15 · 撤自转行情 · 斯普特尼克五块 · 专业 K 线）：① 自转 `.board` 撤掉 `#mod-tape`，棋盘收口为纯通栏三行 `asteroids` / `factors` / `pulse`（无 `"tape pulse"` 槽位）；② 「数据后台」升级更名 **斯普特尼克（Sputnik）**（`#chrome-datawarehouse`「斯普特尼克」 / `#page-datawarehouse[data-surface="sputnik"]`，后端路由仍 `/v1/datawarehouse`），内部五块均用模块轻玻璃：`#sputnik-market-watch`（原行情迁入 + 三线市场环境 + 受控编辑态：平时不画叉号，点「编辑」才出移除/拖动排序/保存）、`#sputnik-archive`、`#dw-gaps`、`#sputnik-intel`（「仅作研究笔记 · 不作晋升依据」）、`#sputnik-fundamentals`（PIT 诚实占位）；③ 回测/复盘共用 `paintBacktest` 挂载本地 `/vendor/lightweight-charts.standalone.production.js`：浅色溪水透明画布（禁暗黑终端），阳线/买多 `#0E7490`/`#2BB8C4`（向上+「买」），阴线/平仓/止损止盈 `#E23D28`（向下+「平/止」），副图指标与四条净值同步，成交表双向居中联动。真源：`interaction.md` §4 / §13h / §15 / §16 · `pages/spinning.md`。  
+旁注（2026-12-17 · 全局 UI 重设计定稿 · 溪光日照 + Apple Liquid Glass 三层材质 + P2/S1/G2 图标 + 顶栏修复 + 文案瘦身）：  
+① **底板与三层无色高折射玻璃**：底板采用溪光日照（Sunlit Creek：`#F7FAFD → #EFF6FC → #E2F0FA`）+ 四层缓缓漂动的柔和光晕（`.a-sun` 左上自然日光金 `--glow-sun` / 珊瑚暖晕 `--glow-peach`、`.a-creek` 右中溪水蓝 `--glow-creek` / `--glow-deep`、`.a-aqua` 底部浅溪清透青 `--glow-aqua`、`.a-caustic` 中间焦散亮斑）。**严禁**模块自己再叠淡蓝渐变遮罩。玻璃走三层无色高折射白透：L3 控制玻璃（`0.44→0.14→0.32`、`blur(42px) saturate(2.35) brightness(1.05)`、顶/左 1.5px 亮白镜面高光 + `--gx`/`--gy` 指针随动高光）、L1 内容玻璃（`0.42→0.20→0.30`、`blur(32px) saturate(2.05) brightness(1.03)`、顶部 1.5px 亮白发丝）、L2 卡面（`0.64→0.36`、顶 1.5px 高光 + `--gx`/`--gy` 指针随动高光）。仍保留 `prefers-reduced-transparency` 回退实色。  
+② **顶栏修复与结构**：统一 `.chrome-dock` 在脉冲与自转下均为 `min(1240px, calc(100% - 24px))`，`.chrome-bar` 采用三栏网格 `1fr auto 1fr`（高 54px），彻底修掉脉冲态状态点左溢压住「自转 Spinning」的问题。`.mode-thumb` 改为**半透明液态水滴透镜**，支持按压微胀 `scale(1.06, 1.08)` + 滑动横向弹性拉伸 `scaleX(1.10) scaleY(0.94)` + 弹簧回弹 `cubic-bezier(0.24, 1.44, 0.44, 1)`。左侧品牌升级为 **P2**（`pulsar-star-core.jpg` + `pulsar-p2.svg` + `Pulsar`）；右侧 `#chrome-datawarehouse[data-surface="sputnik"]` 在**脉冲和自转两种模式下均露出**（自转：`S1` 图标 +「斯普特尼克」，≤900px 自动收成图标；脉冲：轻量 `S1` 卫星胶囊 `aria-label="斯普特尼克"`）；保留 `#pills`、`#chrome-assets-dot`、`#ccy-open`、`#llm-open` 与各自半高浮层，整齐收进右侧状态胶囊/微点槽内，不互相挤压。  
+③ **新图标资产定稿**：新增 `marks/pulsar-star-core.jpg`（512×512 高清裁切）+ `marks/pulsar-p2.svg`、新增 `marks/sputnik-s1.svg`（`currentColor` / `24×24` / `stroke-width="1.7"`）、更新 `marks/us-future-contract.svg` 为 **G2 极简墨蓝 `#0A1B2E` 线稿**（双层叠页+右上折角+4点折线+4根柱状图+右下 `$` 硬币+向上箭头；`us-future-contract-flat.png` 保留归档，不再作为界面主引用）。原有 `crypto-spot-bitcoin.svg`、`nasdaq-ribbon-n.png`、`us-equity-nasdaq-n.svg` 与 `planets/*.jpg` 保持不动。  
+④ **布局、弹簧动效与文案瘦身**：小行星三线板块无露出星时改为 `52px` 紧凑单行虚线空态条；「已收起 (n) ›」移至板块头右侧作轻量按钮；删掉三线底部重复 `.asteroid-sleeve-foot` 与斯普特尼克 `.dw-note`。统一弹簧曲线 `cubic-bezier(0.24, 1.44, 0.44, 1)`，按钮/胶囊/小行星卡按压微缩 85–90ms、松手弹簧回弹，悬浮卡轻抬 3–4px（`is-open` 仍禁粗色实线）。全页面副标题最多 1 句短句（≤18 字，只说「是什么」），空态 1 行短句（≤18 字）。
 
 **漂移教训（2026-12-08）：** 拧淡晕 / 去色线 / 凹槽时，把 3:55–4:09 已准的**透视玻璃**漂成实心白卡。再拧单项反馈时，必须先过本清单，禁止「只记住最新一句」。
 
@@ -62,72 +68,73 @@
 
 数字优先。实现只走 CSS 变量；下列是真源上限，不是「再浓一点」的建议。
 
-### 透视度（控制层 · 模块 · 策略卡 · 三档轻玻璃）
+### 透视度（L3 控制 · L1 内容 · L2 卡面 · 三层无色高折射玻璃）
 
-| 层 | 角色 | 填充透明度 | blur / saturate | 外影上限 |
+颜色由底板「溪光日照」四层柔和光晕自然透出；**严禁模块自己再叠淡蓝渐变遮罩**。
+
+| 层 | 角色 | 无色白透渐变 | blur / saturate / brightness | 高光缘与外影 |
 | --- | --- | --- | --- | --- |
-| 控制层玻璃 | 顶栏、分段、composer、对话框 | fill **0.20–0.30**（`--glass-clear`…`--glass-tint`） | blur **≤28px**（默认 24）· saturate **≤1.45**（默认 1.35） | `0 1px 2px` / abyss **≤4%**；可去掉 |
-| 模块轻玻璃 | 自转大模块（如「小行星」） | fill **0.34–0.46**（`--module-fill`） | blur **16–22px**（默认 18）· saturate **≤1.35** | 近零；靠底板渐变透出 |
-| 策略卡轻玻璃 | 小行星等大卡 | fill **0.38–0.50**（`--card-fill`） | blur **14–20px**（默认 16）· saturate **≤1.30** | 近零；禁止厚砖 |
+| **L3 控制玻璃** | 顶栏 `.chrome-bar`、输入框 `#composer`、审视层 `.sheet-dialog`、浮层 `.status-pop`、小脉冲 `#pulse-slot` | 指针随动光斑 `radial-gradient(240px circle at var(--gx, 22%) var(--gy, 18%), rgba(255,255,255,.52), transparent 65%)` + `linear-gradient(155deg, rgba(255,255,255,.44) 0%, rgba(255,255,255,.14) 48%, rgba(255,255,255,.32) 100%)` | `blur(42px) saturate(2.35) brightness(1.05)` | `border: 1px solid rgba(255,255,255,.78)`；顶/左 **1.5px** 亮白镜面高光缘 + 短接触影 `0 22px 52px -18px hsla(205,55%,24%,.24)` |
+| **L1 内容玻璃** | 自转大模块 `.module`（小行星、尘埃云）、斯普特尼克块 `.dw-block` | `linear-gradient(160deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.20) 55%, rgba(255,255,255,.30) 100%)`（**禁叠**淡蓝渐变遮罩） | `blur(32px) saturate(2.05) brightness(1.03)` | `border: 1px solid rgba(255,255,255,.68)`；顶部 **1.5px** 亮白发丝 `inset 0 1.5px 0 rgba(255,255,255,.92)`；`0 16px 38px -22px hsla(205,50%,24%,.22)` |
+| **L2 卡面** | 策略卡 `.asteroid-card`、尘埃行 `.dust-row`、图表盒 `.chartbox`、统计卡 `.stat`、环境卡 `.sputnik-regime-card` | 指针随动光斑 `radial-gradient(180px circle at var(--gx, 28%) var(--gy, 20%), rgba(255,255,255,.68), transparent 62%)` + 透亮珍珠光感 `linear-gradient(168deg, rgba(255,255,255,.64) 0%, rgba(255,255,255,.36) 100%)` | 按容器层透出（需独立磨砂时 `blur(16px) saturate(1.8)`） | `border: 1px solid rgba(255,255,255,.86)`；顶部 **1.5px** 高光边 `inset 0 1.5px 0 rgba(255,255,255,.98)`；`0 12px 28px -16px hsla(205,50%,24%,.24)` |
 
-**已否决厚重浓玻璃：** 禁止 blur 48、fill ≥0.7、2–3px 白描边、大块 drop shadow。**纠正：** 玻璃不只给 chrome——每个大模块与策略卡也要轻量透亮玻璃，仍克制可读。`prefers-reduced-transparency` → 三档均回退实色 `--color-surface`，关 blur。
+**已否决：** 暗黑终端、铺满实心白砖（fill ≥0.7 死白）、模块自己叠淡蓝遮罩、选中态粗蓝实线包边。`prefers-reduced-transparency: reduce` → 三层均回退实色 `--color-surface`（`#F8FBFF`），关 `backdrop-filter`。
 
-### 顶栏 / 主 tab（凹槽滑动切换）
-
-| 项 | 规格 |
-| --- | --- |
-| 形态 | 扁胶囊一条；词标左 · **凹槽轨道 + 滑动拇指**居中 · 右侧微状态点（方案甲） |
-| 高度 | 内容区 **48–52px**；`--chrome-offset` 实测含安全边，spacer + `scroll-padding-top` 让出第一模块 |
-| 与模块 gutter | `--chrome-gap` **16px**（顶栏底 → 模块顶） |
-| 玻璃 | fill 0.20–0.30 · blur ≤28 · 发丝边 0.5px（白 inset ≈0.34–0.40 · creek 边 ≈8–12%）· 外影 ≤上表 |
-| 词标 Pulsar | 17px / 700 / tracking `0.02em` / abyss |
-| 主 tab 最小宽 | 每枚命中宽 **≥120px**（含「脉冲 Pulse」「自转 Spinning」双语一次） |
-| 命中高 | 轨道 / 拇指命中 **≥44px** |
-| 凹槽轨道 | **inset 凹面**：内阴影 + 略深于顶栏的溪水洗（读成凹槽，不是浮起 pill 条）；圆角胶囊；两项标签始终画在槽内 |
-| 滑动拇指 | **单颗**白髓拇指（不透明近 1.0）在凹槽内水平滑动到选中位；字 14–15px / 600–700 abyss；拇指水平内边 **≥14px** |
-| 未选中 | 字仍在凹槽里、muted creek-800；**无**独立实心底、**不是**两颗按钮跳变 |
-| 拇指动效 | **220–280ms**（默认 ~250ms）`--ease-out`；可选极轻回弹 `--ease-liquid`；`prefers-reduced-motion` → **瞬时到位** |
-| 右侧状态点 | 直径 **6px** · 间距 **4px** · **全部收束成点**（停机 / 暂停 / 行情 / 币种 / 钥匙 / **资产 `#chrome-assets-dot`**…）；**禁止**顶栏常驻 `$ / ¥` 滑块或异形控件与点混排；靠近/点击出轻玻璃浮层（清单 #6 / #10） |
-| 资产状态点（§16 · 已准许 · 2026-12-13） | `#chrome-assets-dot` 同 6px 语法；浮层 `#chrome-assets-pop` 半高只读：三线「真实」与「模拟」分标签摘要；点某线跳小行星对应板块；**不能开主网、不能下单** |
-
-### 模块容器（自转大模块，如「小行星」）
+### 顶栏 / 主 tab（凹槽滑动 · 液态水滴透镜）
 
 | 项 | 规格 |
 | --- | --- |
-| 外宽 | 跟棋盘列走满；左右与棋盘边对齐 |
+| 悬浮容器 `.chrome-dock` | **脉冲与自转模式统一宽度** `min(1240px, calc(100% - 24px))`（取消旧脉冲窄版 720px，彻底修复脉冲态状态点左溢压住「自转 Spinning」的问题） |
+| 三栏网格 `.chrome-bar` | `grid-template-columns: 1fr auto 1fr`；高 **54px**（`--chrome-height: 54px`，`--chrome-offset: ~56px`）；圆角胶囊 `999px`；**L3 控制玻璃** |
+| 与模块 gutter | `--chrome-gap` **16px**（顶栏底 → 第一模块顶） |
+| 左侧品牌 `.brand` | **P2 主图标**（`pulsar-star-core.jpg` 圆形星核 + `pulsar-p2.svg` 干涉环/金伴星点，顶栏实寸 20px）+ `Pulsar`（16–17px / 700 / `--ink` `#0A1B2E`） |
+| 主 tab 最小宽 | 每枚命中宽 **≥120px**（默认 124px；含「脉冲 Pulse」「自转 Spinning」双语一次）；高 **≥44px**（内钮 38px + 轨道垫 3px×2） |
+| 凹槽轨道 `.mode-switch` | **inset 凹面**：`background: rgba(255,255,255,.18)` + `border: 1px solid rgba(255,255,255,.42)` + `inset 0 1.5px 3px hsla(205,45%,22%,.08)`；两项标签常驻槽内 |
+| 滑动拇指 `.mode-thumb` | **半透明液态水滴玻璃透镜**（不再是实心纯白塑料贴片）：`linear-gradient(155deg, rgba(255,255,255,.74) 0%, rgba(255,255,255,.24) 48%, rgba(255,255,255,.52) 100%)`、`backdrop-filter: blur(20px) saturate(220%) brightness(1.06)`、`border: 1px solid rgba(255,255,255,.92)`；字 13.5–15px / 600–700 `--ink` |
+| 拇指水滴弹性动效 | 按压（`.is-pressing`）微胀放大 **`scale(1.06, 1.08)`** + 滑动横向弹性拉伸 **`scaleX(1.10) scaleY(0.94)`** + 弹簧回弹 `380ms cubic-bezier(0.24, 1.44, 0.44, 1)`；`prefers-reduced-motion` → **瞬时到位** |
+| 右侧 `#status-dots` | 收进右侧整齐的状态胶囊/微点槽（`.chrome-trail`），不与中间主 tab 挤压：包含 **斯普特尼克入口 `#chrome-datawarehouse[data-surface="sputnik"]`** + `#pills` + `#chrome-assets-dot` + `#ccy-open` + `#llm-open`。微点直径 **6px** · 间距 **4px**，每点热区 **≥44px**，靠近/点击出 **L3 半高轻玻璃浮层 `.status-pop`**（互斥、只读等高、全点可浮；禁常驻 `$ / ¥` 滑块） |
+| 斯普特尼克入口 `#chrome-datawarehouse` | **脉冲和自转两种模式下均露出**：① **自转模式**：`S1` 卫星图标（`sputnik-s1.svg`）+ 「**斯普特尼克**」（≤900px 窄屏自动收成 `S1` 图标）；② **脉冲模式**：轻量 `S1` 卫星胶囊按钮（只画 `S1` 图标，`aria-label="斯普特尼克"`，`title="斯普特尼克"`，命中 ≥44px）。点击打开 `#page-datawarehouse[data-surface="sputnik"]` |
+| 资产状态点 `#chrome-assets-dot` | 同 6px 语法；浮层 `#chrome-assets-pop` 半高只读：三线「真实」与「模拟」分标签摘要；点某线跳小行星对应板块；**不能开主网、不能下单** |
+
+### 模块容器（自转大模块 · L1 内容玻璃）
+
+| 项 | 规格 |
+| --- | --- |
+| 外宽 | 跟棋盘列走满（`max-width: 1200px`）；左右与棋盘边对齐 |
 | 圆角 | **28px**（`--radius-sheet`）或列内嵌套时用 **24px**（`--radius-card`） |
-| 内边距 | **20px**（窄屏 ≥16px） |
-| 底色 / 玻璃 | `--module-fill` **0.34–0.46** · `backdrop-filter: blur(16–22px) saturate(≤1.35)` · 透过底板渐变 |
-| 边 | 发丝 0.5–1px · `color-mix(creek-700 8–14%, transparent)` · 白 inset 高光 ≈0.34–0.40 |
-| 阴影 | ≤ `0 1px 2px` / abyss 4%；优先让渐变透出，勿重外影 |
-| 标题 | 「小行星」等 · **17px / 700** · abyss · 行高 1.2 |
+| 内边距 | **20–22px**（窄屏 ≥16px） |
+| 底色 / 玻璃 | **L1 内容玻璃**：无色透明白磨砂 `0.42 → 0.20 → 0.30` · `backdrop-filter: blur(32px) saturate(2.05) brightness(1.03)`；**严禁模块自己再叠淡蓝渐变遮罩** |
+| 边 | `1px solid rgba(255,255,255,.68)` + 顶部 **1.5px** 亮白发丝 `inset 0 1.5px 0 rgba(255,255,255,.92)` |
+| 阴影 | `inset 0 -1px 2px hsla(205,50%,24%,.06), 0 16px 38px -22px hsla(205,50%,24%,.22)`；优先让日光溪水光晕透出 |
+| 标题 | 「小行星」「尘埃云」等 · **17–19px / 700** · `--ink` · 行高 1.2 |
 | 草案芯片 | 标题同行右侧 · **12px** 字 · 胶囊 · muted 底 · 不抢标题 |
-| 正文说明 | **13px / 400** · 行高 **1.4** · `--color-muted-foreground` · 标题下 8px |
+| 副标题（瘦身锁） | **13px / 400** · 行高 **1.4** · `--ink-2`（`#3A5268`）· 最多 **1 句短句（≤18 字）只说「是什么」** |
 
-### 小行星资产线板块头（§16 · 已准许 · 2026-12-13）
+### 小行星资产线板块头与紧凑空态（§16 + 2026-12-17 瘦身）
 
-三线板块嵌在 `#mod-asteroids` 内，不是三个独立大模块玻璃砖。板块之间 gutter 透出底板溪色。
+三线板块嵌在 `#mod-asteroids` 内，不是三个独立大模块玻璃砖。板块之间 gutter 透出底板日光与溪水光晕。
 
 | 项 | 规格 |
 | --- | --- |
-| 板块容器 | `#asteroid-sleeve-{sleeve}`；内边距上下 **12–16**；与邻板块间距 **16–20** |
-| 板块头 | `#asteroid-sleeve-head-{sleeve}`：一行标题（**商标形 SVG 16–18px** + 资产线中文）**15px / 700** + 本线通道状态 **12px muted** + 本线模拟账摘要 **13px / 600 tabular**。标题旁 SVG 是资产线标**主挂载**（已钉住时卡面右上让给钉） |
+| 板块容器 | `#asteroid-sleeve-{sleeve}`；内边距上 **18px**；相邻板块之间浅发丝分隔 `1px solid hsla(205, 30%, 28%, .08)` |
+| 板块头 | `#asteroid-sleeve-head-{sleeve}`：单行水平排列——**商标形 SVG（18–20px）** + **资产线中文**（15.5px / 650）+ 本线通道状态胶囊 + 本线模拟账摘要 + 右侧自动推开 `.spacer` + **「已收起 (n) ›」轻量按钮**（`#asteroid-collapsed-toggle-{sleeve}`，高 32–44px 命中、capsule ghost）。标题旁 SVG 是资产线标**主挂载**（已钉住时卡面右上让给钉） |
 | 模拟摘要 | 有冻住才写净盈亏等；无则「尚未冻住买卖」；**不假装有仓** |
-| 第一沙箱脚注 | **11–12px muted**，一行内；不占半屏 |
-| 星带 | `#asteroid-belt-{sleeve}`：仍 `140×168` 等大卡；钉住优先 |
-| 已收起 | `#asteroid-collapsed-{sleeve}` `<details>`；summary「已收起（n）」12–13 muted；展开后同卡语法 |
+| 严禁底部重复免责 | **删除**三条资产线底部的重复 `.asteroid-sleeve-foot`（「第一沙箱只拉真 K 线…」）；仅在单行空态右侧必要时留极简 12px 灰字或挂审视层 |
+| **52px 紧凑空态条** | 无露出小行星时，**禁止空出半屏大蓝框**——渲染 **52px 紧凑单行虚线空态条** `.asteroid-empty-strip`（`height: 52px; border-radius: 16px; padding: 0 16px; background: rgba(255,255,255,.42); border: 1px dashed hsla(205,35%,35%,.18);`），空态文案锁死 1 行短句：**`暂无露出的小行星 · 在尘埃云回测后可升格`** |
+| 星带 | `#asteroid-belt-{sleeve}`：仍 `140×168` 等大卡（或 152×184 宽裕栅格）；钉住优先 |
+| 已收起 | 「已收起 (n) ›」移到板块头右侧作轻量按钮，点按展开 `#asteroid-collapsed-{sleeve}`（同卡语法，默认收起） |
 | 诚实状态 | 「已钉住（右上钉图标）」「没赢过」「模拟实测中」「已收起」「尚未冻住买卖」——可读线索必有，颜色不是唯一通道。**已钉住禁「已 pin」文字芯片** |
-| 禁止 | 三线合成总收益交易数字；板块头开主网/下单；未升格草稿因钉住出现；角标外链/CDN/emoji |
+| 禁止 | 三线合成总收益交易数字；板块头开主网/下单；未升格草稿因钉住出现；角标外链/CDN/emoji；三线底部重复免责脚注 |
 
-### 策略卡（小行星卡）
+### 策略卡（小行星卡 · L2 卡面玻璃 + 弹簧触感）
 
 | 项 | 规格 |
 | --- | --- |
-| 固定外尺寸 | **140×168**（`--asteroid-card-w/h`）；网格定高定宽，不随名收缩 |
-| 圆角 | **20px**（卡面；嵌在 24/28 模块内） |
-| 底色 / 玻璃 | `--card-fill` **0.38–0.50** · blur **14–20px** · 发丝边；比 chrome 略实、仍透亮 |
-| 边 / 影 | 发丝边（creek ≈8–12% · 白 inset ≈0.34）；外影近零 |
-| **选中 `is-open` / 审视展开** | **禁粗色实线**；选中 = **透 + 虚光 + 发亮发丝 + 轻凸起**。fill 再透一档（约 **0.28–0.36**）+ inset 虚光 + 发亮近白发丝 + 外晕 + `translateY(-1px)` + 短外影。**锁定数字见下「选中态」表**。禁止 `border: 2px solid`、禁止 `box-shadow: 0 0 0 2px` 色环、禁止审视层另画一套粗蓝框。键盘焦点仍可用 `--focus-ring`，与选中态分层 |
+| 固定外尺寸 | **140×168**（`--asteroid-card-w/h`，容器宽裕时上限 152×184）；网格定高定宽，不随名收缩 |
+| 圆角 | **20px**（卡面；嵌在 28 模块内） |
+| 底色 / 玻璃 | **L2 卡面**：`radial-gradient(180px circle at var(--gx, 28%) var(--gy, 20%), rgba(255,255,255,.68), transparent 62%)` + `linear-gradient(168deg, rgba(255,255,255,.64) 0%, rgba(255,255,255,.36) 100%)`；`border: 1px solid rgba(255,255,255,.86)`；顶部 1.5px 高光边 |
+| 悬停与按压触感 | 悬浮轻抬 **3–4px**（`translateY(-3.5px) scale(1.015)` + 柔和外影 `0 20px 36px -16px hsla(205,52%,24%,.34)`）；按压 `:active` 快速微缩（`scale(.955)`，`90ms`）；松手弹簧回弹 `340ms cubic-bezier(0.24, 1.44, 0.44, 1)` |
+| **选中 `is-open` / 审视展开** | **禁粗色实线**；选中 = **透 + 虚光 + 发亮发丝 + 轻凸起**。fill 更透 + 卡内 inset 虚光 + 发亮近白发丝 + 外晕 + `translateY(-1px)` + 短外影。**锁定数字见下「选中态」表**。禁止 `border: 2px solid`、禁止 `box-shadow: 0 0 0 2px` 色环、禁止审视层另画一套粗蓝框。键盘焦点仍可用 `--focus-ring`，与选中态分层 |
 | 内边距 | **12px**（上下可 10–12） |
 | 照片球直径 | 卡内 **80px**（`--asteroid-size-card`）；展开英雄 **176px**；对准标记 **22px** |
 | 裁切 | `border-radius: 50%` + `object-fit: cover`；垫底 `--planet-void`（不得露出成宽暗井） |
@@ -314,17 +321,16 @@
 }
 ```
 
-### 层间色阶（模块 ↔ 卡 ↔ 缝隙 · 禁硬切）
+### 层间透明阶梯（无色白透 · 透出底板光晕）
 
-**硬规则三句：** ① 模块 / 卡带 / 卡 / 审视层 fill 用**同族溪色渐变**或相邻 **alpha 阶梯**（约 0.04–0.08 一档），不要各块死白或死蓝；② 模块与模块、卡与卡之间的 **gutter 透出底板**，读成连续溪色溪流，禁止硬切色带；③ 内嵌卡 / 对照条同样接阶梯，禁止第二套实心白砖。
+**硬规则三句：** ① L3 控制、L1 内容、L2 卡面三层均用**无色白透渐变**，色彩完全由底板「溪光日照」四层光晕自然透出，**严禁** `.module` 再叠一层淡蓝渐变遮罩；② 模块与模块、卡与卡之间的间隙透出连续日光与溪水光晕，禁止死白/死蓝硬切；③ 审视层与内嵌卡走 L3/L2 语法，禁止实心白砖。
 
 | 层 | fill 意图 | 典型 |
 | --- | --- | --- |
-| 底板 | 浅溪 + 日光 + 克制水波 | 见「底板」CSS |
-| 模块 | 溪→近白→淡溪 同族斜铺 + `--module-fill` ~0.34 | 透出底板涟漪 |
-| 卡带 `.belt` | 径向溪洗 · alpha 介于模块与卡 | 缝 14px 仍见溪色 |
-| 策略卡 | 近白→creek-100 轻渐变 + `--card-fill` ~0.38 | 禁止 `#FFF` 实心 |
-| 审视 / 内嵌 | 再接一档同族渐变 ~0.28–0.34 | 与模块连续，非另岛死白 |
+| 底板 | 溪光日照 `#F7FAFD → #EFF6FC → #E2F0FA` + 四层漂动光晕 | 见「底板」CSS |
+| L1 内容（`.module` / `.dw-block`） | 无色白透磨砂 `0.42 → 0.20 → 0.30` + `blur(32px) saturate(2.05) brightness(1.03)` | **禁叠淡蓝遮罩**，透出底光 |
+| L2 卡面（`.asteroid-card` / `.dust-row`） | 透亮珍珠光感 `0.64 → 0.36` + 顶 1.5px 高光 + `--gx`/`--gy` 随动高光 | 禁止 `#FFF` 实心白砖 |
+| L3 控制（`.chrome-bar` / `#composer` / `.sheet-dialog` / `.status-pop`） | 无色高折射白透 `0.44 → 0.14 → 0.32` + `blur(42px) saturate(2.35) brightness(1.05)` + 顶/左 1.5px 镜面高光 | 与内容自然分层，非实心块 |
 
 ### 字体阶梯（本轮对齐）
 
@@ -352,59 +358,60 @@
 | 溪水品牌 | `--creek-500` `#2F9AE6` | 选中、光斑、品牌点 |
 | 禁止 | — | 厚重外影、抢眼 specular、紫 SaaS、黑底 Bloomberg、牛油果绿 |
 
-### 底板轻盈渐变（CSS 级 · 日光 + 克制水波）
+### 底板轻盈渐变（溪光日照 Sunlit Creek · 四层漂动光晕）
 
-页面不要单色平铺。`--creek-50` 仍是语义底色 / 回退。**满强度活力基准**是 `方案甲-定稿-渐变玻璃球缘.jpg`；当前主推相对满强度 **淡约 20–28%**，再叠 **左上日光** + **更可见但仍克制的水波/焦散**（比「滑条状态日光」略强一档，仍低于写实大波）。不脏、不绿叶、不橙、不紫。
-
-**Diff（相对滑条状态日光）：** 在日光与主斜铺之间插入 **扁椭圆涟漪径向** + 可选轻量 SVG 焦散贴图（creek/白系）；`prefers-reduced-motion` 关掉极慢漂移。
+底板采用浅亮自然水色画布 `#F7FAFD → #EFF6FC → #E2F0FA`（`155deg`）+ **四层缓缓漂动的柔和光晕**（`.aura` 独立装饰层或等价径向叠层，`blur(68px)`、`drift` 24s `ease-in-out infinite alternate`）。严禁暗黑终端、严禁模块自己再叠淡蓝渐变遮罩。减少动态（`prefers-reduced-motion: reduce`）：光晕停在静帧。
 
 ```css
+/* 画布底板：溪光日照（Sunlit Creek） */
 html, body, .app-shell {
-  background-color: var(--creek-50); /* #EEF6FF 回退 */
-  background-image:
-    /* 左上日光感 · 极淡日光黄 → 暖白；不橙不紫 */
-    radial-gradient(ellipse 100% 78% at 4% -6%,
-      rgba(255, 253, 246, 0.95) 0%,
-      rgba(255, 249, 232, 0.36) 30%,
-      transparent 60%),
-    radial-gradient(ellipse 120% 88% at 14% 4%,
-      rgba(255, 255, 255, 0.90) 0%,
-      rgba(255, 250, 242, 0.32) 30%,
-      transparent 56%),
-    /* ★ 水波/焦散 · 扁椭圆涟漪（略强一档 · 仍克制） */
-    radial-gradient(ellipse 42% 18% at 28% 32%,
-      rgba(255, 255, 255, 0.55) 0%,
-      rgba(242, 249, 255, 0.22) 38%,
-      transparent 70%),
-    radial-gradient(ellipse 36% 14% at 62% 48%,
-      rgba(255, 255, 255, 0.48) 0%,
-      color-mix(in srgb, var(--creek-100) 28%, transparent) 42%,
-      transparent 72%),
-    radial-gradient(ellipse 50% 16% at 78% 68%,
-      rgba(255, 255, 255, 0.42) 0%,
-      color-mix(in srgb, var(--creek-200) 22%, transparent) 40%,
-      transparent 74%),
-    /* 中腰焦散 sparkle */
-    radial-gradient(ellipse 48% 34% at 58% 40%,
-      rgba(242, 249, 255, 0.58) 0%,
-      transparent 72%),
-    radial-gradient(ellipse 58% 48% at 76% 22%,
-      color-mix(in srgb, var(--creek-200) 40%, transparent) 0%,
-      transparent 62%),
-    radial-gradient(ellipse 82% 68% at 92% 90%,
-      color-mix(in srgb, var(--creek-100) 56%, transparent) 0%,
-      color-mix(in srgb, var(--creek-200) 32%, transparent) 38%,
-      transparent 68%),
-    /* 可选：SVG 扁椭圆焦散贴图（仅白/creek，禁绿） */
-    /* url("…caustic-ripples.svg"), */
-    linear-gradient(158deg,
-      #FAFCFF 0%,
-      var(--creek-50) 40%,
-      #D4EAF8 100%);
+  background-color: var(--canvas-mid); /* #EFF6FC 回退 */
+  background-image: linear-gradient(155deg,
+    var(--canvas-top) 0%,   /* #F7FAFD */
+    var(--canvas-mid) 48%,  /* #EFF6FC */
+    var(--canvas-bot) 100%  /* #E2F0FA */
+  );
+}
+
+/* 四层柔和光晕（pointer-events: none; aria-hidden="true"） */
+.aura {
+  position: fixed; /* 或相对视口舞台 */
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(68px);
+  animation: creek-aura-drift 24s ease-in-out infinite alternate;
+}
+/* 1. 左上自然日光金 + 珊瑚暖晕 */
+.aura-sun {
+  width: 520px; height: 420px; left: -110px; top: -150px;
+  background: radial-gradient(circle, var(--glow-sun) 0%, var(--glow-peach) 48%, transparent 74%);
+}
+/* 2. 右中溪水蓝主光带 */
+.aura-creek {
+  width: 640px; height: 520px; right: -120px; top: 40px;
+  background: radial-gradient(circle, var(--glow-creek) 0%, var(--glow-deep) 52%, transparent 74%);
+  animation-delay: -7s;
+}
+/* 3. 底部浅溪清透水波光晕 */
+.aura-aqua {
+  width: 580px; height: 380px; left: 18%; bottom: -140px;
+  background: radial-gradient(circle, var(--glow-aqua) 0%, var(--glow-creek) 48%, transparent 74%);
+  animation-delay: -13s;
+}
+/* 4. 中间水波焦散亮斑 */
+.aura-caustic {
+  width: 340px; height: 260px; left: 46%; top: 18%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.86) 0%, rgba(255, 244, 214, 0.28) 50%, transparent 72%);
+  filter: blur(44px);
+  animation-delay: -4s;
+}
+@keyframes creek-aura-drift {
+  0%   { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(36px, 24px, 0) scale(1.07); }
 }
 ```
 
-角度约 **158°**。起止：`#FAFCFF` → `#EEF6FF` → `#D4EAF8`。日光层止于 **α≤0.30** 外圈。水波用**扁椭圆近白/creek 涟漪**，α 中心约 **0.38–0.55**，禁止写实大波、禁止绿叶/脏灰、禁止紫。减少动态：静帧叠层即可。禁止把晕抹到看不见，也禁止抢模块的浓晕。
+角度 **155°**。起止：`#F7FAFD` → `#EFF6FC` → `#E2F0FA`。四层光晕透过无色三层玻璃自然透出暖冷交汇，禁止模块自己再叠淡蓝遮罩、禁止脏灰/绿叶/紫渐变。
 
 ---
 
@@ -461,6 +468,23 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --white-100: #F8FBFF;
   --caustic: #F2F9FF;
 
+  /* === 2026-12-17 Sunlit Creek 溪光日照底板与光晕 === */
+  --canvas-top: #F7FAFD;
+  --canvas-mid: #EFF6FC;
+  --canvas-bot: #E2F0FA;
+  --glow-sun: rgba(255, 214, 138, 0.62);
+  --glow-peach: rgba(255, 168, 128, 0.36);
+  --glow-creek: rgba(24, 178, 232, 0.48);
+  --glow-aqua: rgba(45, 212, 191, 0.34);
+  --glow-deep: rgba(12, 108, 178, 0.26);
+  --ink: #0A1B2E;
+  --ink-2: #3A5268;
+  --ink-3: #7A8FA3;
+  --brand: #0B84B8;
+  --brand-deep: #075985;
+  --brand-soft: rgba(11, 132, 184, 0.12);
+  --tint-hue: 205;
+
   --space-xs: 4px;
   --space-sm: 8px;
   --space-md: 12px;
@@ -474,13 +498,14 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --font-display: "Plus Jakarta Sans", "Noto Sans SC", sans-serif;
   --font-mono: "Plus Jakarta Sans", "Noto Sans SC", ui-monospace, monospace;
 
-  --duration-fast: 180ms;
-  --duration-morph: 420ms;
-  --duration-thumb: 250ms;     /* 主 tab 凹槽拇指 220–280ms；旧 540 过长 */
-  --duration-thumb-max: 280ms;
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-liquid: cubic-bezier(0.22, 1.18, 0.32, 1); /* 可选极轻回弹 */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 140ms;
+  --duration-press: 85ms;
+  --duration-base: 320ms;
+  --duration-morph: 460ms;
+  --duration-thumb: 380ms;
+  --ease-spring: cubic-bezier(0.24, 1.44, 0.44, 1);
+  --ease-liquid: cubic-bezier(0.26, 1.34, 0.42, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --radius-sheet: 28px;
   --radius-card: 24px;
@@ -488,13 +513,13 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --radius-capsule: 999px;
 
   /* === semantic === */
-  --color-background: var(--creek-50);
-  --color-background-shade: var(--creek-100);
+  --color-background: var(--canvas-mid);
+  --color-background-shade: var(--canvas-bot);
   --color-surface: var(--white-100);
-  --color-foreground: var(--abyss-950);
-  --color-muted-foreground: var(--creek-800);
+  --color-foreground: var(--ink);
+  --color-muted-foreground: var(--ink-2);
   --color-border: color-mix(in srgb, var(--creek-700) 22%, transparent);
-  --color-brand: var(--creek-500);
+  --color-brand: var(--brand);
   --color-cta: var(--creek-700);
   --color-on-cta: var(--caustic);
   --color-destructive: var(--pepper-600);
@@ -507,18 +532,34 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --color-pnl-down: var(--pepper-700);
   --color-focus: var(--creek-500);
 
-  /* 2026-12-08 水晕微调：再透一档 + 晕加回；已否决厚重浓玻璃；模块/卡也要玻璃 */
-  --glass-tint: rgba(238, 247, 255, 0.26);   /* chrome 默认；区间 0.20–0.30；勿 ≥0.7 */
-  --glass-clear: rgba(220, 240, 255, 0.20);
+  /* 2026-12-17 Apple Liquid Glass 三层无色高折射（颜色由底板光晕自然透出） */
+  /* L3 控制玻璃：.chrome-bar / #composer / .sheet-dialog / .status-pop / #pulse-slot */
+  --glass-l3-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.14) 48%, rgba(255, 255, 255, 0.32) 100%);
+  --glass-l3-blur: 42px;
+  --glass-l3-saturate: 2.35;
+  --glass-l3-brightness: 1.05;
+  --glass-l3-border: rgba(255, 255, 255, 0.78);
+  /* L1 内容玻璃：.module / .dw-block（禁止叠淡蓝渐变遮罩） */
+  --glass-l1-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.20) 55%, rgba(255, 255, 255, 0.30) 100%);
+  --glass-l1-blur: 32px;
+  --glass-l1-saturate: 2.05;
+  --glass-l1-brightness: 1.03;
+  --glass-l1-border: rgba(255, 255, 255, 0.68);
+  /* L2 卡面：.asteroid-card / .dust-row / .chartbox / .stat */
+  --glass-l2-bg: linear-gradient(168deg, rgba(255, 255, 255, 0.64) 0%, rgba(255, 255, 255, 0.36) 100%);
+  --glass-l2-border: rgba(255, 255, 255, 0.86);
+  /* 兼容别名 */
+  --glass-tint: rgba(255, 255, 255, 0.30);
+  --glass-clear: rgba(255, 255, 255, 0.20);
   --glass-fill: var(--glass-tint);
-  --glass-blur: 24px;          /* chrome 默认；上限 28px；勿回 48 */
-  --glass-saturate: 1.35;      /* chrome 上限 1.45 */
-  --glass-spec: rgba(255, 255, 255, 0.22); /* 发丝级高光更透；禁止 0.9+ 抢眼描边 */
+  --glass-blur: var(--glass-l3-blur);
+  --glass-saturate: var(--glass-l3-saturate);
+  --glass-spec: rgba(255, 255, 255, 0.92);
   --glass-refraction: rgba(137, 212, 255, 0.10);
-  --module-fill: rgba(248, 251, 255, 0.36); /* 大模块轻玻璃 0.34–0.46 */
-  --module-blur: 18px;         /* 模块 16–22 */
-  --card-fill: rgba(248, 251, 255, 0.40);   /* 策略卡轻玻璃 0.38–0.50 */
-  --card-blur: 16px;           /* 卡 14–20 */
+  --module-fill: rgba(255, 255, 255, 0.30);
+  --module-blur: var(--glass-l1-blur);
+  --card-fill: rgba(255, 255, 255, 0.48);
+  --card-blur: 16px;
 
   --sleeve-crypto: var(--creek-500);
   --sleeve-equity: var(--sunshaft-400);
@@ -529,10 +570,11 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --rsi-overbought: var(--pepper-500);
 
   /* === component === */
-  --chrome-offset: 52px;       /* 扁顶栏实测；旧 72 为厚岛残留，甲顶栏改矮 */
-  --chrome-height: 50px;       /* 顶栏内容区目标 48–52 */
+  --chrome-dock-max: 1240px;   /* 脉冲与自转统一宽度：min(1240px, calc(100% - 24px)) */
+  --chrome-offset: 56px;       /* 实测含安全边 */
+  --chrome-height: 54px;       /* 三栏悬浮胶囊顶栏 */
   --chrome-gap: 16px;
-  --chrome-tab-min: 120px;     /* 主 tab 最小命中宽 */
+  --chrome-tab-min: 124px;     /* 主 tab 最小命中宽（≥120px） */
   --chrome-dot: 6px;
   --chrome-dot-gap: 4px;
   --pop-visual-h: 22px;          /* 浮层行/按钮视觉高 · 旧 ~44 砍半 */
@@ -608,6 +650,33 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
   --backtest-month-down: color-mix(in srgb, var(--pepper-500) 14%, var(--white-100));
   --backtest-month-down-strong: color-mix(in srgb, var(--pepper-500) 26%, var(--white-100));
   --backtest-month-zero: color-mix(in srgb, var(--creek-100) 50%, var(--white-100));
+
+  /* === K-line & markers (Lightweight Charts · light creek paper, never dark terminal) === */
+  --kline-bg: transparent;
+  --kline-grid: color-mix(in srgb, var(--creek-700) 8%, transparent);
+  --kline-axis-text: var(--creek-800);
+  --kline-axis-border: color-mix(in srgb, var(--creek-700) 16%, transparent);
+  --kline-crosshair: color-mix(in srgb, var(--creek-500) 48%, transparent);
+  --kline-crosshair-label-bg: var(--creek-700);
+  --kline-crosshair-label-fg: var(--caustic);
+  --kline-up: #2BB8C4;          /* 阳线 / 买多溪水青填充 */
+  --kline-up-wick: #0E7490;     /* 阳线边框/影线 & 「买」向上标记 */
+  --kline-down: var(--pepper-500);       /* #E23D28 · 阴线 & 「平/止」向下标记 */
+  --kline-down-wick: var(--pepper-600);  /* #C43322 */
+  --kline-holdout-line: color-mix(in srgb, var(--stone-600) 68%, transparent);
+  --kline-height-main: 320px;
+  --kline-height-main-narrow: 264px;
+  --kline-height-indicator: 120px;
+  --kline-height-equity: 168px;
+  --kline-trade-active-bg: color-mix(in srgb, var(--creek-200) 34%, transparent);
+
+  /* === Sputnik (5-block ops & intelligence page) === */
+  --sputnik-regime-bg: color-mix(in srgb, var(--white-100) 48%, color-mix(in srgb, var(--creek-100) 24%, transparent));
+  --sputnik-regime-border: color-mix(in srgb, var(--creek-700) 14%, transparent);
+  --sputnik-intel-badge-bg: color-mix(in srgb, var(--creek-100) 52%, transparent);
+  --sputnik-intel-badge-border: color-mix(in srgb, var(--creek-700) 22%, transparent);
+  --sputnik-drag-active-bg: color-mix(in srgb, var(--creek-200) 38%, transparent);
+  --sputnik-pit-notice-bg: color-mix(in srgb, var(--creek-100) 44%, var(--white-100));
 }
 ```
 
@@ -617,37 +686,75 @@ Netflix 气质的合法配对。不要托管或热链 Netflix Sans / SF 字体�
 
 ---
 
-## Liquid Glass（三档轻量透亮）
+## Liquid Glass（Apple Liquid Glass 三层无色高折射材质）
 
-Apple 的材料，不是壁纸。**2026-12-07 起：轻量透亮，不是浓磨砂砖。** **2026-12-08 纠正：** 玻璃不只给控制层——**大模块与策略卡也要轻量透亮玻璃**（fill 低、blur 适中、发丝边）。
+Apple 的材料，不是壁纸。底色由「溪光日照」四层光晕自然透出，三层玻璃均采用**无色白透高折射材质**。**严禁**在 `.module` 自己再叠一层淡蓝渐变遮罩，**严禁**铺满实心白砖，**严禁**暗黑终端。
 
 | 规则 | 做 | 不做 |
 | --- | --- | --- |
-| 用在 | 顶栏 / 分段 / composer / 对话框（chrome）**以及**自转大模块、策略卡 | 整页一张毛玻璃墙纸；厚凸面砖 |
-| 三档 fill | chrome **0.20–0.30** · 模块 **0.34–0.46** · 卡 **0.38–0.50** | fill ≥0.7；实心白髓砖（旧 0.88–1.0 作废） |
-| 三档 blur | chrome **≤28**（默认 24）· 模块 **16–22**（默认 18）· 卡 **14–20**（默认 16） | blur 48；模块/卡无 blur |
-| 高光 / 外影 | 发丝 inset 或不要；外影 ≤ `0 1px 2px` / 4% abyss | 抢眼 specular、大块 drop shadow |
-| 浓/淡 | 产品默认轻量透亮 | 「浓玻璃口号」、界面浓淡开关 |
-| 减少透明 | `prefers-reduced-transparency: reduce` → 实色 `--color-surface`，关 blur | 无视系统设置 |
-| 文字 | 玻璃上用 abyss `#082F49`；对比 ≥4.5:1 | 半透明白字 |
+| 三层分工 | **L3 控制玻璃**（`.chrome-bar` / `#composer` / `.sheet-dialog` / `.status-pop` / `#pulse-slot`）· **L1 内容玻璃**（`.module` / `.dw-block`）· **L2 卡面**（`.asteroid-card` / `.dust-row` / 图表盒 / 统计卡） | 整页一张毛玻璃墙纸；实心白砖；模块自己叠淡蓝遮罩 |
+| 无色白透渐变 | L3 `0.44→0.14→0.32` · L1 `0.42→0.20→0.30` · L2 `0.64→0.36` | fill ≥0.7 死白实心砖；旧淡蓝渐变叠底 |
+| blur / saturate / brightness | L3 `blur(42px) saturate(2.35) brightness(1.05)` · L1 `blur(32px) saturate(2.05) brightness(1.03)` | 无折射实色方块 |
+| 镜面高光与指针随动 | L3 顶/左 `1.5px` 亮白镜面缘 + `--gx`/`--gy` 随动光斑；L1 顶 `1.5px` 亮白发丝；L2 顶 `1.5px` 高光 + `--gx`/`--gy` 随动光斑 | 大块黑影；厚蓝框 |
+| 浓/淡 | 产品默认无色高折射轻玻璃 | 界面浓淡开关 |
+| 减少透明 | `prefers-reduced-transparency: reduce` → 三层回退实色 `--color-surface`（`#F8FBFF`），关 blur | 无视系统设置 |
+| 文字 | `--ink` `#0A1B2E` / `--ink-2` `#3A5268`；对比 ≥4.5:1 | 半透明白字 |
 
-克制边（chrome / 模块 / 卡共用语法；外影可整条去掉）：
+三层实现 CSS（`--gx`/`--gy` 由指针 `pointermove` 更新，默认 `22% 18%` / `28% 20%`）：
 
 ```css
-/* chrome */
-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-background: var(--glass-fill);
-/* module */
-backdrop-filter: blur(var(--module-blur)) saturate(1.3);
-background: var(--module-fill);
-/* card */
-backdrop-filter: blur(var(--card-blur)) saturate(1.25);
-background: var(--card-fill);
+/* L3 控制玻璃：顶栏 .chrome-bar / 输入框 #composer / 审视层 .sheet-dialog / 浮层 .status-pop / #pulse-slot */
+.glass,
+.chrome-bar,
+#composer,
+.sheet-dialog,
+.status-pop,
+#pulse-slot {
+  position: relative;
+  background:
+    radial-gradient(240px circle at var(--gx, 22%) var(--gy, 18%), rgba(255, 255, 255, 0.52), transparent 65%),
+    var(--glass-l3-bg);
+  -webkit-backdrop-filter: blur(var(--glass-l3-blur)) saturate(var(--glass-l3-saturate)) brightness(var(--glass-l3-brightness));
+  backdrop-filter: blur(var(--glass-l3-blur)) saturate(var(--glass-l3-saturate)) brightness(var(--glass-l3-brightness));
+  border: 1px solid var(--glass-l3-border);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 1.5px 0 1.5px rgba(255, 255, 255, 0.62),
+    inset 0 -2px 4px hsla(var(--tint-hue), 60%, 24%, 0.09),
+    0 1px 2px rgba(255, 255, 255, 0.45),
+    0 22px 52px -18px hsla(var(--tint-hue), 55%, 24%, 0.24);
+}
 
-box-shadow:
-  inset 0 0.5px 0 var(--glass-spec),
-  0 0 0 0.5px color-mix(in srgb, var(--creek-700) 14%, transparent),
-  0 1px 2px color-mix(in srgb, var(--abyss-950) 4%, transparent); /* 可去掉 */
+/* L1 内容玻璃：大模块 .module / 斯普特尼克块 .dw-block（禁止叠淡蓝渐变遮罩） */
+.module,
+.dw-block {
+  position: relative;
+  background: var(--glass-l1-bg);
+  -webkit-backdrop-filter: blur(var(--glass-l1-blur)) saturate(var(--glass-l1-saturate)) brightness(var(--glass-l1-brightness));
+  backdrop-filter: blur(var(--glass-l1-blur)) saturate(var(--glass-l1-saturate)) brightness(var(--glass-l1-brightness));
+  border: 1px solid var(--glass-l1-border);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 2px hsla(var(--tint-hue), 50%, 24%, 0.06),
+    0 16px 38px -22px hsla(var(--tint-hue), 50%, 24%, 0.22);
+}
+
+/* L2 卡面：.asteroid-card / .dust-row / 图表盒 / 统计卡 */
+.asteroid-card,
+.dust-row,
+.sputnik-regime-card,
+.apple-card {
+  position: relative;
+  background:
+    radial-gradient(180px circle at var(--gx, 28%) var(--gy, 20%), rgba(255, 255, 255, 0.68), transparent 62%),
+    var(--glass-l2-bg);
+  border: 1px solid var(--glass-l2-border);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 1.5px hsla(var(--tint-hue), 45%, 26%, 0.06),
+    0 2px 4px hsla(var(--tint-hue), 40%, 20%, 0.04),
+    0 12px 28px -16px hsla(var(--tint-hue), 50%, 24%, 0.24);
+}
 ```
 
 球缘 rim light（**无有色描边**；体积来自贴边软影 + 高光，不是色线）：
@@ -657,31 +764,48 @@ box-shadow:
 box-shadow:
   0 0 var(--asteroid-rim-glow) 0
     color-mix(in srgb, var(--caustic) 55%, transparent),
-  0 3px 10px color-mix(in srgb, var(--abyss-950) 18%, transparent),
-  inset 0 1.5px 3px rgba(255, 255, 255, 0.36),
-  inset 0 -7px 12px rgba(0, 0, 0, 0.24);
-/* --asteroid-rim-glow: 2px */
-/* 禁止有色描边 / 色圈 / 离球有缝 / 分离圆环 */
+  0 8px 18px -10px rgba(8, 30, 50, 0.42),
+  inset 0 1px 2px rgba(255, 255, 255, 0.55);
 ```
 
-主 tab 凹槽轨道 + 滑动拇指：
+主 tab 凹槽轨道 + 半透明液态水滴透镜 `.mode-thumb`：
 
 ```css
 /* 轨道：inset 凹面，两项标签常驻槽内 */
-.mode-track {
+.mode-switch {
   min-height: var(--hit); /* ≥44 */
   border-radius: var(--radius-capsule);
-  background: color-mix(in srgb, var(--creek-200) 22%, transparent);
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.42);
   box-shadow:
-    inset 0 1px 2px color-mix(in srgb, var(--abyss-950) 10%, transparent),
-    inset 0 -0.5px 0 color-mix(in srgb, var(--white-100) 55%, transparent);
+    inset 0 1.5px 3px hsla(var(--tint-hue), 45%, 22%, 0.08),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.65);
 }
-/* 拇指：单颗白髓在槽内滑动；宽 ≈ 每段 ≥120 */
+/* 拇指：半透明液态水滴透镜（不再是实心纯白贴片） */
 .mode-thumb {
-  min-width: var(--chrome-tab-min);
-  transition: transform var(--duration-thumb) var(--ease-out);
-  /* 可选轻回弹：var(--ease-liquid)；减少动态：transition: none */
+  border-radius: var(--radius-capsule);
+  background: linear-gradient(155deg,
+    rgba(255, 255, 255, 0.74) 0%,
+    rgba(255, 255, 255, 0.24) 48%,
+    rgba(255, 255, 255, 0.52) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(2.20) brightness(1.06);
+  backdrop-filter: blur(20px) saturate(2.20) brightness(1.06);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1.5px 1px #FFFFFF,
+    inset 0 -1.5px 2px hsla(var(--tint-hue), 55%, 26%, 0.10),
+    0 4px 14px -4px hsla(var(--tint-hue), 50%, 24%, 0.24),
+    0 1px 2px rgba(255, 255, 255, 0.50);
+  transition:
+    transform var(--duration-thumb) var(--ease-spring),
+    width 360ms var(--ease-spring),
+    background 200ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
 }
+/* 按压微胀：scale(1.06, 1.08)；滑动瞬间横向弹性拉伸：scaleX(1.10) scaleY(0.94)；松手弹簧回弹 */
+.mode-switch.is-pressing .mode-thumb { transform: scale(1.06, 1.08); }
+.mode-switch.is-sliding .mode-thumb { transform: translateX(var(--thumb-x, 0)) scaleX(1.10) scaleY(0.94); }
 ```
 
 同心圆角：父 `--radius-sheet` 28，内边距 12，子输入 `--radius-control` 16（28−12）。胶囊控件不跟卡片抢圆角。嵌套 padding 从父半径里减。
@@ -734,7 +858,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 
 ## RSI 图表语言
 
-**RSI = Relative Strength Index / 相对强弱指标。** 只出现在自转市场模块，或脉冲线程内事实卡。禁止把 Recursive Self-Improvement / 递归自我改进画成这条线或缩写成 RSI。
+**RSI = Relative Strength Index / 相对强弱指标。** 只出现在斯普特尼克「市场环境与关注名单」、回测副图，或脉冲线程内事实卡。禁止把 Recursive Self-Improvement / 递归自我改进画成这条线或缩写成 RSI。
 
 水平振荡条，定义域 **0–100**。
 
@@ -818,39 +942,58 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 
 **资产线 SVG：** 一律产品内嵌；禁外链/CDN/字体图标包/emoji。`aria-hidden`；市场名进 `aria-label`。其它诚实状态芯片可留，市场词从卡面 meta 删除。
 
-### 三线商标形 SVG（已准许 · 2026-12-13 · 锐利定稿）
+### 品牌与系统图标（2026-12-17 定稿 · P2 与 S1）
 
-**主挂载：板块头** 显示 **18–20px**（也可 16–18）。卡面次要位（仅未与钉冲突时）≤ `--asteroid-badge` ≈22px。整卡仍服从溪水玻璃。
+#### 1. Pulsar 主图标（P2 · 脉冲星核 + 干涉环 + 透环极光束）
+
+- **星体主球：** `design-system/pulsar/marks/pulsar-star-core.jpg`（512×512 高清 JPG，源路径见 `marks/pulsar-star-core.source.md`），圆形裁切居中置于最底层（`border-radius: 50%; object-fit: cover;`）。
+- **干涉环与极光束叠层：** `design-system/pulsar/marks/pulsar-p2.svg`（`viewBox="0 0 68 68"`，中心透明，含外围 B 方案两道断开的同心干涉弧 + 暖金伴星点 `#F59E0B` + 斜向极光束）。
+- **顶栏实寸组合（`.brand`）：** 外包 20–22px 相对容器内叠入外环 SVG（20px）与中心圆形星体 `<img>`（12–14px，无硬色边框）；脉冲/思考大尺寸场景可用 56–68px 版本，允许外环缓慢旋转与极光束呼吸明灭（`prefers-reduced-motion: reduce` 静帧）。
+
+#### 2. 斯普特尼克卫星图标（S1 · 经典 Sputnik-1 四天线）
+
+- **文件：** `design-system/pulsar/marks/sputnik-s1.svg`（`viewBox="0 0 24 24"`、单色 `currentColor`、`stroke-width="1.7"`、`stroke-linecap="round"`、`stroke-linejoin="round"`）。
+- **挂载：** 顶栏 `#chrome-datawarehouse[data-surface="sputnik"]`（脉冲态仅露出 `S1` 卫星胶囊 `aria-label="斯普特尼克"`；自转态显示 `S1` +「斯普特尼克」，≤900px 窄屏收成 `S1` 图标）以及斯普特尼克整页 `#dw-title` 前置徽标。
+
+```svg
+<!-- sputnik-s1.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <circle cx="9.5" cy="9.5" r="4"/>
+  <path d="M12.8 7.5 L20 3.5 M13.3 10.2 L21 9.5 M10.5 13.2 L16.5 20.5 M7.8 13 L8.5 21"/>
+</svg>
+```
+
+### 三线商标形 SVG（2026-12-17 更新：保留 BTC / 美股 N，美股期货升级 G2 线稿）
+
+**主挂载：板块头** 显示 **18–20px**。卡面次要位（仅未与钉冲突时）≤ `--asteroid-badge` ≈22px。整卡仍服从溪水玻璃。
 
 #### 渲染硬规则（开发替换 `sleeveBadgeSvg()` 必守）
 
 | 规则 | 要求 |
 | --- | --- |
-| 矢量 | **只许 inline SVG**；禁 PNG / 栅格 / `<img>` / CDN / emoji / 字体图标包 |
-| viewBox | **≥ 64×64**（定稿均为 `0 0 64 64`）。显示宽高可以很小，坐标精度必须大——根因就是旧版 ~16×16 放大发糊 |
-| 显示尺寸 | CSS / 属性 `width`/`height` **18–20px**（板块头）；不要为了「清晰」把显示尺寸撑大 |
-| overflow | SVG 设 **`overflow="visible"`**（折带圆头、单据铅笔可能略出视口） |
+| 矢量 | **只许 inline SVG**（美股可用既有的 `nasdaq-ribbon-n.png` 或 `us-equity-nasdaq-n.svg`；BTC 与美股期货用 inline SVG）；禁外链 / CDN / emoji / 字体图标包 |
+| viewBox | **≥ 64×64**（定稿均为 `0 0 64 64`）。20px 小尺寸下保持锐利不糊 |
+| 显示尺寸 | CSS / 属性 `width`/`height` **18–20px**（板块头） |
+| overflow | SVG 设 **`overflow="visible"`** |
 | 无障碍 | 角标 `aria-hidden="true"`；市场名进板块头 / 按钮 `aria-label` |
-| `$` | **禁止 `<text>`** 画美元符（易糊、受字体影响）；必须 `path` |
-| 废 | 旧版 `viewBox="0 0 16 16"` / `0 0 20 16` 粗 path；纳斯达克画成随意三根无比例斜条；美股 wordmark / 烛台；期货远期箭头 |
+| `$` | **禁止 `<text>`** 画美元符；必须 `path` |
+| 废 | 旧版 `viewBox="0 0 16 16"` 粗 path；旧版红铅笔彩标期货单据（`us-future-contract-flat.png` 仅保留归档，不再作为界面主引用） |
 
-定稿文件（可直接复制进 `sleeveBadgeSvg()`）：
+定稿文件（`crypto-spot-bitcoin.svg`、`nasdaq-ribbon-n.png`、`us-equity-nasdaq-n.svg` 与 `planets/*.jpg` 严禁修改或删除）：
 
-- `design-system/pulsar/marks/crypto-spot-bitcoin.svg`
-- `design-system/pulsar/marks/us-equity-nasdaq-n.svg`
-- `design-system/pulsar/marks/us-future-contract.svg`
-
-对照参考（勿当运行时角标）：`nasdaq-ribbon-n.png` · `us-future-contract-flat.png`。本地对照页：`marks/_badge-preview.html`。
+- `design-system/pulsar/marks/crypto-spot-bitcoin.svg`（不变）
+- `design-system/pulsar/marks/us-equity-nasdaq-n.svg` / `nasdaq-ribbon-n.png`（不变）
+- `design-system/pulsar/marks/us-future-contract.svg`（**2026-12-17 更新为 G2 极简墨蓝线稿**；`us-future-contract-flat.png` 仅归档）
 
 | `sleeve_id` | 形 | 色 |
 | --- | --- | --- |
 | `crypto_spot` | 正圆橙底 + 白 ₿（双竖线 B） | `#F7931A` / `#FFFFFF` |
-| `us_equity` | 纳斯达克**连续折带 N**：一条 path——左斜竖 → 中间折叠桥 → 右斜竖（右顶可更高）；顶底近水平；外角微圆；对照 `nasdaq-ribbon-n.png`。**禁止**三根互不相连的平行 stroke | `#00A3C4` |
-| `us_future` | 折角纸 + 横铅笔 + 叠金币（顶币 `$` path） | 纸 `#EEF1F5`；折角 `#C5CCD6`；蓝线 `#4B8FD9`；笔红头 `#E05252` / 杆 `#3A4150`；币 `#E8C547` 等 |
+| `us_equity` | 纳斯达克**连续折带 N** | `#00A3C4` |
+| `us_future` | **G2 极简墨蓝线稿**：双层叠页 + 右上折角 + 4 点折线 + 4 根柱状图 + 右下 `$` 硬币 + 向上箭头 | 深石板墨蓝 **`#0A1B2E`** 线稿（白填充遮挡底页 `#FFFFFF`），20px 下清晰不糊 |
 
 #### 定稿 markup（粘进 `index.html`）
 
-**crypto_spot**
+**crypto_spot**（不变）
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" overflow="visible" aria-hidden="true">
@@ -859,7 +1002,7 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 </svg>
 ```
 
-**us_equity**（对照参考：一条连续折带 N，非三根断开平行线）
+**us_equity**（不变）
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" overflow="visible" aria-hidden="true">
@@ -889,32 +1032,25 @@ Send / 光斑用溪水水体，不用涨跌绿。LIVE 开启不是成功态。�
 </svg>
 ```
 
-**us_future**（`$` 为 path）
+**us_future**（**G2 极简墨蓝 `#0A1B2E` 线稿**，`$` 为 path）
 
 ```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" overflow="visible" aria-hidden="true">
-  <path fill="#EEF1F5" d="M15 5h25l11 11v41H15V5z"/>
-  <path fill="#C5CCD6" d="M40 5v11h11z"/>
-  <path fill="#D8DDE5" d="M40 5l11 11h-7L40 12V5z"/>
-  <rect x="19" y="15" width="13" height="2.6" rx="1.3" fill="#4B8FD9"/>
-  <rect x="19" y="21" width="23" height="1.9" rx="0.95" fill="#9AA3AD"/>
-  <rect x="19" y="26" width="21" height="1.9" rx="0.95" fill="#9AA3AD"/>
-  <rect x="19" y="37" width="14" height="1.7" rx="0.85" fill="#B0B8C2"/>
-  <rect x="19" y="42" width="12" height="1.7" rx="0.85" fill="#B0B8C2"/>
-  <rect x="3" y="29" width="4.5" height="5.4" rx="1.1" fill="#E05252"/>
-  <rect x="7.2" y="29.5" width="17" height="4.4" rx="0.7" fill="#3A4150"/>
-  <path fill="#E8D5B0" d="M24.2 29.5l6.5 2.2-6.5 2.2V29.5z"/>
-  <path fill="#4A5160" d="M30.7 31.7l2.4.05-2.4 1.1v-1.15z"/>
-  <rect x="40" y="49.5" width="17" height="3.4" rx="1.5" fill="#C99212"/>
-  <rect x="40.6" y="46.4" width="15.8" height="3.4" rx="1.5" fill="#D4A017"/>
-  <rect x="41.2" y="43.3" width="14.6" height="3.4" rx="1.5" fill="#E0B12A"/>
-  <circle cx="48.5" cy="40.2" r="7.6" fill="#E8C547"/>
-  <circle cx="48.5" cy="40.2" r="7.6" fill="none" stroke="#C99212" stroke-width="1.3"/>
-  <path fill="#FFFFFF" d="M47.5 33.8v1.5c1.7.15 2.75.95 2.75 2.35 0 1.25-.85 2-2.3 2.35l-1.15.28c-1.7.4-2.65 1.15-2.65 2.55 0 1.55 1.25 2.5 3.2 2.65V47h1.7v-1.35c1.8-.12 3.1-.95 3.1-2.65h-1.7c0 .9-.6 1.4-1.7 1.4h-.75c-1.05 0-1.7-.45-1.7-1.25 0-.75.55-1.2 1.65-1.45l1.25-.32c1.9-.45 2.95-1.35 2.95-3 0-1.7-1.25-2.65-3.25-2.8V33.8h-1.7z"/>
-  <circle cx="9" cy="18" r="1.5" fill="#C8CED6"/>
-  <circle cx="7" cy="44" r="1.2" fill="#B0B8C2"/>
-  <circle cx="57" cy="20" r="1.4" fill="#C8CED6"/>
-  <circle cx="59" cy="34" r="1.1" fill="#B0B8C2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="20" height="20" fill="none" overflow="visible" shape-rendering="geometricPrecision" aria-hidden="true">
+  <path d="M14 11 H9 V51 H38" stroke="#0A1B2E" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15 6 H39 L49 16 V35 M15 6 V54 H36" fill="rgba(255,255,255,0.88)" stroke="#0A1B2E" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M39 6 V16 H49" stroke="#0A1B2E" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21 25 L26.5 19.5 L32.5 23 L39 16.5" stroke="#0A1B2E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="21" cy="25" r="2.2" fill="#FFFFFF" stroke="#0A1B2E" stroke-width="2.3"/>
+  <circle cx="26.5" cy="19.5" r="2.2" fill="#FFFFFF" stroke="#0A1B2E" stroke-width="2.3"/>
+  <circle cx="32.5" cy="23" r="2.2" fill="#FFFFFF" stroke="#0A1B2E" stroke-width="2.3"/>
+  <circle cx="39" cy="16.5" r="2.2" fill="#FFFFFF" stroke="#0A1B2E" stroke-width="2.3"/>
+  <rect x="19.5" y="35" width="3.5" height="11" rx="0.8" fill="none" stroke="#0A1B2E" stroke-width="2.4"/>
+  <rect x="25.5" y="30" width="3.5" height="16" rx="0.8" fill="none" stroke="#0A1B2E" stroke-width="2.4"/>
+  <rect x="31.5" y="36" width="3.5" height="10" rx="0.8" fill="none" stroke="#0A1B2E" stroke-width="2.4"/>
+  <rect x="37.5" y="25" width="3.5" height="21" rx="0.8" fill="none" stroke="#0A1B2E" stroke-width="2.4"/>
+  <path d="M52 42 V28 M46.5 33 L52 27 L57.5 33" stroke="#0A1B2E" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="46.5" cy="47.5" r="10.5" fill="#FFFFFF" stroke="#0A1B2E" stroke-width="3.4"/>
+  <path d="M46.5 41.5 V53.5 M49.5 44.2 C49.5 43 48.2 42.3 46.5 42.3 C44.8 42.3 43.7 43.2 43.7 44.3 C43.7 45.6 45 46.2 46.6 46.6 C48.4 47 49.6 47.6 49.6 49.1 C49.6 50.4 48.3 51.3 46.5 51.3 C44.7 51.3 43.5 50.5 43.5 49.2" stroke="#0A1B2E" stroke-width="2.5" stroke-linecap="round"/>
 </svg>
 ```
 
@@ -969,11 +1105,11 @@ box-shadow:
 
 ## 组件视觉摘要
 
-- **内容模块（自转）：** 轻玻璃 fill **0.34–0.46** · blur **16–22** · 半径 24–28px · 内边距 `--module-pad` 20px · 发丝边更透 · 近零外影。透过底板渐变。**不是**厚凸面浓玻璃砖（已否决）；也不是实心白髓砖。
-- **策略卡：** 固定 140×168 · 圆角 20px · 轻玻璃 fill **0.38–0.50** · blur **14–20** · 照片球 80px · **球缘无描边，仅贴边软影 ≤2px** · 已钉住右上钉图标（无底色）/ 资产线标主在板块头 · **选中 = 透+虚光+发亮发丝+轻凸起；禁粗色实线**（清单 #7）。
-- **审视层框内：** pad **16–20** · 关闭小叉贴右上 inset **6–8**（视觉 20–24 / 热区 ≥44 · aria「关闭」）· 底栏 inset **≥12–16** · 内容区纵滚、禁横滑救命 · tab 可换行（清单 #8）。
+- **内容模块（自转 · L1 内容玻璃）：** 无色白透磨砂 `0.42 → 0.20 → 0.30` · `blur(32px) saturate(2.05) brightness(1.03)` · 半径 28px · 内边距 20–22px · 顶部 1.5px 亮白发丝。**严禁模块自己再叠淡蓝渐变遮罩**，太阳暖晕与溪水蓝直接从后面透出。副标题最多 1 句短句（≤18 字）。
+- **策略卡（L2 卡面）：** 固定 140×168（宽裕栅格 ≤152×184）· 圆角 20px · 透亮珍珠光感 `0.64 → 0.36` + 顶 1.5px 高光边 + `--gx`/`--gy` 指针随动高光 · 悬浮轻抬 3–4px · 按压微缩 85–90ms + 弹簧回弹 · 照片球 80px · **球缘无描边，仅贴边软影 ≤2px** · 已钉住右上钉图标（无底色）/ 资产线标主在板块头（G2 极简墨蓝期货线稿 + 现有 BTC/美股 N）· **选中 = 透+虚光+发亮发丝+轻凸起；禁粗色实线**（清单 #7）。
+- **审视层框内（L3 控制玻璃）：** `0.44 → 0.14 → 0.32` · `blur(42px) saturate(2.35) brightness(1.05)` · pad **16–20** · 关闭小叉贴右上 inset **6–8**（视觉 20–24 / 热区 ≥44 · aria「关闭」）· 底栏 inset **≥12–16** · 内容区纵滚、禁横滑救命 · tab 可换行（清单 #8）。
 - **关闭控件：** `#asteroid-close` 可见 ✕、不进 body、不挤标题；轻玻璃发丝，禁文案胶囊「关闭」、禁粗实心块。
-- **顶栏（方案甲）：** 扁 48–52px 轻玻璃 fill **0.20–0.30**；主 tab = **凹槽轨道 + 滑动拇指**（命中 ≥44 · 段宽 ≥120）· 右**全部**状态微点 6px / 间距 4px（禁常驻 `$ / ¥` 滑块）· 靠近/点击出**半高**轻玻璃浮层（视觉 22 / 热区 ≥44，清单 #10）。
+- **顶栏（方案甲 · L3 控制玻璃）：** `.chrome-dock` 统一宽度 `min(1240px, calc(100% - 24px))`，`.chrome-bar` 三栏网格 `1fr auto 1fr`（高 54px）；左侧 **P2**（`pulsar-star-core.jpg` + `pulsar-p2.svg` + `Pulsar`）；中间凹槽轨道 + **半透明液态水滴透镜 `.mode-thumb`**（按压微胀 `scale(1.06, 1.08)` + 滑动 `scaleX(1.10) scaleY(0.94)` + `--ease-spring` 回弹；命中 ≥44 · 段宽 ≥120）；右侧 `#chrome-datawarehouse[data-surface="sputnik"]` 脉冲和自转均露出（脉冲 `S1` 卫星胶囊；自转 `S1` +「斯普特尼克」，≤900px 收图标）+ `#pills`/`#chrome-assets-dot`/`#ccy-open`/`#llm-open` 收进右侧整齐状态胶囊/微点槽（禁常驻 `$ / ¥` 滑块）· 靠近/点击出 **L3 半高轻玻璃浮层**（视觉 22 / 热区 ≥44，清单 #10）。
 - **卡内滑条：** 贴内右缘 · thumb 2px / hover ≤3px · 正文 gutter 10–12 · 轨道上下 inset 8–12（清单 #9）。
 - **层间色阶：** 模块/卡带/卡/审视同族渐变或 alpha 阶梯；缝隙透出连续溪色；禁死白/死蓝硬切。
 - **页面底板：** 浅溪活力满强度基准定稿渐变玻璃球缘；近白 → `#EEF6FF` → `#D4EAF8`；晕/焦散相对满强度淡约 20–28%；**左上极淡日光** + **克制水波/焦散**（略强于滑条状态日光档，仍低于写实大波；不脏不绿）。
@@ -991,7 +1127,11 @@ box-shadow:
 - **对话框：** 玻璃 sheet + 泡沫遮罩 `color-mix(abyss-950 28%, transparent)`。不是暗色 OLED 模态。
 - **小行星卡：** 固定 140×168。已钉住：**右上钉图标**（12–14px，无底色）+ 80px 圆形行星照片 + 一行可滚标题 + 可选状态芯片（资产线标不叠右上）。`mix: true` 时状态芯片旁一枚 11px 「组合」胶囊（`--creek-700` 字 / creek-100 底），同一行，不换行、不挤高。点开变成高亮展开大卡（选中：更透 + inset 虚光 + 发亮发丝 + 外晕 + 轻凸起；**禁粗色实线**），英雄位是同一张照片。
 - **策略簇（#sec-strategy）：** 溪水玻璃控制层，不是第二套仪表盘。风格是两键胶囊分段（轨道 inset 高光，选中 700 + 凸面填充，不是滑动拇指）。止损 % / 止盈 % 并排，`--radius-control` 输入、`tabular-nums`、命中 44px。同资产线目录因子是 `.leg-chip` 胶囊多选：勾选 = 字重 700 + 内高光，不只靠颜色；种子本因子禁用。组成新行星 / 保存是 ghost 胶囊。标签 `--creek-700` 13px，正文 abyss。减少透明：轨道与芯片实色 `--color-surface`。减少动态：无额外运动。禁止 OLED 模态、Inter、牛油果绿。
-- **回测（#sec-backtest）：** 审视层连续纸面，不是 Bloomberg、不加玻璃卡、不把月格做成终端日历。`#backtest-meta` 是可折 dl（11px 标签 muted / 13px 600 abyss tabular）。保留现有元信息行，并加两行成交时钟：dt「回测成交」dd「信号后下一根收盘」；dt「纸面成交」dd「第二沙箱：信号后下一根开盘，含滑点与佣金」。长句允许折行，不要改成第二套控件。盘源：真K线 / TWS / **合成**（徽章 `#backtest-tape-badge` 同样写「合成」，creek-200 洗，不是活盘绿）。图例四项：`.is-self` 实线 `--creek-700` 2.5px；`.is-base` 虚线 `--stone-600`；`.is-hold` 细线 `color-mix(creek-700 48%, stone-600)` 1.15px；`.is-cash` 发丝 `--creek-800` 0.7px / 42% 透明（权益=1.0）。`[data-chart]` SVG 高 ~200px；仅「这颗」净权益 20% 溪水填色。禁止第五条毛收益曲线。`.backtest-axis` 12px muted，左起右止。`#backtest-stats` 四列定义格（11px 标签 / 15px 600 值；~900px 两列）。**毛收益 / 净收益 / 费用拖累** 打头，带 +/−，`.pnl-up` 用 `--color-pnl-up`（`--creek-800`），`.pnl-down` 用 `--color-pnl-down`（`--pepper-700`），不只靠颜色。费用拖累按吃掉的收益着色，不要画成牛油果「成本绿」。`#backtest-folds` 与其它走步块同一套 kicker（12px muted）+ 折片（白髓 78% / 发丝边 / 半径 12px）或紧凑表。kicker「全样本切片诊断」——不要用走步折叠的仪表盘口吻。`#backtest-months`：kicker/caption「净收益·按月」。`.backtest-month-grid`（flex wrap，gap `--backtest-month-gap` 6px）里 `.backtest-month` 胶囊，与折片同语法：min-width 72px、padding 8px 10px、半径 12px、发丝边。`.is-up` 底 `--backtest-month-up`；`.is-down` 底 `--backtest-month-down`；`.is-zero` 底 `--backtest-month-zero`；可选 `.is-strong` 用 `-strong` 档。`dt` 11px muted（`3月` 或 `2026-03`）；`dd` 14px 600 tabular，`.pnl-up` / `.pnl-down`。两档洗色即可，不要 10 档热力，不要 weekday 日历头。缺月不填假零。`#backtest-packet` 沿用 `.btn-ghost`：`min-height: var(--hit)`，字号 14px（不要缩成 12px 徽章）。`#backtest-universe` 五行：标的 收益 Sharpe 回撤 盘源；caption muted「同资产线独立走步，不是组合盈亏。」`#backtest-trades`：方向 开价 平价 持有根数 盈亏%；未平 muted「未平」。空：「这段没有成交。」`.backtest-kicker-end`：徽章 · `#backtest-packet` ghost 胶囊（`--hit` 44px，字重 600，「下载走步包」）· 草案。空报告：packet / months / folds / 徽章 `hidden`。按钮「回测」溪水 ghost ≥44px。缺报告走草案 caption，不画假走势。禁止 OLED、Inter、牛油果、终端格网、毛曲线。
+- **回测与专业 K 线复盘（`#sec-backtest` + `.dust-backtest` 共用唯一 `paintBacktest`）：** 审视层与尘埃云展开层同一套连续溪水纸面，不是 Bloomberg、不加玻璃卡、不把月格做成终端日历。本地静态引入 `/vendor/lightweight-charts.standalone.production.js`（零外链 CDN）：
+  - **顶部图表控件条（`.backtest-chart-toolbar`）：** 左侧 `.backtest-symbol-pills`（多标的轮算时胶囊切换 `SPY` / `AAPL` / `NVDA` 等，选中 `aria-pressed="true"` 溪水凹面，≥44px）+ 右侧 `.backtest-view-switch` 分段胶囊（「**全窗口**」/「**时段留出（后 1/5）**」/「**冻住后实测**」，仅已冻住小行星启用，未冻住/尘埃云 `disabled`）。`.backtest-kicker-end` 仍保留盘源徽章 `#backtest-tape-badge`（「合成」）与 `#backtest-packet`（「下载走步包」，`--hit` 44px）。
+  - **K 线主图（`.backtest-kline-main`，`--kline-height-main` 320px，≤900px 264px）：** `background: transparent` 透出溪水纸面，浅淡网格线 `--kline-grid`，十字准星 `--kline-crosshair`，文字 `--kline-axis-text` `tabular-nums`。真实 OHLCV 蜡烛（**不做 96 点降采样**）：阳线填充 `--kline-up` `#2BB8C4` / 边框影线 `--kline-up-wick` `#0E7490`；阴线填充与边框影线 `--kline-down` `#E23D28`。买卖点使用 Lightweight Charts `setMarkers()` 图形+文字双写：买多向上箭头 `#0E7490` +「**买**」；平仓/止损止盈向下箭头 `#E23D28` +「**平**」/「**止**」。叠加策略均线/通道线（若适用）及末尾 1/5「时段留出」竖直分界线 `--kline-holdout-line`。浮动/角标工具提示 `.backtest-kline-tooltip` 诚实标明当前视角成交钟（「回测成交：信号后下一根收盘」或「第二沙箱：信号后下一根开盘，含滑点与佣金」，绝不混画），悬停同步显示 OHLCV、指标读数与对应成交详情。无真 K 线时显示 `.backtest-kline-empty` 诚实缺口句，绝不画假蜡烛。
+  - **联动副图：** 下方先放策略指标副图 `.backtest-sub-indicator`（`--kline-height-indicator` 120px，与主图时间轴双向同步缩放平移；无副图指标隐藏），再放四条净值对照曲线 `.backtest-sub-equity` / `[data-chart]`（`--kline-height-equity` 168–200px，图例四项：`.is-self` 实线 `--creek-700` 2.5px；`.is-base` 虚线 `--stone-600`；`.is-hold` 细线 `color-mix(creek-700 48%, stone-600)` 1.15px；`.is-cash` 发丝 `--creek-800` 0.7px / 42% 透明）。禁止第五条毛收益曲线。`.backtest-axis` 12px muted，左起右止。
+  - **元信息、统计、按月、切片、同列、可点击成交表：** `#backtest-meta` 是可折 dl（11px 标签 muted / 13px 600 abyss tabular），含「回测成交」「纸面成交」两行时钟。`#backtest-stats` 四列定义格（毛收益 / 净收益 / 费用拖累打头，`.pnl-up` / `.pnl-down`，不只靠颜色）。`#backtest-folds`「全样本切片诊断」（半径 12px 折片或紧凑表）。`#backtest-months`「净收益·按月」（`.backtest-month-grid` + `.backtest-month` 两档洗色）。`#backtest-universe`「同资产线独立走步，不是组合盈亏。」`#backtest-trades` 行可点击（光标 pointer、min-height 44px、选中行 `.is-selected` 底 `--kline-trade-active-bg` + 2px 左溪水边），点击自动平移居中 K 线图并高亮开/平区间；空「这段没有成交。」禁止 OLED、暗黑终端、Inter、牛油果、终端格网、毛曲线、外链 CDN。
 - **脉冲会话（#pulse-sessions）：** 覆盖层，不是侧栏仪表盘。空脉冲只有 44px「新对话」玻璃圆。历史展开才变成 260px 玻璃片，并出现 `#pulse-session-search` 同族胶囊（搜标题 / 摘要）。不把 composer 挤离视口中心。
 - **脉冲 composer chrome：** 一行安静溪水玻璃胶囊，命中 ≥44px。`#pulse-model`（muted select，inset 高光）+ `#pulse-context`（溪水描边圆环）+ `#pulse-self-improve`（右缘同伴胶囊，溪水 700 字）+ `#pulse-quote-stream`（紧贴唤醒右侧，同一套同伴胶囊）。唤醒仍 `margin-left: auto` 靠右。换模型、读容量、唤醒或订实时行情都不会打开主网。不要设置页、不要第二仪表盘、不要第二颗发送。调教从对话正向经验和调试过程摘取，自动进系统提示；composer 不画管理面。`#pulse-session-search` 只在 `#pulse-sessions` 展开时出现。减少透明：`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-model` 只改 `background-color`，保留 chevron。`#pulse-context` 圆环变实色描边，不填底。禁止 `#pulse-memory` / `.memory-item` 死 CSS。
 - **目标常驻（`#pulse-goal`）：** 坐在 composer 玻璃内、chrome 与对准标记之间，是控制层延伸，不是第二张卡、不是仪表盘进度条。无目标 / `done` / `cleared` → `hidden`。有目标：发丝顶边、内边距 10px 12px、同心半径 `--radius-control`。左栏：12px kicker「目标」muted + 14px 600 标题（abyss，最多两行）+ 13px 一行摘要（`--creek-700`，`tabular-nums` 若有数字）。右栏动作胶囊横排、gap 8px、命中 ≥44px：
@@ -1010,16 +1150,20 @@ box-shadow:
 - **实时行情：** `#pulse-quote-stream` 与唤醒同一套玻璃同伴胶囊：`--hit` 44px、inset 高光、creek-700、13px 600。未订「实时行情」；已订 `aria-pressed=true`「已订阅」，字更实（600 + creek-700），凹面按下。忙碌「订阅中…」/「断开中…」同一凹面，不另加进度条。禁止灯笼椒、禁止活盘绿。点一下开关，不弹对话框。自转 `display: none`。不要放到小行星底栏，不要做成第二颗发送。
 - **成员表（#pulse-membership）：** 可选；坐在实时行情右侧。同族 ghost 胶囊、更安静一档（字仍 creek-700 / 13px，勿灯笼椒）。文案「成员表」。点一下只填只读问句，不凹面「已拉全量」。自转 `display: none`。减少透明：与同伴胶囊一起变实色。
 - **唤醒递归自我改进：** `#pulse-self-improve` 是 composer 右缘玻璃同伴胶囊（与模型同一套 inset 高光），溪水 700 字，命中 ≥44px，不是第二颗发送，也不是仪表盘入口。自转小窗隐藏。对话框 `#self-improve-dialog` 与停机同材料：浓玻璃 sheet + 泡沫遮罩。清单/报价是定义格，不是 Bloomberg。冻结核是发丝边段落，不用灯笼椒底。文案「永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。」`#self-improve-live` 未勾选、disabled、opacity 0.5，不是开主网控件。准许开工溪水 700 填充靠右；取消 ghost 靠左。定时区 `.self-improve-cadence` 坐在控制页脚：开关 + 间隔胶囊同一行，进度再长也看得见，不是设置页、不是偏好表。`#self-improve-standing` 是下一行 44px 勾选，短说明，不写成长篇帮助。`#self-improve-horses` 紧挨定时条。中途介入 `#self-improve-pause` / `#self-improve-stop` 与取消/准许同一动作条。`#self-improve-informed` 是标题旁 ghost「看简报」。`#self-improve-horses` 是待人准许名单，空态一句。阶段简报 `#self-improve-briefing` 与线程 `.self-improve-briefing-card` 同一套紧凑 dl/事实卡，对话框里一直能打开。自转 `#self-improve-status` 是 13px muted 一行按钮（命中 ≥44px），`running` / `unread` 才加 600 + creek-700，文字备份阶段名。禁止把外环画成 RSI 轨道、禁止画成一颗小行星、禁止 OLED、Inter、牛油果、潜湖青绿。
-- **行情（#mod-tape）：** 模块标题锁 **行情**（禁止「选股宇宙」）。**已准许 · 2026-12-12 修订（§15 / §15g）：** 眉题 `.universe-kicker` 只写 **关注**；`quote_stream.running` 时旁加 12px muted 只读「实时订阅中」（不是开关、不凹面）。
-  - **统一轻玻璃发丝搜索/加入条（`#tape-search-form` · 替换 3 个实心白 `.tape-add` · **已准许 · 2026-12-12 · 多重蓝框一并修**）：** 放在 `.module-note` 下方、`#tape-watchlist` 上方，**全模块唯一一条**。形态为方案甲轻玻璃发丝槽：单条圆角胶囊（`border-radius: var(--radius-capsule)`，高 `min-height: var(--hit)` 44px，padding `0 4px 0 14px`），低透明度透底 `background: var(--tape-search-fill)`（有效 fill **0.20–0.28**，严禁沿用 `--input-bg` 78% 实心白底大药丸）。**整条只保留一层外轮廓：** 边用 `0 0 0 0.5px var(--tape-search-hairline)` + 极淡内凹槽影 `inset 0 1px 2px color-mix(in srgb, var(--abyss-950) 6%, transparent)` + `inset 0 -0.5px 0 rgba(255,255,255,0.36)`。`:focus-within` **只**把发丝升为 `--tape-search-hairline-focus`（creek-500 ~42%）并把 fill 提到 `--tape-search-fill-focus`（≤0.34，仍透底）——**禁止**再叠 `--focus-ring` / `0 0 0 2px`+`4px` / 粗蓝环，避免外槽+焦点环双框。内嵌 `#tape-search-input`：**必须** `appearance: none` / `-webkit-appearance: none`；透明底；`border: none`；`outline: none`；`box-shadow: none`；清掉 Safari 原生 `type=search` chrome（含可隐藏的 cancel）；14px / 500 abyss；placeholder `搜索或加入代码，如 NVDA、ETHUSDT、MES` 用 creek-800 ~68%。右侧 `#tape-search-submit`「加入」**融进槽内**：无独立描边框（`border: none`，禁止 0.5px 发丝边、禁止独立粗白框药丸）；只用底色 creek-200 ~20% + 字 13px / 600 creek-700 区分；命中热区 ≥44；hover 轻溪水洗。条下方 `#tape-search-hint` 12px muted（报错用 `--color-destructive-text` + 文字，不只靠颜色；无提示时 `hidden`；禁原生 alert）。`prefers-reduced-transparency: reduce` 时槽回退实色 `--color-surface` + `1px solid var(--color-border)`（仍只一层）。**彻底删除** `.tape-add` 与三个 `#tape-add-*` 表单。
-  - **关注联想下拉（`#tape-suggest` · **已准许 · 2026-12-12**）：** 挂在搜索条正下方，控制层轻玻璃（fill 用 `--tape-suggest-bg` 或等价 0.68–0.78 白髓+溪沫、blur ≤28、发丝 `--tape-suggest-hairline`、圆角 16–20、与槽同心）。`.tape-suggest-item` 行高 ≥44：左 **代码** 14/600 abyss tabular → 资产线 12 muted → 来源芯片（`.tape-suggest-src-watched`「已关注」/ `.tape-suggest-src-local`「本机」/ `.tape-suggest-src-remote`「联网」：安静溪水胶囊 11–12，勿灯笼椒）→ 短名 13 muted（有则写）。**禁止**行内价格、涨跌%、迷你折线。高亮项底 `--tape-suggest-active`，字重可略升，**不要**粗蓝框。空输入可 `hidden` 或只露极短最近关注。联网中 / 失败：一行 12 muted「联网检索中…」或「联网检索未通：…」，不是假列表。减少透明：下拉变实色 `--color-surface`。减少动态：开合瞬时或 ≤160ms。交互真源：`interaction.md` §15g。
-  - **行情行与无真K线空态（彻底禁合成假价 · 对齐 D036）：** Apple Stocks 行：名称 / 迷你走势 / 最新 / ±% /（自定义）移除；主标的置顶安静「主」（12px muted 胶囊，勿灯笼椒、勿第二套市场条）。数据优先级严格三档：① 实时真K线（`真K线`/`TWS`）正常画折线、现价、±%；② 通道断开但本机有已存真K线 → 画真实已存走势与收盘价，代码旁/分组头明确标 `.tape-stale-tag`「已存真K线」+ 最后一根日期/时间（11–12px muted 胶囊，明示过时）；③ 既无实时又无本机已存真K线（`unavailable`，并兜底拦截任何旧 `synthetic`）→ 行挂 `.is-unavailable`：代码旁安静标 `.tape-unavailable-tag`「无真K线」（12px muted 淡溪底 `color-mix(in srgb, var(--creek-100) 45%, transparent)`），**最新价 `—`、涨跌 `—`（muted，不挂 `.pnl-up`/`.pnl-down`）、折线位留空或极淡水平虚线（`stroke-dasharray="2 3"` `stroke-opacity="0.22"`，严禁画锯齿假折线）**。**废除**在行情行展示「合成 $954.07」假数字与假折线。
-  - **分组头 · 移除 · 舆情 · 棋盘：** 分组头 12–13 muted：资产线 · 关注 · 周期 · 真实盘源（`真K线` / `TWS` / `已存真K线` / `无真K线`；禁写「合成」「合成盘口」）· 最后一根（无真K线写 `—`）；**废**「日K·昨收」。自定义行尾 `.tape-remove`：视觉轻量（发丝 ghost / ✕），热区 ≥44（无真K线行同样可删）。**删除** `#tape-markets`、`#tape-movers`。舆情 `#tape-sentiment`：模块底部 `<details>`，默认折叠；summary 一行「舆情笔记（不作因子）· …」；未拉取一行灰字，**不撑大空框**。棋盘（§16 · 已准许 · 2026-12-13）：小行星通栏（三线板块）→ 尘埃云通栏 → 行情∥小 Pulse；**退出**个人资产大模块与 `#mod-paper`（方案甲轻玻璃不变）。**不画**「按因子出票」，不给 `tape.picks` 留空槽。禁止合成组合、禁止终端黑底。**禁止**同屏再挂「挖因子宇宙」展览 `#mod-mining-universe`（已废；能力改称历史成员表，只走脉冲只读问 / 事实卡，见 `interaction.md` §13 / §15 / §16）。
-- **历史成员表（非模块）：** 不是自转大模块，不加棋盘模块轻玻璃槽。脉冲可选 `#pulse-membership` 与唤醒/实时行情同族 ghost 胶囊（更安静一档即可）；线程 `#fact-membership` 与其它事实卡同语法。禁止卡内成员大网格、筛选条、回补钮、trial_run 字样。
-- **数据后台运维整页（`#page-datawarehouse`）：** 自转顶栏轻入口 `#chrome-datawarehouse`「数据后台」——控制层玻璃族 ghost 文字钮（13px / 600 creek-700），热区 ≥44，坐在主 tab 与状态微点之间；**不是** 6px 状态点，**不是** 棋盘第六格。整页在顶栏下滚动：四块 `#dw-membership` / `#dw-coverage` / `#dw-gaps` / `#dw-side` 用**模块轻玻璃**（fill 0.34–0.46 · blur 16–22 · 发丝 · 圆角 24–28 · pad 20），标题 17/700，lede / 脚注 13 muted。定义格与缺口行是溪水纸面内容，**不要**再套一层厚玻璃卡。状态芯片 `.dw-overlay-state` 安静胶囊（缺口 / 放弃 / 不可用），禁灯笼椒除非「放弃」需强调且仍带文字。关页 `#datawarehouse-close` 与审视小叉同族或 ghost「回到自转」。禁止全员大表、回补主按钮、紫 SaaS、Bloomberg 黑底、trial_run 字样。减少透明：模块变实色 `--color-surface`。脉冲不画此入口。
+- **自转棋盘收口（§16 + 2026-12-15）：** 自转 `.board` 彻底撤掉 `#mod-tape`（不再保留 `"tape pulse"` 槽位），宽屏与窄屏统一纯通栏三行：小行星（三线板块）→ 尘埃云（目录因子）→ 小 Pulse 窗（紧凑通栏）。已退出 `.board`：个人资产纵览、`#mod-paper`、`#mod-tape`。
+- **斯普特尼克 Sputnik 整页（`#page-datawarehouse[data-surface="sputnik"]` · 后端路由仍 `/v1/datawarehouse`）：** 顶栏入口 `#chrome-datawarehouse[data-surface="sputnik"]` 在**脉冲和自转两种模式下均露出**——自转模式显示 `S1` 卫星图标 +「**斯普特尼克**」（≤900px 自动收成图标）；脉冲模式显示轻量 `S1` 卫星胶囊按钮（`aria-label="斯普特尼克"`）。整页从右侧滑入（`translateX(28px)` → `none`），在顶栏下滚动，内部五个模块均用 **L1 内容玻璃**（`0.42 → 0.20 → 0.30` · `blur(32px) saturate(2.05) brightness(1.03)` · 顶部 1.5px 亮白发丝 · 圆角 28px · pad 20–22px · **禁叠淡蓝渐变遮罩**），标题 17–19/700，`.dw-lede` 精简为「**市场环境、关注名单、档案覆盖与投研留痕（只读）**」，旁路说明精简为「**旁路归档与研究主档隔离存放**」，**删除**多余 `.dw-note`（「这是关注名单…」）；减少透明变实色 `--color-surface`。关页 `#datawarehouse-close`「回到自转」（aria「关闭斯普特尼克」）。
+  1. **模块一 `#sputnik-market-watch`「市场环境与关注名单」（原 `#mod-tape` 迁入）：**
+     - **三线市场环境读数（`#sputnik-regime`）：** 三列（窄屏单列）轻量纸面子卡 `#sputnik-regime-{sleeve}`（底 `--sputnik-regime-bg`、0.5px `--sputnik-regime-border`、圆角 16px、pad 12–14px，不再套厚玻璃砖）。每卡含资产线内嵌 SVG（16–18px）+ 资产线名 + 趋势状态 + 波动率分位（tabular）+ 市场宽度/样本状态 + 通道来源（`真K线`/`TWS`/`已存真K线`/`无真K线`）与最后一根时间（无真 K 线写 `—`）。
+     - **唯一轻玻璃发丝搜索/加入条（`#tape-search-form` + `#tape-suggest`）：** 完全保留单层外轮廓轻玻璃发丝槽规范——圆角胶囊 `min-height: var(--hit)` 44px、`background: var(--tape-search-fill)`（0.20–0.28）、`0 0 0 0.5px var(--tape-search-hairline)` + 极淡内凹槽影；`:focus-within` 只提亮外槽发丝至 `--tape-search-hairline-focus`（严禁叠 `--focus-ring` 双框）；`#tape-search-input` `appearance: none` 无原生搜索框；`#tape-search-submit`「加入」融进槽内无描边；`#tape-suggest` 控制层轻玻璃，来源芯片「已关注/本机/联网」，禁联想编价；`#tape-search-hint` 安静提示，禁原生 `alert()`。
+     - **三线关注名单（`#tape-watchlist`）与受控编辑态：** 头部 `.sputnik-watch-head` 放眉题「关注名单」、只读 `#tape-live`「实时订阅中」、右侧 `#watchlist-edit-toggle` ghost 按钮「编辑」（≥44px）。**平时只读态（`data-editing="false"`）：不画移除叉号 `.tape-remove`、不画拖动把手 `.tape-drag-handle`。** 点「编辑」进入编辑态（`data-editing="true"`）：行首露出 `.tape-drag-handle`（⋮⋮ 静音握把，热区 ≥44，仅限同资产线内拖动排序；拖放中项底 `--sputnik-drag-active-bg`）+ 可选键盘上/下移钮，**自定义与种子标的**行尾均露出轻量 `.tape-remove`（`✕`，热区 ≥44），顶部操作条出现「保存」`#watchlist-edit-save`（creek-700 胶囊）与「取消」`#watchlist-edit-cancel`（ghost）。行情行三档诚实度不变：实时真K线 / 已存真K线（`.tape-stale-tag` + 时间）/ 无真K线（`.is-unavailable` + `.tape-unavailable-tag`、`—`、`—`、极淡水平虚线或空位，绝不编假折线）。删除 `#tape-markets` / `#tape-movers` / `.tape-add`。
+  2. **模块二 `#sputnik-archive`「历史成员与档案覆盖」：** 收整保留 `#dw-membership`、`#dw-coverage`、`#dw-side`，使用溪水纸面定义格，不套厚玻璃砖。
+  3. **模块三 `#dw-gaps`「缺口与运维尾巴」：** 保留三线尾巴列表与 `.dw-overlay-state`（缺口 / 放弃 / 不可用），禁全员大表、禁一键拉九千只/回补主按钮。
+  4. **模块四 `#sputnik-intel`「投研情报档案」：** 收编 `#tape-sentiment` 并升格为研报/论文摘要、分析预测快照、市场舆情笔记档案。顶部过滤条 `.intel-filters`（资产线 / 标的 / 类型胶囊或 select，命中 ≥44px）。每条 `.intel-item` 溪水纸面卡片左上/顶部必带醒目胶囊 `.intel-disclaimer`「**仅作研究笔记 · 不作晋升依据**」（底 `--sputnik-intel-badge-bg`、边 `--sputnik-intel-badge-border`、字 `--creek-800` 11px/600）。右上「+ 记录笔记」`#intel-add-toggle` 展开轻玻璃内嵌表单 `#intel-add-form`（只读留痕，不进晋升）。
+  5. **模块五 `#sputnik-fundamentals`「基本面快照」：** 预留区。在带真实公告时点的历史基本面源未接通前，展示溪水纸面诚实声明卡 `.fundamentals-honest-notice`（底 `--sputnik-pit-notice-bg`、0.5px 边、圆角 16px、pad 14px）：「**尚未接入带公告时点的历史基本面源；只可查看当前概况，禁用于历史回测。**」
+- **历史成员表（脉冲只读问答，非棋盘模块）：** 脉冲可选 `#pulse-membership` 与唤醒/实时行情同族 ghost 胶囊；线程 `#fact-membership` 与其它事实卡同语法。禁止卡内成员大网格、筛选条、回补钮、trial_run 字样。
 - **审视层动作：** `#asteroid-actions` 是卡片底栏，不是盖在仓上的 sticky 条。只留两颗 ghost 胶囊：**钉住**（`#asteroid-pin`）/ 保存。动作文案「钉住」「取消钉住」；卡面已钉住 = **右上 12–14px 钉字形、无底色** + 读屏「已钉住」，禁「已 pin」。同一套尺寸：`--hit` 44px 高、`--sheet-action-pad-x` 12px 横内边、`--sheet-action-gap` 8px、1px 边框。底栏右对齐、发丝顶边、透明底；距右/底 **≥12–16px**，按钮完整可见。不要一条不透明宽工具条，不要 sticky 盖仓。不画「针对挖掘」、不改成「重新对照」、不画 Grok Bot、不画第二档「关注」。减少透明时玻璃变实色。
 - **草案角标：** 12px 胶囊，muted，不抢主标题。
-- **尘埃云模块（`#mod-dust-cloud` / `.mod-factors`）：** **已准许。** 主标题「尘埃云」17/700；副标题或 `.module-note` 固定「目录因子」13 muted。页头 `#dust-cloud-header` 是溪水纸面摘要（非第二仪表盘）：三条 `#incumbent-*` 分行，名 14/600 + 资产线 12 muted + 一句成绩 13。对照旁 `.vs-incumbent` 同字重家族，文案「对照：{名}」。人手主钮 `#dust-import` 溪水 ghost ≥44px。「去脉冲一句话生成 / 贴链接 / 开赛」更安静一档 ghost。`#dust-season-brief` 是 13px muted 一行，不是按钮，不是第二张卡。行内「升为小行星」ghost 胶囊，待确认用字重/凹面表达，不只靠颜色。禁止在本模块挂一句话生成条、链接取摘要台、开赛主钮。外环 `#self-improve-status` 仍是 13px muted 一行，挂旁不抢主标题。
+- **尘埃云模块（`#mod-dust-cloud` / `.mod-factors`）：** **已准许。** 主标题「尘埃云」17–19/700；副标题合并为「**目录因子筛选与回测；去脉冲发动赛季**」（13px `--ink-2`）。页头 `#dust-cloud-header` 是溪水纸面摘要（非第二仪表盘）：三条 `#incumbent-*` 分行，名 14/600 + 资产线 12 muted + 一句成绩 13。对照旁 `.vs-incumbent` 同字重家族，文案「对照：{名}」。人手主钮 `#dust-import` 溪水 ghost ≥44px。「去脉冲一句话生成 / 贴链接 / 开赛」更安静一档 ghost。`#dust-season-brief` 是 13px muted 一行，不是按钮，不是第二张卡。行内「升为小行星」ghost 胶囊，待确认用字重/凹面表达，不只靠颜色。禁止在本模块挂一句话生成条、链接取摘要台、开赛主钮。外环 `#self-improve-status` 仍是 13px muted 一行，挂旁不抢主标题。
 - **因子行（默认折叠）：** 名称 + 资产线 + 一枚状态芯片（草稿 / 已报备待准许 / 摘要失败须补齐 / 已在目录 / 引擎不会算 / 已回测 / 赛季结论已写明 / 升为小行星待确认 / 已升为小行星 / 拒绝）。不用「候选」占坑。展开后才见公式，以及 `.dust-backtest`。回测块与审视层 `#sec-backtest` 同一套溪水纸面（元信息、四条净曲线、统计、按月、切片），**不加玻璃卡、不另做图**。结论行 `.dust-backtest-verdict` 13px，带 +/− 和「对照：{名}」，颜色不是唯一通道。行高 ≥ 44px。
 - **小行星空棋盘 / 三线板块（§16 · 已准许 · 2026-12-13）：** 一句空态，不摆三颗未回测草案行星。已升上棋盘的卡仍是 140×168 轻玻璃；按三线板块 + 已收起；审视层回测是卷宗，材料与尘埃云展开层相同；模拟实测挂复盘，不复活 `#mod-paper`。
 - **市场卡（行情内）：** 身份 + 相对强弱 RSI(14) 读数可在行情/审视出现。旧「市场卡折叠展开模拟成交」并进小行星板块头与审视层。
@@ -1035,10 +1179,15 @@ box-shadow:
 
 | 事件 | 规格 |
 | --- | --- |
-| 脉冲 ↔ 自转 | View Transition `agent-surface` 420ms spring |
-| 主 tab 凹槽拇指 | 单颗拇指在凹槽内滑到目标 **220–280ms**（默认 250ms）`--ease-out`；可选极轻回弹 `--ease-liquid`；减少动态则瞬时。不是两颗按钮跳变 |
+| 统一弹簧曲线 | `--ease-spring: cubic-bezier(0.24, 1.44, 0.44, 1)` · `--ease-liquid: cubic-bezier(0.26, 1.34, 0.42, 1)` |
+| 脉冲 ↔ 自转 | 交叉淡入缩放（460ms `--ease-liquid` / View Transition `agent-surface`） |
+| 主 tab 液态水滴透镜 `.mode-thumb` | 按压 `.is-pressing` 微胀放大 `scale(1.06, 1.08)` + 滑动瞬间横向弹性拉伸 `scaleX(1.10) scaleY(0.94)` + 弹簧回弹 `380ms --ease-spring`；减少动态则瞬时到位 |
+| 斯普特尼克整页 | `#page-datawarehouse[data-surface="sputnik"]` 从右侧滑入（`translateX(28px)` → `none`，`460ms --ease-liquid`）；原棋盘淡出左移 `translateX(-24px)` |
+| 审视层居中浮起 | `.sheet-dialog` 从下方居中缩放浮起（`translate(-50%, 24px) scale(.97)` → `translate(-50%, 0) scale(1)`，`460ms --ease-liquid`） |
+| 按钮 / 胶囊 / 小行星卡触感 | 按压 `:active` 快速微缩（`85–90ms`，`scale(0.93)`–`scale(0.955)`），松手弹簧回弹（`280–340ms --ease-spring`）；小行星卡悬浮轻抬 **3–4px**（`translateY(-3.5px) scale(1.015)`） |
+| 指针随动高光 | L3 控制玻璃与 L2 卡面支持 `--gx` / `--gy` 指针随动高光（节流/轻量 CSS 变量更新） |
 | 空脉冲 → 首条消息 | composer 从居中停靠到底部，同一元素 |
-| 光斑 | 4.8s 呼吸；减少动态则静止 |
+| 光斑 / 底板光晕 | 光斑 4.8s 呼吸；四层底板光晕 24s 极缓漂动；减少动态则静止 |
 | 发送等待 | 小脉冲星（18px）在「思考」旁；球心静止，灯塔束 1.8s `--ease-liquid` 旋转；减少动态则静帧。禁止只留一颗星、没有「思考」 |
 | 行展开 | 高度/透明度 180ms；减少动态则瞬时 |
 | 冻住买卖按标的组 | 只靠点击切换；chevron 180ms 旋转（减少动态则瞬时）。会话内记住展开（总览重绘不抹掉）。**禁止** hover 展开 / mouseleave 收起 |
@@ -1046,9 +1195,6 @@ box-shadow:
 | 进度心跳点 | `.thinking-progress::before` opacity 1.8s 轻呼吸；减少动态则静帧，点仍在 |
 | 目标条出现/收起 | 瞬时；减少动态同样瞬时，无高度 stagger |
 | 重放日排揭开 | 瞬时；减少动态同样瞬时；芯片 pressed 180ms fill |
-| 控件 hover | 180ms color/border/fill |
-| 审视胶囊忙碌 | 540ms `--ease-liquid` 凹面按下；减少动态则瞬时 |
-| 实时行情按下 | `#pulse-quote-stream` 已订 / 忙碌：540ms `--ease-liquid` 凹面；字仍 creek-700，无进度条；减少动态则瞬时 |
-| 禁止 | 板块 stagger、translateY 造成网格跳动、假 iOS 锁屏视差、CSS 圈/三点当思考态、`#pulse-context` 转圈 |
+| 禁止 | 板块长时间 stagger、假 iOS 锁屏视差、CSS 圈/三点当思考态、`#pulse-context` 转圈 |
 
 `prefers-reduced-motion: reduce` 关闭过渡与 VT。

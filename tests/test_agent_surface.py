@@ -160,8 +160,9 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert 'id="pulse-memory"' not in home.text
     assert 'id="pulse-memory-filters"' not in home.text
     assert 'id="pulse-session-search"' in home.text
-    assert 'id="mod-tape"' in home.text
-    assert "<h2>行情</h2>" in home.text
+    assert 'id="mod-tape"' not in home.text
+    assert 'id="sputnik-market-watch"' in home.text
+    assert "<h2>市场环境与关注名单</h2>" in home.text
     assert 'id="mod-mining-universe"' not in home.text
     assert 'id="pulse-membership"' in home.text
     assert "选股宇宙" not in home.text
@@ -187,6 +188,9 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert 'id="backtest-packet"' in home.text
     assert 'id="backtest-presets"' in home.text
     assert 'id="backtest-start"' in home.text
+    assert 'class="pulse-orb-core"' in home.text
+    assert 'class="pulse-orb-halo"' in home.text
+    assert "研究策略、查明细或调停机，默认模拟实盘" in home.text
 
     created = client.post("/v1/sessions", json={"title": "试一试", "model": "rules"})
     assert created.status_code == 200

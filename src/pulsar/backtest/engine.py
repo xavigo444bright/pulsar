@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +23,7 @@ class BacktestResult:
     pos: np.ndarray
     fee_paid: float
     cost_drag: float
+    stop_reasons: tuple[str | None, ...] = ()
 
 
 def run_signal(
@@ -43,7 +45,9 @@ def run_signal(
         pos[0] = 0.0
     else:
         pos = sized.copy()
-    pos = _clip_stops(close, pos, float(stop_loss_pct or 0.0), float(take_profit_pct or 0.0))
+    pos, stop_reasons = _clip_stops_with_reasons(
+        close, pos, float(stop_loss_pct or 0.0), float(take_profit_pct or 0.0)
+    )
     ret = np.diff(close, prepend=close[0]) / np.where(close == 0, 1, close)
     ret[0] = 0.0
     turnover = np.abs(np.diff(pos, prepend=0.0))
@@ -69,6 +73,7 @@ def run_signal(
         pos=pos,
         fee_paid=float(cost.sum()) if len(cost) else 0.0,
         cost_drag=float(total_gross - total_net),
+        stop_reasons=tuple(stop_reasons),
     )
 
 
@@ -115,6 +120,7 @@ def slice_result(
     turnover = np.abs(np.diff(pos, prepend=0.0))
     total_gross = float(equity_gross[-1] - 1.0) if len(equity_gross) else 0.0
     total_net = float(equity[-1] - 1.0) if len(equity) else 0.0
+    sliced_reasons = tuple(result.stop_reasons[i0:i1]) if result.stop_reasons else ()
     return BacktestResult(
         equity=equity,
         equity_gross=equity_gross,
@@ -130,6 +136,7 @@ def slice_result(
         pos=pos,
         fee_paid=float(np.sum(np.abs(returns_gross - returns))) if len(returns) else 0.0,
         cost_drag=float(total_gross - total_net),
+        stop_reasons=sliced_reasons,
     )
 
 
@@ -232,6 +239,8 @@ def extract_trades(
     *,
     symbol: str,
     limit: int = 80,
+    fee_bps: float = 0.0,
+    stop_reasons: Sequence[str | None] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     close = np.asarray(close, dtype=float)
     pos = np.asarray(pos, dtype=float)
@@ -245,14 +254,41 @@ def extract_trades(
         if side == prev:
             continue
         if prev != 0 and entry_i is not None:
-            trades.append(_trade_row(symbol, stamps, close, prev, entry_i, i, open_trade=False))
+            reason = None
+            if stop_reasons is not None and 0 <= i < len(stop_reasons):
+                reason = stop_reasons[i]
+            trades.append(
+                _trade_row(
+                    symbol,
+                    stamps,
+                    close,
+                    prev,
+                    entry_i,
+                    i,
+                    open_trade=False,
+                    exit_reason=reason or "signal",
+                    fee_bps=fee_bps,
+                )
+            )
             entry_i = None
             entry_side = 0.0
         if side != 0:
             entry_i = i
             entry_side = side
     if entry_i is not None and entry_side != 0 and n:
-        trades.append(_trade_row(symbol, stamps, close, entry_side, entry_i, n - 1, open_trade=True))
+        trades.append(
+            _trade_row(
+                symbol,
+                stamps,
+                close,
+                entry_side,
+                entry_i,
+                n - 1,
+                open_trade=True,
+                exit_reason="end_of_window",
+                fee_bps=fee_bps,
+            )
+        )
     omitted = max(0, len(trades) - limit)
     return trades[-limit:], omitted
 
@@ -298,31 +334,43 @@ def _trade_row(
     exit_i: int,
     *,
     open_trade: bool,
+    exit_reason: str = "signal",
+    fee_bps: float = 0.0,
 ) -> dict[str, Any]:
     px_in = float(close[entry_i])
     px_out = float(close[exit_i])
+    qty = abs(float(side))
     pnl_pct = float(side * (px_out - px_in) / px_in) if px_in else 0.0
+    legs = 1.0 if open_trade else 2.0
+    fee_paid = float(qty * (float(fee_bps or 0.0) / 10_000.0) * legs)
     return {
         "symbol": symbol,
         "side": "long" if side > 0 else "short",
-        "qty": abs(float(side)),
+        "qty": qty,
         "entry_i": int(entry_i),
         "exit_i": int(exit_i),
         "entry_ts": _stamp(stamps, entry_i),
-        "exit_ts": _stamp(stamps, exit_i),
+        "exit_ts": None if open_trade else _stamp(stamps, exit_i),
         "entry": px_in,
         "exit": px_out,
+        "entry_price": px_in,
+        "exit_price": px_out,
+        "exit_reason": exit_reason,
         "pnl_pct": pnl_pct,
+        "fee_paid": fee_paid,
         "bars_held": int(max(0, exit_i - entry_i)),
         "open": bool(open_trade),
     }
 
 
-def _clip_stops(close: np.ndarray, pos: np.ndarray, sl: float, tp: float) -> np.ndarray:
+def _clip_stops_with_reasons(
+    close: np.ndarray, pos: np.ndarray, sl: float, tp: float
+) -> tuple[np.ndarray, list[str | None]]:
     out = np.asarray(pos, dtype=float).copy()
-    if sl <= 0 and tp <= 0:
-        return out
     n = len(out)
+    reasons: list[str | None] = [None] * n
+    if sl <= 0 and tp <= 0:
+        return out, reasons
     i = 0
     while i < n:
         qty = float(out[i])
@@ -338,7 +386,9 @@ def _clip_stops(close: np.ndarray, pos: np.ndarray, sl: float, tp: float) -> np.
             side_j = 1.0 if qty_j > 0 else (-1.0 if qty_j < 0 else 0.0)
             if side_j != side:
                 break
-            if _hit_stop(entry, float(close[j]), qty, sl, tp):
+            hit = _stop_kind(entry, float(close[j]), qty, sl, tp)
+            if hit is not None:
+                reasons[j] = hit
                 k = j
                 while k < n:
                     qty_k = float(out[k])
@@ -353,20 +403,28 @@ def _clip_stops(close: np.ndarray, pos: np.ndarray, sl: float, tp: float) -> np.
             j += 1
         if not flattened:
             i = j
-    return out
+    return out, reasons
 
 
-def _hit_stop(entry: float, mark: float, qty: float, sl: float, tp: float) -> bool:
+def _clip_stops(close: np.ndarray, pos: np.ndarray, sl: float, tp: float) -> np.ndarray:
+    return _clip_stops_with_reasons(close, pos, sl, tp)[0]
+
+
+def _stop_kind(entry: float, mark: float, qty: float, sl: float, tp: float) -> str | None:
     if entry <= 0 or abs(qty) < 1e-12:
-        return False
+        return None
     move = (mark - entry) / entry
     if qty < 0:
         move = -move
     if sl > 0 and move <= -sl:
-        return True
+        return "stop_loss"
     if tp > 0 and move >= tp:
-        return True
-    return False
+        return "take_profit"
+    return None
+
+
+def _hit_stop(entry: float, mark: float, qty: float, sl: float, tp: float) -> bool:
+    return _stop_kind(entry, mark, qty, sl, tp) is not None
 
 
 def _sharpe(returns: np.ndarray, periods_per_year: float = 24 * 365) -> float:

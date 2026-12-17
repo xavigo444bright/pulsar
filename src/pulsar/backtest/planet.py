@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from pulsar.asteroids import benchmark_label
+from pulsar.backtest.charts import compute_overlays_and_indicators, serialize_bars
 from pulsar.backtest.engine import (
     downsample_aligned,
     drawdown_series,
@@ -195,7 +196,14 @@ def evaluate_planet(
     )
     excess = result.sharpe - baseline.sharpe
     rsi_series = rsi_indicator(close, 14)
-    trade_list, trades_omitted = extract_trades(close_w, result.pos, stamps_w, symbol=symbol)
+    trade_list, trades_omitted = extract_trades(
+        close_w,
+        result.pos,
+        stamps_w,
+        symbol=symbol,
+        fee_bps=fee_bps,
+        stop_reasons=result.stop_reasons,
+    )
     closed = [row for row in trade_list if not row.get("open")]
     wins = [row for row in closed if float(row["pnl_pct"]) > 0]
     losses = [row for row in closed if float(row["pnl_pct"]) < 0]
@@ -231,6 +239,13 @@ def evaluate_planet(
     total_return_gross = float(result.equity_gross[-1] - 1.0) if len(result.equity_gross) else 0.0
     buy_hold_return = float(buy_hold.equity[-1] - 1.0) if len(buy_hold.equity) else 0.0
     months = monthly_returns(stamps_w, result.returns) if primary else []
+    chart_bars = serialize_bars(bars_w, tape=tape) if primary else []
+    if primary and chart_bars:
+        chart_overlays, chart_indicators = compute_overlays_and_indicators(
+            specs, arrays, stamps_w, i0, i1
+        )
+    else:
+        chart_overlays, chart_indicators = [], []
     metrics = {
         **context,
         "sharpe": result.sharpe,
@@ -266,6 +281,7 @@ def evaluate_planet(
         "oos_last_ts": oos_last_ts,
         "oos_bars": oos_bars,
         "oos_window": oos_window,
+        "holdout_start_ts": oos_first_ts,
         "holdout_first_ts": oos_first_ts,
         "holdout_last_ts": oos_last_ts,
         "holdout_bars": oos_bars,
@@ -335,6 +351,9 @@ def evaluate_planet(
         "periods_per_year": periods,
         "trade_list": trade_list if primary else [],
         "trades_omitted": trades_omitted if primary else 0,
+        "bars": chart_bars,
+        "overlays": chart_overlays,
+        "indicators": chart_indicators,
         **curves,
         "benchmarks": {
             "self": {
@@ -575,6 +594,7 @@ def public_packet(metrics: dict, *, passed: bool, reasons: list[str]) -> dict:
         "fold_position": metrics.get("fold_position"),
         "holdout_kind": metrics.get("holdout_kind"),
         "holdout_label": metrics.get("holdout_label"),
+        "holdout_start_ts": metrics.get("holdout_start_ts") or metrics.get("oos_first_ts"),
         "holdout_window": metrics.get("holdout_window") or metrics.get("oos_window"),
         "signal_causal": metrics.get("signal_causal"),
         "look_ahead": metrics.get("look_ahead"),

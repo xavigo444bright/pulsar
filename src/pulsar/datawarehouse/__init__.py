@@ -21,9 +21,17 @@ from pulsar.datawarehouse.side import (
     side_key,
     side_summary,
 )
+from pulsar.datawarehouse.sputnik import (
+    fundamentals_notice,
+    split_regime,
+    sputnik_context,
+    sputnik_intel_list,
+    sputnik_regimes,
+)
 
 __all__ = [
     "claim_side",
+    "fundamentals_notice",
     "gaps_tail",
     "is_deprecated_archive",
     "is_research_primary",
@@ -34,6 +42,10 @@ __all__ = [
     "side_key",
     "side_summary",
     "snapshot_get",
+    "split_regime",
+    "sputnik_context",
+    "sputnik_intel_list",
+    "sputnik_regimes",
     "tape_coverage",
     "warehouse_page",
 ]

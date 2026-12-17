@@ -70,7 +70,7 @@ def test_spinning_page_is_dust_cloud():
     assert "按因子出票" not in html
     assert "关注 · 出票" not in html
     assert "factorPickRow" not in html
-    assert 'class="universe-kicker">关注<' in html
+    assert 'class="universe-kicker">关注名单<' in html
     assert 'id="tape-watchlist"' in html
     assert html.count('id="tape-search-input"') == 1
     assert 'id="tape-search-form"' in html
@@ -98,16 +98,21 @@ def test_spinning_page_is_dust_cloud():
     assert "舆情笔记（不作因子）" in html
     assert "tape-remove" in html
     assert "实时订阅中" in html
-    assert '"tape     pulse"' in html
-    assert '"factors  factors"' in html
+    assert '"tape     pulse"' not in html
+    assert '"asteroids"' in html
+    assert '"factors"' in html
+    assert '"pulse"' in html
     assert '"assets   tape"' not in html
     assert 'id="mod-paper"' not in html
     assert 'id="chrome-assets-dot"' in html
     assert 'id="mod-asteroids"' in html
-    assert "这是关注名单，用来盯盘。主标的在各资产线第一行。" in html
-    assert "DELETE" in html and "/v1/tape/watch/" in html
-    tape_submit_start = html.index('const tapeSearchForm = document.getElementById("tape-search-form");')
-    tape_submit_end = html.index('document.getElementById("backtest-presets")')
+    assert "目录因子筛选与回测；去脉冲发动赛季" in html
+    assert 'id="dust-season-brief" class="dust-season-brief" hidden' in html
+    assert "这是关注名单，用来盯盘。主标的在各资产线第一行。" not in html
+    assert "研究策略、查明细或调停机，默认模拟实盘" in html
+    assert "PUT" in html and "/v1/tape/watch/order" in html
+    tape_submit_start = html.index("async function postTapeWatch(symbol) {")
+    tape_submit_end = html.index("async function confirmTapeSuggest() {")
     tape_submit_src = html[tape_submit_start:tape_submit_end]
     assert "alert(" not in tape_submit_src
     assert "refresh(true)" in tape_submit_src

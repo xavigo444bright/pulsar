@@ -27,6 +27,7 @@ AGENDA_TOOLS = (
     "tape_coverage",
     "gaps_tail",
     "snapshot_get",
+    "sputnik_context",
     "start_research",
     "advance_second_sandbox",
     "replay_frozen_execution",

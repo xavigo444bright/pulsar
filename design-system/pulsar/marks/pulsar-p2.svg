@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68" width="68" height="68" fill="none" overflow="visible" aria-hidden="true">
+  <!--
+    Pulsar 主图标（P2 · 脉冲星核 + 干涉环 + 透环极光束）
+    叠层结构：底层放置圆形裁切的 pulsar-star-core.jpg，本 SVG 居中覆盖其上（中心保持透明）
+    2026-12-17 全局 UI 重设计定稿
+  -->
+  <defs>
+    <linearGradient id="pulsar-p2-beam-grad" x1="10" y1="58" x2="58" y2="10" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#7DD3FC" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- 斜向透环极光束（呼吸明灭） -->
+  <g class="pulsar-p2-beam">
+    <line x1="8" y1="60" x2="60" y2="8" stroke="url(#pulsar-p2-beam-grad)" stroke-width="3.5" stroke-linecap="round"/>
+  </g>
+  <!-- 外围 B 方案两道断开的同心干涉弧 + 暖金伴星点 -->
+  <g class="pulsar-p2-rings">
+    <circle cx="34" cy="34" r="30.5" stroke="#0B84B8" stroke-opacity="0.42" stroke-width="1.4" stroke-dasharray="30 14 10 14" stroke-linecap="round"/>
+    <circle cx="34" cy="34" r="24" stroke="#0A1B2E" stroke-opacity="0.46" stroke-width="1.4" stroke-dasharray="42 20" stroke-linecap="round"/>
+    <circle cx="57" cy="14" r="2.4" fill="#F59E0B"/>
+  </g>
+</svg>

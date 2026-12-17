@@ -506,11 +506,21 @@ def warehouse_page(
     limit: int = 8,
     data_dir: Path | None = None,
     live_pull: bool = False,
+    db: Any = None,
+    watchlist: list[dict[str, Any]] | None = None,
+    bars_by_key: dict[tuple[str, str], Any] | None = None,
+    tape_by_key: dict[tuple[str, str], str] | None = None,
 ) -> dict[str, Any]:
     """运维整页一次只读。不拉全量，不开主网，不带 K 线。"""
 
     if live_pull:
         return refuse_write()
+    from pulsar.datawarehouse.sputnik import (
+        fundamentals_notice,
+        sputnik_intel_list,
+        sputnik_regimes,
+    )
+
     cap = _clip_limit(limit)
     sleeves: list[dict[str, Any]] = []
     for sleeve in SLEEVES:
@@ -540,6 +550,13 @@ def warehouse_page(
             }
         )
     side = side_summary(data_dir)
+    regimes = sputnik_regimes(
+        data_dir=data_dir,
+        bars_by_key=bars_by_key,
+        tape_by_key=tape_by_key,
+        as_of=as_of,
+    )
+    intel = sputnik_intel_list(db, limit=cap) if db is not None else []
     return {
         "ok": True,
         "kind": "datawarehouse",
@@ -547,4 +564,10 @@ def warehouse_page(
         "limit": cap,
         "sleeves": sleeves,
         "side": {"n": side.get("n") or 0, "summary": side.get("summary") or "—"},
+        "sputnik": {
+            "regimes": regimes,
+            "watchlist": list(watchlist) if watchlist is not None else [],
+            "intel": intel,
+            "fundamentals": fundamentals_notice(),
+        },
     }

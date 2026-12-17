@@ -56,7 +56,7 @@ def test_spinning_page_tape_suggest_stacks_above_watchlist():
     html = HTML.read_text(encoding="utf-8")
     assert ".module > * { position: relative; z-index: 1; }" in html
     search_lift = re.search(
-        r"#mod-tape\s+\.tape-search\s*\{[^}]*z-index:\s*([2-9]|\d{2,})",
+        r"#sputnik-market-watch\s+\.tape-search\s*\{[^}]*z-index:\s*([2-9]|\d{2,})",
         html,
         flags=re.DOTALL,
     )

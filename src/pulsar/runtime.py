@@ -155,14 +155,16 @@ from pulsar.markets.research_snapshot import (
     SnapshotFrozenError,
     SnapshotMismatchError,
     assert_mining_tapes_match,
+    assert_snapshot_match,
     freeze_mining_inputs,
     freeze_research_bars,
     load_research_bars,
+    load_snapshot_bars,
     research_bar_limit,
     snapshot_feed_key,
 )
 from pulsar.markets.tape_extend_log import first_extend_previous
-from pulsar.markets.tapes import is_research_tape, is_stored_tape
+from pulsar.markets.tapes import is_research_tape, is_stored_tape, tape_label_zh
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.compute import LocalCompute, TaskRequest
 from pulsar.ports.decision import DecisionRequest, Question
@@ -332,6 +334,7 @@ class Runtime:
     _assembly_new_by_sleeve: dict[str, int] = field(default_factory=dict, init=False, repr=False)
     _assembly_backtests: int = field(default=0, init=False, repr=False)
     _last_sandbox_skipped: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
+    _chart_cache: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
         self.bind_catalog()
@@ -1460,13 +1463,46 @@ class Runtime:
         self._fx_quote = quote
         return quote
 
+    def _display_watchlist(
+        self,
+        sleeve_id: str,
+        extras: dict[str, list[str]] | None = None,
+    ) -> tuple[str, ...]:
+        extra_map = extras if extras is not None else self._tape_extras()
+        base = watchlist_for(sleeve_id, extra_map.get(sleeve_id, []))
+        prefs = self.db.list_tape_watch_prefs(sleeve_id)
+        if not prefs:
+            return base
+        hidden = {str(p["symbol"]).upper() for p in prefs if p.get("hidden")}
+        order_map = {
+            str(p["symbol"]).upper(): int(p.get("sort_order") or 0)
+            for p in prefs
+            if not p.get("hidden")
+        }
+        visible = [(idx, sym) for idx, sym in enumerate(base) if sym not in hidden]
+        visible.sort(
+            key=lambda pair: (0, order_map[pair[1]]) if pair[1] in order_map else (1, pair[0])
+        )
+        return tuple(sym for _, sym in visible)
+
+    def _cached_watch_tapes(self) -> dict[tuple[str, str], str]:
+        tapes: dict[tuple[str, str], str] = {}
+        for group in self._watch_rows:
+            sid = str(group.get("sleeve_id") or "")
+            for item in group.get("symbols") or []:
+                sym = str(item.get("symbol") or "").upper()
+                tape = str(item.get("tape") or "")
+                if sid and sym and tape:
+                    tapes[(sid, sym)] = tape
+        return tapes
+
     def watchlists(self, *, force: bool = False) -> list[dict[str, Any]]:
         now = time.time()
         if not force and self._watch_rows and now - self._watch_at < 45:
             return self._watch_rows
         extras = self._tape_extras()
         rows, bars_by_key = self._quote_groups(
-            {sleeve.id: watchlist_for(sleeve.id, extras.get(sleeve.id, [])) for sleeve in SLEEVES},
+            {sleeve.id: self._display_watchlist(sleeve.id, extras) for sleeve in SLEEVES},
             allow_synthetic=False,
         )
         self._bars_by_key.update(bars_by_key)
@@ -1579,7 +1615,7 @@ class Runtime:
         extras = self._tape_extras()
         watched: list[tuple[str, str]] = []
         for sleeve in SLEEVES:
-            for sym in watchlist_for(sleeve.id, extras.get(sleeve.id, [])):
+            for sym in self._display_watchlist(sleeve.id, extras):
                 name = str(sym or "").strip().upper()
                 if name:
                     watched.append((sleeve.id, name))
@@ -4787,7 +4823,7 @@ class Runtime:
             return self.stop_quote_stream()
         if name == "quote_stream_status":
             return self.quote_stream_status()
-        if name in {"membership_as_of", "tape_coverage", "gaps_tail", "snapshot_get"}:
+        if name in {"membership_as_of", "tape_coverage", "gaps_tail", "snapshot_get", "sputnik_context"}:
             if args.get("live_pull") or args.get("backfill") or args.get("full_pull"):
                 from pulsar.datawarehouse import refuse_write
 
@@ -4805,6 +4841,17 @@ class Runtime:
                 except (TypeError, ValueError):
                     limit = 6
                 return self.gaps_tail(str(args.get("sleeve_id") or "us_equity"), limit)
+            if name == "sputnik_context":
+                try:
+                    limit = int(args.get("limit") or 6)
+                except (TypeError, ValueError):
+                    limit = 6
+                return self.sputnik_context(
+                    str(args.get("sleeve_id") or "us_equity"),
+                    str(args.get("symbol") or "") or None,
+                    str(args.get("as_of") or "") or None,
+                    limit=limit,
+                )
             return self.snapshot_get(str(args.get("snapshot_id") or ""))
         if name == "start_research":
             result = self.research(asteroid_id=target or None, place_fills=False)
@@ -6260,20 +6307,29 @@ class Runtime:
             if not inferred or inferred not in SLEEVE_BY_ID:
                 return {"ok": False, "reason": "unknown_symbol", "symbol": name}
             resolved_sleeve = inferred
-        existing_custom = {
-            _clean_symbol(str(row.get("symbol") or ""))
-            for row in self.db.list_tape_watch(resolved_sleeve)
-        }
-        if name in watchlist_for(resolved_sleeve) or name in existing_custom:
+        visible = set(self._display_watchlist(resolved_sleeve))
+        if name in visible:
             return {
                 "ok": False,
                 "reason": "already_watched",
                 "symbol": name,
                 "sleeve_id": resolved_sleeve,
             }
-        self.db.add_tape_watch(resolved_sleeve, name)
+        prefs = self.db.list_tape_watch_prefs(resolved_sleeve)
+        max_order = max((int(p.get("sort_order") or 0) for p in prefs if not p.get("hidden")), default=-1)
+        if name in watchlist_for(resolved_sleeve):
+            self.db.upsert_tape_watch_pref(
+                resolved_sleeve, name, hidden=False, sort_order=max_order + 1
+            )
+        else:
+            self.db.add_tape_watch(resolved_sleeve, name)
+            if prefs:
+                self.db.upsert_tape_watch_pref(
+                    resolved_sleeve, name, hidden=False, sort_order=max_order + 1
+                )
         self._watch_rows = []
         self._screen_rows = []
+        self._watch_at = 0.0
         return {
             "ok": True,
             "symbol": name,
@@ -6281,17 +6337,90 @@ class Runtime:
             "tape": self.tape_board(force=True),
         }
 
-    def remove_watch(self, sleeve_id: str, symbol: str) -> dict[str, Any]:
+    def remove_watch(
+        self,
+        sleeve_id: str,
+        symbol: str,
+        *,
+        allow_seed: bool = False,
+    ) -> dict[str, Any]:
         name = _clean_symbol(symbol)
         if sleeve_id not in SLEEVE_BY_ID or not name:
             return {"ok": False, "reason": "unknown_watch"}
         if name in watchlist_for(sleeve_id):
-            return {"ok": False, "reason": "seed_watch_locked"}
-        if not self.db.delete_tape_watch(sleeve_id, name):
-            return {"ok": False, "reason": "unknown_watch"}
+            if not allow_seed:
+                return {"ok": False, "reason": "seed_watch_locked"}
+            if name not in self._display_watchlist(sleeve_id):
+                return {"ok": False, "reason": "unknown_watch"}
+            self.db.upsert_tape_watch_pref(sleeve_id, name, hidden=True, sort_order=0)
+        else:
+            if not self.db.delete_tape_watch(sleeve_id, name):
+                return {"ok": False, "reason": "unknown_watch"}
+            self.db.delete_tape_watch_pref(sleeve_id, name)
         self._watch_rows = []
         self._screen_rows = []
+        self._watch_at = 0.0
         return {"ok": True, "symbol": name, "sleeve_id": sleeve_id, "tape": self.tape_board(force=True)}
+
+    def reorder_watch(
+        self,
+        sleeve_id: str,
+        symbols: list[str],
+        *,
+        allow_seed: bool = False,
+    ) -> dict[str, Any]:
+        sid = str(sleeve_id or "").strip()
+        if sid not in SLEEVE_BY_ID:
+            return {"ok": False, "reason": "unknown_sleeve"}
+        cleaned: list[str] = []
+        for raw in symbols or []:
+            name = _clean_symbol(str(raw or ""))
+            if not name:
+                return {"ok": False, "reason": "bad_symbol"}
+            if not symbol_fits_sleeve(sid, name):
+                return {
+                    "ok": False,
+                    "reason": "cross_sleeve",
+                    "symbol": name,
+                    "sleeve_id": sid,
+                    "belongs_to": infer_sleeve(name),
+                }
+            if name not in cleaned:
+                cleaned.append(name)
+        seeds = list(watchlist_for(sid))
+        missing_seeds = [seed for seed in seeds if seed not in cleaned]
+        if missing_seeds and not allow_seed:
+            return {
+                "ok": False,
+                "reason": "seed_watch_locked",
+                "sleeve_id": sid,
+                "missing_seeds": missing_seeds,
+            }
+        seed_set = set(seeds)
+        existing_custom = {
+            _clean_symbol(str(row.get("symbol") or ""))
+            for row in self.db.list_tape_watch(sid)
+        }
+        for old_custom in existing_custom:
+            if old_custom and old_custom not in cleaned:
+                self.db.delete_tape_watch(sid, old_custom)
+                self.db.delete_tape_watch_pref(sid, old_custom)
+        for sym in cleaned:
+            if sym not in seed_set and sym not in existing_custom:
+                self.db.add_tape_watch(sid, sym)
+        for idx, sym in enumerate(cleaned):
+            self.db.upsert_tape_watch_pref(sid, sym, hidden=False, sort_order=idx)
+        for seed in missing_seeds:
+            self.db.upsert_tape_watch_pref(sid, seed, hidden=True, sort_order=0)
+        self._watch_rows = []
+        self._screen_rows = []
+        self._watch_at = 0.0
+        return {
+            "ok": True,
+            "sleeve_id": sid,
+            "symbols": cleaned,
+            "tape": self.tape_board(force=True),
+        }
 
     def _backtest_universe(self, sleeve_id: str, legs: list[str]) -> list[str]:
         names: list[str] = []
@@ -6464,6 +6593,13 @@ class Runtime:
             placed_fills=False,
             last_backtest=walked.get("backtest"),
             backtest=walked.get("backtest"),
+            chart=walked.get("chart"),
+            bars=walked.get("bars") or [],
+            overlays=walked.get("overlays") or [],
+            indicators=walked.get("indicators") or [],
+            trade_list=walked.get("trade_list") or [],
+            holdout_start_ts=walked.get("holdout_start_ts"),
+            symbols=walked.get("symbols") or [],
             note="回测已写明。对照现任冠军。没有升成小行星，也没有打开主网。",
         )
 
@@ -6720,6 +6856,17 @@ class Runtime:
         honesty = audit_metrics(report.metrics, sleeve_id=sleeve.id, symbol=sleeve.symbol)
         report.metrics["honesty"] = {key: honesty[key] for key in ("ok", "gaps", "synthetic", "tape") if key in honesty}
         packed_metrics = persistable_research_metrics(report.metrics)
+        subject_key = f"ast:{asteroid_id}" if asteroid_id else f"dust:{dust_id}"
+        symbols_list = [
+            str(item.get("symbol"))
+            for item in extras
+            if isinstance(item, dict) and item.get("symbol")
+        ] or [sleeve.symbol]
+        primary_chart = self._chart_payload_from_metrics(
+            report.metrics,
+            subject_key=subject_key,
+            symbols=symbols_list,
+        )
         if asteroid_id:
             stored = self.db.add_asteroid_backtest(
                 f"bt_{uuid.uuid4().hex[:12]}",
@@ -6745,6 +6892,18 @@ class Runtime:
                 "passed": bool(report.passed),
             }
             self._save_dossier(dust_id, {"last_backtest": stored, "verdict_zh": verdict})
+        bt_id = str(stored.get("id") or "latest")
+        self._chart_cache[(subject_key, sleeve.symbol, bt_id)] = primary_chart
+        self._chart_cache[(subject_key, sleeve.symbol, "latest")] = primary_chart
+        returned_bt = dict(stored)
+        returned_bt["metrics"] = {
+            **dict(stored.get("metrics") or {}),
+            "bars": primary_chart["bars"],
+            "overlays": primary_chart["overlays"],
+            "indicators": primary_chart["indicators"],
+            "trade_list": primary_chart["trade_list"],
+            "holdout_start_ts": primary_chart["holdout_start_ts"],
+        }
         after = self.db.fetchone("SELECT COUNT(*) AS n FROM orders") or {"n": 0}
         self.db.audit(
             "pulse",
@@ -6768,13 +6927,279 @@ class Runtime:
             "ok": True,
             "placed_fills": False,
             "orders_unchanged": int(before.get("n") or 0) == int(after.get("n") or 0),
-            "backtest": stored,
+            "backtest": returned_bt,
+            "chart": primary_chart,
+            "bars": primary_chart["bars"],
+            "overlays": primary_chart["overlays"],
+            "indicators": primary_chart["indicators"],
+            "trade_list": primary_chart["trade_list"],
+            "holdout_start_ts": primary_chart["holdout_start_ts"],
+            "symbols": symbols_list,
             "honesty": honesty,
             "report": _public_result_report(filed),
             "history": history.as_dict(),
             "backtest_slots_left": max(
                 0, self.assembly_caps()["backtests_per_round"] - self._assembly_backtests
             ),
+        }
+
+    def _chart_payload_from_metrics(
+        self,
+        metrics: dict[str, Any],
+        *,
+        subject_key: str,
+        symbols: list[str],
+    ) -> dict[str, Any]:
+        tape = str(metrics.get("tape") or "unavailable")
+        holdout_ts = metrics.get("holdout_start_ts") or metrics.get("oos_first_ts")
+        return {
+            "ok": True,
+            "mode": "backtest",
+            "subject": subject_key,
+            "symbol": str(metrics.get("symbol") or ""),
+            "symbols": list(symbols),
+            "sleeve_id": str(metrics.get("sleeve_id") or ""),
+            "timeframe": str(metrics.get("timeframe") or ""),
+            "tape": tape,
+            "tape_zh": tape_label_zh(tape),
+            "fill_clock": "next_bar_close",
+            "holdout_start_ts": holdout_ts,
+            "first_ts": metrics.get("first_ts"),
+            "last_ts": metrics.get("last_ts"),
+            "bar_count": len(metrics.get("bars") or []),
+            "bars": list(metrics.get("bars") or []),
+            "overlays": list(metrics.get("overlays") or []),
+            "indicators": list(metrics.get("indicators") or []),
+            "trade_list": list(metrics.get("trade_list") or []),
+            "trades_omitted": int(metrics.get("trades_omitted") or 0),
+            "sharpe": metrics.get("sharpe"),
+            "total_return": metrics.get("total_return"),
+            "max_drawdown": metrics.get("max_drawdown"),
+        }
+
+    def _subject_chart(
+        self,
+        *,
+        subject_key: str,
+        sleeve_id: str,
+        legs: list[str],
+        backtest: dict[str, Any] | None,
+        symbol: str | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(backtest, dict):
+            return {"ok": False, "reason": "no_backtest"}
+        sleeve = resolve_sleeve(sleeve_id) or SLEEVE_BY_ID.get(sleeve_id)
+        if sleeve is None:
+            return {"ok": False, "reason": "unknown_sleeve"}
+        metrics = backtest.get("metrics") if isinstance(backtest.get("metrics"), dict) else {}
+        universe_rows = [
+            row for row in (metrics.get("universe") or []) if isinstance(row, dict) and row.get("symbol")
+        ]
+        symbols_list = [str(row["symbol"]) for row in universe_rows] or [sleeve.symbol]
+        target = _clean_symbol(symbol) if symbol else str(metrics.get("symbol") or sleeve.symbol)
+        if not target or (
+            target not in symbols_list and not symbol_fits_sleeve(sleeve.id, target)
+        ):
+            return {"ok": False, "reason": "unknown_symbol", "symbols": symbols_list}
+        bt_id = str(backtest.get("id") or "latest")
+        cached = self._chart_cache.get((subject_key, target, bt_id)) or self._chart_cache.get(
+            (subject_key, target, "latest")
+        )
+        if cached is not None:
+            return {**cached, "symbols": symbols_list}
+        tf = quote_timeframe(sleeve.id)
+        feed = dict(metrics.get("snapshot_ids") or {})
+        uni_row = next((row for row in universe_rows if str(row.get("symbol")) == target), None)
+        snap_id = (uni_row or {}).get("snapshot_id") or feed.get(
+            snapshot_feed_key(sleeve.market_id, target, tf)
+        )
+        win_id = metrics.get("window_id")
+        start = metrics.get("start")
+        end = metrics.get("end")
+        guessed = resolve_window(
+            timeframe=tf,
+            bars=[],
+            window=None if win_id == "custom" else win_id,
+            start=start,
+            end=end,
+        )
+        bars: list[Any] = []
+        tape = "unavailable"
+        qualified = True
+        data_dir = self.settings.pulsar_data_dir
+        if snap_id and data_dir is not None:
+            sid = str(snap_id)
+            snap_meta = self.snapshot_get(sid)
+            if snap_meta.get("ok"):
+                try:
+                    assert_snapshot_match(snap_meta, symbol=target, timeframe=tf)
+                    bars = load_snapshot_bars(data_dir, sid)
+                    tape = str(snap_meta.get("tape") or "unavailable")
+                except (KeyError, SnapshotMismatchError, SnapshotFrozenError, ValueError):
+                    bars = []
+                    tape = "unavailable"
+        else:
+            local = self._load_local_tape(sleeve.id, target)
+            bars = list(local.get("bars") or [])
+            tape = str(local.get("tape") or "unavailable") if bars else "unavailable"
+            qualified = local.get("qualified") is not False
+            if bars and is_research_tape(tape):
+                limit = research_bar_limit(
+                    sleeve.id,
+                    window=guessed if win_id not in {None, "", "max"} else None,
+                )
+                if len(bars) > limit:
+                    bars = bars[-limit:]
+        if not bars or not qualified or not is_research_tape(tape):
+            return {
+                "ok": True,
+                "mode": "backtest",
+                "subject": subject_key,
+                "symbol": target,
+                "symbols": symbols_list,
+                "sleeve_id": sleeve.id,
+                "timeframe": tf,
+                "tape": "unavailable",
+                "tape_zh": tape_label_zh("unavailable"),
+                "fill_clock": "next_bar_close",
+                "holdout_start_ts": None,
+                "first_ts": None,
+                "last_ts": None,
+                "bar_count": 0,
+                "bars": [],
+                "overlays": [],
+                "indicators": [],
+                "trade_list": [],
+                "trades_omitted": 0,
+            }
+        resolved = resolve_window(
+            timeframe=tf,
+            bars=bars,
+            window=None if (snap_id or win_id == "custom") else win_id,
+            start=None if snap_id else start,
+            end=None if snap_id else end,
+        )
+        style = normalize_style(backtest.get("style") or metrics.get("style"))
+        sl = metrics.get("stop_loss_pct")
+        tp = metrics.get("take_profit_pct")
+        sl_val, tp_val = resolve_stops(style, sl, tp)
+        bench = self._sleeve_benchmark(sleeve.id)
+        report = evaluate_planet(
+            legs,
+            bars,
+            sleeve.fee_bps,
+            style,
+            symbol=target,
+            sleeve_id=sleeve.id,
+            timeframe=tf,
+            tape=tape,
+            primary=True,
+            stop_loss_pct=sl_val,
+            take_profit_pct=tp_val,
+            include_legs=False,
+            benchmark_spec=bench,
+            window_start=resolved["start"] if resolved.get("id") != "max" else None,
+            window_end=resolved["end"] if resolved.get("id") != "max" else None,
+        )
+        chart = self._chart_payload_from_metrics(
+            report.metrics,
+            subject_key=subject_key,
+            symbols=symbols_list,
+        )
+        self._chart_cache[(subject_key, target, bt_id)] = chart
+        return chart
+
+    def dust_chart(self, dust_id: str, *, symbol: str | None = None) -> dict[str, Any]:
+        row = self.db.get_catalog_horse(str(dust_id or ""))
+        if row is None:
+            return {"ok": False, "reason": "unknown_dust"}
+        dossier = self._horse_dossier(row)
+        bt = dossier.get("last_backtest") if isinstance(dossier.get("last_backtest"), dict) else None
+        if bt is None:
+            return {"ok": False, "reason": "no_backtest"}
+        return self._subject_chart(
+            subject_key=f"dust:{dust_id}",
+            sleeve_id=str(row.get("sleeve_id") or ""),
+            legs=[str(row["id"])],
+            backtest=bt,
+            symbol=symbol,
+        )
+
+    def asteroid_chart(
+        self,
+        asteroid_id: str,
+        *,
+        symbol: str | None = None,
+        mode: str = "backtest",
+    ) -> dict[str, Any]:
+        chosen_mode = str(mode or "backtest").strip().lower()
+        if chosen_mode not in {"backtest", "sandbox"}:
+            return {"ok": False, "reason": "bad_mode"}
+        self.ensure_seed_asteroids()
+        row = self.db.get_asteroid(asteroid_id)
+        if row is None:
+            return {"ok": False, "reason": "unknown_asteroid"}
+        if chosen_mode == "backtest":
+            bt = self.db.last_asteroid_backtest(asteroid_id)
+            if bt is None:
+                return {"ok": False, "reason": "no_backtest"}
+            return self._subject_chart(
+                subject_key=f"ast:{asteroid_id}",
+                sleeve_id=str(row.get("sleeve_id") or ""),
+                legs=parse_legs(row),
+                backtest=bt,
+                symbol=symbol,
+            )
+        freeze = self.db.get_sandbox_freeze(asteroid_id)
+        if freeze is None:
+            return {"ok": False, "reason": "not_frozen"}
+        sleeve = resolve_sleeve(str(row.get("sleeve_id") or "")) or SLEEVE_BY_ID.get(
+            str(row.get("sleeve_id") or "")
+        )
+        if sleeve is None:
+            return {"ok": False, "reason": "unknown_sleeve"}
+        sample_n = self._freeze_second_sample_n(freeze)
+        pub = self._freeze_public_row(freeze, row, sample_n)
+        all_fills = list(pub.get("fills") or [])
+        symbols_list: list[str] = [sleeve.symbol]
+        for fill in all_fills:
+            sym = str(fill.get("symbol") or "").upper()
+            if sym and sym not in symbols_list:
+                symbols_list.append(sym)
+        target = _clean_symbol(symbol) if symbol else symbols_list[0]
+        if not target or (
+            target not in symbols_list and not symbol_fits_sleeve(sleeve.id, target)
+        ):
+            return {"ok": False, "reason": "unknown_symbol", "symbols": symbols_list}
+        if target not in symbols_list:
+            symbols_list.append(target)
+        local = self._load_local_tape(sleeve.id, target)
+        raw_bars = list(local.get("bars") or [])
+        tape = str(local.get("tape") or "unavailable") if raw_bars else "unavailable"
+        from pulsar.backtest.charts import serialize_bars
+
+        bars = serialize_bars(raw_bars, tape=tape)
+        if not bars:
+            tape = "unavailable"
+        filtered_fills = [fill for fill in all_fills if str(fill.get("symbol") or "").upper() == target]
+        return {
+            "ok": True,
+            "mode": "sandbox",
+            "asteroid_id": asteroid_id,
+            "symbol": target,
+            "symbols": symbols_list,
+            "sleeve_id": sleeve.id,
+            "timeframe": quote_timeframe(sleeve.id),
+            "tape": tape,
+            "tape_zh": tape_label_zh(tape),
+            "fill_clock": "next_bar_open_plus_costs",
+            "cutoff_ts": freeze.get("cutoff_ts"),
+            "bar_count": len(bars),
+            "bars": bars,
+            "fills": filtered_fills,
+            "trade_list": [],
+            "overlays": [],
+            "indicators": [],
         }
 
     def mining_universe_as_of(self, sleeve_id: str, as_of: str | None = None) -> dict[str, Any]:
@@ -6869,12 +7294,131 @@ class Runtime:
 
         from pulsar.datawarehouse import warehouse_page
 
+        if live_pull:
+            return warehouse_page(
+                as_of=as_of,
+                limit=limit,
+                data_dir=self.settings.pulsar_data_dir,
+                live_pull=True,
+            )
+        board = self.tape_board()
         return warehouse_page(
             as_of=as_of,
             limit=limit,
             data_dir=self.settings.pulsar_data_dir,
+            live_pull=False,
+            db=self.db,
+            watchlist=board.get("watchlist") or [],
+            bars_by_key=self._bars_by_key,
+            tape_by_key=self._cached_watch_tapes(),
+        )
+
+    def sputnik_context(
+        self,
+        sleeve_id: str = "us_equity",
+        symbol: str | None = None,
+        as_of: str | None = None,
+        *,
+        limit: int = 6,
+        live_pull: bool = False,
+    ) -> dict[str, Any]:
+        """全 Agent 统一只读门面：成员、覆盖、缺口、环境与投研笔记。"""
+
+        from pulsar.datawarehouse import sputnik_context as read_sputnik
+
+        return read_sputnik(
+            sleeve_id,
+            symbol,
+            as_of,
+            db=self.db,
+            data_dir=self.settings.pulsar_data_dir,
+            bars_by_key=self._bars_by_key,
+            tape_by_key=self._cached_watch_tapes(),
+            limit=limit,
             live_pull=live_pull,
         )
+
+    def list_sputnik_intel(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        symbol: str | None = None,
+        kind: str | None = None,
+        limit: int = 40,
+    ) -> dict[str, Any]:
+        from pulsar.datawarehouse.sputnik import INTEL_KINDS, INTEL_NOTE, sputnik_intel_list
+
+        sid = str(sleeve_id or "").strip() or None
+        if sid and sid not in SLEEVE_BY_ID:
+            return {"ok": False, "reason": "unknown_sleeve"}
+        k = str(kind or "").strip() or None
+        if k and k not in INTEL_KINDS:
+            return {"ok": False, "reason": "bad_kind"}
+        sym = _clean_symbol(symbol) if symbol and str(symbol).strip() else None
+        items = sputnik_intel_list(self.db, sleeve_id=sid, symbol=sym, kind=k, limit=limit)
+        return {
+            "ok": True,
+            "promotion_eligible": False,
+            "note": INTEL_NOTE,
+            "items": items,
+        }
+
+    def add_sputnik_intel(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        symbol: str | None = None,
+        kind: str,
+        title: str,
+        body: str,
+        source: str,
+        published_at: str | None = None,
+    ) -> dict[str, Any]:
+        from pulsar.datawarehouse.sputnik import INTEL_KINDS, INTEL_NOTE
+
+        k = str(kind or "").strip()
+        if k not in INTEL_KINDS:
+            return {"ok": False, "reason": "bad_kind"}
+        clean_title = " ".join(str(title or "").split())[:240]
+        clean_body = str(body or "").strip()[:4000]
+        clean_source = " ".join(str(source or "").split())[:240]
+        if not clean_title or not clean_body or not clean_source:
+            return {"ok": False, "reason": "empty_intel"}
+        sid = str(sleeve_id or "").strip() or None
+        if sid and sid not in SLEEVE_BY_ID:
+            return {"ok": False, "reason": "unknown_sleeve"}
+        sym = _clean_symbol(symbol) if symbol and str(symbol).strip() else None
+        if symbol and str(symbol).strip() and not sym:
+            return {"ok": False, "reason": "bad_symbol"}
+        if sid and sym and not symbol_fits_sleeve(sid, sym):
+            return {
+                "ok": False,
+                "reason": "cross_sleeve",
+                "symbol": sym,
+                "sleeve_id": sid,
+                "belongs_to": infer_sleeve(sym),
+            }
+        pub_at = str(published_at or "").strip() or None
+        item = self.db.add_sputnik_intel(
+            sleeve_id=sid,
+            symbol=sym,
+            kind=k,
+            title=clean_title,
+            body=clean_body,
+            source=clean_source,
+            published_at=pub_at,
+        )
+        self.db.audit(
+            "user",
+            "sputnik_intel",
+            {"id": item.get("id"), "kind": k, "sleeve_id": sid, "symbol": sym},
+        )
+        return {
+            "ok": True,
+            "promotion_eligible": False,
+            "note": INTEL_NOTE,
+            "item": item,
+        }
 
     def run_frozen_local_mining_research(
         self,
@@ -10050,6 +10594,9 @@ def _metrics_public(raw: Any) -> dict[str, Any]:
         data = loaded if isinstance(loaded, dict) else {}
     data.pop("equity_curve", None)
     data.pop("baseline_equity_curve", None)
+    data.pop("bars", None)
+    data.pop("overlays", None)
+    data.pop("indicators", None)
     return data
 
 

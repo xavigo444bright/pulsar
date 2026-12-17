@@ -314,6 +314,22 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "sputnik_context",
+            "description": "Read-only Sputnik warehouse context: historical membership, local real K-line coverage, gap tail, market regime, and research intel notes (never eligible for promotion). Does not pull live, does not invent bars, does not open live.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "description": "crypto_spot, us_equity, or us_future"},
+                    "symbol": {"type": "string"},
+                    "as_of": {"type": "string"},
+                    "limit": {"type": "integer"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "start_research",
             "description": "Run one local research cycle. Optional asteroid_id pins one pack. For a family horse race use run_family_season.",
             "parameters": {
@@ -2068,6 +2084,8 @@ def _public_args(args: dict[str, Any]) -> dict[str, Any]:
         "stage_id",
         "text",
         "items",
+        "as_of",
+        "limit",
     )
     return {key: args[key] for key in keep if key in args}
 

@@ -27,26 +27,39 @@ def _root_var(page: str, name: str) -> str:
 
 def test_plan_a_glass_tokens_three_tiers():
     page = _page()
-    assert _root_var(page, "--glass-blur") == "24px"
-    assert "0.26" in _root_var(page, "--glass-tint")
-    assert _root_var(page, "--glass-saturate") == "1.35"
-    assert "0.36" in _root_var(page, "--module-fill")
-    assert _root_var(page, "--module-blur") == "18px"
-    assert "0.40" in _root_var(page, "--card-fill") or "0.4" in _root_var(page, "--card-fill")
+    # 三层 Apple Liquid Glass（L3 控制 / L1 内容 / L2 卡面）
+    assert _root_var(page, "--glass-l3-blur") == "42px"
+    assert _root_var(page, "--glass-l3-saturate") == "2.35"
+    assert _root_var(page, "--glass-l3-brightness") == "1.05"
+    l3_bg = _root_var(page, "--glass-l3-bg")
+    assert "0.44" in l3_bg and "0.14" in l3_bg and "0.32" in l3_bg
+
+    assert _root_var(page, "--glass-l1-blur") == "32px"
+    assert _root_var(page, "--glass-l1-saturate") == "2.05"
+    assert _root_var(page, "--glass-l1-brightness") == "1.03"
+    l1_bg = _root_var(page, "--glass-l1-bg")
+    assert "0.42" in l1_bg and "0.20" in l1_bg and "0.30" in l1_bg
+
+    l2_bg = _root_var(page, "--glass-l2-bg")
+    assert "0.64" in l2_bg and "0.36" in l2_bg
+
+    # 兼容别名保持指向三层玻璃
+    assert _root_var(page, "--glass-blur") == "var(--glass-l3-blur)"
+    assert _root_var(page, "--module-blur") == "var(--glass-l1-blur)"
     assert _root_var(page, "--card-blur") == "16px"
     # 禁止漂回浓砖
-    assert "48px" not in _root_var(page, "--glass-blur")
-    glass_tint = _root_var(page, "--glass-tint")
-    assert "0.82" not in glass_tint and "0.7" not in glass_tint
+    assert "48px" not in l3_bg and "48px" not in _root_var(page, "--glass-l3-blur")
+    assert "0.82" not in l3_bg and "0.7" not in l3_bg
 
 
 def test_plan_a_chrome_groove_and_micro_dots():
     page = _page()
-    assert _root_var(page, "--duration-thumb") == "250ms"
+    assert _root_var(page, "--duration-thumb") == "380ms"
     assert _root_var(page, "--chrome-dot") == "6px"
     assert _root_var(page, "--chrome-dot-gap") == "4px"
-    assert _root_var(page, "--chrome-tab-min") == "120px"
-    assert _root_var(page, "--chrome-height") == "50px"
+    assert _root_var(page, "--chrome-tab-min") == "124px"
+    assert _root_var(page, "--chrome-height") == "54px"
+    assert _root_var(page, "--chrome-dock-max") == "1240px"
 
     assert 'class="chrome-bar glass"' in page
     assert 'class="chrome-trail"' in page or 'id="status-dots"' in page
@@ -55,18 +68,27 @@ def test_plan_a_chrome_groove_and_micro_dots():
     assert "ccy-switch" not in page, "禁止顶栏常驻 $/¥ 滑块"
     assert 'id="ccy-open"' in page
     assert 'data-kind="ccy"' in page
+    # P2 品牌核 + S1 斯普特尼克双模式入口
+    assert "/marks/pulsar-star-core.jpg" in page
+    assert "pulsar-p2-beam-brand" in page and "pulsar-p2-beam-orb" in page
+    assert 'id="chrome-datawarehouse"' in page and 'data-surface="sputnik"' in page
+    assert "sputnik-entry-label" in page
 
-    # 凹槽轨道：inset 内阴影，不是浮起 pill 条
+    # 凹槽轨道与半透明液态水滴滑块
     assert re.search(
-        r"\.mode-switch\s*\{[^}]*inset 0 1px 2px",
+        r"\.mode-switch\s*\{[^}]*inset 0 1\.5px 3px",
         page,
         re.S,
     ), "主 tab 须是 inset 凹槽"
     assert re.search(
-        r"\.mode-thumb[^\{]*\{[^}]*transition:\s*transform var\(--duration-thumb\)",
+        r"\.mode-thumb[^\{]*\{[^}]*transition:\s*[^}]*transform var\(--duration-thumb\)",
         page,
         re.S,
-    ), "拇指须滑动过渡"
+    ), "拇指须弹簧滑动过渡"
+    thumb_css = _css_block(page, ".mode-thumb")
+    assert "backdrop-filter" in thumb_css
+    assert ".mode-switch.is-pressing .mode-thumb" in page
+    assert ".mode-switch.is-sliding .mode-thumb" in page
     assert re.search(
         r"\.status-dot-btn i\s*\{[^}]*width:\s*var\(--chrome-dot\)",
         page,
@@ -77,16 +99,21 @@ def test_plan_a_chrome_groove_and_micro_dots():
 def test_plan_a_page_bg_and_app_shell():
     page = _page()
     assert 'class="app-shell"' in page or "app-shell" in page
-    assert "linear-gradient(158deg" in page
-    assert "#D4EAF8" in page
-    assert "#FAFCFF" in page
-    assert "ellipse 42% 18%" in page, "底板须有克制水波扁椭圆涟漪"
-    assert "rgba(255, 249, 232" in page or "rgba(255,249,232" in page.replace(" ", ""), "底板须有左上日光暖晕"
+    assert _root_var(page, "--canvas-top") == "#F7FAFD"
+    assert _root_var(page, "--canvas-mid") == "#EFF6FC"
+    assert _root_var(page, "--canvas-bot") == "#E2F0FA"
+    assert "linear-gradient(155deg" in page
+    assert "--glow-sun" in page and "--glow-peach" in page
+    assert "--glow-creek" in page and "--glow-aqua" in page and "--glow-deep" in page
+    for aura_cls in ("aura-sun", "aura-creek", "aura-aqua", "aura-caustic"):
+        assert aura_cls in page, f"底板须有漂动光晕 {aura_cls}"
+    assert "fonts.googleapis.com" not in page
+    assert "-apple-system" in _root_var(page, "--font-sans")
     assert re.search(
-        r"html,\s*body,\s*\.app-shell\s*\{[^}]*background-image:",
+        r"html,\s*body,\s*\.app-shell\s*\{[^}]*background-image:\s*linear-gradient\(155deg",
         page,
         re.S,
-    ), "底板须走浅溪叠层渐变"
+    ), "底板须走 155deg 溪光日照底板"
 
 
 def test_plan_a_status_pop_half_height_and_scroll_edge():
@@ -107,7 +134,8 @@ def test_plan_a_status_pop_half_height_and_scroll_edge():
 
     pop = _css_block(page, ".status-pop")
     assert "var(--pop-pad-y)" in pop and "var(--pop-pad-x)" in pop
-    assert "var(--glass-tint)" in pop or "var(--glass-fill)" in pop
+    assert "var(--glass-l3-bg)" in pop
+    assert "var(--glass-l3-blur)" in pop
     assert "var(--pop-radius)" in pop
 
     readonly = _css_block(page, ".status-pop.is-readonly")
@@ -171,23 +199,19 @@ def test_plan_a_status_pop_mutex_and_key_pop():
 
 
 def test_plan_a_layer_creek_gradients():
-    """模块 / 卡 / 审视同族溪色渐进，禁死白硬切。"""
+    """模块 / 卡 / 审视走无色高折射三层玻璃，禁模块淡蓝遮罩。"""
     page = _page()
+    mod_css = _css_block(page, ".module")
+    assert "var(--glass-l1-bg)" in mod_css, "模块须用 L1 无色玻璃背景"
+    assert "linear-gradient(165deg" not in mod_css, "模块禁留旧淡蓝渐变遮罩"
+    card_m = re.search(r"(?m)^\s*\.asteroid-card\s*\{([^}]+)\}", page, re.S)
+    assert card_m, "缺 .asteroid-card 样式"
+    assert "var(--glass-l2-bg)" in card_m.group(1), "策略卡须用 L2 珍珠高光玻璃"
     assert re.search(
-        r"(?m)^\s*\.module\s*\{[^}]*linear-gradient\(165deg[^}]*var\(--module-fill\)",
+        r"(?m)^\s*\.sheet-dialog\.asteroid-expanded\s*\{[^}]*rgba\(248,\s*251,\s*255,\s*0\.30\)",
         page,
         re.S,
-    ), "模块须同族溪色渐变 + module-fill"
-    assert re.search(
-        r"(?m)^\s*\.asteroid-card\s*\{[^}]*linear-gradient\(180deg[^}]*var\(--card-fill\)",
-        page,
-        re.S,
-    ), "策略卡须近白→溪色渐变 + card-fill"
-    assert re.search(
-        r"(?m)^\s*\.sheet-dialog\.asteroid-expanded\s*\{[^}]*linear-gradient\(180deg[^}]*creek-100",
-        page,
-        re.S,
-    ), "审视层须接上溪色阶梯"
+    ), "审视层须接上选中发光玻璃"
 
 
 def test_plan_a_asteroid_rim_no_colored_stroke():
@@ -200,16 +224,12 @@ def test_plan_a_asteroid_rim_no_colored_stroke():
     shadow = planet_block.group(1)
     assert "var(--asteroid-rim-glow)" in shadow
     assert not re.search(r"0\s+0\s+0\s+\d+px", shadow), "球缘禁止有色实体描边"
-    assert re.search(
-        r"\.asteroid-card\s*\{[^}]*var\(--card-fill\)",
-        page,
-        re.S,
-    ), "策略卡须用 card-fill 轻玻璃"
-    assert re.search(
-        r"\.asteroid-card\s*\{[^}]*blur\(var\(--card-blur\)\)",
-        page,
-        re.S,
-    ), "策略卡须带 card-blur"
+    card_m = re.search(r"(?m)^\s*\.asteroid-card\s*\{([^}]+)\}", page, re.S)
+    assert card_m, "缺 .asteroid-card 样式"
+    card_css = card_m.group(1)
+    assert "var(--glass-l2-bg)" in card_css, "策略卡须用 L2 玻璃"
+    assert "blur(var(--card-blur))" in card_css, "策略卡须带 L2 模糊"
+    assert "translateY(-3.5px)" in page and "scale(0.955)" in page
 
 
 def _css_block(page: str, selector: str) -> str:
@@ -361,16 +381,9 @@ def test_plan_a_chrome_hygiene_tokens_and_selectors():
 
 def test_plan_a_module_light_glass():
     page = _page()
-    assert re.search(
-        r"\.module\s*\{[^}]*var\(--module-fill\)",
-        page,
-        re.S,
-    ), "大模块须用 module-fill"
-    assert re.search(
-        r"\.module\s*\{[^}]*blur\(var\(--module-blur\)\)",
-        page,
-        re.S,
-    ), "大模块须带 module-blur"
+    mod_css = _css_block(page, ".module")
+    assert "var(--glass-l1-bg)" in mod_css, "大模块须用 L1 内容玻璃"
+    assert "blur(var(--glass-l1-blur))" in mod_css, "大模块须带 L1 模糊"
 
 
 def test_plan_a_reduced_motion_and_transparency():
@@ -382,4 +395,7 @@ def test_plan_a_reduced_motion_and_transparency():
     idx = page.index(".glass, .module, .asteroid-card, .status-pop")
     chunk = page[idx : idx + 220]
     assert "backdrop-filter: none" in chunk
+    rt_tail = page[idx:]
+    for cls in (".mode-thumb", ".asteroid-empty-strip", ".btn-ghost.asteroid-collapsed-toggle", ".asteroid-sleeve-channel"):
+        assert cls in rt_tail, f"减少透明须覆盖 {cls}"
     assert "transition: none !important" in page

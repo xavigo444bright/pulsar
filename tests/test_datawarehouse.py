@@ -219,7 +219,8 @@ def test_ui_contract_hides_mining_board():
     html = Path("src/pulsar/api/static/index.html").read_text(encoding="utf-8")
     assert 'id="mod-mining-universe"' not in html
     assert "grid-area: mining" not in html
-    assert "<h2>行情</h2>" in html
+    assert 'id="mod-tape"' not in html
+    assert "<h2>市场环境与关注名单</h2>" in html
     assert 'aria-label="关注名单"' in html
     assert "加入关注" in html
     assert 'id="pulse-membership"' in html
@@ -231,10 +232,16 @@ def test_ui_contract_hides_mining_board():
     assert "trial_run" not in html
     assert 'html[data-mode="spinning"] #pulse-membership { display: none; }' in html
     assert 'id="chrome-datawarehouse"' in html
+    assert 'data-surface="sputnik"' in html
+    assert "斯普特尼克" in html
     assert 'id="page-datawarehouse"' in html
     assert 'id="datawarehouse-close"' in html
-    assert 'aria-label="关闭数据后台"' in html
+    assert 'aria-label="关闭斯普特尼克"' in html
     assert "回到自转" in html
+    assert 'id="sputnik-market-watch"' in html
+    assert 'id="sputnik-archive"' in html
+    assert 'id="sputnik-intel"' in html
+    assert 'id="sputnik-fundamentals"' in html
     assert 'id="dw-membership"' in html
     assert 'id="dw-coverage"' in html
     assert 'id="dw-gaps"' in html
@@ -249,8 +256,12 @@ def test_ui_contract_hides_mining_board():
     assert "dw-overlay-state" in html
     assert 'pulsar.ui.view' in html
     assert "/v1/datawarehouse" in html
-    assert 'html[data-mode="pulse"] #chrome-datawarehouse { display: none; }' in html
+    assert 'html[data-mode="pulse"] #chrome-datawarehouse {' in html
+    assert 'html[data-mode="pulse"] #chrome-datawarehouse .sputnik-entry-label' in html
     assert 'html[data-mode="pulse"] #page-datawarehouse { display: none !important; }' in html
+    assert "市场环境、关注名单、档案覆盖与投研留痕（只读）" in html
+    assert "旁路归档与研究主档隔离存放" in html
+    assert "这是关注名单，用来盯盘" not in html
     assert 'id="dw-backfill"' not in html
     assert 'id="dw-pull-all"' not in html
     assert 'id="dw-live"' not in html
