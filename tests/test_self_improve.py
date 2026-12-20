@@ -235,7 +235,13 @@ def test_api_and_mcp_surface(tmp_path: Path):
     client = TestClient(create_app(rt))
     home = client.get("/")
     assert home.status_code == 200
-    assert "唤醒递归自我改进" in home.text
+    assert 'id="pulse-self-improve"' not in home.text
+    assert "self-improve-card" in home.text
+    assert "准许这一轮" in home.text
+    assert "暂不执行" in home.text
+    assert "递归自我改进 · 报备审批" in home.text
+    assert "永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。" in home.text
+    assert 'id="self-improve-status"' in home.text
     assert "self-improve-dialog" in home.text
     assert "self-improve-schedule" in home.text
     assert "asteroid-grokbot" not in home.text
@@ -246,6 +252,7 @@ def test_api_and_mcp_surface(tmp_path: Path):
     assert "舆情笔记（不作因子）" in home.text
     assert "/v1/self-improve" in home.text
     assert "/start" in home.text
+    assert "/dismiss" in home.text
     proposed = client.post("/v1/self-improve", json={"mode": "thrifty"}).json()
     assert proposed["ok"] is True
     stage_id = proposed["stage"]["id"]
@@ -518,3 +525,89 @@ def test_diagnose_drops_cross_sleeve_focus():
     assert "RKLB" not in (mixed["bottleneck"].get("why") or "")
     assert mixed["preferred_focus"] == [{"sleeve_id": "crypto_spot", "symbol": "ETHUSDT"}]
     assert "RKLB" not in (mixed.get("ranked_symbols") or [])
+
+
+def test_self_improve_card_state_machine_and_dead_code_cleanup():
+    html = Path("src/pulsar/api/static/index.html").read_text(encoding="utf-8")
+
+    # 1) 死模板、死样式与死 token 已彻底移除
+    assert 'id="self-improve-briefing-card"' not in html
+    assert ".self-improve-briefing-card .fact-row" not in html
+    assert ".self-improve-briefing-card [data-steps]" not in html
+    assert "--quote-dot-all-deep" not in html
+
+    # 2) cancelled 与 dismissed 明确拆分，且支持 running + cancel_requested 正在停止
+    state_fn = html.split("function selfImproveCardState(", 1)[1].split("function selfImproveSleevesZh(", 1)[0]
+    assert 'if (s === "dismissed") return "dismissed";' in state_fn
+    assert 'if (s === "cancelled") return "cancelled";' in state_fn
+    assert 'dismissed: "已暂缓"' in state_fn
+    assert 'cancelled: "已停止"' in state_fn
+    assert 'if (state === "running" && cancelling) return "正在停止";' in state_fn
+    assert "cancel_requested" in state_fn
+    assert "本轮报备已暂缓，未执行，不会打开主网。" in html
+    assert "本轮已中途停下，未打开主网。" in html
+    assert "已发出停止请求，等待当前步骤收尾" in html
+
+    # 3) si-stop 分支仅在真正进入终态时停止轮询，非终态保持/继续轮询以拿回最终简报
+    stop_branch = html.split('if (action === "si-stop")', 1)[1].split("function selfImprovePackFrom(", 1)[0]
+    assert "if (selfImproveIsTerminal(st))" in stop_branch
+    assert "watchSelfImproveCard(card, proposalId)" in stop_branch
+    assert "stopAllSelfImproveCardPolls();" in html
+
+    # 4) 全通道断开（state=stopped 且 not_subscribed 非空）同样展示明细原因
+    paint_qs = html.split("function paintQuoteStream(", 1)[1].split("async function loadQuoteStream(", 1)[0]
+    assert 'info.state === "stopped" && missedRows.length > 0' in paint_qs
+
+
+def test_thinking_live_step_and_session_keepalive_contracts():
+    html = Path("src/pulsar/api/static/index.html").read_text(encoding="utf-8")
+
+    # 1) 思考折叠栏实时步骤副标 .thinking-live-step
+    assert "--session-running-dot: #2BB8C4;" in html
+    assert "--session-running-dot-size: 7px;" in html
+    assert '<span class="thinking-live-step"></span>' in html
+    assert ".thinking-live-step {" in html
+    assert ".thinking-live-step:empty { display: none; }" in html
+    assert "function setThinkingLiveStep(" in html
+    phase_fn = html.split("function setThinkingPhase(", 1)[1].split("const GOAL_STATE_ZH", 1)[0]
+    assert 'setThinkingLiveStep(details, "")' in phase_fn
+
+    # 2) 按会话 ID 保活执行中状态 activeChatTurns，不因切会话强杀后台流
+    assert "const activeChatTurns = new Map();" in html
+    assert "let sending = false;" not in html
+    assert "let chatAbort = null;" not in html
+    new_fn = html.split("async function newPulseSession()", 1)[1].split("async function openPulseSession(", 1)[0]
+    assert "abortChat(" not in new_fn
+    open_fn = html.split("async function openPulseSession(", 1)[1].split("async function restorePulseSession(", 1)[0]
+    assert "abortChat(" not in open_fn
+    assert "attachActiveTurnForSession(id);" in open_fn
+
+    # 3) 左侧会话列表运行中呼吸指示点 + data-running
+    paint_sess = html.split("function paintSessions()", 1)[1].split("async function syncReplayedSelfImproveCards(", 1)[0]
+    assert "activeChatTurns.has(row.id)" in paint_sess
+    assert 'data-running="true"' in paint_sess
+    assert 'class="session-running-dot"' in paint_sess
+    assert "后台执行中" in paint_sess
+
+    # 4) postChat 空会话同步占位防连发、建会话带 sessionSwitchSeq 防串台、去掉 __pending_ 恒真判定
+    post_fn = html.split("async function postChat(", 1)[1].split("function handleSubmitText(", 1)[0]
+    assert 'fetch(API + "/v1/sessions"' in post_fn
+    assert "const startSeq = sessionSwitchSeq;" in post_fn
+    assert post_fn.index("activeChatTurns.set(turnSessionId, turn);") < post_fn.index('fetch(API + "/v1/sessions"')
+    assert "currentSessionId === oldId && startSeq === sessionSwitchSeq" in post_fn
+    assert 'turn.sessionId.startsWith("__pending_")' in post_fn
+    assert '|| turn.sessionId.startsWith("__pending_")' not in post_fn
+    assert "const isCurrent = oldId === currentSessionId;" in post_fn
+    assert "readChatStream(res.body, turn)" in post_fn
+    assert "const stillHere = turn.sessionId === currentSessionId;" in post_fn
+    assert "loadingSessionId === turn.sessionId" in post_fn
+
+    # 5) 清空 logEl 前先 hideThinking() 摘除离屏 #thinking-row ID，且回放后自同步审批卡
+    replay_fn = html.split("function replayMessages(", 1)[1].split("async function loadSessions()", 1)[0]
+    assert replay_fn.index("hideThinking();") < replay_fn.index('logEl.innerHTML = "";')
+    assert replay_fn.index("hideThinking();") >= 0
+    assert new_fn.index("hideThinking();") < new_fn.index('logEl.innerHTML = "";')
+    assert "syncReplayedSelfImproveCards();" in replay_fn
+    sync_fn = html.split("async function syncReplayedSelfImproveCards()", 1)[1].split("function attachActiveTurnForSession(", 1)[0]
+    assert "/v1/self-improve/" in sync_fn
+    assert "watchSelfImproveCard(card, stageId);" in sync_fn

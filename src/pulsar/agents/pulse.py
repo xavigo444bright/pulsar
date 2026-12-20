@@ -28,12 +28,13 @@ from pulsar.agents.thought_chain import (
 )
 from pulsar.agents.assembly import system_prompt_block as assembly_prompt_block
 from pulsar.agents.coaching import prompt_lines
-from pulsar.agents.compress import context_budget, dumps_for_prompt, fold_history
+from pulsar.agents.compaction import FoldTracker, make_llm_summarizer
+from pulsar.agents.compress import dumps_for_prompt, fold_history, model_context_budget
 from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
 from pulsar.agents.external_tools import merge_tools
 from pulsar.research.dust import BOARD_EMPTY_ZH, board_packs, spinning_brief
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
-from pulsar.llm import LlmEndpoint, chat_completions_url
+from pulsar.llm import LlmEndpoint, chat_completions_url, chat_ready
 
 # 长工具：执行期间用线程心跳冒 progress，安静超过阈值冒 stall。
 STALL_AFTER_SECONDS = 12.0
@@ -51,6 +52,7 @@ LONG_TOOLS = frozenset(
         "extend_mes_daily",
         "extend_btcusdt_hourly",
         "propose_self_improve",
+        "grant_self_improve",
         "start_improve",
     }
 )
@@ -1367,15 +1369,37 @@ class PulseAgent:
         summary_until: int = 0,
         unfinished: str | None = None,
         goal: dict[str, Any] | None = None,
+        session_id: str | None = None,
+        pre_compacted: bool = False,
+        pre_flushed_n: int = 0,
+        summarizer: Callable[[str, list[dict[str, Any]]], str | None] | None = None,
     ):
-        budget = self._context_chars()
+        budget_info = self._context_budget()
+        budget = int(budget_info["budget_chars"])
+        budget_tokens = int(budget_info["budget_tokens"])
+        budget_model = str(budget_info["model"] or self.endpoint.model or "")
         pulse_rounds, pulse_seconds = self._pulse_limits()
         started = time.monotonic()
+        active_summarizer = summarizer
+        if active_summarizer is None and self.endpoint.api_key and chat_ready(self.endpoint.base_url):
+            active_summarizer = make_llm_summarizer(self.endpoint)
+        active_sid = session_id or getattr(self.runtime, "_chat_session_id", None)
+        fold_tracker = FoldTracker(
+            getattr(self.runtime, "db", None),
+            session_id=active_sid,
+            asteroid_id=asteroid_id,
+            enabled=not self.worker,
+            compacted=bool(pre_compacted),
+            flushed_n=max(0, int(pre_flushed_n or 0)),
+        )
+
         text_summary, context_until, recent = fold_history(
             list(history or []),
             summary or "",
             summary_until,
             budget_chars=budget,
+            summarizer=active_summarizer,
+            on_fold=fold_tracker.on_fold,
         )
         pending_note = str(unfinished or "").strip()
         goal_box = goal if isinstance(goal, dict) else None
@@ -1409,6 +1433,8 @@ class PulseAgent:
             context_until,
             budget_chars=budget,
             overhead_chars=overhead,
+            summarizer=active_summarizer,
+            on_fold=fold_tracker.on_fold,
         )
         if tightened != text_summary or len(tightened_recent) != len(recent):
             text_summary = tightened
@@ -1426,10 +1452,25 @@ class PulseAgent:
         messages.append({"role": "user", "content": text})
         last_tool = "overview"
         last_data: Any = None
+        seen_business_tool = False
         trace: list[dict[str, Any]] = []
         agenda: dict[str, Any] | None = None
         chain = ThoughtChain(text)
-        ctx: dict[str, Any] = manage_context(messages, budget)
+
+        def _measure_context() -> dict[str, Any]:
+            snap = manage_context(
+                messages,
+                budget,
+                model=budget_model,
+                budget_tokens=budget_tokens,
+                history_compacted=fold_tracker.compacted,
+                flushed_n=fold_tracker.flushed_n,
+            )
+            if snap.get("compacted"):
+                fold_tracker.compacted = True
+            return snap
+
+        ctx: dict[str, Any] = _measure_context()
         messages[0]["content"] = rebuild_system(ctx)
         rounds = 0
         max_rounds = pulse_rounds
@@ -1441,7 +1482,7 @@ class PulseAgent:
             if time.monotonic() - started > pulse_seconds:
                 raise RuntimeError("tool_loop_exceeded")
             rounds += 1
-            ctx = manage_context(messages, budget)
+            ctx = _measure_context()
             messages[0]["content"] = rebuild_system(ctx)
             message: dict[str, Any] | None = None
             streamed_thought = False
@@ -1528,7 +1569,7 @@ class PulseAgent:
             bounced = ""
             for call in calls:
                 name, args, call_id = _parse_call(call)
-                last_tool = name or last_tool
+                step_data: Any = None
                 beat = ""
                 public_args = _public_args(args)
                 trace.append({"kind": "tool", "name": name, "args": public_args})
@@ -1543,22 +1584,22 @@ class PulseAgent:
                     )
 
                 if name == "submit_agenda" and not self.worker:
-                    last_data, agenda, max_rounds = _take_agenda(
+                    step_data, agenda, max_rounds = _take_agenda(
                         args, agenda, rounds, max_rounds, pulse_rounds
                     )
                 elif name in CHAIN_TOOLS:
-                    last_data, beat = chain.apply(name, args)
+                    step_data, beat = chain.apply(name, args)
                 elif agenda is not None:
                     denial = chain.block(name) if name in AGENDA_STATE_TOOLS else None
                     if denial is not None:
-                        last_data = denial
+                        step_data = denial
                         beat = str(denial.get("detail") or "")
                     else:
                         expected = next_step(agenda)
                         if expected is None:
-                            last_data = {"ok": False, "reason": "agenda_complete"}
+                            step_data = {"ok": False, "reason": "agenda_complete"}
                         elif name != expected.get("tool"):
-                            last_data = {
+                            step_data = {
                                 "ok": False,
                                 "reason": "agenda_next",
                                 "expected": expected.get("tool"),
@@ -1566,37 +1607,44 @@ class PulseAgent:
                             }
                         else:
                             if name in LONG_TOOLS:
-                                last_data = None
+                                step_data = None
                                 for ev in iter_tool_heartbeats(_dispatch, tool=name):
                                     if ev.get("type") == "_result":
-                                        last_data = ev.get("data")
+                                        step_data = ev.get("data")
                                     else:
                                         yield ev
                             else:
-                                last_data = _dispatch()
+                                step_data = _dispatch()
                             mark_done(agenda, name)
-                            chain.observe(name, last_data, execution=name in AGENDA_STATE_TOOLS)
+                            chain.observe(name, step_data, execution=name in AGENDA_STATE_TOOLS)
                 else:
                     denial = chain.block(name)
                     if denial is not None:
-                        last_data = denial
+                        step_data = denial
                         beat = str(denial.get("detail") or "")
                     else:
                         if name in LONG_TOOLS:
-                            last_data = None
+                            step_data = None
                             for ev in iter_tool_heartbeats(_dispatch, tool=name):
                                 if ev.get("type") == "_result":
-                                    last_data = ev.get("data")
+                                    step_data = ev.get("data")
                                 else:
                                     yield ev
                         else:
-                            last_data = _dispatch()
-                        chain.observe(name, last_data, execution=True)
+                            step_data = _dispatch()
+                        chain.observe(name, step_data, execution=True)
+                if name not in CHAIN_TOOLS:
+                    seen_business_tool = True
+                    last_tool = name or last_tool
+                    last_data = step_data
+                elif not seen_business_tool:
+                    last_tool = name or last_tool
+                    last_data = step_data
                 if beat:
                     trace.append({"kind": "thought", "text": beat})
                     yield {"type": "thought", "text": beat if beat.endswith("\n") else beat + "\n"}
                 sig = _tool_signature(name, args)
-                fp = _result_fingerprint(last_data)
+                fp = _result_fingerprint(step_data)
                 if sig == repeat_sig and fp == repeat_fp:
                     repeat_streak += 1
                 else:
@@ -1605,20 +1653,20 @@ class PulseAgent:
                     repeat_streak = 1
                 if repeat_streak >= IDLE_REPEAT_LIMIT:
                     raise RuntimeError("repeated_idle")
-                if name == "read_image" and isinstance(last_data, dict) and last_data.get("data_url"):
-                    self._images.append(str(last_data["data_url"]))
+                if name == "read_image" and isinstance(step_data, dict) and step_data.get("data_url"):
+                    self._images.append(str(step_data["data_url"]))
                     self._images = self._images[-2:]
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": call_id,
-                        "content": _compact(last_data, budget),
+                        "content": _compact(step_data, budget),
                     }
                 )
-                ctx = manage_context(messages, budget)
-                if isinstance(last_data, dict) and last_data.get("ask_user"):
-                    ambiguous = str(last_data.get("reason") or "") == "ambiguous"
-                    question = strip_reply_markup(str(last_data.get("question") or "")).strip()
+                ctx = _measure_context()
+                if isinstance(step_data, dict) and step_data.get("ask_user"):
+                    ambiguous = str(step_data.get("reason") or "") == "ambiguous"
+                    question = strip_reply_markup(str(step_data.get("question") or "")).strip()
                     if ambiguous:
                         asked = True
                         break
@@ -1814,9 +1862,12 @@ class PulseAgent:
         seconds = float(getattr(settings, "pulsar_pulse_max_seconds", 600.0) or 600.0)
         return max(1, rounds), max(1.0, seconds)
 
-    def _context_chars(self) -> int:
+    def _context_budget(self) -> dict[str, Any]:
         settings = getattr(self.runtime, "settings", None)
-        return context_budget(settings)
+        return model_context_budget(self.endpoint.model, settings)
+
+    def _context_chars(self) -> int:
+        return int(self._context_budget()["budget_chars"])
 
     def _active_tools(self) -> list[dict[str, Any]]:
         """Fixed tools plus this-runtime granted outbound skill/MCP schemas."""

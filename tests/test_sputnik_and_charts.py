@@ -434,9 +434,9 @@ def test_sputnik_page_hooks_and_editing_contract():
     assert 'data-surface="sputnik"' in html
     assert "斯普特尼克" in html
     assert 'class="sputnik-subtitle">Sputnik<' in html
-    assert 'id="datawarehouse-close"' in html
-    assert 'aria-label="关闭斯普特尼克"' in html
-    assert "回到自转" in html
+    assert 'id="datawarehouse-close"' not in html
+    assert "回到自转" not in html
+    assert "回到脉冲" not in html
     assert 'q === "sputnik"' in html
     assert "sputnik-slide-in" in html
     assert "市场环境、关注名单、档案覆盖与投研留痕（只读）" in html

@@ -43,7 +43,7 @@ from pulsar.agents.coaching import (
     public_row as coaching_public,
     same_lesson,
 )
-from pulsar.agents.context_loop import snapshot as context_snapshot
+from pulsar.agents.context_loop import compaction_notice, snapshot as context_snapshot
 from pulsar.agents.chat import (
     ChatRouter,
     ROUTE_THOUGHT_ZH,
@@ -71,7 +71,8 @@ from pulsar.agents.chat import (
     format_second_sandbox,
     format_tape_extend,
 )
-from pulsar.agents.compress import context_budget, fold_history
+from pulsar.agents.compaction import FoldTracker, make_llm_summarizer
+from pulsar.agents.compress import fold_history, model_context_budget
 from pulsar.agents.external_tools import ExternalRegistry, reserved_tool_names
 from pulsar.agents.plugins import public_plugin, run_plugin
 from pulsar.agents.workers import WORKER_DENY, run_worker
@@ -240,7 +241,12 @@ from pulsar.research.second_sandbox import (
     walk_intents,
 )
 from pulsar.research.sources import source_gap_notes
-from pulsar.markets.quote_stream import QuoteStream, short_cache_last, subscription_targets
+from pulsar.markets.quote_stream import (
+    QuoteStream,
+    short_cache_last,
+    subscription_targets,
+    summarize_stream_state,
+)
 from pulsar.markets.sandbox import costs_for, quote_fill
 from pulsar.db import utcnow
 from pulsar.recursive_self_improvement import Budget, RecursiveSelfImprovement
@@ -1360,7 +1366,7 @@ class Runtime:
                 }
                 for row in self.db.list_champions()
             },
-            "context": self._context_meter(),
+            "context": self._context_meter(session_id),
             "catalog_horses": [public_horse(row) for row in self.db.list_catalog_horses()],
             **self._dust_overview_fields(asteroids=visible),
             "assembly_limits": self.assembly_limits_status().get("limits"),
@@ -4520,11 +4526,45 @@ class Runtime:
         unfinished = str(session.get("pending") or "").strip()
         session_goal = session.get("goal") if isinstance(session.get("goal"), dict) else self.db.get_chat_goal(sid)
         chosen = (model or session.get("model") or "").strip()
+        use_rules = (self.settings.pulsar_chat_backend or "auto").strip().lower() == "rules" or chosen == "rules"
+        # 准许/继续后的系统 kickoff：目标已 running 且能认出重工具 → 直走规则，不进 LLM 核对环。
+        # 普通人随口说重跑仍走下方 LLM，核对闸不削弱。
+        if (
+            not use_rules
+            and "开始跑目标" in text
+            and isinstance(session_goal, dict)
+            and str(session_goal.get("status") or "") == "running"
+            and self._goal_work_tool(session_goal)
+        ):
+            use_rules = True
+        endpoint = None if use_rules else with_model(resolve_llm(self.settings), chosen or None)
+        active_model = endpoint.model if endpoint is not None else (chosen or "rules")
+        budget_info = model_context_budget(active_model, self.settings)
+        budget = int(budget_info["budget_chars"])
+        budget_tokens = int(budget_info["budget_tokens"])
+        budget_model = str(budget_info["model"])
+        summarizer = (
+            make_llm_summarizer(endpoint)
+            if (endpoint is not None and chat_ready(endpoint.base_url))
+            else None
+        )
         prior = str(session.get("summary") or "")
         prior_until = int(session.get("summary_until") or 0)
         pending = self.db.list_messages_after(sid, prior_until)
-        budget = context_budget(self.settings)
-        summary, until, history = fold_history(pending, prior, prior_until, budget_chars=budget)
+        fold_tracker = FoldTracker(
+            self.db,
+            session_id=sid,
+            asteroid_id=asteroid_id,
+        )
+
+        summary, until, history = fold_history(
+            pending,
+            prior,
+            prior_until,
+            budget_chars=budget,
+            summarizer=summarizer,
+            on_fold=fold_tracker.on_fold,
+        )
         if summary != prior or until != prior_until:
             self.db.set_chat_summary(sid, summary, until)
             self._write_session_diary(
@@ -4545,18 +4585,6 @@ class Runtime:
         if (session.get("title") or "新对话") == "新对话":
             title = " ".join(text.strip().split())[:24] or "新对话"
             self.db.patch_chat_session(sid, title=title)
-        use_rules = (self.settings.pulsar_chat_backend or "auto").strip().lower() == "rules" or chosen == "rules"
-        # 准许/继续后的系统 kickoff：目标已 running 且能认出重工具 → 直走规则，不进 LLM 核对环。
-        # 普通人随口说重跑仍走下方 LLM，核对闸不削弱。
-        if (
-            not use_rules
-            and "开始跑目标" in text
-            and isinstance(session_goal, dict)
-            and str(session_goal.get("status") or "") == "running"
-            and self._goal_work_tool(session_goal)
-        ):
-            use_rules = True
-        endpoint = None if use_rules else with_model(resolve_llm(self.settings), chosen or None)
         def _persist(event: dict[str, Any]) -> dict[str, Any]:
             if event.get("type") != "done":
                 return event
@@ -4571,9 +4599,17 @@ class Runtime:
                 "assistant",
                 str(result.get("reply") or ""),
                 tool=result.get("tool"),
-                data={"model": result.get("model")},
+                data=self._persist_assistant_message_data(result.get("tool"), result),
             )
-            extra = result.get("context") if isinstance(result.get("context"), dict) else None
+            extra = dict(result.get("context")) if isinstance(result.get("context"), dict) else {}
+            extra.setdefault("model", budget_model)
+            extra.setdefault("budget_tokens", budget_tokens)
+            merged_compacted = bool(extra.get("compacted") or fold_tracker.compacted)
+            merged_flushed = max(int(extra.get("flushed_n") or 0), fold_tracker.flushed_n)
+            extra["compacted"] = merged_compacted
+            extra["flushed_n"] = merged_flushed
+            if merged_compacted and not extra.get("notice_zh"):
+                extra["notice_zh"] = compaction_notice(True, merged_flushed)
             result["context"] = self._context_meter(sid, extra)
             result["goal"] = self.goal_public(sid)
             result["session_goal"] = result["goal"]
@@ -4614,6 +4650,10 @@ class Runtime:
                     summary_until=until,
                     unfinished=unfinished,
                     goal=session_goal,
+                    session_id=sid,
+                    pre_compacted=fold_tracker.compacted,
+                    pre_flushed_n=fold_tracker.flushed_n,
+                    summarizer=summarizer,
                 ):
                     persisted = _persist(event)
                     if persisted.get("type") == "done":
@@ -5012,7 +5052,11 @@ class Runtime:
         if name == "remove_watch":
             return self.remove_watch(str(args.get("sleeve_id") or ""), str(args.get("symbol") or ""))
         if name == "propose_self_improve":
-            return self.propose_self_improve(str(args.get("mode") or "global"), args.get("sleeve_id"))
+            return self.propose_self_improve(
+                str(args.get("mode") or "global"),
+                args.get("sleeve_id"),
+                on_progress=on_progress,
+            )
         if name == "grant_self_improve":
             sid = str(args.get("stage_id") or "")
             if not sid:
@@ -5021,7 +5065,7 @@ class Runtime:
             scopes = args.get("scopes")
             if not sid:
                 return {"ok": False, "reason": "no_stage"}
-            return self.grant_and_run_self_improve(sid, scopes)
+            return self.grant_and_run_self_improve(sid, scopes, on_progress=on_progress)
         if name == "self_improve_briefing":
             return self.self_improve_public(args.get("stage_id"))
         if name == "spawn_worker":
@@ -5375,8 +5419,25 @@ class Runtime:
         return spec
 
     def _context_meter(self, session_id: str | None = None, extra: dict[str, Any] | None = None) -> dict[str, Any]:
-        budget = context_budget(self.settings)
         sid = session_id or self._chat_session_id
+        session_model = ""
+        if sid:
+            row = self.db.get_chat_session(sid)
+            if isinstance(row, dict):
+                session_model = str(row.get("model") or "").strip()
+        active_model = ""
+        if isinstance(extra, dict) and extra.get("model"):
+            active_model = str(extra.get("model") or "").strip()
+        if not active_model:
+            if session_model:
+                active_model = session_model
+            elif (self.settings.pulsar_chat_backend or "auto").strip().lower() == "rules":
+                active_model = "rules"
+            else:
+                ep = resolve_llm(self.settings)
+                active_model = ep.model if ep is not None else "rules"
+        budget_info = model_context_budget(active_model, self.settings)
+        budget = int(budget_info["budget_chars"])
         messages: list[dict[str, Any]] = []
         if sid:
             for row in self.db.list_chat_messages(sid, limit=80):
@@ -5386,11 +5447,32 @@ class Runtime:
                         "content": str(row.get("content") or ""),
                     }
                 )
-        snap = context_snapshot(messages, budget)
+        snap = context_snapshot(
+            messages,
+            budget,
+            model=str(budget_info["model"]),
+            budget_tokens=int(budget_info["budget_tokens"]),
+        )
         if isinstance(extra, dict):
-            for key in ("used", "budget", "pressure", "pressure_zh", "yielded", "folded", "before"):
+            for key in (
+                "used",
+                "budget",
+                "pressure",
+                "pressure_zh",
+                "yielded",
+                "folded",
+                "before",
+                "model",
+                "budget_tokens",
+                "used_tokens",
+                "compacted",
+                "flushed_n",
+                "notice_zh",
+            ):
                 if extra.get(key) is not None:
                     snap[key] = extra[key]
+            if snap.get("compacted") and not snap.get("notice_zh"):
+                snap["notice_zh"] = compaction_notice(True, int(snap.get("flushed_n") or 0))
         return snap
 
     def list_catalog(self) -> dict[str, Any]:
@@ -8019,6 +8101,7 @@ class Runtime:
         """
 
         if self.settings.pulsar_data_dir is None:
+            targets = subscription_targets(self._stream_watchlists())
             return {
                 "ok": False,
                 "reason": "missing_data_dir",
@@ -8027,16 +8110,18 @@ class Runtime:
                 "not_subscribed": [],
                 "venue_touched": False,
                 "orders": False,
+                **summarize_stream_state(targets, [], [], running=False),
             }
         return self._get_quote_stream().start(connectors=connectors)
 
     def stop_quote_stream(self) -> dict[str, Any]:
         if self._quote_stream is None:
+            targets = subscription_targets(self._stream_watchlists())
             return {
                 "ok": True,
                 "running": False,
                 "stopped": False,
-                "targets": [item.as_dict() for item in subscription_targets(self._stream_watchlists())],
+                "targets": [item.as_dict() for item in targets],
                 "subscribed": [],
                 "not_subscribed": [],
                 "venue_touched": False,
@@ -8044,6 +8129,7 @@ class Runtime:
                 "cache_root": str(Path(self.settings.pulsar_data_dir) / "realtime")
                 if self.settings.pulsar_data_dir
                 else None,
+                **summarize_stream_state(targets, [], [], running=False),
             }
         return self._quote_stream.stop()
 
@@ -8064,6 +8150,7 @@ class Runtime:
                 else None,
                 "cache_last": short_cache_last(self.settings.pulsar_data_dir, targets),
                 "wrote_research": False,
+                **summarize_stream_state(targets, [], [], running=False),
             }
         return self._quote_stream.status()
 
@@ -8963,6 +9050,7 @@ class Runtime:
             "goal": GOAL,
             "schedule": self.schedule_public(),
             "pending_horses": pending,
+            **(self._self_improve_card_fields(row) if row else {}),
         }
 
     def schedule_public(self) -> dict[str, Any]:
@@ -9021,6 +9109,95 @@ class Runtime:
     def ack_self_improve(self, stage_id: str | None = None) -> dict[str, Any]:
         self.db.patch_self_improve_schedule({"informed_at": utcnow()})
         return self.self_improve_public(stage_id)
+
+    def _persist_assistant_message_data(
+        self,
+        tool: Any,
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        """落库助手消息 data：保留 model，并为递归自我改进审批卡保留回放所需字段。"""
+        payload: dict[str, Any] = {"model": result.get("model")}
+        tool_name = str(tool or "").strip()
+        raw = result.get("data")
+        if tool_name not in {"propose_self_improve", "grant_self_improve", "self_improve_briefing"}:
+            return payload
+        if not isinstance(raw, dict):
+            return payload
+        stage = raw.get("stage") if isinstance(raw.get("stage"), dict) else None
+        card: dict[str, Any] = self._self_improve_card_fields(stage) if stage else {}
+        for key in (
+            "id",
+            "stage_id",
+            "status",
+            "target",
+            "quote",
+            "estimate",
+            "scopes",
+            "gates",
+            "briefing",
+            "cancel_requested",
+        ):
+            if key in raw and raw.get(key) is not None:
+                card[key] = raw.get(key)
+        stage_id = card.get("stage_id") or card.get("id") or (stage.get("id") if stage else None)
+        if stage_id:
+            card["stage_id"] = stage_id
+            card["id"] = stage_id
+        if "cancel_requested" not in card:
+            card["cancel_requested"] = bool(stage.get("cancel_requested")) if stage else False
+        if card:
+            payload.update(card)
+        return payload
+
+    def _self_improve_card_fields(self, row: dict[str, Any] | None) -> dict[str, Any]:
+        stage = row if isinstance(row, dict) else {}
+        inventory = stage.get("inventory") if isinstance(stage.get("inventory"), dict) else {}
+        resources = stage.get("resources") if isinstance(stage.get("resources"), dict) else {}
+        req = list(stage.get("requested_scopes") or [])
+        return {
+            "id": stage.get("id"),
+            "stage_id": stage.get("id"),
+            "status": stage.get("status"),
+            "target": {
+                "mode": stage.get("mode"),
+                "sleeves": list(stage.get("sleeves") or []),
+                "goal": stage.get("goal") or GOAL,
+                "bottleneck": inventory.get("bottleneck"),
+            },
+            "quote": dict(resources),
+            "estimate": dict(resources),
+            "scopes": requested_payload(req),
+            "gates": {
+                "requires_human_grant": True,
+                "live_enabled": bool(self.settings.live_enabled()),
+                "live_opened_by_loop": False,
+                "kill_tripped": bool(inventory.get("kill")),
+                "frozen": list(inventory.get("frozen") or []),
+            },
+            "briefing": stage.get("briefing"),
+        }
+
+    def dismiss_self_improve(self, stage_id: str) -> dict[str, Any]:
+        """仅允许取消尚在 proposed 态的递归自我改进报备，绝不改写已准许或已跑完记录，也不开主网。"""
+        row = self.db.get_self_improve_stage(stage_id)
+        if row is None:
+            return {"ok": False, "reason": "unknown_stage"}
+        status = str(row.get("status") or "")
+        if status != "proposed":
+            return {"ok": False, "reason": "not_proposed", "stage": row, "status": status}
+        patched = self.db.patch_self_improve_stage(
+            stage_id,
+            {"status": "dismissed", "finished": utcnow()},
+        )
+        self.db.audit("recursive_self_improvement", "dismiss", {"id": stage_id})
+        stage = patched or row
+        return {
+            "ok": True,
+            "stage": stage,
+            "live_enabled": self.settings.live_enabled(),
+            "live_opened_by_loop": False,
+            **self._self_improve_card_fields(stage),
+        }
 
     def cancel_self_improve(self, stage_id: str) -> dict[str, Any]:
         row = self.db.get_self_improve_stage(stage_id)
@@ -9145,12 +9322,14 @@ class Runtime:
         sleeve_id: str | None = None,
         *,
         origin: str = "human",
+        on_progress: Any = None,
     ) -> dict[str, Any]:
         busy = self.db.last_self_improve_stage("running")
         if busy:
             return {"ok": False, "reason": "busy", "stage": busy}
         chosen = mode if mode in {"thrifty", "chunked", "global"} else "thrifty"
         sleeves = sleeves_for_mode(chosen, sleeve_id)
+        _emit_progress(on_progress, "盘点三条资产线状态与缺口…")
         accounts = []
         for market in self.markets.all():
             dump = market.account().model_dump()
@@ -9183,6 +9362,7 @@ class Runtime:
             "stage": row,
             "requested": requested_payload(requested),
             "absolute_denied": inventory.get("frozen") or [],
+            **self._self_improve_card_fields(row),
         }
 
     def grant_self_improve(self, stage_id: str, scopes: list[str] | None = None) -> dict[str, Any]:
@@ -9224,6 +9404,7 @@ class Runtime:
             "denied": denied,
             "live_enabled": live_on,
             "live_opened_by_loop": False,
+            **self._self_improve_card_fields(patched),
         }
 
     def _self_improve_publish(
@@ -9539,7 +9720,7 @@ class Runtime:
             "reason": "公共源都没拉到，不编造。" + ((" " + "；".join(errors[:3])) if errors else ""),
         }
 
-    def run_self_improve(self, stage_id: str) -> dict[str, Any]:
+    def run_self_improve(self, stage_id: str, *, on_progress: Any = None) -> dict[str, Any]:
         row = self.db.get_self_improve_stage(stage_id)
         if row is None:
             return {"ok": False, "reason": "unknown_stage"}
@@ -9567,6 +9748,7 @@ class Runtime:
         fills_before = len(self.db.fetchall("SELECT id FROM orders"))
         live_before = self.settings.live_enabled()
         force_tape = "watchlist" in granted or "remote_tape" in granted
+        _emit_progress(on_progress, "诊断三条资产线瓶颈…")
         diagnosis = diagnose(**self._self_improve_diagnose_kwargs(sleeves, force_tape=force_tape))
         focus = tuple(diagnosis.get("focus_sleeves") or sleeves) or sleeves
         gaps = merge_gaps((row.get("inventory") or {}).get("gaps"), diagnosis.get("gaps"))
@@ -9622,6 +9804,7 @@ class Runtime:
                 raise StageCancelled()
             self._self_improve_upsert(steps, step)
             publish(extra)
+            _emit_progress(on_progress, _format_self_improve_progress(step))
 
         self.db.patch_self_improve_stage(stage_id, {"status": "running", "started": utcnow()})
         try:
@@ -9884,6 +10067,7 @@ class Runtime:
                 "venue_touched": False,
             }
             if place_fills:
+                _emit_progress(on_progress, "第二沙箱 · 进行中")
                 sandbox_out = self.advance_second_sandbox(sleeve_ids=focus)
             fills_delta = len(self.db.fetchall("SELECT id FROM orders")) - fills_before
             trade["fills_delta"] = fills_delta
@@ -10051,6 +10235,7 @@ class Runtime:
                     place_fills=place_fills,
                     selection=selection,
                     force_tape=force_tape,
+                    on_progress=on_progress,
                 )
                 diagnosis = followed["diagnosis"]
                 next_bn = followed["next_bottleneck"]
@@ -10080,7 +10265,13 @@ class Runtime:
                 {"status": "done", "briefing": briefing, "finished": utcnow()},
             )
             self.db.audit("recursive_self_improvement", "run", {"id": stage_id, "expected_met": briefing["expected_met"]})
-            return {"ok": True, "stage": finished, "briefing": briefing, "live_opened_by_loop": False}
+            return {
+                **self._self_improve_card_fields(finished),
+                "ok": True,
+                "stage": finished,
+                "briefing": briefing,
+                "live_opened_by_loop": False,
+            }
         except StageCancelled:
             briefing = publish({"cancelled": True})
             finished = self.db.patch_self_improve_stage(
@@ -10088,13 +10279,25 @@ class Runtime:
                 {"status": "cancelled", "briefing": briefing, "finished": utcnow()},
             )
             self.db.audit("recursive_self_improvement", "cancelled", {"id": stage_id})
-            return {"ok": True, "cancelled": True, "stage": finished, "briefing": briefing, "live_opened_by_loop": False}
+            return {
+                **self._self_improve_card_fields(finished),
+                "ok": True,
+                "cancelled": True,
+                "stage": finished,
+                "briefing": briefing,
+                "live_opened_by_loop": False,
+            }
         except Exception as exc:  # noqa: BLE001
             failed = self.db.patch_self_improve_stage(
                 stage_id,
                 {"status": "failed", "briefing": {"error": str(exc)[:240], "steps": steps}, "finished": utcnow()},
             )
-            return {"ok": False, "reason": str(exc)[:240], "stage": failed}
+            return {
+                **self._self_improve_card_fields(failed),
+                "ok": False,
+                "reason": str(exc)[:240],
+                "stage": failed,
+            }
 
     def _self_improve_continue_round(
         self,
@@ -10111,14 +10314,20 @@ class Runtime:
         place_fills: bool,
         selection: dict[str, Any],
         force_tape: bool,
+        on_progress: Any = None,
     ) -> dict[str, Any]:
         """Read this stage's lessons and run one more research round. Same grant. No cron. No live."""
+
+        def _record(step: dict[str, Any]) -> None:
+            self._self_improve_upsert(steps, step)
+            _emit_progress(on_progress, _format_self_improve_progress(step))
+
+        _emit_progress(on_progress, "续跑 · 读教训 · 进行中")
         diagnosis = diagnose(**self._self_improve_diagnose_kwargs(sleeves, force_tape=force_tape))
         focus = tuple(diagnosis.get("focus_sleeves") or sleeves) or sleeves
         bottleneck = diagnosis.get("bottleneck") or {}
         read_n = int(diagnosis.get("read_lessons") or 0)
-        self._self_improve_upsert(
-            steps,
+        _record(
             {
                 "id": "continue_diagnose",
                 "label": "续跑 · 读教训",
@@ -10126,7 +10335,7 @@ class Runtime:
                 "n": read_n,
                 "bottleneck": bottleneck.get("id"),
                 "note": bottleneck.get("why") or bottleneck.get("label") or bottleneck.get("id"),
-            },
+            }
         )
         preferred = [
             (sid, sym)
@@ -10135,8 +10344,7 @@ class Runtime:
         ]
         symbols = rank_watch_symbols([], focus, preferred) or watch_symbols_for(focus)
         selection["ranked"] = symbols
-        self._self_improve_upsert(
-            steps,
+        _record(
             {
                 "id": "continue_pick",
                 "label": "续跑 · 选股",
@@ -10144,53 +10352,52 @@ class Runtime:
                 "symbols": symbols,
                 "sleeves": list(focus),
                 "note": "按上一轮教训重排，不编造新标的",
-            },
+            }
         )
         if "research" in granted:
+            _emit_progress(on_progress, "续跑 · 研究 · 进行中")
             for sid in focus:
                 research_rows.extend(
                     self.run_family_season(sleeve_ids=(sid,), place_fills=place_fills)
                 )
             view, _paper, _fills = self._self_improve_research_view(research_rows)
             research_view[:] = view
-            self._self_improve_upsert(
-                steps,
+            _record(
                 {
                     "id": "continue_research",
                     "label": "续跑 · 研究",
                     "status": "done",
                     "n": len(research_rows),
                     "note": f"读了 {read_n} 条教训后再研究",
-                },
+                }
             )
             did.append(f"读教训后续跑研究 {','.join(focus)}")
         if "backtest" in granted:
+            _emit_progress(on_progress, "续跑 · 回测 · 进行中")
             added = 0
             for sid in focus:
                 row_bt = self._self_improve_backtest_one(primary_asteroid(sid))
                 if row_bt:
                     backtests.append(row_bt)
                     added += 1
-            self._self_improve_upsert(
-                steps,
+            _record(
                 {
                     "id": "continue_backtest",
                     "label": "续跑 · 回测",
                     "status": "done",
                     "n": added,
                     "note": "对照现任冠军",
-                },
+                }
             )
             did.append(f"续跑回测 {added} 颗")
         else:
-            self._self_improve_upsert(
-                steps,
+            _record(
                 {
                     "id": "continue_backtest",
                     "label": "续跑 · 回测",
                     "status": "skipped",
                     "reason": "未准许回测",
-                },
+                }
             )
         this_id = str(bottleneck.get("id") or "")
         sleeve_id = focus[0] if focus else None
@@ -10208,15 +10415,14 @@ class Runtime:
             {"read_lessons": read_n, "bottleneck": this_id},
         )
         self.remember("递归自我改进", f"同一准许续跑：读了 {read_n} 条教训。未开主网。")
-        self._self_improve_upsert(
-            steps,
+        _record(
             {
                 "id": "continue_remember",
                 "label": "续跑 · 记忆",
                 "status": "done",
                 "n": read_n,
                 "note": "教训已读，本轮写回",
-            },
+            }
         )
         did.append("同一准许内读教训后续跑一轮")
         findings.append(f"续跑前读了 {read_n} 条教训")
@@ -10231,11 +10437,57 @@ class Runtime:
             "read_lessons": read_n,
         }
 
-    def grant_and_run_self_improve(self, stage_id: str, scopes: list[str] | None = None) -> dict[str, Any]:
+    def grant_and_run_self_improve(
+        self,
+        stage_id: str,
+        scopes: list[str] | None = None,
+        *,
+        on_progress: Any = None,
+    ) -> dict[str, Any]:
         granted = self.grant_self_improve(stage_id, scopes)
         if not granted.get("ok"):
             return granted
-        return self.run_self_improve(stage_id)
+        return self.run_self_improve(stage_id, on_progress=on_progress)
+
+
+def _emit_progress(on_progress: Any, text: str) -> None:
+    if not callable(on_progress):
+        return
+    detail = " ".join(str(text or "").split())
+    if not detail:
+        return
+    try:
+        on_progress(detail)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _format_self_improve_progress(step: dict[str, Any]) -> str:
+    label = str(step.get("label") or step.get("id") or "步骤").strip()
+    status = str(step.get("status") or "").strip().lower()
+    status_zh = {
+        "running": "进行中",
+        "done": "完成",
+        "skipped": "跳过",
+        "failed": "失败",
+    }.get(status, status or "进行中")
+    detail = ""
+    symbols = step.get("symbols")
+    if isinstance(symbols, list) and symbols:
+        detail = "、".join(str(item) for item in symbols[:3] if item)
+    elif step.get("id") == "trade" and status == "done":
+        detail = f"模拟成交 {int(step.get('fills_delta') or 0)} 笔"
+    elif step.get("id") == "backtest" and status == "running" and step.get("n"):
+        detail = f"已测 {int(step.get('n') or 0)} 颗"
+    elif step.get("note"):
+        detail = " ".join(str(step.get("note") or "").split())[:48]
+    elif step.get("reason"):
+        detail = " ".join(str(step.get("reason") or "").split())[:48]
+    elif step.get("tapes") and isinstance(step.get("tapes"), list):
+        detail = "、".join(str(item) for item in step["tapes"][:3] if item)
+    if detail:
+        return f"{label} · {status_zh} · {detail}"
+    return f"{label} · {status_zh}"
 
 
 def _slim_asteroid(payload: dict[str, Any]) -> dict[str, Any]:

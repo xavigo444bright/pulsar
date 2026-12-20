@@ -186,15 +186,28 @@
       --tape-suggest-hairline: color-mix(in srgb, var(--creek-700) 16%, transparent);
       --tape-suggest-active: color-mix(in srgb, var(--creek-200) 36%, transparent);
 
-      --pulse-context-size: 22px;
-      --pulse-context-size-spin: 16px;
-      --pulse-context-pct: 0;
-      --pulse-context-stroke: 2px;
-      --pulse-context-stroke-tight: 2.5px;
-      --pulse-context-stroke-full: 3px;
-      --pulse-context-track: color-mix(in srgb, var(--creek-700) 52%, var(--creek-200));
-      --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
-      --pulse-context-well: color-mix(in srgb, var(--caustic) 42%, transparent);
+      --context-notice-bg: color-mix(in srgb, var(--white-100) 56%, color-mix(in srgb, var(--creek-100) 24%, transparent));
+      --context-notice-border: color-mix(in srgb, var(--creek-700) 16%, transparent);
+      --context-notice-ink: var(--creek-800);
+
+      --si-card-radius: 22px;
+      --si-card-pad: 18px;
+      --si-card-gate-bg: color-mix(in srgb, var(--creek-100) 34%, var(--white-100));
+      --si-card-gate-border: color-mix(in srgb, var(--creek-700) 16%, transparent);
+
+      --quote-dot-stopped: color-mix(in srgb, var(--ink-2) 55%, transparent);
+      --quote-dot-all: #2BB8C4;
+      --quote-dot-partial: #D97706;
+      --quote-partial-bg: color-mix(in srgb, #F59E0B 14%, var(--white-100));
+      --quote-partial-border: color-mix(in srgb, #D97706 34%, transparent);
+      --quote-partial-ink: #92400E;
+      --quote-all-bg: color-mix(in srgb, #2BB8C4 14%, var(--white-100));
+      --quote-all-border: color-mix(in srgb, #0E7490 28%, transparent);
+      --quote-all-ink: #0E7490;
+      --assets-pop-w: 376px;
+      --assets-pop-radius: 20px;
+      --session-running-dot: #2BB8C4;
+      --session-running-dot-size: 7px;
 
       --book-side: 28px;
       --book-qty: 4em;
@@ -474,12 +487,13 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 0;
       flex: 0 0 auto;
+      width: var(--hit);
       min-width: var(--hit);
       min-height: var(--hit);
       margin-right: 4px;
-      padding: 0 12px;
+      padding: 0;
       border: 1px solid rgba(255, 255, 255, 0.54);
       border-radius: var(--radius-capsule);
       background: rgba(255, 255, 255, 0.24);
@@ -487,6 +501,13 @@
       color: var(--creek-700);
       font: 600 13px/1 var(--font-sans);
       white-space: nowrap;
+      transition:
+        padding 240ms var(--ease-out),
+        gap 240ms var(--ease-out),
+        background 200ms var(--ease-out),
+        border-color 200ms var(--ease-out),
+        box-shadow 220ms var(--ease-out),
+        color var(--duration-fast) var(--ease-out);
     }
     #chrome-datawarehouse .sputnik-s1-icon {
       width: 18px;
@@ -494,22 +515,35 @@
       flex: 0 0 18px;
       display: block;
     }
+    #chrome-datawarehouse .sputnik-entry-label {
+      display: inline-block;
+      max-width: 0;
+      opacity: 0;
+      overflow: hidden;
+      transition:
+        max-width 260ms var(--ease-out),
+        opacity 200ms var(--ease-out);
+    }
     #chrome-datawarehouse:hover,
     #chrome-datawarehouse:focus-visible {
       color: var(--color-foreground);
       background: rgba(255, 255, 255, 0.46);
     }
-    #chrome-datawarehouse[aria-pressed="true"] {
+    #chrome-datawarehouse[aria-pressed="true"],
+    html[data-view="datawarehouse"] #chrome-datawarehouse {
+      width: auto;
+      padding: 0 12px;
+      gap: 6px;
       color: var(--color-foreground);
-      background: rgba(255, 255, 255, 0.58);
-      border-color: rgba(255, 255, 255, 0.88);
+      background: rgba(255, 255, 255, 0.62);
+      border-color: rgba(255, 255, 255, 0.92);
+      box-shadow:
+        inset 0 1.5px 1px #FFFFFF,
+        0 4px 14px -4px hsla(var(--tint-hue), 50%, 24%, 0.24);
     }
-    html[data-mode="pulse"] #chrome-datawarehouse {
-      width: var(--hit);
-      padding: 0;
-    }
-    html[data-mode="pulse"] #chrome-datawarehouse .sputnik-entry-label {
-      display: none;
+    html[data-view="datawarehouse"] #chrome-datawarehouse .sputnik-entry-label {
+      max-width: 96px;
+      opacity: 1;
     }
     .mode-thumb {
       position: absolute;
@@ -532,6 +566,7 @@
       transition:
         transform var(--duration-thumb) var(--ease-spring),
         width 360ms var(--ease-spring),
+        opacity 200ms var(--ease-out),
         background 200ms var(--ease-out),
         box-shadow 220ms var(--ease-out);
       z-index: 1;
@@ -545,6 +580,10 @@
     }
     .mode-switch.is-sliding .mode-thumb {
       transform: translateX(var(--thumb-x, 0)) scaleX(1.10) scaleY(0.94);
+    }
+    html[data-view="datawarehouse"] .mode-thumb {
+      opacity: 0;
+      transform: translateX(var(--thumb-x, 100%)) scale(0.92);
     }
     .mode-switch button {
       position: relative; z-index: 2;
@@ -618,12 +657,49 @@
     .status-dot-btn.is-hot i { background: var(--color-live-on); }
     .status-dot-btn[data-kind="live"].is-quiet i { background: var(--creek-700); }
     .status-dot-btn[data-kind="kill"].is-quiet i { background: var(--creek-800); }
+    .status-dot-btn[data-kind="tape"][data-stream-state="all"] i {
+      background: var(--quote-dot-all);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--quote-dot-all) 28%, transparent);
+    }
+    .status-dot-btn[data-kind="tape"][data-stream-state="partial"] i {
+      background: var(--quote-dot-partial);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--quote-dot-partial) 26%, transparent);
+    }
+    .status-dot-btn[data-kind="tape"][data-stream-state="stopped"] i {
+      background: var(--quote-dot-stopped);
+    }
     .status-dot-btn[data-kind="ccy"] i { background: var(--creek-500); }
     .status-dot-btn[data-kind="key"].is-quiet i {
       background: color-mix(in srgb, var(--creek-700) 50%, transparent);
     }
     .status-dot-btn[aria-expanded="true"] i {
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--creek-400) 35%, transparent);
+    }
+    .pop-tape-state {
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .pop-tape-state[data-stream-state="all"] { color: var(--quote-all-ink); }
+    .pop-tape-state[data-stream-state="partial"] { color: var(--quote-partial-ink); }
+    .pop-tape-channels {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: var(--pop-body);
+      line-height: 1.35;
+      color: var(--abyss-950);
+    }
+    .pop-tape-channels li {
+      white-space: nowrap;
+    }
+    .pop-tape-missing {
+      margin: 4px 0 0;
+      font-size: 10px;
+      line-height: 1.3;
+      color: var(--quote-partial-ink);
     }
 
     /* 半高 L3 轻玻璃浮层 · 视觉 ~22 · 触控热区仍 ≥44 · 仅 .is-open 显示（互斥由 JS） */
@@ -848,6 +924,8 @@
     .session-item {
       display: flex;
       align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       width: 100%;
       min-height: var(--hit);
       padding: 0 12px;
@@ -857,6 +935,32 @@
       color: var(--color-foreground);
       font: 500 13px/1.3 var(--font-sans);
       text-align: left;
+    }
+    .session-title {
+      min-width: 0;
+      flex: 1 1 auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .session-running-dot {
+      width: var(--session-running-dot-size);
+      height: var(--session-running-dot-size);
+      flex: 0 0 var(--session-running-dot-size);
+      border-radius: 50%;
+      background: var(--session-running-dot);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--session-running-dot) 26%, transparent);
+      animation: session-dot-pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes session-dot-pulse {
+      0%, 100% {
+        opacity: 0.55;
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--session-running-dot) 18%, transparent);
+      }
+      50% {
+        opacity: 1;
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--session-running-dot) 32%, transparent);
+      }
     }
     .session-item[aria-current="true"] {
       background: color-mix(in srgb, var(--creek-400) 28%, white);
@@ -1004,19 +1108,6 @@
       font-weight: 600;
       color: var(--creek-800);
     }
-    #datawarehouse-close {
-      flex: 0 0 auto;
-      min-width: var(--hit);
-      min-height: var(--hit);
-      padding: 0 14px;
-      border: 0;
-      border-radius: var(--radius-capsule);
-      background: transparent;
-      color: var(--creek-700);
-      font: 600 13px/1 var(--font-sans);
-    }
-    #datawarehouse-close:hover,
-    #datawarehouse-close:focus-visible { color: var(--color-foreground); }
     .dw-lede, .dw-foot, .dw-note {
       margin: 8px 0 0;
       font-size: 13px;
@@ -1162,6 +1253,7 @@
     .sputnik-watch-actions {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 8px;
     }
     .sputnik-watch-actions button {
@@ -1171,6 +1263,101 @@
       border-radius: var(--radius-capsule);
       font: 600 13px/1 var(--font-sans);
       cursor: pointer;
+    }
+    #sputnik-quote-stream {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border: 1px solid var(--color-border);
+      background: color-mix(in srgb, var(--white-100) 58%, transparent);
+      color: var(--creek-700);
+      white-space: nowrap;
+      box-shadow: inset 1px 1.5px 0 var(--glass-spec);
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out),
+        transform var(--duration-press) var(--ease-spring);
+    }
+    #sputnik-quote-stream:hover,
+    #sputnik-quote-stream:focus-visible {
+      color: var(--color-foreground);
+      border-color: var(--creek-500);
+      background: color-mix(in srgb, var(--creek-400) 16%, var(--white-100));
+    }
+    .quote-state-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: 0 0 6px;
+      background: var(--quote-dot-stopped);
+    }
+    #sputnik-quote-stream[data-stream-state="all"] {
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+      color: var(--quote-all-ink);
+    }
+    #sputnik-quote-stream[data-stream-state="all"] .quote-state-dot {
+      background: var(--quote-dot-all);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--quote-dot-all) 26%, transparent);
+    }
+    #sputnik-quote-stream[data-stream-state="partial"] {
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+      color: var(--quote-partial-ink);
+    }
+    #sputnik-quote-stream[data-stream-state="partial"] .quote-state-dot {
+      background: var(--quote-dot-partial);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--quote-dot-partial) 24%, transparent);
+    }
+    #sputnik-quote-stream[data-busy="true"] {
+      opacity: 0.78;
+      cursor: progress;
+    }
+    .sputnik-quote-detail {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px 12px;
+      margin: 0 0 10px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--quote-partial-bg);
+      border: 1px solid var(--quote-partial-border);
+      color: var(--quote-partial-ink);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .sputnik-quote-detail[hidden] { display: none !important; }
+    .sputnik-quote-summary {
+      font-weight: 600;
+    }
+    .sputnik-quote-missing {
+      font-size: 12px;
+      color: var(--quote-partial-ink);
+    }
+    .sputnik-quote-missing[hidden] { display: none !important; }
+    .sputnik-quote-missing > summary {
+      cursor: pointer;
+      font-weight: 600;
+      list-style: none;
+      min-height: 28px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .sputnik-quote-missing > summary::-webkit-details-marker { display: none; }
+    .sputnik-quote-missing > summary::after { content: " ▾"; font-size: 11px; }
+    .sputnik-quote-missing[open] > summary::after { content: " ▴"; }
+    .sputnik-quote-missing-list {
+      margin: 6px 0 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-variant-numeric: tabular-nums;
     }
     #watchlist-edit-toggle,
     #watchlist-edit-cancel,
@@ -1451,16 +1638,55 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #chrome-assets-pop .assets-row {
+    .status-pop.assets-pop,
+    #chrome-assets-pop {
+      width: min(var(--assets-pop-w), calc(100vw - 24px));
+      min-width: min(320px, calc(100vw - 24px));
+      right: 0;
+      left: auto;
+      border-radius: var(--assets-pop-radius);
+      padding: 14px 16px;
+    }
+    #chrome-assets-pop .assets-pop-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-bottom: 10px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    #chrome-assets-pop .assets-pop-head h4 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--color-foreground);
+      opacity: 1;
+    }
+    #chrome-assets-pop .assets-pop-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--color-muted-foreground);
+      line-height: 1.3;
+    }
+    #chrome-assets-pop .assets-pop-list {
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 2px;
+      gap: 4px;
+    }
+    #chrome-assets-pop .assets-row,
+    #chrome-assets-pop .assets-pop-row {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      gap: 4px;
       width: 100%;
-      min-height: var(--hit);
-      padding: 8px 10px;
+      min-height: 54px;
+      padding: 10px;
       border: 0;
-      border-radius: 12px;
+      border-radius: 14px;
       background: transparent;
       color: inherit;
       text-align: left;
@@ -1472,22 +1698,97 @@
       background: color-mix(in srgb, var(--creek-100) 55%, transparent);
       outline: none;
     }
-    #chrome-assets-pop .assets-row-title {
+    #chrome-assets-pop .assets-row-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+      min-width: 0;
+      font-size: 12px;
+      color: var(--color-muted-foreground);
+    }
+    #chrome-assets-pop .assets-row-name-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    #chrome-assets-pop .assets-row-name {
       font-size: 13px;
       font-weight: 600;
       color: var(--color-foreground);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    #chrome-assets-pop .assets-row-line {
-      font-size: 12px;
+    #chrome-assets-pop .assets-row-channel {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 500;
+      line-height: 1.4;
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-100) 58%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    #chrome-assets-pop .assets-row-sim {
+      font-size: 11.5px;
       color: var(--color-muted-foreground);
-      font-variant-numeric: tabular-nums;
+      min-width: 0;
+      flex: 1 1 auto;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    #chrome-assets-pop .assets-sum {
-      margin: 8px 2px 0;
-      padding-top: 8px;
+    #chrome-assets-pop .assets-row-equity,
+    #chrome-assets-pop .assets-row-pnl,
+    #chrome-assets-pop .assets-foot-total {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      word-break: keep-all;
+      flex-shrink: 0;
+    }
+    #chrome-assets-pop .assets-row-equity {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--color-foreground);
+    }
+    #chrome-assets-pop .assets-row-pnl {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--color-muted-foreground);
+    }
+    #chrome-assets-pop .assets-row-pnl:empty { display: none; }
+    #chrome-assets-pop .assets-row-pnl.pnl-up { color: var(--color-pnl-up); }
+    #chrome-assets-pop .assets-row-pnl.pnl-down { color: var(--color-pnl-down); }
+    #chrome-assets-pop .assets-sum,
+    #chrome-assets-pop .assets-pop-foot {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0 0;
+      padding: 10px 2px 0;
       border-top: 1px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
       font-size: 12px;
       color: var(--color-muted-foreground);
+    }
+    #chrome-assets-pop .assets-foot-label {
+      font-size: 11.5px;
+      color: var(--color-muted-foreground);
+      min-width: 0;
+    }
+    #chrome-assets-pop .assets-foot-total {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--color-foreground);
     }
     .module-head {
       display: flex; align-items: baseline; justify-content: space-between;
@@ -1801,8 +2102,6 @@
     .fact-row { font-size: 14px; font-variant-numeric: tabular-nums; }
     #fact-membership #membership-n { font-variant-numeric: tabular-nums; font-weight: 600; }
     .fact-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--color-muted-foreground); }
-    .self-improve-briefing-card .fact-row + .fact-row { margin-top: 4px; }
-    .self-improve-briefing-card .muted { margin-top: 6px; }
 
     .composer {
       width: min(var(--composer-max), 100%);
@@ -2096,139 +2395,301 @@
     }
     #pulse-model::picker-icon { display: none; }
     #pulse-model::-ms-expand { display: none; }
-    #pulse-context {
-      order: 2;
+    /* 极简建议芯片（脉冲空态，≤4 枚发丝胶囊，非工具栏） */
+    .pulse-suggestions {
+      display: none;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      max-width: var(--composer-max);
+      margin: 12px auto 0;
+    }
+    html[data-mode="pulse"].is-empty .pulse-suggestions {
+      display: flex;
+    }
+    html[data-mode="spinning"] .pulse-suggestions {
+      display: none !important;
+    }
+    .pulse-suggest-chip {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex: 0 0 var(--hit);
-      width: var(--hit);
-      height: var(--hit);
-      min-width: var(--hit);
-      min-height: var(--hit);
-      margin: 0;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: transparent;
-      color: var(--pulse-context-arc);
-      cursor: default;
-      -webkit-user-select: none;
-      user-select: none;
-    }
-    #pulse-context .pulse-context-ring {
-      width: var(--pulse-context-size);
-      height: var(--pulse-context-size);
-      display: block;
-      overflow: visible;
-      pointer-events: none;
-    }
-    #pulse-context .pulse-context-track,
-    #pulse-context .pulse-context-arc {
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      vector-effect: non-scaling-stroke;
-      stroke-width: var(--pulse-context-stroke);
-    }
-    #pulse-context .pulse-context-track {
-      fill: var(--pulse-context-well);
-      stroke: var(--pulse-context-track);
-    }
-    #pulse-context .pulse-context-arc {
-      fill: none;
-      stroke: currentColor;
-      stroke-dasharray: var(--pulse-context-pct) 100;
-      transition:
-        color var(--duration-fast) var(--ease-out),
-        stroke-width var(--duration-fast) var(--ease-out);
-    }
-    #pulse-context[aria-valuenow="0"] .pulse-context-arc {
-      opacity: 0;
-    }
-    #pulse-context[data-pressure="ok"] {
-      --pulse-context-stroke: 2px;
-      --pulse-context-track: color-mix(in srgb, var(--creek-700) 52%, var(--creek-200));
-      --pulse-context-arc: color-mix(in srgb, var(--creek-500) 78%, var(--creek-400));
-    }
-    #pulse-context[data-pressure="tight"] {
-      --pulse-context-stroke: var(--pulse-context-stroke-tight);
-      --pulse-context-track: color-mix(in srgb, var(--creek-700) 70%, var(--creek-200));
-      --pulse-context-arc: var(--creek-700);
-    }
-    #pulse-context[data-pressure="full"] {
-      --pulse-context-stroke: var(--pulse-context-stroke-full);
-      --pulse-context-track: color-mix(in srgb, var(--creek-800) 55%, var(--creek-200));
-      --pulse-context-arc: var(--creek-800);
-      --pulse-context-well: color-mix(in srgb, var(--creek-100) 70%, var(--white-100));
-    }
-    html[data-mode="spinning"] #pulse-context {
-      --pulse-context-size: var(--pulse-context-size-spin);
-    }
-    #pulse-self-improve,
-    #pulse-quote-stream,
-    #pulse-membership {
-      flex: 0 1 auto;
       min-height: var(--hit);
       min-width: var(--hit);
-      padding: 0 16px;
+      padding: 0 15px;
       border-radius: var(--radius-capsule);
-      border: 1px solid var(--color-border);
-      background: color-mix(in srgb, var(--white-100) 62%, transparent);
-      color: var(--creek-700);
-      font: 600 13px/1 var(--font-sans);
-      white-space: nowrap;
-      box-shadow:
-        inset 1px 1.5px 0 var(--glass-spec),
-        inset 0 -6px 10px color-mix(in srgb, var(--creek-400) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--creek-700) 18%, transparent);
+      background: color-mix(in srgb, var(--white-100) 54%, transparent);
+      color: var(--ink-2);
+      font: 500 13px/1 var(--font-sans);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      cursor: pointer;
       transition:
         color var(--duration-fast) var(--ease-out),
         border-color var(--duration-fast) var(--ease-out),
         background var(--duration-fast) var(--ease-out),
-        box-shadow var(--duration-thumb) var(--ease-liquid);
+        transform var(--duration-press) var(--ease-spring);
     }
-    #pulse-self-improve {
-      order: 3;
-      margin-left: auto;
+    .pulse-suggest-chip:hover,
+    .pulse-suggest-chip:focus-visible {
+      color: var(--color-foreground);
+      border-color: color-mix(in srgb, var(--creek-500) 52%, transparent);
+      background: color-mix(in srgb, var(--white-100) 76%, transparent);
     }
-    #pulse-quote-stream {
-      order: 4;
-      margin-left: 0;
+
+    /* 线程内静默上下文整理轻量胶囊（仅真实整理时动态插入） */
+    .pulse-context-notice {
+      align-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      max-width: min(100%, 520px);
+      margin: 2px auto;
+      padding: 6px 14px;
+      border-radius: var(--radius-capsule);
+      background: var(--context-notice-bg);
+      border: 0.5px solid var(--context-notice-border);
+      color: var(--context-notice-ink);
+      font: 500 12px/1.4 var(--font-sans);
+      animation: siFadeRise 220ms var(--ease-out) both;
     }
-    #pulse-membership {
-      order: 5;
-      margin-left: 0;
-      font-weight: 500;
+    .pulse-context-notice-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: 0 0 6px;
+      background: color-mix(in srgb, var(--creek-500) 65%, transparent);
     }
-    #pulse-self-improve:hover,
-    #pulse-self-improve:focus-visible,
-    #pulse-quote-stream:hover,
-    #pulse-quote-stream:focus-visible,
-    #pulse-membership:hover,
-    #pulse-membership:focus-visible {
+
+    /* 递归自我改进 · 对话线程内 L3 轻玻璃报备审批卡 */
+    .self-improve-card {
+      position: relative;
+      width: min(100%, 560px);
+      margin-top: 10px;
+      padding: var(--si-card-pad);
+      border-radius: var(--si-card-radius);
+      background:
+        radial-gradient(240px circle at var(--gx, 22%) var(--gy, 18%), rgba(255, 255, 255, 0.52), transparent 65%),
+        var(--glass-l3-bg);
+      -webkit-backdrop-filter: blur(var(--glass-l3-blur)) saturate(var(--glass-l3-saturate)) brightness(var(--glass-l3-brightness));
+      backdrop-filter: blur(var(--glass-l3-blur)) saturate(var(--glass-l3-saturate)) brightness(var(--glass-l3-brightness));
+      border: 1px solid var(--glass-l3-border);
+      box-shadow:
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+        inset 1.5px 0 1.5px rgba(255, 255, 255, 0.62),
+        0 18px 42px -18px hsla(var(--tint-hue), 55%, 24%, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: siFadeRise 220ms var(--ease-out) both;
+    }
+    @keyframes siFadeRise {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .self-improve-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .self-improve-card-kicker {
+      font: 600 12px/1.2 var(--font-sans);
+      color: var(--creek-700);
+      letter-spacing: 0.02em;
+    }
+    .self-improve-state-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: var(--radius-capsule);
+      font: 600 11.5px/1.2 var(--font-sans);
+      background: color-mix(in srgb, var(--creek-100) 64%, var(--white-100));
+      color: var(--creek-800);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 18%, transparent);
+    }
+    .self-improve-card[data-state="running"] .self-improve-state-pill {
+      background: var(--quote-all-bg);
+      color: var(--quote-all-ink);
+      border-color: var(--quote-all-border);
+    }
+    .self-improve-card[data-state="done"] .self-improve-state-pill {
+      background: color-mix(in srgb, var(--creek-200) 50%, var(--white-100));
+      color: var(--creek-800);
+    }
+    .self-improve-card[data-state="dismissed"] .self-improve-state-pill,
+    .self-improve-card[data-state="cancelled"] .self-improve-state-pill {
+      background: color-mix(in srgb, var(--white-100) 70%, transparent);
+      color: var(--ink-2);
+    }
+    .self-improve-card[data-cancelling="true"] .self-improve-state-pill {
+      background: var(--quote-partial-bg);
+      color: var(--quote-partial-ink);
+      border-color: var(--quote-partial-border);
+    }
+    .self-improve-card[data-state="failed"] .self-improve-state-pill {
+      background: color-mix(in srgb, var(--pepper-500) 12%, var(--white-100));
+      color: var(--pepper-700);
+      border-color: color-mix(in srgb, var(--pepper-500) 28%, transparent);
+    }
+    .self-improve-card-target {
+      margin: 0;
+      font: 600 14px/1.45 var(--font-sans);
+      color: var(--color-foreground);
+    }
+    .self-improve-card-quote {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 8px 12px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--white-100) 58%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .self-improve-card-quote > div {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .self-improve-card-quote dt {
+      font: 500 11px/1.2 var(--font-sans);
+      color: var(--ink-2);
+    }
+    .self-improve-card-quote dd {
+      margin: 0;
+      font: 600 13px/1.3 var(--font-sans);
+      color: var(--color-foreground);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    .self-improve-card-scopes {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font: 400 13px/1.45 var(--font-sans);
+      color: var(--ink-2);
+    }
+    .self-improve-card-gates {
+      margin: 0;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--si-card-gate-bg);
+      border: 0.5px solid var(--si-card-gate-border);
+      color: var(--creek-800);
+      font: 500 12px/1.45 var(--font-sans);
+    }
+    .self-improve-card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    .self-improve-card-actions[hidden] { display: none !important; }
+    .self-improve-card-grant,
+    .self-improve-card-dismiss,
+    .self-improve-card-stop {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: var(--hit);
+      min-width: var(--hit);
+      padding: 0 16px;
+      border-radius: var(--radius-capsule);
+      font: 600 13.5px/1 var(--font-sans);
+      cursor: pointer;
+    }
+    .self-improve-card-grant {
+      border: 0;
+      background: var(--creek-700);
+      color: var(--caustic);
+      box-shadow:
+        inset 0 1px 0 color-mix(in srgb, var(--caustic) 35%, transparent),
+        0 6px 16px color-mix(in srgb, var(--creek-700) 22%, transparent);
+    }
+    .self-improve-card-grant:hover,
+    .self-improve-card-grant:focus-visible {
+      background: var(--creek-800);
+    }
+    .self-improve-card-dismiss,
+    .self-improve-card-stop {
+      border: 1px solid var(--color-border);
+      background: transparent;
+      color: var(--ink-2);
+    }
+    .self-improve-card-dismiss:hover,
+    .self-improve-card-dismiss:focus-visible,
+    .self-improve-card-stop:hover,
+    .self-improve-card-stop:focus-visible {
       color: var(--color-foreground);
       border-color: var(--creek-500);
-      background: color-mix(in srgb, var(--creek-400) 18%, var(--white-100));
+      background: color-mix(in srgb, var(--white-100) 64%, transparent);
     }
-    #pulse-quote-stream[aria-pressed="true"],
-    #pulse-quote-stream[aria-busy="true"] {
-      color: var(--creek-700);
-      font-weight: 600;
-      background: color-mix(in srgb, var(--creek-200) 46%, var(--white-100));
-      box-shadow:
-        inset 0 5px 10px color-mix(in srgb, var(--creek-800) 16%, transparent),
-        inset 0 1px 0 color-mix(in srgb, var(--creek-700) 18%, transparent);
+    .self-improve-card-progress {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 56%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+      font: 500 13px/1.4 var(--font-sans);
+      color: var(--creek-800);
     }
-    #pulse-quote-stream[aria-pressed="true"]:hover,
-    #pulse-quote-stream[aria-pressed="true"]:focus-visible,
-    #pulse-quote-stream[aria-busy="true"]:hover,
-    #pulse-quote-stream[aria-busy="true"]:focus-visible {
-      color: var(--creek-700);
-      border-color: var(--creek-500);
-      background: color-mix(in srgb, var(--creek-200) 58%, var(--white-100));
+    .self-improve-card-progress[hidden] { display: none !important; }
+    .self-improve-card .self-improve-briefing-card {
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--white-100) 62%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
     }
-    html[data-mode="spinning"] #pulse-self-improve,
-    html[data-mode="spinning"] #pulse-quote-stream,
-    html[data-mode="spinning"] #pulse-membership { display: none; }
+    .self-improve-card .self-improve-briefing-card > summary {
+      cursor: pointer;
+      min-height: 32px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font: 600 13px/1.3 var(--font-sans);
+      color: var(--creek-800);
+      list-style: none;
+    }
+    .self-improve-card .self-improve-briefing-card > summary::-webkit-details-marker { display: none; }
+    .self-improve-card .self-improve-briefing-card > summary::after { content: "展开 ▾"; font-size: 12px; color: var(--ink-2); }
+    .self-improve-card .self-improve-briefing-card[open] > summary::after { content: "收起 ▴"; }
+    .self-improve-briefing-dl {
+      margin: 8px 0 0;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .self-improve-briefing-dl > div {
+      display: grid;
+      grid-template-columns: 6em minmax(0, 1fr);
+      gap: 8px;
+    }
+    .self-improve-briefing-dl dt {
+      color: var(--ink-2);
+      font-weight: 500;
+    }
+    .self-improve-briefing-dl dd {
+      margin: 0;
+      color: var(--color-foreground);
+      font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere;
+    }
     .chip {
       background: color-mix(in srgb, var(--white-100) 55%, transparent);
       color: var(--color-muted-foreground);
@@ -2488,12 +2949,12 @@
     }
     .thinking > summary {
       list-style: none;
-      display: inline-flex;
+      display: flex;
       align-items: center;
       gap: 8px;
       min-height: var(--hit);
-      min-width: var(--hit);
-      width: max-content;
+      min-width: 0;
+      width: 100%;
       max-width: 100%;
       margin: 0;
       padding: 0 10px 0 4px;
@@ -2505,6 +2966,9 @@
       user-select: none;
       -webkit-user-select: none;
     }
+    .thinking[data-phase="done"] > summary {
+      width: max-content;
+    }
     .thinking > summary::-webkit-details-marker { display: none; }
     .thinking > summary::marker { content: ""; }
     .thinking > summary:hover,
@@ -2513,6 +2977,7 @@
     }
     .thinking .pulse-spin {
       --pulsar-size: var(--pulsar-size-think);
+      flex: 0 0 auto;
       pointer-events: none;
     }
     .thinking .pulse-spin::before {
@@ -2537,8 +3002,28 @@
       transform: rotate(-135deg);
     }
     .thinking-label {
+      flex: 0 0 auto;
+      white-space: nowrap;
       font-weight: 500;
       letter-spacing: 0.01em;
+    }
+    .thinking-live-step {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 400;
+      color: var(--creek-700);
+      font-variant-numeric: tabular-nums;
+    }
+    .thinking-live-step:empty { display: none; }
+    .thinking[data-phase="stalled"] .thinking-live-step {
+      color: var(--stone-600);
+    }
+    .thinking[data-phase="failed"] .thinking-live-step {
+      color: var(--pepper-700);
     }
     .thinking-body {
       margin: 0;
@@ -2626,9 +3111,10 @@
       .thinking > summary::after {
         transition: none;
       }
-      .thinking-progress::before {
+      .thinking-progress::before,
+      .session-running-dot {
         animation: none;
-        opacity: 0.85;
+        opacity: 0.9;
       }
       #pulse-sessions { transition: none; }
     }
@@ -5221,17 +5707,6 @@
     }
     #self-improve-steps li[data-status="running"] > span:first-child { color: var(--creek-800); }
     #self-improve-steps li[data-status="skipped"] { color: var(--color-muted-foreground); }
-    .self-improve-briefing-card [data-steps] {
-      margin-top: 8px;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .self-improve-briefing-card [data-steps] p {
-      margin: 0;
-      font-size: 13px;
-      line-height: 1.4;
-    }
     #self-improve-grant {
       background: var(--button-bg);
       color: var(--button-fg);
@@ -5362,13 +5837,17 @@
         max-width: none;
       }
       .mode-switch button { min-width: 0; padding: 0 8px; font-size: 13px; }
-      #chrome-datawarehouse {
+      #chrome-datawarehouse,
+      html[data-view="datawarehouse"] #chrome-datawarehouse {
         width: var(--hit);
         padding: 0;
+        gap: 0;
         margin-right: 2px;
       }
-      #chrome-datawarehouse .sputnik-entry-label {
-        display: none;
+      #chrome-datawarehouse .sputnik-entry-label,
+      html[data-view="datawarehouse"] #chrome-datawarehouse .sputnik-entry-label {
+        max-width: 0;
+        opacity: 0;
       }
       .status-dot-wrap {
         width: 20px;
@@ -5393,10 +5872,6 @@
       :is(#backtest-stats, .dust-backtest .backtest-stats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .composer-chrome { gap: 6px; flex-wrap: wrap; }
       #pulse-model { min-width: 120px; }
-      #pulse-context { flex: 0 0 var(--hit); }
-      #pulse-self-improve,
-      #pulse-quote-stream,
-      #pulse-membership { margin-left: 0; }
       #self-improve-dialog .dialog { max-width: 100%; }
       .self-improve-dl > div { grid-template-columns: 4.8em minmax(0, 1fr); }
     }
@@ -5417,8 +5892,10 @@
       html[data-mode="spinning"] .mode-thumb {
         transform: translateX(100%) !important;
       }
-      #pulse-context .pulse-context-arc {
-        transition: none;
+      .pulse-context-notice,
+      .self-improve-card {
+        animation: none !important;
+        transform: none !important;
       }
     }
     @media (prefers-reduced-transparency: reduce) {
@@ -5511,33 +5988,20 @@
         backdrop-filter: none;
         box-shadow: none;
       }
-      #pulse-context {
-        --pulse-context-track: var(--creek-700);
-        --pulse-context-arc: var(--creek-700);
-        --pulse-context-well: var(--color-surface);
-        background: transparent;
-      }
-      #pulse-context[data-pressure="ok"] {
-        --pulse-context-track: var(--creek-700);
-        --pulse-context-arc: var(--creek-500);
-        --pulse-context-well: var(--color-surface);
-      }
-      #pulse-context[data-pressure="tight"] {
-        --pulse-context-track: var(--creek-800);
-        --pulse-context-arc: var(--creek-800);
-        --pulse-context-well: var(--color-surface);
-      }
-      #pulse-context[data-pressure="full"] {
-        --pulse-context-track: var(--creek-800);
-        --pulse-context-arc: var(--abyss-950);
-        --pulse-context-well: var(--color-surface);
-        background: transparent;
-      }
       #pulse-goal,
       .pulse-goal-btn:not(.is-primary):not(.is-ghost),
       .pulse-replay-chip,
       .pulse-replay-day,
-      #pulse-replay-date {
+      #pulse-replay-date,
+      .pulse-suggest-chip,
+      .pulse-context-notice,
+      .self-improve-card,
+      .self-improve-card-quote,
+      .self-improve-card-gates,
+      .self-improve-card-progress,
+      .self-improve-card .self-improve-briefing-card,
+      #sputnik-quote-stream,
+      #sputnik-quote-detail {
         background: var(--color-surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
@@ -5545,9 +6009,6 @@
       }
       #pulse-sessions,
       html[data-mode="pulse"].is-empty #pulse-sessions.is-open,
-      #pulse-self-improve,
-      #pulse-quote-stream,
-      #pulse-membership,
       #pulse-session-search,
       #self-improve-scope-list li,
       #self-improve-steps li,
@@ -5616,10 +6077,12 @@
           <button type="button" class="status-dot-btn is-mid" id="chrome-assets-dot" data-kind="assets" aria-expanded="false" aria-haspopup="true" aria-label="三线资产摘要，只读" title="资产">
             <i aria-hidden="true"></i>
           </button>
-          <div class="status-pop" role="dialog" aria-label="三线资产摘要" id="chrome-assets-pop">
-            <h4>资产</h4>
-            <p class="muted" style="margin:0 0 6px;font-size:12px">只读摘要。不能开主网，不能下单。</p>
-            <div id="chrome-assets-rows"></div>
+          <div class="status-pop assets-pop" role="dialog" aria-label="三线资产摘要" id="chrome-assets-pop">
+            <div class="assets-pop-head">
+              <h4>资产</h4>
+              <span class="assets-pop-sub">只读摘要 · 不能开主网，不能下单。</span>
+            </div>
+            <div class="assets-pop-list" id="chrome-assets-rows"></div>
           </div>
         </div>
         <div class="status-dot-wrap" data-interactive="ccy" id="ccy-wrap">
@@ -5670,14 +6133,13 @@
     <section id="page-datawarehouse" data-surface="sputnik" hidden aria-labelledby="dw-title">
       <header class="dw-head">
         <div class="dw-title-row">
-          <h1 id="dw-title">
+          <h1 id="dw-title" tabindex="-1">
             <svg class="sputnik-s1-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="9.5" cy="9.5" r="4"/>
               <path d="M12.8 7.5 L20 3.5 M13.3 10.2 L21 9.5 M10.5 13.2 L16.5 20.5 M7.8 13 L8.5 21"/>
             </svg>
             斯普特尼克 <span class="sputnik-subtitle">Sputnik</span>
           </h1>
-          <button type="button" id="datawarehouse-close" aria-label="关闭斯普特尼克">回到自转</button>
         </div>
         <p class="dw-lede">市场环境、关注名单、档案覆盖与投研留痕（只读）</p>
       </header>
@@ -5725,10 +6187,21 @@
             <span class="tape-live" id="tape-live" hidden>实时订阅中</span>
           </div>
           <div class="sputnik-watch-actions">
+            <button type="button" id="sputnik-quote-stream" data-stream-state="stopped" data-busy="false" aria-pressed="false" aria-label="只订关注名单，写入短缓存，不会改研究档案，不会打开主网" title="只订关注名单，写入短缓存，不会改研究档案，不会打开主网">
+              <span class="quote-state-dot" aria-hidden="true"></span>
+              <span class="quote-stream-label">实时行情</span>
+            </button>
             <button type="button" id="watchlist-edit-toggle" aria-pressed="false">编辑</button>
             <button type="button" id="watchlist-edit-save" hidden>保存</button>
             <button type="button" id="watchlist-edit-cancel" hidden>取消</button>
           </div>
+        </div>
+        <div class="sputnik-quote-detail" id="sputnik-quote-detail" hidden role="status" aria-live="polite">
+          <span class="sputnik-quote-summary" id="sputnik-quote-summary"></span>
+          <details class="sputnik-quote-missing" id="sputnik-quote-missing" hidden>
+            <summary>查看未订上标的</summary>
+            <ul class="sputnik-quote-missing-list" id="sputnik-quote-missing-list"></ul>
+          </details>
         </div>
         <div class="tape-watchlist" id="tape-watchlist" aria-label="关注名单"><div class="tape-empty">行情拉取中，真K线第一次会慢一些。</div></div>
       </article>
@@ -5991,18 +6464,9 @@
       <div class="composer glass" id="composer" aria-busy="false">
         <div class="composer-chrome">
           <label class="sr-only" for="pulse-model">对话模型</label>
-          <select id="pulse-model" aria-label="对话模型，换模型不会打开主网" title="换模型不会打开主网">
+          <select id="pulse-model" aria-label="对话模型，换模型不会打开主网" title="上下文容量 0% · 宽裕；偏紧时自动整理较早细节，不会打开主网">
             <option value="rules">本地规则</option>
           </select>
-          <div id="pulse-context" role="meter" tabindex="-1" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="上下文容量 0% · 宽裕" aria-label="上下文容量 0% · 宽裕" title="偏紧会让出较早工具结果，不会打开主网。" data-pressure="ok" data-used="0" data-budget="0" style="--pulse-context-pct: 0;">
-            <svg class="pulse-context-ring" viewBox="0 0 36 36" aria-hidden="true" focusable="false">
-              <circle class="pulse-context-track" cx="18" cy="18" r="14" />
-              <circle class="pulse-context-arc" cx="18" cy="18" r="14" pathLength="100" transform="rotate(-90 18 18)" stroke-dasharray="0 100" />
-            </svg>
-          </div>
-          <button type="button" id="pulse-self-improve" aria-haspopup="dialog" aria-controls="self-improve-dialog" aria-label="唤醒递归自我改进，不会打开主网" title="唤醒不会打开主网">唤醒递归自我改进</button>
-          <button type="button" id="pulse-quote-stream" aria-pressed="false" aria-label="只订关注名单，写入短缓存，不会改研究档案，不会打开主网" title="只订关注名单，写入短缓存，不会改研究档案，不会打开主网">实时行情</button>
-          <button type="button" id="pulse-membership" aria-label="只读问历史成员覆盖，不会开主网，不会拉全量，不会改停机和限额" title="只读问历史成员覆盖，不会开主网，不会拉全量，不会改停机和限额">成员表</button>
         </div>
         <div id="pulse-goal" class="pulse-goal" hidden data-state="" data-replay-pick="" aria-live="polite" aria-label="本会话目标 · 准许只开本会话长跑，不会打开主网">
           <div class="pulse-goal-main">
@@ -6050,6 +6514,12 @@
           </button>
           <button type="button" class="btn-ghost send-abort" id="send-abort" hidden aria-label="中止这次回复">中止</button>
         </form>
+      </div>
+      <div class="pulse-suggestions" id="pulse-suggestions" role="group" aria-label="建议提问">
+        <button type="button" class="pulse-suggest-chip" data-msg="跑一轮递归自我改进">跑一轮递归自我改进</button>
+        <button type="button" class="pulse-suggest-chip" data-msg="现在三条资产线情况怎么样？">看看三条资产线总览</button>
+        <button type="button" class="pulse-suggest-chip" data-msg="为什么这些因子没有晋升？">查为什么没晋升</button>
+        <button type="button" class="pulse-suggest-chip" data-msg="美股历史成员，按研究时点 as_of 有多少只？">问历史成员覆盖</button>
       </div>
     </section>
   </div>
@@ -6356,22 +6826,6 @@
     </div>
   </div>
 
-  <template id="self-improve-briefing-card">
-    <div class="fact-card glass self-improve-briefing-card">
-      <div class="fact-kicker">阶段简报</div>
-      <div class="fact-row" data-reached>是否达成 —</div>
-      <div class="fact-row" data-bottleneck>瓶颈 —</div>
-      <div class="fact-row" data-did>做了 —</div>
-      <div class="fact-row" data-next>下一阶段 —</div>
-      <div class="fact-row" data-research>研究 —</div>
-      <div class="fact-row" data-fills>模拟成交 —</div>
-      <div class="fact-row" data-sim>模拟收益 —</div>
-      <div class="fact-row" data-rsi>对照现在最好的 —</div>
-      <div class="fact-row" data-keep>说明书 —</div>
-      <div class="fact-row" data-steps></div>
-      <div class="muted" data-gaps>缺口会写明缺什么，不编造舆情或真金。</div>
-    </div>
-  </template>
   <template id="fact-membership-tpl">
     <div class="fact-card glass" id="fact-membership" data-kind="membership">
       <div class="fact-kicker">历史成员表</div>
@@ -6490,14 +6944,19 @@
     const pulseSlot = document.getElementById("pulse-slot");
     const chromeEl = document.getElementById("chrome");
     let pendingKill = null;
-    let sending = false;
-    let chatAbort = null;
+    const activeChatTurns = new Map();
+    let sessionSwitchSeq = 0;
+    let loadingSessionId = "";
+    const completedWhileLoading = new Set();
     let currentMode = "pulse";
+    let sputnikReturnMode = "spinning";
     let currentCurrency = "USD";
     let lastOverview = null;
-    let membershipAskIx = 0;
+    let lastPulseContext = {};
+    let lastQuoteStream = null;
     let selfImproveStage = null;
     let selfImprovePoll = 0;
+    const selfImproveCardPolls = new Map();
     const expandedFactors = new Set();
     const expandedMarkets = new Set();
     const expandedExtra = new Set();
@@ -9434,11 +9893,69 @@
         ${remove}
       </div>`;
     }
+    function quoteReasonZh(reason) {
+      const key = String(reason || "").trim();
+      const map = {
+        tws_unavailable: "盈透 TWS 未通",
+        binance_stream_unavailable: "币安公开流未通",
+        qualify_failed: "合约校验未通过",
+        handshake_timeout: "通道握手超时",
+        unavailable: "通道不可用",
+      };
+      return map[key] || key || "未连通";
+    }
+    function normalizeQuoteStreamState(payload) {
+      const p = payload && typeof payload === "object" ? payload : {};
+      const rawCh = p.channels && typeof p.channels === "object" ? p.channels : {};
+      const bnRaw = rawCh.binance_public || rawCh.binance || {};
+      const ibRaw = rawCh.ibkr || rawCh.ibkr_tws || {};
+      const missed = Array.isArray(p.not_subscribed) ? p.not_subscribed : [];
+      const running = !!p.running;
+      let state = String(p.state || "");
+      if (state !== "all" && state !== "partial" && state !== "stopped") {
+        if (!running) state = "stopped";
+        else if (missed.length > 0) state = "partial";
+        else state = "all";
+      }
+      function chStatusText(chObj) {
+        const ok = !!(chObj && (chObj.ok || chObj.connected));
+        if (ok) return "已连";
+        const missN = Number((chObj && chObj.missed_n) || 0);
+        const hasReason = !!(chObj && chObj.reason);
+        if (state === "stopped" && !missN && !hasReason) return "未开启";
+        return "未通";
+      }
+      const bnText = chStatusText(bnRaw);
+      const ibText = chStatusText(ibRaw);
+      const bnLabel = (bnRaw && bnRaw.label_zh) || "币安公开流";
+      const ibLabel = (ibRaw && ibRaw.label_zh) || "盈透 TWS";
+      let summary = String(p.summary_zh || "").trim();
+      if (!summary) {
+        if (state === "all") summary = "全部已订阅";
+        else if (state === "partial") {
+          if (bnText === "已连" && ibText !== "已连") summary = "仅币安已连 · 盈透 TWS 未通";
+          else if (ibText === "已连" && bnText !== "已连") summary = "仅盈透 TWS 已连 · 币安公开流未通";
+          else summary = "部分标的未订阅";
+        } else {
+          summary = "未开启";
+        }
+      }
+      return {
+        state,
+        running,
+        summary_zh: summary,
+        not_subscribed: missed,
+        channels: {
+          binance_public: { label_zh: bnLabel, ok: bnText === "已连", status_zh: bnText, reason: bnRaw.reason || "" },
+          ibkr: { label_zh: ibLabel, ok: ibText === "已连", status_zh: ibText, reason: ibRaw.reason || "" },
+        },
+      };
+    }
     function paintTapeLive(ov) {
       const liveEl = document.getElementById("tape-live");
       if (!liveEl) return;
-      const running = !!(ov && ov.quote_stream && ov.quote_stream.running);
-      liveEl.hidden = !running;
+      const info = normalizeQuoteStreamState((ov && ov.quote_stream) || lastQuoteStream);
+      liveEl.hidden = info.state !== "all";
     }
     function paintTapeBoard(ov, catalog) {
       const watchEl = document.getElementById("tape-watchlist");
@@ -9715,8 +10232,9 @@
       htmlEl.style.setProperty("--chrome-offset", offset + "px");
     }
     function syncModeButtons() {
-      document.getElementById("mode-pulse").setAttribute("aria-pressed", String(currentMode === "pulse"));
-      document.getElementById("mode-spinning").setAttribute("aria-pressed", String(currentMode === "spinning"));
+      const inWarehouse = htmlEl.dataset.view === "datawarehouse";
+      document.getElementById("mode-pulse").setAttribute("aria-pressed", String(!inWarehouse && currentMode === "pulse"));
+      document.getElementById("mode-spinning").setAttribute("aria-pressed", String(!inWarehouse && currentMode === "spinning"));
     }
     function syncCurrencyButtons() {
       htmlEl.dataset.currency = currentCurrency;
@@ -9798,6 +10316,7 @@
       if (page) page.hidden = !pageOpen;
       const entry = document.getElementById("chrome-datawarehouse");
       if (entry) entry.setAttribute("aria-pressed", String(pageOpen));
+      syncModeButtons();
     }
     function dashText(value) {
       return value == null || value === "" ? "—" : String(value);
@@ -9989,6 +10508,10 @@
     }
     function applyView(view, persistUrl) {
       const next = (view === "datawarehouse" || view === "sputnik") ? "datawarehouse" : "board";
+      const wasInWarehouse = htmlEl.dataset.view === "datawarehouse";
+      if (next === "datawarehouse" && !wasInWarehouse && persistUrl) {
+        sputnikReturnMode = currentMode === "pulse" ? "pulse" : "spinning";
+      }
       if (next === "datawarehouse" && currentMode !== "spinning") applyMode("spinning", false);
       htmlEl.dataset.view = currentMode === "spinning" ? next : "board";
       localStorage.setItem(VIEW_KEY, htmlEl.dataset.view);
@@ -9996,8 +10519,8 @@
       if (htmlEl.dataset.view === "datawarehouse") {
         loadDatawarehouse();
         if (persistUrl) {
-          const close = document.getElementById("datawarehouse-close");
-          if (close) close.focus();
+          const title = document.getElementById("dw-title");
+          if (title) title.focus();
         }
       }
       if (persistUrl) {
@@ -10007,6 +10530,10 @@
         else url.searchParams.delete("view");
         history.replaceState(null, "", url);
       }
+    }
+    function closeDatawarehouse() {
+      if (sputnikReturnMode === "pulse") setMode("pulse", true);
+      else applyView("board", true);
     }
     function applyMode(mode, persistUrl) {
       currentMode = mode;
@@ -10037,8 +10564,18 @@
     }
     let modeSlideTimer = 0;
     function setMode(mode, persistUrl) {
-      if (!MODES.includes(mode) || mode === currentMode) {
-        applyMode(mode || currentMode, false);
+      if (!MODES.includes(mode)) {
+        applyMode(currentMode, false);
+        return;
+      }
+      if (mode === currentMode) {
+        if (htmlEl.dataset.view === "datawarehouse") {
+          const goBoard = () => applyView("board", persistUrl !== false);
+          if (!reduceMotion() && document.startViewTransition) document.startViewTransition(goBoard);
+          else goBoard();
+          return;
+        }
+        applyMode(mode, false);
         return;
       }
       const sw = document.querySelector(".mode-switch");
@@ -10056,7 +10593,9 @@
       htmlEl.classList.toggle("is-empty", logEl.children.length === 0);
     }
     function persistSession() {
-      if (currentSessionId) localStorage.setItem(SESSION_CUR, currentSessionId);
+      if (currentSessionId && !currentSessionId.startsWith("__pending_")) {
+        localStorage.setItem(SESSION_CUR, currentSessionId);
+      }
       paintSessions();
     }
     function setSessionsOpen(on) {
@@ -10083,17 +10622,62 @@
       });
       if (toggle) toggle.hidden = !pulseSessions.length;
       list.innerHTML = rows.map((row) => {
+        const title = row.title || "新对话";
         const current = row.id === currentSessionId ? ` aria-current="true"` : "";
-        return `<li><button type="button" class="session-item" data-session="${esc(row.id)}"${current}>${esc(row.title || "新对话")}</button></li>`;
+        const running = activeChatTurns.has(row.id);
+        const runAttr = running ? ` data-running="true"` : "";
+        const label = running ? (title + " · 后台执行中") : title;
+        const dot = running ? `<span class="session-running-dot" aria-hidden="true"></span>` : "";
+        return `<li><button type="button" class="session-item" data-session="${esc(row.id)}"${current}${runAttr} aria-label="${esc(label)}" title="${esc(label)}"><span class="session-title">${esc(title)}</span>${dot}</button></li>`;
       }).join("");
     }
+    async function syncReplayedSelfImproveCards() {
+      const cards = [...logEl.querySelectorAll('.self-improve-card[data-proposal-id]')];
+      for (const card of cards) {
+        const state = card.dataset.state || "";
+        const stageId = card.dataset.proposalId || "";
+        if (!stageId || (state !== "proposed" && state !== "running")) continue;
+        try {
+          const got = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(stageId))).json();
+          if (!got || !got.stage || !document.body.contains(card)) continue;
+          selfImproveStage = got.stage;
+          updateSelfImproveCardDom(card, got);
+          paintSelfImproveStatus({ self_improve: got });
+          const nextState = selfImproveCardState(got.status || got.stage.status);
+          if (!selfImproveIsTerminal(nextState) && nextState === "running") {
+            watchSelfImproveCard(card, stageId);
+          }
+        } catch (err) {}
+      }
+    }
+    function attachActiveTurnForSession(sessionId) {
+      const activeTurn = sessionId ? activeChatTurns.get(sessionId) : null;
+      hideThinking();
+      if (activeTurn && activeTurn.thinkingEl) {
+        const lastEl = logEl.lastElementChild;
+        const alreadyShown = lastEl && lastEl.classList.contains("user") && lastEl.dataset.text === activeTurn.userText;
+        if (!alreadyShown && activeTurn.userText) {
+          add("user", activeTurn.userText, null, null, { skipPersist: true });
+        }
+        activeTurn.thinkingEl.id = "thinking-row";
+        logEl.appendChild(activeTurn.thinkingEl);
+        logEl.scrollTop = logEl.scrollHeight;
+        updateEmpty();
+        setThinking(true);
+      } else {
+        setThinking(false);
+      }
+    }
     function replayMessages(messages) {
+      stopAllSelfImproveCardPolls();
+      hideThinking();
       logEl.innerHTML = "";
       (messages || []).forEach((row) => {
         if (row.role === "user") add("user", row.content || "", null, null, { skipPersist: true });
         else if (row.role === "assistant") add("bot", row.content || "", row.tool, row.data, { skipPersist: true });
       });
       updateEmpty();
+      syncReplayedSelfImproveCards();
     }
     async function loadSessions() {
       try {
@@ -10106,20 +10690,25 @@
       }
     }
     async function newPulseSession() {
-      if (sending) abortChat();
+      const seq = ++sessionSwitchSeq;
+      stopAllSelfImproveCardPolls();
       try {
         const data = await (await fetch(API + "/v1/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ model: (document.getElementById("pulse-model") || {}).value || undefined }),
         })).json();
+        if (seq !== sessionSwitchSeq) return;
         currentSessionId = (data.session && data.session.id) || "";
         setPulseGoal({ status: "cleared" });
       } catch (err) {
+        if (seq !== sessionSwitchSeq) return;
         currentSessionId = "";
         setPulseGoal({ status: "cleared" });
       }
+      hideThinking();
       logEl.innerHTML = "";
+      setThinking(false);
       if (currentSessionId) localStorage.setItem(SESSION_CUR, currentSessionId);
       else localStorage.removeItem(SESSION_CUR);
       updateEmpty();
@@ -10127,17 +10716,21 @@
       await loadSessions();
       draftEl.focus();
     }
-    async function openPulseSession(id) {
-      if (!id || id === currentSessionId) {
+    async function openPulseSession(id, forceReload) {
+      if (!id || (!forceReload && id === currentSessionId)) {
         setSessionsOpen(false);
         return;
       }
+      const seq = ++sessionSwitchSeq;
+      loadingSessionId = id;
+      completedWhileLoading.delete(id);
       try {
         const data = await (await fetch(API + "/v1/sessions/" + encodeURIComponent(id))).json();
-        if (!data.ok) return;
+        if (!data.ok || seq !== sessionSwitchSeq) return;
         currentSessionId = id;
         localStorage.setItem(SESSION_CUR, id);
         replayMessages(data.messages || []);
+        attachActiveTurnForSession(id);
         pulseMemories = data.memories || pulseMemories;
         paintPulseModel(lastOverview);
         paintPulseContext(data.context);
@@ -10145,8 +10738,16 @@
         else setPulseGoal({ status: "cleared" });
       } catch (err) {
         return;
+      } finally {
+        if (loadingSessionId === id) loadingSessionId = "";
+      }
+      if (completedWhileLoading.has(id) && currentSessionId === id && seq === sessionSwitchSeq) {
+        completedWhileLoading.delete(id);
+        await openPulseSession(id, true);
+        return;
       }
       setSessionsOpen(false);
+      paintSessions();
       await loadSessions();
     }
     async function restorePulseSession() {
@@ -10158,6 +10759,7 @@
           const data = await (await fetch(API + "/v1/sessions/" + encodeURIComponent(id))).json();
           if (data.ok) {
             replayMessages(data.messages || []);
+            attachActiveTurnForSession(id);
             pulseMemories = data.memories || pulseMemories;
             paintPulseContext(data.context);
             if (data.session_goal) setPulseGoal(data.session_goal);
@@ -10165,13 +10767,52 @@
           }
         } catch (err) {}
       } else {
+        stopAllSelfImproveCardPolls();
         currentSessionId = "";
         localStorage.removeItem(SESSION_CUR);
+        hideThinking();
         logEl.innerHTML = "";
+        setThinking(false);
         updateEmpty();
         setPulseGoal({ status: "cleared" });
       }
       paintSessions();
+    }
+    function formatPulseContextNote(ctx) {
+      ctx = ctx && typeof ctx === "object" ? ctx : {};
+      const usedTokens = Number(ctx.used_tokens);
+      const budgetTokens = Number(ctx.budget_tokens);
+      const useTokens = Number.isFinite(usedTokens) && Number.isFinite(budgetTokens) && budgetTokens > 0;
+      const used = Math.max(0, useTokens ? usedTokens : (Number(ctx.used) || 0));
+      const budget = Math.max(0, useTokens ? budgetTokens : (Number(ctx.budget) || 0));
+      const zhMap = { ok: "宽裕", tight: "偏紧", full: "已满" };
+      let pressure = String(ctx.pressure || "");
+      if (pressure !== "ok" && pressure !== "tight" && pressure !== "full") {
+        if (!budget) pressure = "ok";
+        else if (used / budget > 0.95) pressure = "full";
+        else if (used / budget > 0.8) pressure = "tight";
+        else pressure = "ok";
+      }
+      const pct = !budget
+        ? (pressure === "full" ? 100 : 0)
+        : Math.max(0, Math.min(100, Math.round((used / budget) * 100)));
+      const zh = ctx.pressure_zh || zhMap[pressure] || "宽裕";
+      return {
+        pct,
+        pressure,
+        zh,
+        text: "上下文容量 " + pct + "% · " + zh + "；偏紧时自动整理较早细节，不会打开主网",
+      };
+    }
+    function syncPulseModelTitle(ov, ctx) {
+      const sel = document.getElementById("pulse-model");
+      if (!sel) return;
+      const llm = (ov && ov.llm) || (lastOverview && lastOverview.llm) || {};
+      const info = formatPulseContextNote(ctx || lastPulseContext);
+      const prefix = llm.label ? ("当前 " + llm.label + " · ") : "";
+      sel.title = prefix + info.text;
+      sel.setAttribute("data-context-pressure", info.pressure);
+      sel.setAttribute("data-context-pct", String(info.pct));
     }
     function paintPulseModel(ov) {
       const sel = document.getElementById("pulse-model");
@@ -10190,42 +10831,23 @@
       sel.value = [...sel.options].some((opt) => opt.value === current)
         ? current
         : ([...sel.options].some((opt) => opt.value === keep) ? keep : options[0].id);
-      sel.title = llm.label
-        ? ("当前 " + llm.label + "。换模型不会打开主网。")
-        : "换模型不会打开主网。钥匙在模型接口里。";
+      syncPulseModelTitle(ov, lastPulseContext);
     }
     function paintPulseContext(ctx) {
-      const el = document.getElementById("pulse-context");
-      if (!el) return;
-      ctx = ctx && typeof ctx === "object" ? ctx : {};
-      const used = Math.max(0, Number(ctx.used) || 0);
-      const budget = Math.max(0, Number(ctx.budget) || 0);
-      const zhMap = { ok: "宽裕", tight: "偏紧", full: "已满" };
-      let pressure = String(ctx.pressure || "");
-      if (pressure !== "ok" && pressure !== "tight" && pressure !== "full") {
-        if (!budget) pressure = "ok";
-        else if (used / budget > 0.95) pressure = "full";
-        else if (used / budget > 0.8) pressure = "tight";
-        else pressure = "ok";
-      }
-      const pct = !budget
-        ? (pressure === "full" ? 100 : 0)
-        : Math.max(0, Math.min(100, Math.round((used / budget) * 100)));
-      const zh = ctx.pressure_zh || zhMap[pressure] || "宽裕";
-      const label = "上下文容量 " + pct + "% · " + zh;
-      el.style.setProperty("--pulse-context-pct", String(pct));
-      el.setAttribute("data-pressure", pressure);
-      el.setAttribute("data-used", String(used));
-      el.setAttribute("data-budget", String(budget));
-      el.setAttribute("aria-valuenow", String(pct));
-      el.setAttribute("aria-valuetext", label);
-      el.setAttribute("aria-label", label);
-      el.setAttribute("title", "偏紧会让出较早工具结果，不会打开主网。");
-      const arc = el.querySelector(".pulse-context-arc");
-      if (arc) {
-        arc.setAttribute("stroke-dasharray", pct + " 100");
-        arc.style.opacity = pct <= 0 ? "0" : "1";
-      }
+      lastPulseContext = ctx && typeof ctx === "object" ? Object.assign({}, ctx) : {};
+      syncPulseModelTitle(lastOverview, lastPulseContext);
+    }
+    function appendContextNotice(ctx) {
+      if (!ctx || ctx.compacted !== true) return;
+      const text = String(ctx.notice_zh || "").trim() || "较早对话与工具细节已自动整理，关键经验已记入长期记忆";
+      const el = document.createElement("div");
+      el.className = "pulse-context-notice";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.innerHTML = `<span class="pulse-context-notice-dot" aria-hidden="true"></span><span>${esc(text)}</span>`;
+      logEl.appendChild(el);
+      logEl.scrollTop = logEl.scrollHeight;
+      updateEmpty();
     }
     function factCard(tool, data) {
       if (!data || !tool) return "";
@@ -10419,57 +11041,276 @@
         : (status === "running" ? "递归自我改进正在跑。没有自己打开主网。" : "本阶段已出简报。没有自己打开主网。");
       return { met, sim, rsi, keep, gaps, research, fills, bottleneck, did, nextAgent, nextHuman, memory, stage, briefing, stepLines, reply, status };
     }
-    function selfImproveFactCard(data) {
+    function selfImproveCardState(rawStatus) {
+      const s = String(rawStatus || "").toLowerCase();
+      if (s === "running" || s === "granted") return "running";
+      if (s === "done") return "done";
+      if (s === "dismissed") return "dismissed";
+      if (s === "cancelled") return "cancelled";
+      if (s === "failed") return "failed";
+      return "proposed";
+    }
+    function selfImproveIsTerminal(state) {
+      return state === "done" || state === "failed" || state === "cancelled" || state === "dismissed";
+    }
+    function selfImproveCancelRequested(payload) {
+      const stage = (payload && payload.stage) || payload || {};
+      return !!(
+        (payload && payload.cancel_requested)
+        || (stage && stage.cancel_requested)
+      );
+    }
+    function selfImproveStateLabel(state, cancelling) {
+      if (state === "running" && cancelling) return "正在停止";
+      return {
+        proposed: "待准许",
+        running: "运行中",
+        done: "本轮完成",
+        dismissed: "已暂缓",
+        cancelled: "已停止",
+        failed: "已停住",
+      }[state] || "待准许";
+    }
+    function selfImproveSleevesZh(sleeves) {
+      const map = { crypto_spot: "BTC 现货", us_equity: "美股", us_future: "美股期货" };
+      const list = Array.isArray(sleeves) ? sleeves.map((s) => map[s] || s).filter(Boolean) : [];
+      return list.length ? list.join(" · ") : "三条资产线";
+    }
+    function selfImproveBriefingDetailsHtml(facts, openByDefault) {
+      const stepsHtml = (facts.stepLines || []).length
+        ? `<div><dt>过程</dt><dd>${facts.stepLines.map((line) => esc(line)).join("<br>")}</dd></div>`
+        : "";
+      const gapsText = (facts.gaps && facts.gaps !== "无额外缺口")
+        ? facts.gaps
+        : "无额外缺口。缺口会写明缺什么，不编造舆情或真金。";
+      return `<details class="self-improve-briefing-card"${openByDefault ? " open" : ""}>
+        <summary>阶段简报 · ${esc(facts.met || "已出简报")}</summary>
+        <dl class="self-improve-briefing-dl">
+          <div><dt>是否达成</dt><dd data-reached>${esc(facts.met)}</dd></div>
+          <div><dt>瓶颈</dt><dd data-bottleneck>${esc(facts.bottleneck)}</dd></div>
+          <div><dt>做了</dt><dd data-did>${esc(facts.did)}</dd></div>
+          <div><dt>下一阶段</dt><dd data-next>${esc(facts.nextAgent)}</dd></div>
+          <div><dt>研究</dt><dd data-research>${esc(facts.research)}</dd></div>
+          <div><dt>模拟成交</dt><dd data-fills>${esc(facts.fills)}</dd></div>
+          <div><dt>模拟收益</dt><dd data-sim>${esc(facts.sim)}</dd></div>
+          <div><dt>对照现在最好的</dt><dd data-rsi>${esc(facts.rsi)}</dd></div>
+          <div><dt>说明书</dt><dd data-keep>${esc(facts.keep)}</dd></div>
+          <div><dt>缺口</dt><dd data-gaps>${esc(gapsText)}</dd></div>
+          ${stepsHtml}
+        </dl>
+      </details>`;
+    }
+    function selfImproveCardInnerHtml(data) {
       const facts = selfImproveFacts(data);
       const stage = facts.stage || {};
-      if (facts.status === "proposed" || (stage.status === "proposed" && !(facts.briefing && facts.briefing.steps && facts.briefing.steps.length))) {
-        const requested = (stage.requested_scopes || []).join("、") || "见对话框";
-        return `<div class="fact-card glass self-improve-briefing-card">
-          <div class="fact-kicker">报备</div>
-          <div class="fact-row">阶段 ${esc(stage.id || "")} · ${esc(stage.mode || "global")}</div>
-          <div class="fact-row">瓶颈 ${esc(facts.bottleneck || "待准许")}</div>
-          <div class="fact-row">请求 ${esc(requested)}</div>
-          <div class="muted">${esc(facts.nextAgent && facts.nextAgent !== "—" ? facts.nextAgent : "准许后才会按诊断出的瓶颈动手。不会打开主网。")}</div>
-        </div>`;
+      const proposalId = String((data && (data.stage_id || data.proposal_id || data.id)) || stage.id || "");
+      const state = selfImproveCardState((data && data.status) || stage.status || "proposed");
+      const targetObj = (data && data.target) || {};
+      const sleeves = targetObj.sleeves || stage.sleeves || [];
+      const targetText = (data && data.target_zh)
+        || ("面向整台代理（" + selfImproveSleevesZh(sleeves) + "）"
+          + (facts.bottleneck && facts.bottleneck !== "—" && facts.bottleneck !== "待准许"
+            ? "：" + facts.bottleneck
+            : (targetObj.goal ? "：" + targetObj.goal : "")));
+      const quote = (data && (data.quote || data.estimate)) || stage.resources || {};
+      const timeVal = quote.time || (quote.max_seconds != null ? quote.max_seconds + " 秒" : "—");
+      const roundsVal = quote.rounds || (quote.max_rounds != null ? quote.max_rounds + " 轮" : "—");
+      const tokensVal = quote.tokens || (quote.max_tokens != null ? quote.max_tokens + " token" : "—");
+      const researchVal = quote.research_est
+        || (quote.est_matches != null
+          ? quote.est_matches + " 场"
+          : (quote.est_research_cycles != null ? quote.est_research_cycles + " 次" : "—"));
+      const backtestVal = quote.backtest_est || (quote.est_backtests != null ? quote.est_backtests + " 次" : "—");
+      const rawScopes = (data && (data.scopes || data.requested)) || requestedFromStage(stage);
+      const scopeRows = Array.isArray(rawScopes) ? rawScopes : [];
+      const scopesHtml = scopeRows.length
+        ? scopeRows.map((row) => `<li>${esc(typeof row === "string" ? row : (row.label || row.id || ""))}</li>`).join("")
+        : `<li>按本阶段最小权限执行（不含主网）</li>`;
+      const cancelling = state === "running" && selfImproveCancelRequested(data);
+      const showActions = state === "proposed";
+      const showProgress = state === "running" || state === "dismissed" || state === "cancelled";
+      let progressText = "";
+      if (state === "running") {
+        progressText = cancelling
+          ? "已发出停止请求，等待当前步骤收尾，不会打开主网…"
+          : ((facts.stepLines && facts.stepLines.length) ? facts.stepLines[facts.stepLines.length - 1] : "本轮正在运行，不会打开主网…");
+      } else if (state === "dismissed") {
+        progressText = "本轮报备已暂缓，未执行，不会打开主网。";
+      } else if (state === "cancelled") {
+        progressText = "本轮已中途停下，未打开主网。";
       }
-      const tpl = document.getElementById("self-improve-briefing-card");
-      if (tpl && tpl.content) {
-        const node = tpl.content.cloneNode(true);
-        const reached = node.querySelector("[data-reached]");
-        const bottleneck = node.querySelector("[data-bottleneck]");
-        const did = node.querySelector("[data-did]");
-        const next = node.querySelector("[data-next]");
-        const research = node.querySelector("[data-research]");
-        const fills = node.querySelector("[data-fills]");
-        const sim = node.querySelector("[data-sim]");
-        const rsi = node.querySelector("[data-rsi]");
-        const keep = node.querySelector("[data-keep]");
-        const gaps = node.querySelector("[data-gaps]");
-        const steps = node.querySelector("[data-steps]");
-        if (reached) reached.textContent = "是否达成 " + facts.met;
-        if (bottleneck) bottleneck.textContent = "瓶颈 " + facts.bottleneck;
-        if (did) did.textContent = "做了 " + facts.did;
-        if (next) next.textContent = "下一阶段 " + facts.nextAgent;
-        if (research) research.textContent = "研究 " + facts.research;
-        if (fills) fills.textContent = "模拟成交 " + facts.fills;
-        if (sim) sim.textContent = "模拟收益 " + facts.sim;
-        if (rsi) rsi.textContent = "对照现在最好的 " + facts.rsi;
-        if (keep) keep.textContent = "说明书 " + facts.keep;
-        if (gaps) gaps.textContent = facts.gaps;
-        if (steps) {
-          steps.innerHTML = facts.stepLines.map((line) => `<p>${esc(line)}</p>`).join("");
+      const showBriefing = state === "done" || state === "failed" || state === "cancelled" || !!(facts.briefing && facts.briefing.steps && facts.briefing.steps.length);
+      return `<div class="self-improve-card-head">
+          <span class="self-improve-card-kicker">递归自我改进 · 报备审批</span>
+          <span class="self-improve-state-pill">${esc(selfImproveStateLabel(state, cancelling))}</span>
+        </div>
+        <p class="self-improve-card-target">${esc(targetText)}</p>
+        <dl class="self-improve-card-quote">
+          <div><dt>时间上限</dt><dd>${esc(timeVal)}</dd></div>
+          <div><dt>轮次上限</dt><dd>${esc(roundsVal)}</dd></div>
+          <div><dt>Token 上限</dt><dd>${esc(tokensVal)}</dd></div>
+          <div><dt>预估赛马</dt><dd>${esc(researchVal)}</dd></div>
+          <div><dt>预估回测</dt><dd>${esc(backtestVal)}</dd></div>
+        </dl>
+        <ul class="self-improve-card-scopes">${scopesHtml}</ul>
+        <p class="self-improve-card-gates">永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。</p>
+        <div class="self-improve-card-actions"${showActions ? "" : " hidden"}>
+          <button type="button" class="self-improve-card-dismiss" data-action="si-dismiss" data-proposal-id="${esc(proposalId)}">暂不执行</button>
+          <button type="button" class="self-improve-card-grant" data-action="si-grant" data-proposal-id="${esc(proposalId)}">准许这一轮</button>
+        </div>
+        <div class="self-improve-card-progress"${showProgress ? "" : " hidden"}>
+          <span class="self-improve-card-progress-text">${esc(progressText)}</span>
+          ${state === "running" && !cancelling ? `<button type="button" class="self-improve-card-stop" data-action="si-stop" data-proposal-id="${esc(proposalId)}">停这一轮</button>` : ""}
+        </div>
+        ${showBriefing ? selfImproveBriefingDetailsHtml(facts, false) : ""}`;
+    }
+    function selfImproveFactCard(data) {
+      const stage = (data && data.stage) || data || {};
+      const proposalId = String((data && (data.stage_id || data.proposal_id || data.id)) || stage.id || "");
+      const state = selfImproveCardState((data && data.status) || stage.status || "proposed");
+      const cancelling = state === "running" && selfImproveCancelRequested(data);
+      return `<section class="self-improve-card" role="region" aria-label="递归自我改进报备审批" data-proposal-id="${esc(proposalId)}" data-state="${esc(state)}"${cancelling ? ' data-cancelling="true"' : ""}>${selfImproveCardInnerHtml(data)}</section>`;
+    }
+    function updateSelfImproveCardDom(card, payload) {
+      if (!card || !payload) return;
+      const stage = payload.stage || payload || {};
+      const state = selfImproveCardState(payload.status || stage.status || card.dataset.state || "proposed");
+      const cancelling = state === "running" && selfImproveCancelRequested(payload);
+      const proposalId = String(payload.stage_id || payload.proposal_id || payload.id || stage.id || card.dataset.proposalId || "");
+      if (proposalId) card.dataset.proposalId = proposalId;
+      card.dataset.state = state;
+      if (cancelling) card.setAttribute("data-cancelling", "true");
+      else card.removeAttribute("data-cancelling");
+      card.innerHTML = selfImproveCardInnerHtml(payload);
+    }
+    function stopSelfImproveCardPoll(stageId) {
+      if (!stageId) return;
+      const timer = selfImproveCardPolls.get(stageId);
+      if (timer) {
+        clearInterval(timer);
+        selfImproveCardPolls.delete(stageId);
+      }
+    }
+    function stopAllSelfImproveCardPolls() {
+      selfImproveCardPolls.forEach((timer) => clearInterval(timer));
+      selfImproveCardPolls.clear();
+    }
+    function watchSelfImproveCard(card, stageId) {
+      if (!card || !stageId) return;
+      stopSelfImproveCardPoll(stageId);
+      const timer = setInterval(async () => {
+        if (!document.body.contains(card)) {
+          stopSelfImproveCardPoll(stageId);
+          return;
         }
-        const wrap = document.createElement("div");
-        wrap.appendChild(node);
-        return wrap.innerHTML;
+        try {
+          const got = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(stageId))).json();
+          if (!got || !got.stage) return;
+          selfImproveStage = got.stage;
+          updateSelfImproveCardDom(card, got);
+          paintSelfImproveStatus({ self_improve: got });
+          const st = selfImproveCardState(got.status || got.stage.status);
+          if (selfImproveIsTerminal(st)) {
+            stopSelfImproveCardPoll(stageId);
+            refresh();
+          }
+        } catch (err) {}
+      }, 650);
+      selfImproveCardPolls.set(stageId, timer);
+    }
+    async function handleSelfImproveCardAction(btn) {
+      const card = btn.closest(".self-improve-card");
+      if (!card) return;
+      const action = btn.getAttribute("data-action");
+      const proposalId = btn.getAttribute("data-proposal-id") || card.dataset.proposalId || "";
+      if (!proposalId) return;
+      if (action === "si-grant") {
+        card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+        card.dataset.state = "running";
+        card.removeAttribute("data-cancelling");
+        const pill = card.querySelector(".self-improve-state-pill");
+        if (pill) pill.textContent = selfImproveStateLabel("running", false);
+        const act = card.querySelector(".self-improve-card-actions");
+        if (act) act.hidden = true;
+        const prog = card.querySelector(".self-improve-card-progress");
+        if (prog) {
+          prog.hidden = false;
+          prog.innerHTML = `<span class="self-improve-card-progress-text">已准许，正在运行这一轮，不会打开主网…</span>
+            <button type="button" class="self-improve-card-stop" data-action="si-stop" data-proposal-id="${esc(proposalId)}">停这一轮</button>`;
+        }
+        window.dispatchEvent(new CustomEvent("pulsar:self-improve-grant", { detail: { stage_id: proposalId, mode: "global", live: false } }));
+        watchSelfImproveCard(card, proposalId);
+        try {
+          const res = await fetch(API + "/v1/self-improve/" + encodeURIComponent(proposalId) + "/start", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ live: false }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (data && data.stage) {
+            selfImproveStage = data.stage;
+            updateSelfImproveCardDom(card, data);
+            paintSelfImproveStatus({ self_improve: { stage: data.stage, schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {} } });
+            const st = selfImproveCardState(data.status || data.stage.status);
+            if (selfImproveIsTerminal(st)) {
+              stopSelfImproveCardPoll(proposalId);
+              refresh();
+            }
+          } else if (!res.ok) {
+            stopSelfImproveCardPoll(proposalId);
+            card.dataset.state = "failed";
+            if (pill) pill.textContent = selfImproveStateLabel("failed", false);
+            if (prog) prog.innerHTML = `<span class="self-improve-card-progress-text">启动未成功（${esc(data.detail || data.reason || res.status)}）。</span>`;
+          }
+        } catch (err) {
+          stopSelfImproveCardPoll(proposalId);
+          card.dataset.state = "failed";
+          if (prog) prog.innerHTML = `<span class="self-improve-card-progress-text">请求失败：${esc(err)}</span>`;
+        }
+        return;
       }
-      return `<div class="fact-card glass self-improve-briefing-card">
-        <div class="fact-kicker">阶段简报</div>
-        <div class="fact-row">${esc(facts.met)}</div>
-        <div class="fact-row">${esc(facts.research)}</div>
-        <div class="fact-row">${esc(facts.rsi)}</div>
-        <div class="muted">${esc(facts.gaps)}</div>
-      </div>`;
+      if (action === "si-dismiss") {
+        card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+        try {
+          const res = await fetch(API + "/v1/self-improve/" + encodeURIComponent(proposalId) + "/dismiss", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && (data.ok || data.status === "dismissed")) {
+            stopSelfImproveCardPoll(proposalId);
+            if (data.stage) selfImproveStage = data.stage;
+            updateSelfImproveCardDom(card, data.stage ? data : { stage_id: proposalId, status: "dismissed" });
+            paintSelfImproveStatus({ self_improve: { stage: data.stage || { id: proposalId, status: "dismissed" }, schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {} } });
+          } else {
+            card.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+          }
+        } catch (err) {
+          card.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+        }
+        return;
+      }
+      if (action === "si-stop") {
+        btn.disabled = true;
+        window.dispatchEvent(new CustomEvent("pulsar:self-improve-stop", { detail: { stage_id: proposalId, live: false } }));
+        try {
+          const data = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(proposalId) + "/cancel", { method: "POST" })).json().catch(() => ({}));
+          if (data && data.stage) {
+            selfImproveStage = data.stage;
+            updateSelfImproveCardDom(card, data);
+            paintSelfImproveStatus({ self_improve: { stage: data.stage, schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {} } });
+            const st = selfImproveCardState(data.status || data.stage.status);
+            if (selfImproveIsTerminal(st)) {
+              stopSelfImproveCardPoll(proposalId);
+              refresh();
+            } else if (!selfImproveCardPolls.has(proposalId)) {
+              watchSelfImproveCard(card, proposalId);
+            }
+          }
+        } catch (err) {
+          btn.disabled = false;
+        }
+      }
     }
     function selfImprovePackFrom(ov) {
       const base = (lastOverview && lastOverview.self_improve) || {};
@@ -10676,7 +11517,6 @@
       if (!(extra && extra.skipPersist)) persistSession();
     }
     function setThinking(on) {
-      sending = on;
       htmlEl.classList.toggle("is-thinking", on);
       composerEl.classList.toggle("is-thinking", on);
       composerEl.setAttribute("aria-busy", on ? "true" : "false");
@@ -10691,35 +11531,47 @@
       failed: "已停住",
       done: "思考",
     };
-    function showThinking() {
-      hideThinking();
+    function createThinkingEl() {
       const el = document.createElement("details");
       el.className = "thinking is-thinking";
-      el.id = "thinking-row";
       el.dataset.phase = "thinking";
       el.innerHTML = `<summary aria-label="思考中">
           <span class="pulse-spin" aria-hidden="true"></span>
           <span class="thinking-label">思考中</span>
+          <span class="thinking-live-step"></span>
         </summary>
         <div class="thinking-body"></div>`;
-      logEl.appendChild(el);
-      logEl.scrollTop = logEl.scrollHeight;
-      updateEmpty();
+      return el;
     }
     function hideThinking() {
       const row = document.getElementById("thinking-row");
-      if (row) row.remove();
+      if (row) {
+        row.removeAttribute("id");
+        row.remove();
+      }
     }
-    function thinkingBody() {
-      return document.querySelector("#thinking-row .thinking-body");
-    }
-    function thinkingDetails() {
+    function thinkingDetails(target) {
+      if (target && target.matches && target.matches("details.thinking")) return target;
       const row = document.getElementById("thinking-row");
       if (!row) return null;
       return row.matches("details.thinking") ? row : row.querySelector("details.thinking");
     }
-    function setThinkingPhase(phase) {
-      const details = thinkingDetails();
+    function thinkingBody(target) {
+      const details = thinkingDetails(target);
+      return details ? details.querySelector(".thinking-body") : null;
+    }
+    function setThinkingLiveStep(target, text) {
+      const details = thinkingDetails(target);
+      if (!details) return;
+      const stepEl = details.querySelector(".thinking-live-step");
+      if (!stepEl) return;
+      const clean = String(text || "").trim();
+      stepEl.textContent = clean;
+      if (clean) stepEl.setAttribute("title", clean);
+      else stepEl.removeAttribute("title");
+    }
+    function setThinkingPhase(phase, target) {
+      const details = thinkingDetails(target);
       if (!details || !THINKING_LABEL[phase]) return;
       const cur = details.dataset.phase;
       if (cur === "failed" && phase !== "failed" && phase !== "done") return;
@@ -10730,6 +11582,9 @@
       if (label) label.textContent = text;
       const summary = details.querySelector("summary");
       if (summary) summary.setAttribute("aria-label", text);
+      if (phase === "done") {
+        setThinkingLiveStep(details, "");
+      }
       if (phase === "failed" || phase === "done") {
         const spin = details.querySelector(".pulse-spin");
         if (spin) spin.remove();
@@ -11100,109 +11955,130 @@
         setGoalButtonsBusy(false);
       }
     }
-    function revealThinking() {
-      const details = thinkingDetails();
+    function revealThinking(target) {
+      const details = thinkingDetails(target);
       if (details) details.open = true;
     }
-    function clearThinkingStall() {
-      const body = thinkingBody();
+    function clearThinkingStall(target) {
+      const body = thinkingBody(target);
       if (!body) return;
       body.querySelectorAll(".thinking-stall").forEach((n) => n.remove());
     }
-    function appendThought(text) {
-      const body = thinkingBody();
+    function scrollIfMounted(target) {
+      if (target && target.isConnected && logEl.contains(target)) {
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    }
+    function appendThought(text, target) {
+      const details = thinkingDetails(target);
+      const body = thinkingBody(details);
       if (!body || !text) return;
-      const details = thinkingDetails();
       if (details && details.dataset.phase === "failed") return;
       body.appendChild(document.createTextNode(text));
-      setThinkingPhase("thinking");
-      revealThinking();
-      logEl.scrollTop = logEl.scrollHeight;
+      setThinkingPhase("thinking", details);
+      revealThinking(details);
+      scrollIfMounted(details);
     }
-    function appendThoughtTool(name) {
-      const body = thinkingBody();
+    function appendThoughtTool(name, target) {
+      const details = thinkingDetails(target);
+      const body = thinkingBody(details);
       if (!body || !name) return;
-      clearThinkingStall();
+      clearThinkingStall(details);
+      const label = TOOL_ZH[name] || name;
       const line = document.createElement("div");
       line.className = "thinking-tool";
-      line.textContent = "调用 " + (TOOL_ZH[name] || name);
+      line.textContent = "调用 " + label;
       body.appendChild(line);
-      setThinkingPhase("running");
-      revealThinking();
-      logEl.scrollTop = logEl.scrollHeight;
+      setThinkingLiveStep(details, label + "…");
+      setThinkingPhase("running", details);
+      revealThinking(details);
+      scrollIfMounted(details);
     }
-    function appendThoughtProgress(ev) {
-      const body = thinkingBody();
+    function appendThoughtProgress(ev, target) {
+      const details = thinkingDetails(target);
+      const body = thinkingBody(details);
       if (!body) return;
       const tool = ev && (ev.tool || ev.name) || "";
       const detail = (ev && (ev.text || ev.detail) || "").trim();
       if (!tool && !detail) return;
-      clearThinkingStall();
-      let line = tool
-        ? body.querySelector(`.thinking-progress[data-tool="${CSS.escape(tool)}"]`)
-        : body.querySelector(".thinking-progress:not([data-tool])");
-      if (!line) {
+      clearThinkingStall(details);
+      const nameZh = tool ? (TOOL_ZH[tool] || tool) : "";
+      const fullText = nameZh && detail ? (nameZh + " · " + detail) : (detail || nameZh);
+      const stepKey = String((ev && (ev.step || ev.stage)) || (detail.split("·")[0] || detail) || tool).trim();
+      const lastChild = body.lastElementChild;
+      let line = null;
+      if (
+        lastChild
+        && lastChild.classList.contains("thinking-progress")
+        && (lastChild.dataset.tool || "") === tool
+        && (lastChild.dataset.stepKey || "") === stepKey
+      ) {
+        line = lastChild;
+      } else {
         line = document.createElement("div");
         line.className = "thinking-progress";
         if (tool) line.dataset.tool = tool;
+        if (stepKey) line.dataset.stepKey = stepKey;
         body.appendChild(line);
       }
-      const nameZh = tool ? (TOOL_ZH[tool] || tool) : "";
-      line.textContent = nameZh && detail ? (nameZh + " · " + detail) : (detail || nameZh);
-      setThinkingPhase("running");
-      syncPulseGoalSummary(line.textContent);
-      revealThinking();
-      logEl.scrollTop = logEl.scrollHeight;
+      line.textContent = fullText;
+      setThinkingLiveStep(details, fullText);
+      setThinkingPhase("running", details);
+      if (details && details.isConnected && logEl.contains(details)) {
+        syncPulseGoalSummary(fullText);
+      }
+      revealThinking(details);
+      scrollIfMounted(details);
     }
-    function appendThoughtStall(ev) {
-      const body = thinkingBody();
+    function appendThoughtStall(ev, target) {
+      const details = thinkingDetails(target);
+      const body = thinkingBody(details);
       if (!body) return;
-      clearThinkingStall();
+      clearThinkingStall(details);
       const line = document.createElement("div");
       line.className = "thinking-stall";
       line.textContent = ((ev && ev.text) || "还在跑，暂时没有新输出").trim();
       body.appendChild(line);
-      setThinkingPhase("stalled");
-      revealThinking();
-      logEl.scrollTop = logEl.scrollHeight;
+      setThinkingLiveStep(details, line.textContent);
+      setThinkingPhase("stalled", details);
+      revealThinking(details);
+      scrollIfMounted(details);
     }
-    function appendThoughtFail(ev) {
-      const body = thinkingBody();
+    function appendThoughtFail(ev, target) {
+      const details = thinkingDetails(target);
+      const body = thinkingBody(details);
       if (!body) return;
-      clearThinkingStall();
+      clearThinkingStall(details);
       if (body.querySelector(".thinking-fail")) return;
       const reason = ((ev && ev.text) || "原因未说明").trim();
       const line = document.createElement("div");
       line.className = "thinking-fail";
       line.textContent = reason.startsWith("停住") ? reason : ("停住：" + reason);
       body.appendChild(line);
-      setThinkingPhase("failed");
-      revealThinking();
-      logEl.scrollTop = logEl.scrollHeight;
+      setThinkingLiveStep(details, line.textContent);
+      setThinkingPhase("failed", details);
+      revealThinking(details);
+      scrollIfMounted(details);
     }
-    function takeThinkingDetails() {
-      const row = document.getElementById("thinking-row");
-      if (!row) return null;
-      const details = row.matches("details.thinking") ? row : row.querySelector("details.thinking");
-      if (details) {
-        const failed = details.dataset.phase === "failed";
-        details.open = failed;
-        details.classList.remove("is-thinking");
-        if (!failed) setThinkingPhase("done");
-        else {
-          const spin = details.querySelector(".pulse-spin");
-          if (spin) spin.remove();
-        }
-        if (details.id === "thinking-row") details.removeAttribute("id");
-        details.remove();
+    function finalizeThinkingDetails(target) {
+      const details = thinkingDetails(target);
+      if (!details) return null;
+      const failed = details.dataset.phase === "failed";
+      details.open = failed;
+      details.classList.remove("is-thinking");
+      if (!failed) setThinkingPhase("done", details);
+      else {
+        const spin = details.querySelector(".pulse-spin");
+        if (spin) spin.remove();
       }
-      const leftover = document.getElementById("thinking-row");
-      if (leftover) leftover.remove();
-      return details || null;
+      if (details.id === "thinking-row") details.removeAttribute("id");
+      details.remove();
+      return details;
     }
-    async function readChatStream(body) {
+    async function readChatStream(body, turn) {
       const reader = body.getReader();
       const decoder = new TextDecoder();
+      const target = turn && turn.thinkingEl ? turn.thinkingEl : null;
       let buf = "";
       let result = {};
       while (true) {
@@ -11216,28 +12092,44 @@
           if (!dataLine) continue;
           let ev;
           try { ev = JSON.parse(dataLine); } catch (err) { continue; }
-          if (ev.type === "thought") appendThought(ev.text || "");
-          else if (ev.type === "tool") appendThoughtTool(ev.name);
-          else if (ev.type === "progress") appendThoughtProgress(ev);
-          else if (ev.type === "stall") appendThoughtStall(ev);
-          else if (ev.type === "fail") appendThoughtFail(ev);
-          else if (ev.type === "goal") setPulseGoal(ev);
+          if (ev.type === "thought") appendThought(ev.text || "", target);
+          else if (ev.type === "tool") appendThoughtTool(ev.name, target);
+          else if (ev.type === "progress") appendThoughtProgress(ev, target);
+          else if (ev.type === "stall") appendThoughtStall(ev, target);
+          else if (ev.type === "fail") appendThoughtFail(ev, target);
+          else if (ev.type === "goal") {
+            if (!turn || turn.sessionId === currentSessionId) setPulseGoal(ev);
+          }
+          else if (ev.type === "context_notice" || ev.compacted === true) {
+            result._streamContextNotice = {
+              compacted: true,
+              notice_zh: ev.notice_zh || (ev.context && ev.context.notice_zh) || "",
+            };
+          }
           else if (ev.type === "done") {
+            const priorNotice = result._streamContextNotice;
             result = ev.result || {};
-            if (result.goal || (ev.goal)) setPulseGoal(result.goal || ev.goal);
+            if (priorNotice && !(result.context && result.context.compacted === true)) {
+              result._streamContextNotice = priorNotice;
+            }
+            if ((result.goal || ev.goal) && (!turn || turn.sessionId === currentSessionId)) {
+              setPulseGoal(result.goal || ev.goal);
+            }
           }
           else if (ev.type === "error") throw new Error(ev.text || "chat error");
         }
       }
       return result;
     }
-    function abortChat() {
-      if (chatAbort) chatAbort.abort();
+    function abortChat(sessionId) {
+      const sid = sessionId || currentSessionId;
+      const turn = sid ? activeChatTurns.get(sid) : null;
+      if (turn && turn.controller) turn.controller.abort();
     }
     function editUserTurn(bubble) {
       if (!bubble) return;
       const text = bubble.dataset.text || "";
-      abortChat();
+      abortChat(currentSessionId);
       let node = bubble;
       while (node) {
         const next = node.nextElementSibling;
@@ -11245,6 +12137,7 @@
         node = next;
       }
       hideThinking();
+      setThinking(false);
       updateEmpty();
       draftEl.value = text;
       draftEl.focus();
@@ -11268,37 +12161,74 @@
       </div>`;
     }
 
-    function venueMark(ov) {
-      const rows = ov.venues || [];
-      if (!rows.length) return { tone: "is-quiet", aria: "券商与盘口未探测", title: "券商与盘口未探测" };
-      const ok = rows.filter((v) => v.broker_ok).length;
-      const remote = rows.some((v) => v.tape && v.tape !== "synthetic");
-      if (ok === rows.length && remote) {
-        return { tone: "is-strong", aria: "券商与盘口已通", title: "券商与盘口已通" };
+    function tapePillMeta(info) {
+      const state = info.state;
+      const bn = info.channels.binance_public;
+      const ib = info.channels.ibkr;
+      let headline = "未开启";
+      let tone = "is-quiet";
+      if (state === "all") {
+        headline = "全部已订阅";
+        tone = "is-strong";
+      } else if (state === "partial") {
+        headline = "部分订阅";
+        tone = "is-mid";
       }
-      if (ok === rows.length) {
-        return { tone: "is-mid", aria: "券商已通，盘口为合成", title: "券商已通 · 合成盘口" };
+      const bnLine = bn.label_zh + "：" + bn.status_zh;
+      const ibLine = ib.label_zh + "：" + ib.status_zh;
+      let missingLine = "";
+      if (state === "partial") {
+        const syms = (info.not_subscribed || []).map((row) => row && row.symbol).filter(Boolean);
+        missingLine = syms.length
+          ? ("未订上：" + syms.slice(0, 6).join("、") + (syms.length > 6 ? " 等 " + syms.length + " 只" : ""))
+          : info.summary_zh;
+      } else if (state === "stopped" && info.summary_zh && info.summary_zh !== "未开启") {
+        missingLine = info.summary_zh;
       }
-      if (ok > 0) {
-        return {
-          tone: "is-mid",
-          aria: "券商与盘口部分接通",
-          title: "券商与盘口部分接通 " + ok + "/" + rows.length,
-        };
-      }
-      if (remote) {
-        return { tone: "is-quiet", aria: "券商与盘口未通，盘口为真", title: "券商未通 · 真盘口" };
-      }
-      return { tone: "is-quiet", aria: "券商与盘口未通", title: "券商与盘口未通" };
+      const aria = "行情 · " + headline + " · " + bnLine + "，" + ibLine;
+      return {
+        state,
+        tone,
+        headline,
+        bnLine,
+        ibLine,
+        missingLine,
+        aria,
+        title: "行情 · " + info.summary_zh,
+      };
+    }
+    function populateTapePop(pop, meta) {
+      if (!pop) return;
+      pop.innerHTML = `<h4>行情</h4>
+        <p class="pop-tape-state" data-stream-state="${esc(meta.state)}">${esc(meta.headline)}</p>
+        <ul class="pop-tape-channels">
+          <li>${esc(meta.bnLine)}</li>
+          <li>${esc(meta.ibLine)}</li>
+        </ul>
+        ${meta.missingLine ? `<p class="pop-tape-missing">${esc(meta.missingLine)}</p>` : ""}`;
+    }
+    function syncTapePill(info) {
+      const btn = document.getElementById("pill-tape");
+      const pop = document.getElementById("pop-tape");
+      if (!btn || !pop) return;
+      const meta = tapePillMeta(info);
+      btn.className = "status-dot-btn " + meta.tone;
+      btn.setAttribute("data-stream-state", meta.state);
+      btn.setAttribute("aria-label", meta.aria);
+      btn.title = meta.title;
+      populateTapePop(pop, meta);
     }
 
     function renderPills(ov) {
       const liveOn = !!ov.live_enabled;
       const killed = !!(ov.kill && ov.kill.tripped);
       const reason = (ov.kill && ov.kill.reason) || "";
-      const tape = venueMark(ov);
+      const qsInfo = normalizeQuoteStreamState((ov && ov.quote_stream) || lastQuoteStream);
+      const tapeMeta = tapePillMeta(qsInfo);
       const items = [
         {
+          id: "pill-live",
+          popId: "pop-live",
           kind: "live",
           tone: liveOn ? "is-hot" : "is-quiet",
           aria: liveOn ? "主网交易开启" : "主网交易关闭",
@@ -11309,6 +12239,8 @@
             : "主网交易关闭。不能从这里打开主网。",
         },
         {
+          id: "pill-kill",
+          popId: "pop-kill",
           kind: "kill",
           tone: killed ? "is-hot" : "is-quiet",
           aria: killed ? ("已停机" + (reason ? " " + reason : "")) : "停机待命",
@@ -11319,12 +12251,14 @@
             : "停机待命。停机须走对话确认，不是这一颗点。",
         },
         {
+          id: "pill-tape",
+          popId: "pop-tape",
           kind: "tape",
-          tone: tape.tone,
-          aria: tape.aria,
-          title: tape.title,
-          popTitle: "行情",
-          popBody: tape.title + "。只读说明，不订订阅。",
+          tone: tapeMeta.tone,
+          streamState: tapeMeta.state,
+          aria: tapeMeta.aria,
+          title: tapeMeta.title,
+          tapeMeta,
         },
       ];
       pillsEl.replaceChildren();
@@ -11333,8 +12267,10 @@
         wrap.className = "status-dot-wrap";
         const btn = document.createElement("button");
         btn.type = "button";
+        btn.id = it.id;
         btn.className = "status-dot-btn " + it.tone;
         btn.setAttribute("data-kind", it.kind);
+        if (it.streamState) btn.setAttribute("data-stream-state", it.streamState);
         btn.setAttribute("aria-label", it.aria);
         btn.setAttribute("aria-expanded", "false");
         btn.title = it.title;
@@ -11342,14 +12278,19 @@
         mark.setAttribute("aria-hidden", "true");
         btn.appendChild(mark);
         const pop = document.createElement("div");
+        pop.id = it.popId;
         pop.className = "status-pop is-readonly";
         pop.setAttribute("role", "tooltip");
-        const h4 = document.createElement("h4");
-        h4.textContent = it.popTitle;
-        const p = document.createElement("p");
-        p.textContent = it.popBody;
-        pop.appendChild(h4);
-        pop.appendChild(p);
+        if (it.tapeMeta) {
+          populateTapePop(pop, it.tapeMeta);
+        } else {
+          const h4 = document.createElement("h4");
+          h4.textContent = it.popTitle;
+          const p = document.createElement("p");
+          p.textContent = it.popBody;
+          pop.appendChild(h4);
+          pop.appendChild(p);
+        }
         wrap.appendChild(btn);
         wrap.appendChild(pop);
         pillsEl.appendChild(wrap);
@@ -11984,33 +12925,46 @@
           || accounts.find((a) => a.market_id === sleeve.market_id);
         const equity = acct && acct.equity != null ? Number(acct.equity) : NaN;
         if (Number.isFinite(equity)) equities.push(equity);
-        const realLine = acct
-          ? `真实 · ${TAPE_ZH[acct.tape] || acct.tape || "—"} · ${fmtMoney(acct.equity, ov)}`
-          : "真实 · —";
+        const channelText = acct ? (TAPE_ZH[acct.tape] || acct.tape || "") : "";
+        const channelHtml = channelText ? `<span class="assets-row-channel">${esc(channelText)}</span>` : "";
+        const equityText = acct ? fmtMoney(acct.equity, ov) : "—";
         const freezes = ((box && box.freezes) || []).filter((fz) => fz && fz.sleeve_id === sleeve.id);
-        let simLine = "模拟 · 尚未冻住买卖";
+        const simLeft = freezes.length ? `模拟 · 冻住 ${freezes.length}` : "尚未冻住买卖";
+        let pnlText = "";
+        let pnlCls = "";
         if (freezes.length) {
           const nets = freezes.map((fz) => Number(fz.net_pnl)).filter((n) => Number.isFinite(n));
-          simLine = nets.length
-            ? `模拟 · 冻住 ${freezes.length} · 净盈亏 ${fmtMoney(nets.reduce((a, b) => a + b, 0), ov, true)}`
-            : `模拟 · 冻住 ${freezes.length}`;
+          if (nets.length) {
+            const totalPnl = nets.reduce((a, b) => a + b, 0);
+            pnlText = fmtMoney(totalPnl, ov, true);
+            pnlCls = totalPnl > 0 ? "pnl-up" : (totalPnl < 0 ? "pnl-down" : "");
+          }
         }
-        return `<button type="button" class="assets-row" id="chrome-assets-row-${esc(sleeve.id)}" data-assets-sleeve="${esc(sleeve.id)}" aria-label="${esc(sleeve.label)}，滚到小行星板块">
-          <span class="assets-row-title">${esc(sleeve.label)}</span>
-          <span class="assets-row-line">${esc(realLine)}</span>
-          <span class="assets-row-line">${esc(simLine)}</span>
+        return `<button type="button" class="assets-row assets-pop-row" id="chrome-assets-row-${esc(sleeve.id)}" data-assets-sleeve="${esc(sleeve.id)}" aria-label="${esc(sleeve.label)}，滚到小行星板块">
+          <span class="assets-row-line assets-row-top">
+            <span class="assets-row-name-wrap"><span class="assets-row-name">${esc(sleeve.label)}</span>${channelHtml}</span>
+            <span class="assets-row-equity">${esc(equityText)}</span>
+          </span>
+          <span class="assets-row-line assets-row-bot">
+            <span class="assets-row-sim">${esc(simLeft)}</span>
+            <span class="assets-row-pnl${pnlCls ? " " + pnlCls : ""}">${esc(pnlText)}</span>
+          </span>
         </button>`;
       }).join("");
-      const sum = equities.length === catalog.length
-        ? `<p class="assets-sum">分账合计 · 仅展示，不是交易数字 ${esc(fmtMoney(equities.reduce((a, b) => a + b, 0), ov))}</p>`
-        : `<p class="assets-sum">分账尚未齐，不展示合计。</p>`;
+      const sumTotal = equities.length === catalog.length
+        ? fmtMoney(equities.reduce((a, b) => a + b, 0), ov)
+        : "—";
+      const sumLabel = equities.length === catalog.length
+        ? "分账合计 · 仅展示，不是交易数字"
+        : "分账合计 · 分账尚未齐，仅展示";
+      const sum = `<div class="assets-sum assets-pop-foot"><span class="assets-foot-label">${esc(sumLabel)}</span><span class="assets-foot-total">${esc(sumTotal)}</span></div>`;
       host.innerHTML = rows + sum;
       btn.setAttribute("aria-label", "三线资产摘要，只读");
       btn.title = "资产";
     }
     function jumpToAsteroidSleeve(sleeveId) {
       closeStatusPops();
-      if (currentMode !== "spinning") setMode("spinning");
+      if (currentMode !== "spinning" || htmlEl.dataset.view === "datawarehouse") setMode("spinning");
       requestAnimationFrame(() => {
         const el = document.getElementById("asteroid-sleeve-" + sleeveId);
         if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -12081,7 +13035,7 @@
         renderAsteroidTarget(lastOverview);
       }).catch(() => {});
       try {
-        const ovUrl = currentSessionId
+        const ovUrl = (currentSessionId && !currentSessionId.startsWith("__pending_"))
           ? (API + "/v1/overview?session_id=" + encodeURIComponent(currentSessionId))
           : (API + "/v1/overview");
         const ov = await (await fetch(ovUrl)).json();
@@ -12094,7 +13048,7 @@
         paintPulseModel(ov);
         paintPulseContext((ov && ov.context) || {});
         if (ov.session_goal) setPulseGoal(ov.session_goal);
-        else if (currentSessionId) {
+        else if (currentSessionId && !currentSessionId.startsWith("__pending_")) {
           try {
             const g = await (await fetch(API + "/v1/sessions/" + encodeURIComponent(currentSessionId) + "/goal")).json();
             if (g && (g.session_goal || g.goal)) setPulseGoal(g.session_goal || g.goal);
@@ -12103,6 +13057,7 @@
         } else {
           setPulseGoal({ status: "cleared" });
         }
+        if (ov && ov.quote_stream) paintQuoteStream(ov.quote_stream);
         loadQuoteStream();
         syncSelectedFromOverview(ov);
         syncCurrencyButtons();
@@ -12143,55 +13098,140 @@
       draftEl.focus();
     }
     async function postChat(text) {
-      if (sending) return;
-      chatAbort = new AbortController();
-      setThinking(true);
+      if (currentSessionId && activeChatTurns.has(currentSessionId)) return;
+      const modelSel = document.getElementById("pulse-model");
+      const startSeq = sessionSwitchSeq;
+      let needCreateSession = false;
+      let turnSessionId = currentSessionId;
+      if (!turnSessionId) {
+        needCreateSession = true;
+        turnSessionId = "__pending_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        currentSessionId = turnSessionId;
+      }
+      const controller = new AbortController();
+      const thinkingEl = createThinkingEl();
+      const turn = {
+        sessionId: turnSessionId,
+        userText: text,
+        controller,
+        thinkingEl,
+        startedAt: Date.now(),
+      };
+      activeChatTurns.set(turnSessionId, turn);
       add("user", text);
-      showThinking();
+      hideThinking();
+      thinkingEl.id = "thinking-row";
+      logEl.appendChild(thinkingEl);
+      logEl.scrollTop = logEl.scrollHeight;
+      updateEmpty();
+      setThinking(true);
+      paintSessions();
       try {
+        if (needCreateSession) {
+          try {
+            const created = await (await fetch(API + "/v1/sessions", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ model: (modelSel && modelSel.value) || undefined }),
+              signal: controller.signal,
+            })).json();
+            const createdId = (created && created.session && created.session.id) || "";
+            if (createdId) {
+              const oldId = turn.sessionId;
+              if (activeChatTurns.get(oldId) === turn) activeChatTurns.delete(oldId);
+              turn.sessionId = createdId;
+              activeChatTurns.set(createdId, turn);
+              if (currentSessionId === oldId && startSeq === sessionSwitchSeq) {
+                currentSessionId = createdId;
+                localStorage.setItem(SESSION_CUR, createdId);
+              }
+              paintSessions();
+              loadSessions();
+            }
+          } catch (err) {
+            if (err && err.name === "AbortError") throw err;
+          }
+        }
         const ast = liveAsteroids(lastOverview || {}).find((a) => a.id === selectedAsteroidId);
         const payload = { message: text };
         if (ast) payload.asteroid_id = ast.id;
-        if (currentSessionId) payload.session_id = currentSessionId;
-        const modelSel = document.getElementById("pulse-model");
+        if (turn.sessionId && !turn.sessionId.startsWith("__pending_")) payload.session_id = turn.sessionId;
         if (modelSel && modelSel.value) payload.model = modelSel.value;
         const res = await fetch(API + "/v1/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
           body: JSON.stringify(payload),
-          signal: chatAbort.signal,
+          signal: controller.signal,
         });
         const ct = res.headers.get("content-type") || "";
         let data = {};
         if (ct.includes("text/event-stream") && res.body) {
-          data = await readChatStream(res.body);
+          data = await readChatStream(res.body, turn);
         } else {
           data = await res.json();
           (data.trace || []).forEach((step) => {
-            if (step.kind === "thought") appendThought(step.text);
-            else if (step.name) appendThoughtTool(step.name);
+            if (step.kind === "thought") appendThought(step.text, thinkingEl);
+            else if (step.name) appendThoughtTool(step.name, thinkingEl);
           });
+          if ((data.goal || data.session_goal) && turn.sessionId === currentSessionId) {
+            setPulseGoal(data.goal || data.session_goal);
+          }
+        }
+        if (data.session_id && data.session_id !== turn.sessionId) {
+          const oldId = turn.sessionId;
+          const isCurrent = oldId === currentSessionId;
+          if (activeChatTurns.get(oldId) === turn) activeChatTurns.delete(oldId);
+          turn.sessionId = data.session_id;
+          activeChatTurns.set(turn.sessionId, turn);
+          if (isCurrent) {
+            currentSessionId = data.session_id;
+            localStorage.setItem(SESSION_CUR, currentSessionId);
+          }
+        }
+        const stillHere = turn.sessionId === currentSessionId;
+        const thinking = finalizeThinkingDetails(thinkingEl);
+        if (stillHere) {
+          const compactedCtx = (data.context && data.context.compacted === true)
+            ? data.context
+            : (data._streamContextNotice && data._streamContextNotice.compacted === true ? data._streamContextNotice : null);
+          if (compactedCtx) appendContextNotice(compactedCtx);
+          const who = data.model && data.model !== "rules" ? data.model + "\n" : "";
+          add("bot", who + (data.reply || JSON.stringify(data)), data.tool, data.data, { thinking });
+          if (data.context) paintPulseContext(data.context);
           if (data.goal || data.session_goal) setPulseGoal(data.goal || data.session_goal);
+          setThinking(false);
+        } else if (loadingSessionId && loadingSessionId === turn.sessionId) {
+          completedWhileLoading.add(turn.sessionId);
         }
-        const thinking = takeThinkingDetails();
-        const who = data.model && data.model !== "rules" ? data.model + "\n" : "";
-        add("bot", who + (data.reply || JSON.stringify(data)), data.tool, data.data, { thinking });
-        if (data.context) paintPulseContext(data.context);
-        if (data.goal || data.session_goal) setPulseGoal(data.goal || data.session_goal);
-        if (data.session_id) {
-          currentSessionId = data.session_id;
-          localStorage.setItem(SESSION_CUR, currentSessionId);
-        }
-        setThinking(false);
-        await loadSessions();
-        await refresh();
       } catch (err) {
-        const thinking = takeThinkingDetails();
-        if (err && err.name === "AbortError") return;
-        add("bot", String(err), "", null, { thinking });
+        const stillHere = turn.sessionId === currentSessionId;
+        if (err && err.name === "AbortError") {
+          thinkingEl.removeAttribute("id");
+          thinkingEl.remove();
+          if (stillHere) {
+            setThinking(false);
+            updateEmpty();
+          }
+          return;
+        }
+        const thinking = finalizeThinkingDetails(thinkingEl);
+        if (stillHere) {
+          add("bot", String(err), "", null, { thinking });
+          setThinking(false);
+        } else if (loadingSessionId && loadingSessionId === turn.sessionId) {
+          completedWhileLoading.add(turn.sessionId);
+        }
       } finally {
-        setThinking(false);
-        chatAbort = null;
+        if (activeChatTurns.get(turn.sessionId) === turn) {
+          activeChatTurns.delete(turn.sessionId);
+        }
+        if (turn.sessionId === currentSessionId) {
+          if (currentSessionId.startsWith("__pending_")) currentSessionId = "";
+          setThinking(activeChatTurns.has(currentSessionId));
+        }
+        paintSessions();
+        loadSessions();
+        refresh();
       }
     }
     function handleSubmitText(text) {
@@ -12208,10 +13248,23 @@
     });
     sendAbortEl.addEventListener("click", () => abortChat());
     logEl.addEventListener("click", (e) => {
+      const siBtn = e.target.closest(".self-improve-card-grant, .self-improve-card-dismiss, .self-improve-card-stop");
+      if (siBtn) {
+        handleSelfImproveCardAction(siBtn);
+        return;
+      }
       const btn = e.target.closest(".msg-edit");
       if (!btn) return;
       editUserTurn(btn.closest(".user"));
     });
+    const pulseSuggestionsEl = document.getElementById("pulse-suggestions");
+    if (pulseSuggestionsEl) {
+      pulseSuggestionsEl.addEventListener("click", (e) => {
+        const chip = e.target.closest(".pulse-suggest-chip");
+        if (!chip) return;
+        handleSubmitText(chip.getAttribute("data-msg") || chip.textContent || "");
+      });
+    }
     document.getElementById("chips").addEventListener("click", (e) => {
       const btn = e.target.closest(".chip");
       if (!btn) return;
@@ -12596,8 +13649,10 @@
     }, { passive: true });
     document.getElementById("mode-pulse").addEventListener("click", () => setMode("pulse"));
     document.getElementById("mode-spinning").addEventListener("click", () => setMode("spinning"));
-    document.getElementById("chrome-datawarehouse").addEventListener("click", () => applyView("datawarehouse", true));
-    document.getElementById("datawarehouse-close").addEventListener("click", () => applyView("board", true));
+    document.getElementById("chrome-datawarehouse").addEventListener("click", () => {
+      if (htmlEl.dataset.view === "datawarehouse") return;
+      applyView("datawarehouse", true);
+    });
     document.getElementById("expand-pulse").addEventListener("click", () => setMode("pulse"));
     document.getElementById("ccy-usd").addEventListener("click", (e) => {
       e.stopPropagation();
@@ -13311,73 +14366,97 @@
       freezeSelfImproveLive();
       selfImproveDialog.hidden = true;
       selfImproveDialog.setAttribute("aria-hidden", "true");
-      const wake = document.getElementById("pulse-self-improve");
-      if (wake && getComputedStyle(wake).display !== "none") wake.focus();
-      else draftEl.focus();
+      const statusBtn = document.getElementById("self-improve-status");
+      if (statusBtn && getComputedStyle(statusBtn).display !== "none" && currentMode === "spinning") statusBtn.focus();
+      else if (draftEl) draftEl.focus();
     }
     const QUOTE_STREAM_HINT = "只订关注名单，写入短缓存，不会改研究档案，不会打开主网";
     function quoteStreamButton() {
-      return document.getElementById("pulse-quote-stream");
+      return document.getElementById("sputnik-quote-stream");
+    }
+    function setQuoteStreamLabel(btn, text) {
+      if (!btn) return;
+      const lbl = btn.querySelector(".quote-stream-label");
+      if (lbl) lbl.textContent = text;
+      else btn.textContent = text;
     }
     function paintQuoteStream(payload) {
+      lastQuoteStream = payload && typeof payload === "object" ? payload : { state: "stopped", running: false };
+      const info = normalizeQuoteStreamState(lastQuoteStream);
       const btn = quoteStreamButton();
-      if (!btn) return;
-      const running = !!(payload && payload.running);
-      btn.setAttribute("aria-pressed", running ? "true" : "false");
-      btn.setAttribute("title", QUOTE_STREAM_HINT);
-      btn.setAttribute("aria-label", QUOTE_STREAM_HINT);
-      if (btn.getAttribute("aria-busy") === "true") return;
-      btn.textContent = running ? "已订阅" : "实时行情";
+      if (btn) {
+        const active = info.state === "all" || info.state === "partial";
+        btn.setAttribute("data-stream-state", info.state);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+        const title = info.state === "stopped"
+          ? QUOTE_STREAM_HINT
+          : (info.summary_zh + " · " + QUOTE_STREAM_HINT);
+        btn.setAttribute("title", title);
+        btn.setAttribute("aria-label", title);
+        if (btn.getAttribute("data-busy") !== "true" && btn.getAttribute("aria-busy") !== "true") {
+          const label = info.state === "all"
+            ? "关注行情 · 已订阅"
+            : (info.state === "partial" ? "部分订阅" : "实时行情");
+          setQuoteStreamLabel(btn, label);
+        }
+      }
+      const detailEl = document.getElementById("sputnik-quote-detail");
+      const summaryEl = document.getElementById("sputnik-quote-summary");
+      const missingDetails = document.getElementById("sputnik-quote-missing");
+      const missingList = document.getElementById("sputnik-quote-missing-list");
+      if (detailEl) {
+        const missedRows = info.not_subscribed || [];
+        const showDetail = info.state === "partial" || (info.state === "stopped" && missedRows.length > 0);
+        detailEl.hidden = !showDetail;
+        if (summaryEl) summaryEl.textContent = showDetail ? info.summary_zh : "";
+        if (missingDetails && missingList) {
+          const rows = showDetail ? missedRows : [];
+          missingDetails.hidden = rows.length === 0;
+          missingList.innerHTML = rows.map((row) => {
+            const sym = esc((row && row.symbol) || "—");
+            const why = esc(quoteReasonZh(row && row.reason));
+            return `<li>${sym} · ${why}</li>`;
+          }).join("");
+        }
+      }
+      paintTapeLive({ quote_stream: lastQuoteStream });
+      syncTapePill(info);
     }
     async function loadQuoteStream() {
       const btn = quoteStreamButton();
-      if (!btn || btn.getAttribute("aria-busy") === "true") return;
+      if (btn && (btn.getAttribute("data-busy") === "true" || btn.getAttribute("aria-busy") === "true")) return;
       try {
         const data = await (await fetch(API + "/v1/quote-stream")).json();
         paintQuoteStream(data);
       } catch (err) {
-        paintQuoteStream({ running: false });
+        paintQuoteStream({ state: "stopped", running: false });
       }
     }
     async function toggleQuoteStream() {
       const btn = quoteStreamButton();
-      if (!btn || btn.disabled || btn.getAttribute("aria-busy") === "true") return;
-      const running = btn.getAttribute("aria-pressed") === "true";
-      const action = running ? "stop" : "start";
+      if (!btn || btn.disabled || btn.getAttribute("data-busy") === "true" || btn.getAttribute("aria-busy") === "true") return;
+      const active = btn.getAttribute("aria-pressed") === "true";
+      const action = active ? "stop" : "start";
       btn.disabled = true;
+      btn.setAttribute("data-busy", "true");
       btn.setAttribute("aria-busy", "true");
-      btn.textContent = running ? "断开中…" : "订阅中…";
+      setQuoteStreamLabel(btn, active ? "断开中…" : "订阅中…");
       try {
         const data = await (await fetch(API + "/v1/quote-stream/" + action, { method: "POST" })).json();
+        btn.setAttribute("data-busy", "false");
         btn.removeAttribute("aria-busy");
         btn.disabled = false;
+        if (lastOverview) lastOverview.quote_stream = data;
         paintQuoteStream(data);
       } catch (err) {
+        btn.setAttribute("data-busy", "false");
         btn.removeAttribute("aria-busy");
         btn.disabled = false;
         await loadQuoteStream();
       }
     }
-    document.getElementById("pulse-self-improve").addEventListener("click", openSelfImprove);
     const quoteStreamEl = quoteStreamButton();
     if (quoteStreamEl) quoteStreamEl.addEventListener("click", toggleQuoteStream);
-    const MEMBERSHIP_ASKS = [
-      "美股历史成员，按研究时点 as_of 有多少只？",
-      "本机研究档成员覆盖到哪天？",
-      "美股缺口尾巴最近几条？",
-    ];
-    const membershipEl = document.getElementById("pulse-membership");
-    if (membershipEl) {
-      membershipEl.addEventListener("click", () => {
-        const text = MEMBERSHIP_ASKS[membershipAskIx % MEMBERSHIP_ASKS.length];
-        membershipAskIx += 1;
-        if (draftEl) {
-          draftEl.value = text;
-          draftEl.focus();
-        }
-        document.dispatchEvent(new CustomEvent("pulsar:membership-ask", { detail: { text } }));
-      });
-    }
     if (pulseGoalEl) {
       pulseGoalEl.addEventListener("click", (ev) => {
         const btn = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
@@ -13578,7 +14657,7 @@
       if (!selfImproveDialog.hidden) { closeSelfImprove(); return; }
       if (!killDialog.hidden) { closeKill(); return; }
       if (!asteroidDialog.hidden) { closeAsteroidSheet(); return; }
-      if (htmlEl.dataset.view === "datawarehouse") { applyView("board", true); return; }
+      if (htmlEl.dataset.view === "datawarehouse") { closeDatawarehouse(); return; }
       const nav = document.getElementById("pulse-sessions");
       if (nav && nav.classList.contains("is-open")) setSessionsOpen(false);
     });

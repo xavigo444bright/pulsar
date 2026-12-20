@@ -8,10 +8,25 @@ from __future__ import annotations
 
 from typing import Any
 
-from pulsar.agents.compress import fit_live_messages, live_chars
+from pulsar.agents.compress import (
+    chars_to_tokens,
+    fit_live_messages,
+    live_chars,
+    messages_tokens,
+)
 
 CLIP_NOTE = "本轮较早的对话已让出上下文"
 PRESSURE_ZH = {"ok": "宽裕", "tight": "偏紧", "full": "已满"}
+COMPACT_NOTICE_ZH = "较早对话与工具细节已自动整理"
+COMPACT_FLUSHED_NOTICE_ZH = "较早对话与工具细节已自动整理，关键经验已记入长期记忆"
+
+
+def compaction_notice(compacted: bool, flushed_n: int = 0) -> str:
+    if not compacted:
+        return ""
+    if int(flushed_n or 0) > 0:
+        return COMPACT_FLUSHED_NOTICE_ZH
+    return COMPACT_NOTICE_ZH
 
 
 def pressure_of(used: int, budget: int) -> str:
@@ -25,19 +40,48 @@ def pressure_of(used: int, budget: int) -> str:
     return "ok"
 
 
-def snapshot(messages: list[dict[str, Any]], budget: int, **extra: Any) -> dict[str, Any]:
+def snapshot(
+    messages: list[dict[str, Any]],
+    budget: int,
+    *,
+    model: str | None = None,
+    budget_tokens: int | None = None,
+    compacted: bool = False,
+    flushed_n: int = 0,
+    notice_zh: str | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
     used = live_chars(messages)
+    used_tokens = messages_tokens(messages)
     pressure = pressure_of(used, budget)
+    did_compact = bool(compacted)
+    flushed = max(0, int(flushed_n or 0))
+    resolved_tokens = int(budget_tokens) if budget_tokens is not None else chars_to_tokens(int(budget))
+    notice = str(notice_zh) if notice_zh is not None else compaction_notice(did_compact, flushed)
     return {
         "budget": int(budget),
         "used": used,
         "pressure": pressure,
         "pressure_zh": PRESSURE_ZH[pressure],
+        "model": str(model or ""),
+        "budget_tokens": resolved_tokens,
+        "used_tokens": used_tokens,
+        "compacted": did_compact,
+        "flushed_n": flushed,
+        "notice_zh": notice,
         **extra,
     }
 
 
-def manage(messages: list[dict[str, Any]], budget: int) -> dict[str, Any]:
+def manage(
+    messages: list[dict[str, Any]],
+    budget: int,
+    *,
+    model: str | None = None,
+    budget_tokens: int | None = None,
+    history_compacted: bool = False,
+    flushed_n: int = 0,
+) -> dict[str, Any]:
     """Mutate this round's messages until they fit, or until nothing else can yield."""
     before = live_chars(messages)
     yielded = 0
@@ -56,7 +100,18 @@ def manage(messages: list[dict[str, Any]], budget: int) -> dict[str, Any]:
         victim["content"] = _clip_content(victim.get("content"))
         folded += 1
         used = live_chars(messages)
-    return snapshot(messages, budget, yielded=yielded, folded=folded, before=before)
+    compacted = bool(history_compacted or yielded > 0 or folded > 0)
+    return snapshot(
+        messages,
+        budget,
+        model=model,
+        budget_tokens=budget_tokens,
+        compacted=compacted,
+        flushed_n=flushed_n,
+        yielded=yielded,
+        folded=folded,
+        before=before,
+    )
 
 
 def prompt_line(ctx: dict[str, Any] | None) -> str:

@@ -260,8 +260,13 @@ def test_home_has_no_coaching_manager(tmp_path: Path):
     client = TestClient(create_app(rt))
     home = client.get("/")
     assert 'id="pulse-model"' in home.text
-    assert 'id="pulse-context"' in home.text
-    assert 'id="pulse-self-improve"' in home.text
+    assert 'id="pulse-context"' not in home.text
+    assert 'id="pulse-self-improve"' not in home.text
+    assert 'id="pulse-quote-stream"' not in home.text
+    assert 'id="pulse-membership"' not in home.text
+    assert 'class="pulse-suggestions"' in home.text
+    assert "self-improve-card" in home.text
+    assert "pulse-context-notice" in home.text
     assert 'id="pulse-session-search"' in home.text
     assert 'id="pulse-memory"' not in home.text
     assert 'id="pulse-memory-filters"' not in home.text

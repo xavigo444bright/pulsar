@@ -25,6 +25,14 @@ BINANCE_STREAM_URLS = (
     "wss://data-stream.binance.vision/stream?streams={streams}",
     "wss://stream.binance.com:9443/stream?streams={streams}",
 )
+CHANNEL_LABELS_ZH = {
+    "binance_public": "币安公开流",
+    "ibkr": "盈透 TWS",
+}
+_CHANNEL_SHORT_ZH = {
+    "binance_public": "币安",
+    "ibkr": "盈透 TWS",
+}
 SKIP_FUTURE_ROOTS = frozenset({"MNQ", "MNQ1", "NQ", "ES", "MES1"})
 IBKR_READY_TIMEOUT = 120.0
 FIRST_SUBSCRIBE_BARS = 48
@@ -237,19 +245,128 @@ class QuoteStream:
             item = dict(row)
             item["last_ts"] = cache_last.get(str(item.get("symbol") or ""))
             subscribed.append(item)
+        not_subscribed = list(self._not_subscribed)
+        targets = [item.as_dict() for item in self._targets]
+        summary = summarize_stream_state(
+            self._targets,
+            subscribed,
+            not_subscribed,
+            running=self._running,
+        )
         return {
             "ok": True,
             "running": self._running,
             "stopped": bool(self._stopped and not self._running),
             "venue_touched": False,
             "orders": False,
-            "targets": [item.as_dict() for item in self._targets],
+            "targets": targets,
             "subscribed": subscribed,
-            "not_subscribed": list(self._not_subscribed),
+            "not_subscribed": not_subscribed,
             "cache_root": cache_root,
             "cache_last": cache_last,
             "wrote_research": False,
+            **summary,
         }
+
+
+def _join_zh_suffix(prefix: str, suffix: str) -> str:
+    if not prefix:
+        return suffix
+    if prefix[-1].isascii() and prefix[-1].isalnum():
+        return f"{prefix} {suffix}"
+    return f"{prefix}{suffix}"
+
+
+def summarize_stream_state(
+    targets: list[StreamTarget] | list[dict[str, Any]],
+    subscribed: list[dict[str, Any]],
+    not_subscribed: list[dict[str, Any]],
+    *,
+    running: bool,
+) -> dict[str, Any]:
+    """按通道汇总实时行情订阅的三态（stopped / partial / all）与诚实中文短句。"""
+
+    def _channel_of(row: Any) -> str:
+        if hasattr(row, "channel"):
+            return str(getattr(row, "channel") or "").strip()
+        if isinstance(row, dict):
+            return str(row.get("channel") or "").strip()
+        return ""
+
+    ordered: list[str] = []
+    for preferred in ("binance_public", "ibkr"):
+        if any(_channel_of(item) == preferred for item in (*targets, *subscribed, *not_subscribed)):
+            ordered.append(preferred)
+    for item in (*targets, *subscribed, *not_subscribed):
+        ch = _channel_of(item)
+        if ch and ch not in ordered:
+            ordered.append(ch)
+
+    channels: dict[str, dict[str, Any]] = {}
+    for ch in ordered:
+        tgt_n = sum(1 for item in targets if _channel_of(item) == ch)
+        sub_n = sum(1 for item in subscribed if _channel_of(item) == ch)
+        missed_rows = [item for item in not_subscribed if _channel_of(item) == ch]
+        miss_n = len(missed_rows)
+        reason: str | None = None
+        for row in missed_rows:
+            text = str((row.get("reason") if isinstance(row, dict) else "") or "").strip()
+            if text:
+                reason = text
+                break
+        ch_ok = bool(running and sub_n > 0 and miss_n == 0 and (tgt_n == 0 or sub_n >= tgt_n))
+        channels[ch] = {
+            "channel": ch,
+            "label_zh": CHANNEL_LABELS_ZH.get(ch, ch),
+            "ok": ch_ok,
+            "targets_n": tgt_n,
+            "subscribed_n": sub_n,
+            "missed_n": miss_n,
+            "reason": reason,
+        }
+
+    total_sub = len(subscribed)
+    total_missed = len(not_subscribed)
+    all_targets_covered = bool(channels) and all(
+        info["targets_n"] == 0 or info["subscribed_n"] >= info["targets_n"]
+        for info in channels.values()
+    )
+
+    if not running or total_sub == 0:
+        state = "stopped"
+        down_labels = [
+            info["label_zh"]
+            for info in channels.values()
+            if info["missed_n"] > 0
+        ]
+        if down_labels:
+            summary_zh = f"未开启 · {_join_zh_suffix('、'.join(down_labels), '未通')}"
+        else:
+            summary_zh = "未开启"
+    elif total_missed == 0 and all_targets_covered:
+        state = "all"
+        summary_zh = "全部已订阅"
+    else:
+        state = "partial"
+        active_channels = [info for info in channels.values() if info["targets_n"] > 0 or info["subscribed_n"] > 0 or info["missed_n"] > 0]
+        ok_chs = [info for info in active_channels if info["ok"]]
+        down_chs = [info for info in active_channels if info["subscribed_n"] == 0 and (info["targets_n"] > 0 or info["missed_n"] > 0)]
+        part_chs = [info for info in active_channels if info["subscribed_n"] > 0 and not info["ok"]]
+        if ok_chs and down_chs and not part_chs:
+            ok_text = "、".join(_CHANNEL_SHORT_ZH.get(info["channel"], info["label_zh"]) for info in ok_chs)
+            down_text = "、".join(info["label_zh"] for info in down_chs)
+            summary_zh = f"仅{_join_zh_suffix(ok_text, '已连')} · {_join_zh_suffix(down_text, '未通')}"
+        elif part_chs and down_chs:
+            down_text = "、".join(info["label_zh"] for info in down_chs)
+            summary_zh = f"部分标的未订阅 · {_join_zh_suffix(down_text, '未通')}"
+        else:
+            summary_zh = "部分标的未订阅"
+
+    return {
+        "state": state,
+        "channels": channels,
+        "summary_zh": summary_zh,
+    }
 
 
 def default_connectors(settings: Settings) -> dict[str, Connector]:

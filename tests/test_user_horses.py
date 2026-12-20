@@ -121,8 +121,12 @@ def test_kernel_briefing_is_retired_on_boot(tmp_path: Path):
     assert any("佣金" in body for body in pinned)
 
 
-def test_home_shows_context_ring(tmp_path: Path):
+def test_home_uses_silent_context_and_conditional_notice(tmp_path: Path):
     rt = _runtime(tmp_path)
     home = TestClient(create_app(rt)).get("/")
-    assert 'id="pulse-context"' in home.text
-    assert 'role="meter"' in home.text
+    assert 'id="pulse-context"' not in home.text
+    assert 'role="meter"' not in home.text
+    assert 'id="pulse-model"' in home.text
+    assert "上下文容量" in home.text
+    assert "pulse-context-notice" in home.text
+    assert 'role="status"' in home.text

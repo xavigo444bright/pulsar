@@ -399,3 +399,54 @@ def test_plan_a_reduced_motion_and_transparency():
     for cls in (".mode-thumb", ".asteroid-empty-strip", ".btn-ghost.asteroid-collapsed-toggle", ".asteroid-sleeve-channel"):
         assert cls in rt_tail, f"减少透明须覆盖 {cls}"
     assert "transition: none !important" in page
+
+
+def test_assets_popover_width_and_nowrap_rules():
+    """顶栏资产弹层宽 376px 紧凑双行卡，严禁负号与金额折行。"""
+    page = _page()
+    assert _root_var(page, "--assets-pop-w") == "376px"
+    assert _root_var(page, "--assets-pop-radius") == "20px"
+    assert 'class="status-pop assets-pop"' in page
+    assert 'id="chrome-assets-pop"' in page
+    assert 'id="chrome-assets-rows"' in page
+    assert "assets-pop-head" in page
+    assert "只读摘要 · 不能开主网，不能下单。" in page
+
+    pop_css = re.search(
+        r"\.status-pop\.assets-pop,\s*#chrome-assets-pop\s*\{([^}]*)\}",
+        page,
+        re.S,
+    )
+    assert pop_css, "缺少 #chrome-assets-pop 宽度规则"
+    body = pop_css.group(1)
+    assert "min(var(--assets-pop-w), calc(100vw - 24px))" in body
+    assert "min(320px, calc(100vw - 24px))" in body
+    assert "border-radius: var(--assets-pop-radius)" in body
+
+    nowrap_css = re.search(
+        r"#chrome-assets-pop\s+\.assets-row-equity,\s*#chrome-assets-pop\s+\.assets-row-pnl,\s*#chrome-assets-pop\s+\.assets-foot-total\s*\{([^}]*)\}",
+        page,
+        re.S,
+    )
+    assert nowrap_css, "缺少资产金额防折行规则"
+    nw = nowrap_css.group(1)
+    assert "font-variant-numeric: tabular-nums" in nw
+    assert "white-space: nowrap" in nw
+    assert "word-break: keep-all" in nw
+    assert "flex-shrink: 0" in nw
+
+    fn = page.split("function paintChromeAssets(", 1)[1].split("function jumpToAsteroidSleeve(", 1)[0]
+    for token in (
+        "assets-row assets-pop-row",
+        "assets-row-top",
+        "assets-row-bot",
+        "assets-row-name-wrap",
+        "assets-row-channel",
+        "assets-row-equity",
+        "assets-row-sim",
+        "assets-row-pnl",
+        "assets-sum assets-pop-foot",
+        "assets-foot-total",
+        "分账合计 · 仅展示，不是交易数字",
+    ):
+        assert token in fn

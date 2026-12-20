@@ -359,6 +359,14 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             raise HTTPException(status_code=status, detail=result.get("reason") or "start_failed")
         return result
 
+    @app.post("/v1/self-improve/{stage_id}/dismiss")
+    def dismiss_self_improve(stage_id: str) -> dict[str, Any]:
+        result = get_runtime().dismiss_self_improve(stage_id)
+        if not result.get("ok"):
+            status = 404 if result.get("reason") == "unknown_stage" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "dismiss_failed")
+        return result
+
     @app.post("/v1/self-improve/{stage_id}/cancel")
     def cancel_self_improve(stage_id: str) -> dict[str, Any]:
         result = get_runtime().cancel_self_improve(stage_id)

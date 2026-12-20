@@ -15,25 +15,25 @@
 ┌ 玻璃顶栏一行（.chrome-dock 统一宽 min(1240px, calc(100% - 24px))，三栏 1fr auto 1fr）：
 │  P2 主图标 + Pulsar · 脉冲 Pulse | 自转 Spinning（液态水滴透镜）· 右侧 #chrome-datawarehouse（S1 卫星胶囊）+ 状态微点槽
 │  （停机/暂停/行情/币种/钥匙/资产等一律 6px 点；靠近或点击出 L3 半高轻玻璃浮层。无「非投资建议」、无常驻 $ / ¥ 滑块）
-│  （副标题只留 1 句：「研究策略、查明细或调停机，默认模拟实盘」；无芯片、输入无占位；点本身不开主网；触控以 click/press 为准）
+│  （副标题只留 1 句：「研究策略、查明细或调停机，默认模拟实盘」；输入无占位；点本身不开主网；行情点同步呈现全部已订阅/部分订阅/未开启两路诚实状态；触控以 click/press 为准）
 ├ 左上覆盖层 #pulse-sessions（不是第二仪表盘）：#pulse-session-new 新对话
 │     有历史才出现「历史」；展开才列出，并出现 #pulse-session-search 搜标题/摘要。空脉冲仍居中 composer，轨道不挤布局
 ├ kill/error banner（条件，role=alert）
 └ 代理表面（唯一信息面）
    ├ 空：中心淡溪水光斑（问候球，不是小行星）+ 问候 + 副标题（≤18 字）+ 居中 L3 玻璃输入
-│     composer 上一行安静 chrome：溪水玻璃胶囊 #pulse-model（Grok/DeepSeek/兼容/本地规则）+ #pulse-context 溪水描边圆环（role=meter，只读）+ #pulse-self-improve「唤醒递归自我改进」+ #pulse-quote-stream「实时行情」+ 可选 #pulse-membership「成员表」（只读问入口，极空不破）
-│     唤醒靠右（margin-left: auto），实时行情紧贴唤醒右侧；成员表再贴实时行情右侧（或与工具结果卡二选一，见 §13）。唤醒是整台代理一轮（默认 mode=global），不是一颗小行星。换模型、读容量、唤醒、订实时行情或问成员表都不会打开主网。实时行情只订关注名单、写短缓存，不是准许流、不弹对话框。成员表不能一键拉全量、不能改停机限额。圆环不是按钮、不是设置页、不是 RSI 轨道。不要第二仪表盘。
-   │     调教不是 composer 模块：从对话里的正向经验和调试过程摘取，自动进系统提示。没有钉住 / 退役 / 种类筛。
-   │     仅当 overview.asteroids 有 **已钉住**（`pinned=true`）且已升格项：光斑下静默一排等大卡（点选对准 · §16）
-   │     无已钉住 / 数组空 / 缺字段：什么都不加
-   └ 有对话：线程（回复 + 线程内事实卡）
+│     composer 极简收口（2026-12-18）：顶排 .composer-chrome 只留 #pulse-model（Grok/DeepSeek/兼容/本地规则；悬停/提示收进后台上下文容量详情）；下排干净输入框 + 发送/中止。彻底移除常驻 #pulse-context 圆环、#pulse-self-improve、#pulse-quote-stream 与 #pulse-membership。
+│     空态可露极简建议芯片 .pulse-suggestions（≤3–4 枚发丝胶囊，非工具栏；含自然语句「跑一轮递归自我改进」）。
+│     调教不是 composer 模块：从对话里的正向经验和调试过程摘取，自动进系统提示。没有钉住 / 退役 / 种类筛。
+│     仅当 overview.asteroids 有 **已钉住**（`pinned=true`）且已升格项：光斑下静默一排等大卡（点选对准 · §16）
+│     无已钉住 / 数组空 / 缺字段：什么都不加
+   └ 有对话：线程（回复 + 线程内事实卡 + L3 轻玻璃报备审批卡 .self-improve-card + 条件出现的 .pulse-context-notice 上下文整理提示胶囊）
       └ 底部停靠玻璃输入
          ├ #pulse-goal 目标常驻条（有目标才出现；不是第二仪表盘）
          │    目标标题 + 一行进度摘要 + 按状态显隐：准许 / 继续 / 暂停 / 清除
          │    蒙眼重放类：#pulse-goal-replay 在准许前选重放起点（冻结点 / 自选日起）；选完才准许
          │    细部进度 / 还在跑 / 停住仍走 #thinking-row，不另造进度面板
          ├ 若已对准：一枚可取消的「对准 {name}」标记（不是建议芯片）
-         └ 输入 + 发送
+         └ 顶排 #pulse-model + 下排输入 + 发送
             等待时：#send 换成旋转脉冲星；旁边出现溪水 ghost「中止」
             线程：details.thinking#thinking-row（小脉冲星 + 「思考」 + chevron，默认折叠）
 
@@ -83,9 +83,9 @@
 | 停机 | `kill` | **先确认对话框**，再 POST `/v1/chat` | 同左 |
 | 模拟成交 | `paper_trade` / `advance_second_sandbox` | 聊天里没有下单席。赢过现在最好的之后才进第二沙箱买卖实测。推进结果用 §11 冻结短句（有新样本 / 没有新K线 / 档案不合格 / 还在跟进） | 两个沙箱：第一只拉真K线，第二才模拟买卖。模块仍无下单席；本轮不改棋盘 |
 | 盘口怎么了 / 档案合格吗 / 为何没续上 | `read_research_archive` / qualify 读口 · `extend_us_equity_daily` / `extend_mes_daily` / `extend_btcusdt_hourly` · 开工拉真K线时的 stale 回退 | 脉冲短句见 §12（缺盘 / 不合格人话 / 续写失败 / 通道断用已存并写明过时）。不念内部键名。不做研究面板 | 本轮无棋盘改动；续写仍只走人显式说的工具 |
-| 递归自我改进 / 说明书 | `start_improve` / `harness_status` | 全称出现在回复里；一键唤醒走 `#self-improve-dialog`，报备整台代理一轮，准许后才开工 | 尘埃云旁 `#self-improve-status`；无数据则「尚无阶段」 |
-| 实时行情 | `start_quote_stream` / `stop_quote_stream` / `quote_stream_status` | 工具保留。composer `#pulse-quote-stream` 点一下开关，不弹对话框。研究路径不许自己打开订阅 | 自转隐藏这颗键。行情模块仍只读关注名单 |
-| 历史成员表 / 斯普特尼克（原数据后台） | `membership_as_of` / `tape_coverage` / `gaps_tail` / `/v1/datawarehouse` | 人可说「成员覆盖」「as_of 有多少」「缺口尾巴」；也可点 `#pulse-membership` 填一句只读问句。回复 + 可选线程事实卡（kicker「历史成员表」）。顶栏右侧轻量 `S1` 卫星胶囊 `#chrome-datawarehouse` 可直达斯普特尼克。**不能**开主网、**不能**一键拉约九千只、**不能**改停机限额、**不能**把花名册倒进关注。口径见 §13 | **主屏无模块。** 禁止 `#mod-mining-universe`。整页见 §13h：顶栏 `#chrome-datawarehouse`「斯普特尼克」，脉冲和自转均露出，不占棋盘格 |
+| 递归自我改进 / 说明书 | `propose_self_improve` / `grant_self_improve` / `start_improve` / `harness_status` | 全称出现在回复里；对话提出或点建议芯片「跑一轮递归自我改进」→ 调用 `propose_self_improve` 在线程内直接渲染 L3 轻玻璃报备审批卡 `.self-improve-card`（「准许这一轮」调用 `grant_self_improve` /「暂不执行」），卡内更新运行状态并出可展开 `.self-improve-briefing-card`，不弹大模态 | 尘埃云头部轻量状态胶囊 `#self-improve-status`（当前状态与最近简报摘要）；点开打开 `#self-improve-dialog` 审计历史简报与开关定时 |
+| 实时行情 | `start_quote_stream` / `stop_quote_stream` / `quote_stream_status` | 工具保留；脉冲输入栏不再放 `#pulse-quote-stream` 按钮。顶栏行情点及浮层同步两路通道诚实态（`all`/`partial`/`stopped`） | 开关 `#sputnik-quote-stream` 迁入斯普特尼克 `.sputnik-watch-head` 与「编辑」并排；按 `all`/`partial`/`stopped` 与 `channels`/`not_subscribed` 诚实展示，绝不把 `partial` 写为「已订阅」 |
+| 历史成员表 / 斯普特尼克（原数据后台） | `membership_as_of` / `tape_coverage` / `gaps_tail` / `/v1/datawarehouse` | 人直接在对话问「成员覆盖」「as_of 有多少」「缺口尾巴」（`#pulse-membership` 已从输入栏撤除）。回复 + 可选线程事实卡（kicker「历史成员表」）。顶栏右侧轻量 `S1` 卫星胶囊 `#chrome-datawarehouse` 可直达斯普特尼克。**不能**开主网、**不能**一键拉约九千只、**不能**改停机限额、**不能**把花名册倒进关注。口径见 §13 | **主屏无模块。** 禁止 `#mod-mining-universe`。整页见 §13h：顶栏 `#chrome-datawarehouse`「斯普特尼克」，脉冲和自转均露出，不占棋盘格 |
 | 总览 / 其他 | `overview` | 文本总览说清：主网/停机、本机账本、**第二沙箱对照诊断**（冻住几条、各资产线第二段几根、为何没推进）、实时订阅开没开、盈透纸面和主网都还没开权。口径见 §11。不在脉冲画三列，不自己打开订阅 | 板块用 overview 字段；本轮不改棋盘 |
 | 小行星 / 策略包 | `list_asteroids` / `get_asteroid` | 空态点等大卡对准；下一句带「关于小行星「name」」 | 点卡展开为大卡审视层 |
 | 升为小行星 / 初筛回测 | 尘埃云展开层回测 + 哪边发令哪边确认 | 指令若发自脉冲，确认在线程。须已有说得清的回测或族内赛季结论。见 §14。不弹强制对话框 | 行内确认。成功后才进棋盘。未回测不占格 |
@@ -497,85 +497,104 @@ Esc / 点叉 / 点遮罩 → 关层回等大网格（行为不变）
 - 把递归自我改进缩写成 RSI。
 - 从唤醒对话框 POST `/v1/research`。
 - 在 composer 里做调教管理面板（钉住 / 退役 / 种类筛）。`#pulse-memory` / `#pulse-memory-filters` / `#pulse-memory-list` / `#pulse-memory-note` 不是必须钩子，不要加回。
-- 把 `#pulse-context` 画成 RSI 轨道、灯笼椒饼图、OLED 底，或拆成自转模块卡。容量圆是必须钩子，只读。
-- 为实时行情弹对话框。订阅不是准许流；点 `#pulse-quote-stream` 一下就开关。
-- 在 chips 里再加一颗「开始订阅」。对话工具仍可说「开始订阅」，界面不另做芯片。
-- 把实时行情开关放到小行星底栏，或做成第二颗发送、第二仪表盘。
-- 研究 / 对照 / 续日线去调 `#pulse-quote-stream`。这颗键只订关注名单、写短缓存，不会改研究档案，不会打开主网。
+- 在 composer 里保留常驻 `#pulse-context` 容量圆环、`#pulse-self-improve`、`#pulse-quote-stream` 或 `#pulse-membership` 按钮。顶排只留 `#pulse-model`；上下文静默运行，仅在真正裁剪/蒸馏/折叠时在线程内轻声浮出 `.pulse-context-notice`。
+- 为脉冲触发递归自我改进弹全屏/大模态对话框（改为对话线程内直接渲染 L3 轻玻璃审批卡 `.self-improve-card`）。
+- 在 `quote_stream.state === "partial"`（例如币安公开流已连、本机盈透 TWS 未通）时笼统显示「已订阅」。必须显示「部分订阅」并分通道诚实写出未通原因。
+- 为实时行情弹对话框；把实时行情开关放到小行星底栏，或做成第二颗发送、第二仪表盘。
+- 研究 / 对照 / 续日线去调 `#sputnik-quote-stream`。这颗键只订关注名单、写短缓存，不会改研究档案，不会打开主网。
 - 做研究面板 UI、档案仪表盘、或把 §12 诊断画成自转模块。盘口 / 档案 / 续写诊断只进脉冲对话短句。
 - **自转主屏保留或新建 `#mod-mining-universe` /「挖因子宇宙」展览。** 能力改称**历史成员表**，只作后台/工具用语与脉冲只读问答，不是主屏大模块（§13）。
 - **界面出现 `trial_run` / `research_mining_trial_run`。** 试用残留标废弃，数仓不读，UI 不画、不念路径。
 - 从成员表入口一键拉约九千只、开回补、改停机限额、把花名册倒进关注名单、或打开主网。
 - 模块标题继续写「选股宇宙」与历史成员表并列（易混）。本轮锁 `#mod-tape` 标题为**行情**。
 
-### 6. 唤醒递归自我改进（整台代理一轮）
+### 6. 递归自我改进（对话内置轻玻璃审批卡 + 自转头部审计胶囊 · 2026-12-18 升级）
 
-一键唤醒是 composer chrome，不是第二仪表盘。自转只显示一行阶段。递归自我改进对着**整台代理**，不是一颗小行星。默认报备 `mode: "global"`。点唤醒仍是先 POST 报备，再等人准许开工。
-
-```
-用户点 #pulse-self-improve「唤醒递归自我改进」，或点自转 #self-improve-status
-  → 打开 #self-improve-dialog（浓玻璃 + 泡沫遮罩，同停机对话框材料）
-  → 派发 pulsar:self-improve-open（detail.mode === "global"，detail.live === false）
-  → 若已有已报备 / 进行中 / 刚完成的阶段：GET 现有；否则 POST /v1/self-improve { mode: "global" }
-  → 人在对话框里：
-       滚动区先报价再权限：#self-improve-quote（时间、轮次、token、预估赛马、预估回测）· #self-improve-scope-list。清单 / 进度 / 简报排在后面。
-       控制页脚（始终看得见，不是设置页）：
-         开定时：#self-improve-schedule 开关「按间隔报备」+ #self-improve-interval 下拉 1 小时 / 6 小时 / 24 小时 / 7 天（值 3600 / 21600 / 86400 / 604800）
-         没勾 #self-improve-standing：到点只报备，等人点准许开工
-         勾了「已授权范围内定时开工」：到点可在人已收权限内自己跑一轮；仍不打开主网，不改停机和限额
-         待人准许的新公式 / 新马列在 #self-improve-horses。模型不能自己准许。
-         点 #self-improve-grant「准许开工」
-       中途介入：#self-improve-pause 暂停定时；#self-improve-stop 停这一轮
-       知情：#self-improve-informed「看简报」一直能打开 #self-improve-briefing
-  → 冻结核文案固定：永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。
-  → #self-improve-live 保持未勾选且 disabled。文案：主网成交 · 不会被外环自己打开
-  → 取消 / Esc / 点遮罩：关闭，不开工
-  → 准许开工 #self-improve-grant：派发 pulsar:self-improve-grant（detail.live === false，mode === "global"）
-       再 POST /v1/self-improve/{id}/start。不 POST /v1/research，不改 live_enabled
-  → 阶段结束后内核揭开 #self-improve-briefing，或 clone #self-improve-briefing-card 进线程
-       阶段简报 · 是否达成（模拟收益 / 对照现在最好的 / 说明书去留）· 缺口
-       界面里的 RSI 只指相对强弱指标。缺口写明缺什么，不编造舆情或真金。
-       若这一轮是定时跑完的：状态行写「有简报未看」，直到人点 #self-improve-informed
-自转
-  → #self-improve-status 一行，可点开对话框
-  → data-stage="" | proposed | running | done | scheduled | paused | unread
-  → 中文：尚无阶段 / 已报备 / 进行中 / 本阶段完成 / 定时已开 / 定时已暂停 / 有简报未看
-  → 一行只说最要紧的：进行中 → 已报备 → 有简报未看 → 定时已暂停 → 定时已开 → 本阶段完成 → 尚无阶段
-  → 默认「递归自我改进 · 尚无阶段」。不是新模块。
-```
-
-### 7. 实时行情开关（脉冲 composer）
-
-`#pulse-quote-stream` 是唤醒的玻璃同伴胶囊，不是第二颗发送，不是仪表盘，不是准许流。自转 `display: none`，与唤醒一样只留在脉冲。研究 / 对照 / 续日线不调这颗键。
+脉冲输入栏不再保留 `#pulse-self-improve` 按钮，也不再跳出大模态弹窗打断对话。递归自我改进对着**整台代理**（三条资产线或指定资产线），**先报备（含资源预估与权限清单）→ 人在对话内准许 → 跑 → 简报**；主网仍关、停机和限额不可碰。
 
 ```
-用户点 #pulse-quote-stream
-  → 未订：可见「实时行情」，aria-pressed=false
-  → 已订：可见「已订阅」，aria-pressed=true，凹面按下，字 600 + creek-700，不用灯笼椒、不用活盘绿
-  → 忙碌：订阅中… / 断开中…，同一套凹面，不另加进度条
-  → POST /v1/quote-stream/start 或 /stop；状态 GET /v1/quote-stream 的 running
-  → 不弹对话框，不 POST /v1/research，不打开主网
-  → title / aria-label 固定：只订关注名单，写入短缓存，不会改研究档案，不会打开主网
-唤醒仍 margin-left: auto 靠右；订阅键紧贴唤醒右侧，同一套 inset 高光 / creek-700 / 13px 600 / --hit 44px
-Tab：唤醒之后是实时行情
-减少透明：与 #pulse-self-improve 一起变实色
+脉冲对话主路径（内置 L3 轻玻璃报备审批卡，无大模态）
+用户说「跑一轮递归自我改进」（或点极简建议芯片「跑一轮递归自我改进」）
+  → 脉冲调用 propose_self_improve（默认整台代理三条资产线，或按用户指定资产线）
+  → 直接在对话线程内渲染 L3 轻玻璃报备审批卡片 .self-improve-card[data-proposal-id][data-state="proposed"]
+       卡头：眉题「递归自我改进 · 报备审批」+ 状态胶囊「待准许」
+       内容：
+         · 本次报备目标（.self-improve-card-target：如「整台代理 · 三条资产线」或指定资产线）
+         · 资源预估（.self-improve-card-quote：时间、轮次、token、预估赛马、预估回测，tabular-nums）
+         · 权限范围清单（.self-improve-card-scopes：列表）
+         · 诚实边界声明（.self-improve-card-gates，静态固定）：
+             「永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。」
+       卡片底部直接操作（.self-improve-card-actions，热区 ≥44px）：
+         · 主钮 .self-improve-card-grant「准许这一轮」（creek-700，非灯笼椒）
+         · 幽灵钮 .self-improve-card-dismiss「暂不执行」（发丝 ghost）
+  → 人点「暂不执行」：
+       data-state="dismissed"；状态胶囊改「已暂缓」；操作钮收起；不开工、不改主网
+  → 人点「准许这一轮」：
+       派发 pulsar:self-improve-grant（detail.live === false）
+       调用 grant_self_improve / POST /v1/self-improve/{id}/start（不 POST /v1/research，不改 live_enabled）
+       卡片原位更新为 data-state="running"（状态胶囊「运行中」），隐藏审批双钮，展示当前运行进度 .self-improve-card-progress 与可选 ghost .self-improve-card-stop「停这一轮」
+  → 本轮跑完：
+       卡片更新 data-state="done"（状态胶囊「本轮完成」），在卡内或紧随渲染可展开阶段简报卡片 .self-improve-briefing-card
+       <details> 展开可见：是否达成、胜出项、退回项、说明书去留、缺口明细
+       界面里的 RSI 只指相对强弱指标；缺口写明缺什么，不编造舆情或真金
+
+自转「尘埃云」头部审计与定时路径
+  → 尘埃云模块头部右侧保留轻量状态胶囊 #self-improve-status（热区 ≥44px）
+       展示当前状态 + 最近简报一句话摘要
+       data-stage="" | proposed | running | done | scheduled | paused | unread
+       中文：尚无阶段 / 已报备 / 运行中 / 本轮完成 / 定时已开 / 定时已暂停 / 有简报未看
+       默认「递归自我改进 · 尚无阶段」。不是新模块。
+  → 人点 #self-improve-status → 打开 #self-improve-dialog（L3 玻璃 sheet + 泡沫遮罩），专门用于审计历史简报与开关定时：
+       · 历史阶段简报区 #self-improve-briefing 与 #self-improve-informed「看简报」（定时跑完后清掉「有简报未看」）
+       · 待人准许的新公式 / 新马列表 #self-improve-horses（模型不能自己准许）
+       · 定时控制脚 .self-improve-cadence：
+           #self-improve-schedule 开关「按间隔报备」+ #self-improve-interval（1 小时 / 6 小时 / 24 小时 / 7 天）
+           #self-improve-standing「已授权范围内定时开工」（须人明确勾选授权；没勾时到点只报备；勾了也永不开主网、不改停机和限额）
+           #self-improve-pause 暂停定时 · #self-improve-stop 停这一轮
+       · #self-improve-gates 固定边界文案 + #self-improve-live 保持未勾选且 disabled（不得自动打开主网）
 ```
 
-### 8. 上下文容量圆（脉冲 composer）
+### 7. 实时行情开关（迁入斯普特尼克 + 三态诚实 + 顶栏浮层同步 · 2026-12-18）
 
-`#pulse-context` 是必须钩子。坐在 `#pulse-model` 与 `#pulse-self-improve` 之间。不是第二仪表盘，不是 RSI 轨道，不是按钮。
+实时行情订阅开关从脉冲 `#composer` 彻底迁出，落户 **斯普特尼克「市场环境与关注名单」** 模块的 `.sputnik-watch-head` 区域（钩子 `#sputnik-quote-stream`），与「编辑」按钮 `#watchlist-edit-toggle` 并排（均 ≥44px 热区）。只订关注名单、写入短缓存，**不弹对话框，不改研究档案，不打开主网**。研究 / 对照 / 续日线不调这颗键。
+
+**三态诚实展示（修复未连盈透 TWS 却显示「已订阅」的 bug）：**
+
+依据后端字段 `state: "all" | "partial" | "stopped"` 与 `channels`（各通道连接态）、`not_subscribed`（未订上标的与原因）渲染：
+
+| `state` | `#sputnik-quote-stream` 按钮文案与态 | 指示点 | 紧邻状态明细行 `#sputnik-quote-detail` | 顶栏行情微点 `#pill-tape` 与浮层 `#pop-tape` |
+| --- | --- | --- | --- | --- |
+| `stopped` | **「实时行情」**（`aria-pressed="false"`，未按下发丝胶囊） | 无 / 静点 | `hidden` | 静点；浮层标题「未开启」· 币安公开流：未开启 · 盈透 TWS：未开启 |
+| `all` | **「关注行情 · 已订阅」**（`aria-pressed="true"`，溪水青按下态） | 6px 溪水青点 `--quote-dot-all` `#2BB8C4`/`#0E7490` | `hidden`（悬停提示两路均已连） | 溪水青点；浮层标题「全部已订阅」· 币安公开流：已连 · 盈透 TWS：已连 |
+| `partial` | **「部分订阅」**（`aria-pressed="true"`，暖琥珀提示态；**严禁笼统写「已订阅」**） | 6px 暖琥珀点 `--quote-dot-partial` `#D97706` | **必显**安静暖琥珀行，如实写通道结果，例：**「仅币安已连 · 盈透 TWS 未通」**；可点击展开或悬停 `#sputnik-quote-missing` 查看 `not_subscribed[]`（未订上的美股/期货代码与原因，如「本机盈透 TWS 未连接」） | 暖琥珀点；浮层标题「部分订阅」· 币安公开流：已连 · 盈透 TWS：未通（动态按 `channels` 如实写）+ 附一行未订上提示 |
 
 ```
-overview.context 或聊天 result.context {used, budget, pressure, pressure_zh}
-  → paintPulseContext
-  → --pulse-context-pct = used/budget（0–100）
-  → data-pressure = ok | tight | full
-  → aria-label / aria-valuetext = 「上下文容量 12% · 宽裕」
-  → title 固定「偏紧会让出较早工具结果，不会打开主网。」
-缺字段：保持 0% · 宽裕，不编造预算
-Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
-自转小窗：圆环缩到 16px，命中仍 44px，不拆成模块卡
-减少动态：不转圈。减少透明：描边变实色，不填灯笼椒 / OLED
+用户点 #sputnik-quote-stream（位于斯普特尼克 .sputnik-watch-head，与 #watchlist-edit-toggle 并排）
+  → 忙碌态（data-busy="true"）：文案切「订阅中…」或「断开中…」；保留尺寸不跳动
+  → state === "stopped" 时点按 → POST /v1/quote-stream/start
+  → state === "all" 或 "partial" 时点按 → POST /v1/quote-stream/stop
+  → 状态读取 GET /v1/quote-stream（及 overview.quote_stream）的 { state, running, channels, not_subscribed }
+  → 兼容降级：若旧接口暂未下发 state，仅当 running === true 且两路均连上才显 all；若仅部分通道连上强制判 partial，禁止把单路连接写为「已订阅」
+  → aria-label / title 固定语义：只订关注名单，写入短缓存，不会改研究档案，不会打开主网
+```
+
+### 8. 上下文管理静默化与整理提示（取代常驻 `#pulse-context` 圆环 · 2026-12-18）
+
+常驻容量圆环 `#pulse-context` 从脉冲输入栏及自转小 Pulse 窗彻底移除。上下文状态平时静默在后台运行，不占输入栏视觉焦点，避免制造「电量焦虑」。
+
+```
+平时（无裁剪 / 无蒸馏 / 无折叠）
+  → 输入栏不画 #pulse-context 圆环
+  → overview.context / 聊天 result.context { used, budget, pressure, pressure_zh } 静默更新至 #pulse-model 的悬停提示（title / aria-description）：
+       「当前模型：{模型名} · 上下文容量 {pct}% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，不会打开主网。」
+  → 缺字段时保持简洁模型提示，不编造预算
+
+真正发生整理时（工具输出裁剪 / 记忆蒸馏 / 早期对话折叠）
+  → 后端下发 context_notice / context.compacted（或 SSE type: "context_notice"）
+  → 对话线程内轻声浮出一条轻量提示胶囊 .pulse-context-notice（role="status"，aria-live="polite"）：
+       默认文案：「较早对话与工具细节已自动整理，关键经验已记入长期记忆」
+       （若后端提供具体短句可展示，须简朴无黑话，不弹告警框、不用灯笼椒色）
+  → 不阻断输入、不抢焦点、不打开主网
 ```
 
 ### 9. 模拟实盘两个沙箱（挂进小行星 · 见 §16）
@@ -937,15 +956,13 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 **已准许（2026-12-12 · 行情第 1 步瘦身）。** `#mod-tape` **只留** `#tape-watchlist` 关注名单；**删除** `#tape-markets`、`#tape-movers`。主标的留在各资产线关注第一行，安静「主」标记。舆情 `#tape-sentiment` 沉到模块底部，`<details>` 默认折叠。初筛仍由尘埃云回测和模拟实盘自己做。细则与给开发范围见 **§15**。历史成员表那句「不能出票」留着，指花名册不能拿来点名买卖，不是行情 kicker。
 
-#### 13c. 脉冲：只读问入口（极空不破）
+#### 13c. 脉冲：只读问（极空不破 · 2026-12-18 撤输入栏常驻钮）
 
-主路径仍是**对话**：人说「成员覆盖」「as_of 有多少」「缺口尾巴」→ 路由只读工具 → 回复 + 可选事实卡。
-
-可选控件（二选一或并用，以不破极空为准）：
+主路径是**自然对话**：人直接说「成员覆盖」「as_of 有多少」「缺口尾巴」→ 路由只读工具 → 回复 + 可选线程事实卡 `#fact-membership`。原输入栏按钮 `#pulse-membership` 已从 `.composer-chrome` 彻底撤除；可在脉冲空态极简建议芯片区视需要提供只读问句建议，不另加常驻工具按钮。
 
 | 钩子 | 形态 | 行为 | 禁止 |
 | --- | --- | --- | --- |
-| `#pulse-membership` | composer chrome 溪水 ghost 同伴胶囊，文案「成员表」，命中 ≥44px；坐在 `#pulse-quote-stream` 右侧；自转小窗 `display: none` | 点一下：把只读问句填进输入框（或派发 `pulsar:membership-ask`，由前端 POST `/v1/chat` 原句），**不**弹仪表盘、**不**开回补 | 一键拉约九千只；`live_pull`；改 kill/limits；开主网；把名单倒进关注 |
+| ~~`#pulse-membership`~~ | **已从 `.composer-chrome` 撤除（2026-12-18）** | 改为自然对话提问 | 恢复常驻输入栏按钮；一键拉约九千只；`live_pull`；改 kill/limits；开主网；把名单倒进关注 |
 | `#fact-membership` | 线程内紧凑事实卡（控制层玻璃延伸，不是第三仪表盘） | 工具返回后 clone / 填值；kicker「历史成员表」 | 可点成员按钮晋级；trial_run 路径；全量成员网格 |
 
 建议预填问句（可轮换，朴实）：
@@ -1002,20 +1019,27 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 | 项 | 决定 |
 | --- | --- |
-| 主入口 | **顶栏轻量入口** `#chrome-datawarehouse[data-surface="sputnik"]`（`aria-controls="page-datawarehouse"`），**脉冲和自转两种模式下均露出**，**不占棋盘模块格**：① **自转模式**：`S1` 卫星图标（`sputnik-s1.svg`）+「**斯普特尼克**」（≤900px 窄屏自动收成 `S1` 图标）；② **脉冲模式**：轻量 `S1` 卫星胶囊按钮（`aria-label="斯普特尼克"`）。命中热区 ≥44px |
-| 脉冲跳转 | 脉冲点顶栏 `S1` 卫星胶囊即揭开斯普特尼克整页（`?view=datawarehouse`）；**禁止**在脉冲 composer / 问候区再画第二入口胶囊 |
-| 深链 | `?view=datawarehouse`（兼容识别 `?view=sputnik` 映射同页；可与 `?mode=spinning` 同用）。打开时揭开整页（若需保留模式记忆或切至视图层均须可回到原模式/自转）。`localStorage["pulsar.ui.view"]` = `board` \| `datawarehouse`；默认 `board`。关页写回 `board`。 |
-| 关页 | `#datawarehouse-close` 文案 **回到自转**（`aria-label="关闭斯普特尼克"`）。恢复棋盘；模式仍是自转。 |
+| 主入口 | **顶栏轻量入口** `#chrome-datawarehouse[data-surface="sputnik"]`（`aria-controls="page-datawarehouse"`），**不占棋盘模块格**：在**脉冲和自转两种模式下均默认收起为 `S1` 卫星图标胶囊**（不展示文字，`aria-label="斯普特尼克"`，命中热区 ≥44px）；**仅在点击进入斯普特尼克页（`html[data-view="datawarehouse"]` / `aria-pressed="true"`）时**平滑展开「**斯普特尼克**」文字（≤900px 窄屏仍收成 `S1` 图标以免挤压顶栏） |
+| 顶栏互斥选中态（2026-12-20） | 进入斯普特尼克（`html[data-view="datawarehouse"]`）时顶栏仅保留单一选中态：中间 `.mode-switch` 的「脉冲 Pulse」与「自转 Spinning」均为 `aria-pressed="false"`，滑块 `.mode-thumb` 淡出微收起（`opacity: 0; transform: translateX(var(--thumb-x, 100%)) scale(0.92)`，减少动态无动画直接隐去），仅右侧 `#chrome-datawarehouse` 高亮 `aria-pressed="true"` 并展开文字 |
+| 三入口直接互切 | 在斯普特尼克页点「脉冲 Pulse」直接退出斯普特尼克回到脉冲；点「自转 Spinning」直接退出斯普特尼克回到自转棋盘 |
+| 脉冲跳转 | 脉冲点顶栏 `S1` 卫星胶囊即揭开斯普特尼克整页（`?view=datawarehouse`），同时记住 `sputnikReturnMode = "pulse"`；**禁止**在脉冲 composer / 问候区再画第二入口胶囊 |
+| 深链 | `?view=datawarehouse`（兼容识别 `?view=sputnik` 映射同页；可与 `?mode=spinning` 同用；后端路由 `/v1/datawarehouse` 不变）。`localStorage["pulsar.ui.view"]` = `board` \| `datawarehouse`；默认 `board`。关页写回 `board`。 |
+| 关页（2026-12-20 极简收口） | **移除页内右上角 `#datawarehouse-close`（「回到自转 / 回到脉冲」）按钮**。退出斯普特尼克直接点击顶栏「脉冲 Pulse」/「自转 Spinning」胶囊，或按键盘 `Escape` 键（`Escape` 按 `sputnikReturnMode` 回到进入前的模式，直达/刷新默认回到自转）。 |
 | 禁止 | 做成 `#mod-*` 棋盘格；脉冲 composer 第二入口；顶栏塞 6px 状态点冒充入口；一键拉约九千只 / 开回补 / 开主网；把投研笔记或基本面概况送进晋升或历史回测。 |
 
 流程：
 
 ```
-自转 · 点 #chrome-datawarehouse（或 ?view=datawarehouse）
-  → html[data-view="datawarehouse"]；#board 隐藏；#page-datawarehouse[data-surface="sputnik"] 揭开
+点 #chrome-datawarehouse（从脉冲或自转进入，或 ?view=datawarehouse 直达）
+  → 记录进入前模式 sputnikReturnMode（pulse | spinning；刷新/直达默认 spinning）
+  → html[data-view="datawarehouse"]；#page-datawarehouse[data-surface="sputnik"] 揭开
+  → 顶栏互斥选中态：.mode-switch 两钮 aria-pressed="false"、.mode-thumb 淡出微收起；仅 #chrome-datawarehouse 高亮 aria-pressed="true" 并平滑展开「斯普特尼克」文字（≤900px 仍收成图标）
   → 拉取只读与受控数据：市场环境与关注名单 + /v1/datawarehouse（membership / coverage / gaps / side）+ 投研情报档案 + 基本面概况
   → 缺字段写「—」，不编价格、不编 K 线、不编基本面历史
-  → 人点 #datawarehouse-close → data-view=board；棋盘回来
+  → 退出路径（页内不画 #datawarehouse-close）：
+      · 点顶栏「脉冲 Pulse」→ data-view=board + 切至脉冲
+      · 点顶栏「自转 Spinning」→ data-view=board + 切至自转棋盘
+      · 按 Escape 键 → data-view=board，按 sputnikReturnMode 回到进入前模式
 ```
 
 显式续写 / 回补：**仍只走脉冲对话里人说的准许**。本页只留提示，**禁止**「拉全量」「回补全部」「开工续写」按钮。
@@ -1027,8 +1051,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 ```
 #page-datawarehouse[data-surface="sputnik"]
 ├ .dw-head
-│    h1#dw-title（S1 卫星图标 +「斯普特尼克」+ span.sputnik-subtitle「Sputnik」）
-│    #datawarehouse-close（回到自转）
+│    h1#dw-title（S1 卫星图标 +「斯普特尼克」+ span.sputnik-subtitle「Sputnik」；无右上角 #datawarehouse-close 按钮）
 │    .dw-lede 精简只读说明（见下）
 ├ 1. #sputnik-market-watch   市场环境与关注名单（原自转 #mod-tape 迁入；含三线环境读数 + 搜索联想 + 关注名单编辑态；删掉多余 .dw-note）
 ├ 2. #sputnik-archive        历史成员与档案覆盖（收整保留 #dw-membership + #dw-coverage + #dw-side）
@@ -1053,9 +1076,10 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
    - **通道来源与最后一根时间**（`.regime-tape`：`真K线` / `TWS` / `已存真K线` / `无真K线` + `最后一根 {last_bar_at}` 或 `—`）
    - 无真 K 线时不编环境读数，趋势/波动/宽度均写 `—`。
 2. **唯一搜索联想框**：保留 `#tape-search-form` / `#tape-search-input` / `#tape-search-submit` / `#tape-suggest` / `#tape-search-hint`（单层外轮廓轻玻璃发丝槽，§15g 完全适用：先本机再联网，候选禁编价）。
-3. **三线关注名单（`#tape-watchlist`）与受控编辑态**：
-   - `.sputnik-watch-head`：眉题「关注名单」+ 只读 `#tape-live`「实时订阅中」（仅 `quote_stream.running` 显示）+ 右侧操作区：
-     - 平时只读态（`#sputnik-market-watch[data-editing="false"]`）：显示「**编辑**」`#watchlist-edit-toggle`（ghost ≥44px）。**平时不画任何移除叉号（`.tape-remove` 隐藏/不渲染），也不画拖动把手（`.tape-drag-handle` 隐藏）。**
+3. **三线关注名单（`#tape-watchlist`）与受控编辑态 + 三态实时行情开关（2026-12-18 迁入）**：
+   - `.sputnik-watch-head`：左侧眉题「关注名单」+ 右侧操作组 `.sputnik-watch-actions`（均 ≥44px 热区）：
+     - **实时行情开关 `#sputnik-quote-stream`**（紧邻「编辑」左侧并排，视觉克制）：依据后端 `state: "all" | "partial" | "stopped"` 与 `channels`、`not_subscribed` 诚实展示三态——`stopped`「实时行情」；`all`「关注行情 · 已订阅」（带 6px 溪水青指示点）；`partial`「**部分订阅**」（带 6px 暖琥珀指示点，**绝不能笼统写「已订阅」**）。当 `state === "partial"` 时，头部下方紧邻浮出安静明细行 `#sputnik-quote-detail`（如「**仅币安已连 · 盈透 TWS 未通**」），并支持展开或悬停 `#sputnik-quote-missing` 查看未订上的美股/期货标的与原因。详细口径见 §7。
+     - 平时只读态（`#sputnik-market-watch[data-editing="false"]`）：右侧显示「**编辑**」`#watchlist-edit-toggle`（ghost ≥44px）。**平时不画任何移除叉号（`.tape-remove` 隐藏/不渲染），也不画拖动把手（`.tape-drag-handle` 隐藏）。**
      - 编辑态（`#sputnik-market-watch[data-editing="true"]`）：点击「编辑」进入，右侧切换为「**保存**」`#watchlist-edit-save`（或「完成」`#watchlist-edit-done`）与「**取消**」`#watchlist-edit-cancel`（均 ≥44px）。支持：
        1) **搜索新增**：通过上方 `#tape-search-form` 联想选中或输入加入对应资产线；
        2) **移除自定义与种子标的**：每行（含 `custom: true` 与种子标的）行尾露出 `.tape-remove`（轻量 `✕`，热区 ≥44px，aria「从关注移除 {symbol}」）；移除先在编辑草稿生效或实时提交（推荐编辑态内存暂存草稿，点「保存」一次性落盘，点「取消」回滚；若后端仅支持单条 DELETE/POST，保存时按差分顺序提交并刷新）；
@@ -1089,14 +1113,17 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 | 钩子 | 角色 |
 | --- | --- |
-| `#chrome-datawarehouse[data-surface="sputnik"]` | 顶栏入口：**脉冲和自转两种模式下均露出**（自转：`S1` +「斯普特尼克」，≤900px 收成图标；脉冲：轻量 `S1` 卫星胶囊 `aria-label="斯普特尼克"`） |
+| `#chrome-datawarehouse[data-surface="sputnik"]` | 顶栏入口：**脉冲和自转两种模式下均默认收起为 `S1` 卫星图标胶囊**（`aria-label="斯普特尼克"`），仅进入斯普特尼克页（`html[data-view="datawarehouse"]` / `aria-pressed="true"`）时平滑展开「斯普特尼克」文字（≤900px 仍收成图标） |
 | `#page-datawarehouse[data-surface="sputnik"]` | 斯普特尼克整页根；`html[data-view="datawarehouse"]` 时可见；后端路由保留 `/v1/datawarehouse` |
 | `#dw-title` / `.sputnik-subtitle` | 页标题「斯普特尼克」+ 副标 `Sputnik` |
-| `#datawarehouse-close` | 回到自转 / 关闭（aria「关闭斯普特尼克」） |
+| ~~`#datawarehouse-close`~~ | **已移除（2026-12-20）**：退出直接走顶栏「脉冲 Pulse」/「自转 Spinning」胶囊或 `Escape` 键（按 `sputnikReturnMode` 返回） |
 | `.dw-lede` | 页头固定只读/受控说明 |
 | `#sputnik-market-watch` | 模块一：市场环境与关注名单；`[data-editing="true\|false"]` |
 | `#sputnik-regime` / `#sputnik-regime-{sleeve}` | 三线市场环境读数卡片 |
 | `#tape-search-form` / `#tape-search-input` / `#tape-search-submit` / `#tape-suggest` / `#tape-search-hint` | 唯一搜索联想框（§15g 规范迁入） |
+| `.sputnik-watch-head` / `.sputnik-watch-actions` | 关注名单头部与右侧并排操作组（实时行情开关 + 编辑） |
+| `#sputnik-quote-stream` | 迁入的三态诚实实时行情开关（`data-stream-state="stopped\|all\|partial"`、`aria-pressed`、≥44px）；禁在 `partial` 写「已订阅」 |
+| `#sputnik-quote-detail` / `#sputnik-quote-missing` | 仅 `partial` 露出的安静通道状态明细行（「仅币安已连 · 盈透 TWS 未通」）及可展开/悬停未订上标的与原因清单 |
 | `#watchlist-edit-toggle` / `#watchlist-edit-save` / `#watchlist-edit-cancel` | 关注名单编辑态开关与保存/取消 |
 | `#tape-watchlist` / `.tape-group` / `.tape-row` / `.tape-drag-handle` / `.tape-remove` | 三线关注名单、仅编辑态露出的拖动把手与移除叉号 |
 | `#sputnik-archive` | 模块二容器（包 `#dw-membership`、`#dw-coverage`、`#dw-side` 兼容 ID） |
@@ -1375,7 +1402,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
      1. **实时通道真 K 线**（`binance_public` → `真K线`；`ibkr` → `TWS`）：正常展示真实迷你走势、最新价、涨跌幅。
      2. **通道断了但本机有已存真 K 线**（`stored` / `recorded_stale` / 带 `stale: true` 的本机真 K 线）：展示已存真 K 线的走势、最新收盘价与涨跌幅，并在代码旁或分组头明确标「已存真K线」+ 最后一根 K 线日期/时间，明示过时，绝不冒充此刻实时价。
      3. **既无实时通道又无本机已存真 K 线**（`unavailable`；且前端若收到任何旧 `synthetic` 行也必须按 `unavailable` 兜底拦截）：**绝不编造价格、绝不编造涨跌幅、绝不画折线**。价格写 `—`，涨跌写 `—`（muted，不挂 `.pnl-up`/`.pnl-down`），折线位留空或极淡水平虚线（无锯齿），代码旁安静标「无真K线」（`.tape-unavailable-tag`）。
-   - **分组头诚实：** 各资产线分组头按实际可用盘源写 `真K线` / `TWS` / `已存真K线` 或 `无真K线`，以及真实 `timeframe` 与 `last_bar_at`（无真K线时 `最后一根 —`）；**废**「日K·昨收」，**禁止**在行情分组头或行情行里再写「合成」「合成盘口」。`overview.quote_stream.running === true` 时，眉题 `.universe-kicker`「关注」旁加只读「实时订阅中」（不是开关；自转不出现 `#pulse-quote-stream`）。
+   - **分组头诚实：** 各资产线分组头按实际可用盘源写 `真K线` / `TWS` / `已存真K线` 或 `无真K线`，以及真实 `timeframe` 与 `last_bar_at`（无真K线时 `最后一根 —`）；**废**「日K·昨收」，**禁止**在行情分组头或行情行里再写「合成」「合成盘口」。原只读 `#tape-live`「实时订阅中」已升级为 `.sputnik-watch-head` 内的三态诚实开关 `#sputnik-quote-stream` 与 `#sputnik-quote-detail`（见 §7 / §13h）。
 7. **棋盘网格（2026-12-15 撤 `#mod-tape` 收口）。** 原 `tape ∥ pulse` 并排作废；`.board` 收口为纯通栏三行：小行星（三线板块）→ 尘埃云（目录因子）→ 小 Pulse 窗（通栏紧凑）。窄屏（≤900px）同序单列。见 §16E。
 
 ### 15b. DOM 钩子（宿主演进：斯普特尼克 `#sputnik-market-watch`）
@@ -1450,7 +1477,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 **不动这些**
 
 - 主网、停机和限额、LLM 不下单。
-- `#pulse-quote-stream` 仍只在脉冲；自转不出现开关。
+- 实时行情开关已迁入斯普特尼克 `#sputnik-quote-stream`（三态诚实展示，见 §7）；脉冲输入栏不再保留 `#pulse-quote-stream`。
 - 回测审视层 `#sec-backtest` 与 `.dust-backtest` 自己的 `#backtest-tape-badge`「合成」诚实标记（那是回测报告，不是行情报价）。
 - 尘埃云初筛回测、模拟实盘两个沙箱、三线分列、舆情不晋升。
 - 界面 RSI 只指相对强弱；外环写「递归自我改进」。
@@ -1609,8 +1636,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 只读等高 | 主网 / 停机 / 行情等只读说明浮层：**固定 min-height 或等分结构**；**禁止**因文案长短上下错位 |
 | 全点可浮 | **每个状态点含钥匙都必须能出浮层**；钥匙点不得「只有点下去才有反应、无悬停说明」 |
 | 币种 | 浮层内切 USD ↔ CNY；写入 `pulsar.ui.currency` |
-| 只读态 | 主网 / 停机 / 行情：浮层写当前态与说明；**不能从浮层开主网或直接停机**（停机仍走对话确认） |
-| 颜色 | 安静态溪水深色；主网开启 / 已停机用灯笼椒点；文字在浮层与 `aria-label` / `title` |
+| 只读态 | 主网 / 停机 / 行情：浮层写当前态与说明；**不能从浮层开主网或直接停机**（停机仍走对话确认）。**行情点 `#pill-tape` 与浮层 `#pop-tape` 同步三态诚实**：按 `quote_stream.state`（`all` / `partial` / `stopped`）与 `channels` 分两行如实呈现「币安公开流」与「盈透 TWS」状态——`all` 溪水青点「全部已订阅」、`partial` 暖琥珀点「部分订阅」（**禁笼统写「已订阅」**，写明未通通道与未订上原因）、`stopped` 静点「未开启」 |
+| 颜色 | 安静态溪水深色；行情全部已订阅溪水青；行情部分订阅暖琥珀；主网开启 / 已停机用灯笼椒点；文字在浮层与 `aria-label` / `title` |
 
 模式开关是 **凹槽轨道 + 单颗滑动拇指**：未选标签留在凹槽里，点选时拇指在槽内滑到目标（约 220–280ms，可选极轻回弹）；`prefers-reduced-motion` 时瞬时到位、不滑动。不是两颗独立按钮跳变。未选中的字比选中的淡一档，仍是同一深色。命中高 ≥44，主 tab 段宽 ≥120。
 
@@ -1634,10 +1661,10 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 | 位置 | 文案 | 下一步 |
 | --- | --- | --- |
-| 脉冲线程 | 问候在淡溪水光斑下，不是假气泡。无副文案、无芯片、输入无占位。左上只有 44px「新对话」 | 直接打字 |
-| 脉冲小行星排 | `asteroids` 空、缺失，或只剩未回测草稿：不出现 | 只画已确认升级、卷宗在的策略包 |
+| 脉冲线程 | 问候在淡溪水光斑下，不是假气泡。1 句副标题；输入无占位；极简建议芯片 `.pulse-suggestions`（≤3–4 枚，含「跑一轮递归自我改进」）。左上只有 44px「新对话」 | 直接打字或点极简建议芯片 |
+| 脉冲小行星排 | `asteroids` 空、缺失，或只剩未回测草稿：不出现 | 只画已钉住、已确认升级、卷宗在的策略包 |
 | 脉冲历史 | 无过去会话则不出现「历史」。展开后可搜标题 / 摘要 | 新对话后才会列出 |
-| 脉冲容量圆 | 缺 context：0% · 宽裕，安静细环 | 内核写入 used/budget；偏紧只加深描边 |
+| 脉冲上下文管理 | 平时静默在后台运行（输入栏无常驻 `#pulse-context` 圆环）；详情收进 `#pulse-model` 悬停提示 | 只有真正发生工具输出裁剪、记忆蒸馏或早期对话折叠时，线程内浮出 `.pulse-context-notice` |
 | 行情关注 | 缺名单：默认关注未到。无真K线时价格 `—`、涨跌 `—`、无折线、安静标「无真K线」——彻底禁合成假价 | 主标的仍占第一行「主」；顶部唯一搜索/加入条（单层外轮廓 + 联想 §15g）自动归线；自定义可删 |
 | 关注联想 | 空输入：不拉联网，可不展示或只露极短最近关注。联网失败：本机仍出 +「联网检索未通：…」 | 边打边出；先本机再联网；选中才加入；禁编价 |
 | 舆情沉底 | 未拉取：一行灰字（本轮未拉取 / 源未到）。不撑大空框 | `<details>` 默认折叠；不作因子 |
@@ -1713,19 +1740,19 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 
 ## 无障碍
 
-- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → `#chrome-datawarehouse`（`S1` 卫星胶囊）→ **可操作状态点**（币种等；只读态点可 Tab 进浮层说明，或按实现跳过只读）→ 模型 → 容量圆（`#pulse-context`，`tabindex="-1"`，Tab 跳过）→ 唤醒递归自我改进 → 实时行情 →（若有）`#pulse-membership` 成员表 →（有目标）可见的目标动作与重放起点芯片 →（空态小行星图标）→ 线程（含「改」/「思考」summary）→ 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。自转：模式 → `#chrome-datawarehouse`（`S1` +「斯普特尼克」）→ 可操作状态点 → 小行星卡 → 尘埃云行 → 小 Pulse。`data-view=datawarehouse` 时：关页 → 五块内容（`#tape-search-input` / `#watchlist-edit-toggle` / 仅编辑态出现的 `.tape-drag-handle` 与 `.tape-remove` / 只读档案格 / `#intel-filter-*` / `#intel-add-toggle` / 基本面说明）。容量圆只读，不进 Tab。唤醒钮、实时行情、成员表在自转 `display: none`，不进 Tab。搜对话只在 `#pulse-sessions` 展开时进 Tab。浮层打开时 Esc 关闭；焦点落在浮层内第一个可操作控件。斯普特尼克整页 Esc = 关页回到原视图。
+- 焦点顺序 = 视觉顺序。脉冲：新对话 →（有历史）历史 → 搜对话 → 模式 → `#chrome-datawarehouse`（`S1` 卫星胶囊）→ **可操作状态点**（币种等；只读态点可 Tab 进浮层说明，行情点 `#pill-tape` 读屏包含两路通道诚实态）→（空态小行星卡）→ 线程（含「改」/「思考」summary / `.self-improve-card` 内「准许这一轮」与「暂不执行」/ `.self-improve-briefing-card` summary）→（空态极简建议芯片 `.pulse-suggest-chip`）→ `#pulse-model` →（有目标）可见的目标动作与重放起点芯片 → 输入 → 发送 →（思考时）中止。跳过调教管理面板（界面没有这块）。`.pulse-context-notice` 使用 `role="status"` `aria-live="polite"`，不抢焦点。自转：模式 → `#chrome-datawarehouse`（默认 `S1` 卫星胶囊）→ 可操作状态点 → 小行星卡 → 尘埃云头部 `#self-improve-status` 与尘埃云行 → 小 Pulse。`data-view=datawarehouse` 时：顶栏「脉冲 Pulse」/「自转 Spinning」/ `#chrome-datawarehouse`（展开「斯普特尼克」）→ 五块内容（`#tape-search-input` / `.sputnik-watch-head` 内的 `#sputnik-quote-stream` 与 `#watchlist-edit-toggle` / 仅 `partial` 出现的 `#sputnik-quote-missing` 展开控件 / 仅编辑态出现的 `.tape-drag-handle` 与 `.tape-remove` / 只读档案格 / `#intel-filter-*` / `#intel-add-toggle` / 基本面说明）。搜对话只在 `#pulse-sessions` 展开时进 Tab。浮层打开时 Esc 关闭；焦点落在浮层内第一个可操作控件。斯普特尼克整页无页内 `#datawarehouse-close`，按 `Escape` 依 `sputnikReturnMode` 回到进入前模式。
 - 回测专业 K 线与买卖点无障碍：`.backtest-symbol-pills` 与 `.backtest-view-switch` 使用原生 `button` + `aria-pressed`（不可用时 `disabled` + `title`）；K 线画布包裹容器带 `role="img"` 与 `aria-label`（说明当前标的、视角、成交钟与净收益结论）；`.backtest-trades tbody tr` 支持键盘回车/空格触发同步居中与高亮，保证不纯靠颜色表达买卖方向（图上「买」/「平」/「止」文字与箭头双写）。
 - 关注编辑态无障碍：`.tape-drag-handle` 支持键盘焦点与上下键调序（或等价可访问移动按钮），并由 `#sr-status` 播报「{symbol} 已移至第 n 位」；非编辑态不进 Tab 序。
 - 小行星按钮是原生 `button`。脉冲选中用 `aria-pressed`；自转展开用 `aria-expanded`。审视层 `role="dialog"`，Esc / 右上小叉（`#asteroid-close`，可见 ✕，`aria-label="关闭"`）/ 遮罩退出。角标装饰 `aria-hidden`；市场名只在 `aria-label`。策略风格是两键 `aria-pressed` 分段；止损 / 止盈有可见 label；`.leg-chip` 用原生 checkbox（视觉隐藏、命中整颗胶囊）。组合芯片装饰 `aria-hidden`，卡 `aria-label` 含「组合」。`#backtest-packet` 有报告才进 Tab（文案「下载走步包」，命中 ≥44px）。`#backtest-months` 格内写带符号的净收益，颜色不是唯一通道；月格不进 Tab。
 - 冻住买卖组头：原生 `button.book-group-head.book-group-toggle`；`aria-expanded` 只跟点击（以及会话内重绘时按内存 `Set` 还原）；`aria-controls` 指向 `.book-group-body`；`aria-label` 含标的、买/卖笔数、冻住后净盈亏。`.book-group-chevron` 装饰 `aria-hidden`。盈亏数字可见且读屏都能读到；颜色不是唯一通道。重绘不得把已展开的组悄悄收起。
 - 固定顶栏不得挡住焦点（WCAG 2.2 Focus Not Obscured）：`scroll-padding-top` 与 spacer 同步 `--chrome-offset`。审视层底栏同样不得挡住焦点：`#asteroid-actions` 贴在卡片底，不 sticky 盖在仓行上。
-- 分段按钮：`aria-pressed` 匹配可见选中态。Composer chrome 是 `#pulse-model` + `#pulse-context` + `#pulse-self-improve` + `#pulse-quote-stream` + 可选 `#pulse-membership`。容量圆 `role="meter"`，不是按钮，不要 `aria-pressed`。实时行情用 `aria-pressed` 表示已订。`#pulse-membership` 是只读问入口（ghost），不是开关，不要 `aria-pressed` 冒充已拉全量。不要为调教再加一层种类钮。
+- 分段按钮：`aria-pressed` 匹配可见选中态。脉冲 `.composer-chrome` 只留 `#pulse-model`（悬停/title 附背景上下文容量详情）；原 `#pulse-context` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-membership` 彻底撤除。斯普特尼克 `#sputnik-quote-stream` 用 `aria-pressed` + `data-stream-state` + 明确文字（「实时行情」/「关注行情 · 已订阅」/「部分订阅」）与 `#sputnik-quote-detail`（「仅币安已连 · 盈透 TWS 未通」），颜色绝不是唯一通道。不要为调教再加一层种类钮。
 - 装饰光斑 / 色点：`aria-hidden="true"`。
 - 停机对话框：`role="alertdialog"`，Esc / 取消关闭，破坏性靠右。
-- 递归自我改进对话框：`role="dialog"`，Esc / 取消 / 遮罩关闭。准许开工靠右，溪水填充，不是灯笼椒。`#self-improve-live` disabled，不进 Tab。定时开关 / 间隔 / 已授权范围内开工 / 暂停 / 停这一轮 / 看简报命中 ≥44px。焦点顺序：标题 → 看简报 → 清单与报价 → 权限 → 定时条 → 待准许名单 → 暂停 / 停这一轮 → 取消 → 准许开工。
+- 递归自我改进：脉冲对话内 `.self-improve-card` 为 `role="region"`（`aria-label="递归自我改进报备审批"`），底部「准许这一轮」（creek-700，非灯笼椒）与「暂不执行」（ghost）均 ≥44px；自转 `#self-improve-status` 点击打开的审计与定时抽屉 `#self-improve-dialog` 为 `role="dialog"`，Esc / 取消 / 遮罩关闭，`#self-improve-live` disabled 不进 Tab，定时开关 / 间隔 / 已授权范围内开工 / 暂停 / 停这一轮 / 看简报命中 ≥44px。
 - `#pulse-goal`：`aria-live="polite"`；`aria-label` 含「本会话目标」与状态中文，并写明「准许只开本会话长跑，不会打开主网」。按钮命中 ≥44px。按 `data-state` 显隐，隐藏钮不进 Tab（`hidden`）。自转整条 `display: none`。蒙眼重放：`#pulse-goal-replay` 芯片用 `aria-pressed`；日排 `role="group"`；未选时准许不进 Tab。
 - RSI：轨道旁必须有「RSI(周期) 值 · 超卖/中性/超买」文本。
-- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`#pulse-context` 不要转圈；`done` 收目标条立刻收。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-goal`、`#pulse-model` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-session-search` 变实色；`#pulse-context` 圆环变实色描边，不填灯笼椒底。
+- `prefers-reduced-motion` / `prefers-reduced-transparency` 必须有 CSS 分支。减少动态：脉冲星静帧仍在，束不转，「思考」仍可展开；`.self-improve-card` 与 `.pulse-context-notice` 瞬时出现；`done` 收目标条立刻收。减少透明：`#thinking-row` 与 composer 玻璃、`#pulse-goal`、`#pulse-model` / `.pulse-suggest-chip` / `.pulse-context-notice` / `.self-improve-card` / `#sputnik-quote-stream` / `#sputnik-quote-detail` / `#pulse-session-search` 变实色。
 - `.send-pulsar` / `.pulse-spin` 装饰 `aria-hidden`。忙碌态用 `aria-busy`。可见标签是 `.thinking-label` 当前态（思考中 / 执行中 / 已停住 / 思考）；原生 `details/summary` 宣布展开/折叠。`.thinking-stall` / `.thinking-fail` 用可见文字，不只靠颜色。
 - 命中区 ≥ 44px。焦点环 2px 偏移，对比 ≥ 3:1。
 
@@ -1742,7 +1769,8 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | --- | --- |
 | 模式 | 脉冲 Pulse / 自转 Spinning |
 | 品牌 | Pulsar（P2 星核 + 干涉环，顶栏无免责声明） |
-| 问候 | 有事直接问 Pulsar（副标题：`研究策略、查明细或调停机，默认模拟实盘`；无芯片、输入无占位） |
+| 问候 | 有事直接问 Pulsar（副标题：`研究策略、查明细或调停机，默认模拟实盘`；输入无占位） |
+| 极简建议芯片 | `.pulse-suggestions`（≤3–4 枚，非工具栏；含自然语句「跑一轮递归自我改进」） |
 | 小行星模块 | 副标题：`已升级的策略包；点开看回测、假设与模拟实测` · 三线空态：`暂无露出的小行星 · 在尘埃云回测后可升格`（52px 紧凑空态条；「已收起 (n) ›」移至板块头右侧；删三线底部 `.asteroid-sleeve-foot`） |
 | 审视五节 | 假设 / 策略 / 回测 / 挖掘 / 复盘（空则「草案」；草案隐藏策略节） |
 | 策略风格 | 保守 / 激进 |
@@ -1751,7 +1779,7 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 组成新行星 | 组成新行星（种子可见；组合行星与草案隐藏） |
 | 组合卡 | 组合（安静芯片，与状态芯片同一行） |
 | 对准 | 对准 {name}（可取消） |
-| 芯片 | 隐藏。不在脉冲出现 |
+| 芯片 | 仅极简建议芯片 `.pulse-suggestions`（非工具栏） |
 | 发送 | 发送（等待时换成脉冲星，不用「发送中…」/「思考中」） |
 | 中止 | 中止（溪水 ghost，不是停机） |
 | 改 | 改（用户气泡，改完重发） |
@@ -1809,15 +1837,15 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 续写事实卡 kicker | 续写（可选；续上/失败/通道不可用一句） |
 | 市场环境与关注名单 | 斯普特尼克模块一 `#sputnik-market-watch`（三线环境读数 + `#tape-search-form` + `#tape-watchlist` + 编辑态「编辑/保存/取消」；平时不画移除叉号；无真K线写 `—`；禁假折线）。**自转主屏不再有 `#mod-tape`** |
 | 历史成员表（工具用语） | 历史成员表 · 按研究时点点名 · 不能加入关注、不能出票、不能拿来比谁赢 |
-| 成员表入口 | 成员表（`#pulse-membership`；可选；只读问） |
+| 成员表入口 | （已从输入栏撤除 `#pulse-membership`；在脉冲直接对话提问覆盖 / as_of 人数 / 缺口尾巴） |
 | 成员表说明 | 只读问覆盖 / as_of 人数 / 缺口尾巴，不会开主网，不会拉全量，不会改停机和限额 |
 | 成员表事实卡 kicker | 历史成员表 |
 | 成员·as_of | {资产线} 历史成员表：研究时点 {as_of} 共 {n} 只。这是花名册，不是关注名单。…（§13d） |
 | 成员·覆盖 | {资产线} 本机研究档已有 {covered_n} 只有真 K 线，覆盖到 {last_as_of}。… |
 | 成员·缺口 | {资产线} 缺口尾巴（最近 {limit} 条）：… 缺价写缺口，不编 K 线。 |
-| 斯普特尼克入口 | `#chrome-datawarehouse[data-surface="sputnik"]`（**脉冲和自转两种模式均露出**：自转 `S1` +「斯普特尼克」，≤900px 收成图标；脉冲轻量 `S1` 胶囊 `aria-label="斯普特尼克"`；不占棋盘格） |
+| 斯普特尼克入口 | `#chrome-datawarehouse[data-surface="sputnik"]`（**脉冲和自转均默认收起为 `S1` 卫星图标胶囊** `aria-label="斯普特尼克"`，仅激活斯普特尼克页时平滑展开「斯普特尼克」文字，≤900px 仍收成图标；不占棋盘格） |
 | 斯普特尼克页标题 | 斯普特尼克（`S1` 图标 + 副标 `Sputnik`） |
-| 斯普特尼克关页 | 回到自转（aria「关闭斯普特尼克」） |
+| 斯普特尼克退出 | （已移除页内 `#datawarehouse-close`；走顶栏「脉冲 Pulse」/「自转 Spinning」胶囊或 `Escape` 按 `sputnikReturnMode` 返回） |
 | 斯普特尼克 lede | `市场环境、关注名单、档案覆盖与投研留痕（只读）`（删掉关注名单上方冗余 `.dw-note`） |
 | 投研情报隔离标签 | 仅作研究笔记 · 不作晋升依据（`.intel-disclaimer`，每条必带） |
 | 投研情报空态 | 还没有投研情报留痕。可在此记录研报摘要或市场笔记，仅作研究笔记、不作晋升依据。 |
@@ -1858,15 +1886,14 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | 历史 | 历史 |
 | 搜对话 | 搜标题或摘要 |
 | 调教 | 无控件。从对话正向经验和调试过程摘取，自动进系统提示。 |
-| 模型 | Grok / DeepSeek / 兼容 / 本地规则（换模型不会打开主网） |
-| 上下文容量 | `#pulse-context` aria-label「上下文容量 12% · 宽裕」（pressure_zh：宽裕 / 偏紧 / 已满） |
-| 容量说明 | 偏紧会让出较早工具结果，不会打开主网。 |
-| 唤醒 | 唤醒递归自我改进 |
-| 唤醒说明 | 这一轮对着整台代理。先看资源和权限，准许后才开工。不是针对一颗小行星。 |
-| 实时行情 | 未订「实时行情」；已订「已订阅」 |
-| 实时行情忙碌 | 订阅中… / 断开中… |
+| 模型与静默上下文提示 | Grok / DeepSeek / 兼容 / 本地规则（`#pulse-model` 悬停/title 附：「上下文容量 {n}% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，不会打开主网」） |
+| 上下文整理轻提示 | `.pulse-context-notice`（仅实际发生裁剪/蒸馏/折叠时出现）：「较早对话与工具细节已自动整理，关键经验已记入长期记忆」 |
+| 递归自我改进·线程审批卡 | 眉题「递归自我改进 · 报备审批」· 状态胶囊「待准许 / 运行中 / 本轮完成 / 已暂缓 / 已停住」· 主钮「准许这一轮」· 幽灵钮「暂不执行」· 运行中止「停这一轮」 |
+| 递归自我改进·诚实边界 | 永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。 |
+| 实时行情开关（斯普特尼克） | `#sputnik-quote-stream`：`stopped`「实时行情」/ `all`「关注行情 · 已订阅」（溪水青点）/ `partial`「部分订阅」（暖琥珀点，禁笼统写「已订阅」）；忙碌「订阅中… / 断开中…」 |
+| 实时行情部分订阅明细 | `#sputnik-quote-detail`（仅 `partial` 显）：「仅币安已连 · 盈透 TWS 未通」（按通道动态拼写），可展开/悬停 `#sputnik-quote-missing` 看未订上标的与原因 |
 | 实时行情说明 | 只订关注名单，写入短缓存，不会改研究档案，不会打开主网 |
-| 自转行情订阅只读 | 实时订阅中（眉题旁；仅 `quote_stream.running`；不是开关） |
+| 顶栏行情点浮层 | `#pop-tape`：标题「全部已订阅 / 部分订阅 / 未开启」；两行分列「币安公开流：已连 / 未通 / 未开启」「盈透 TWS：已连 / 未通 / 未开启」 |
 | 关注主标的 | 主（安静标记；各资产线第一行） |
 | 舆情 summary | 舆情笔记（不作因子）· {摘要或灰字空态} |
 | 移除关注 | aria「从关注移除 {symbol}」（仅 custom） |
@@ -2014,9 +2041,10 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `POST /v1/self-improve/{id}/stop` | 停这一轮。库里已有 `cancel_requested` |
 | `POST /v1/self-improve/informed` | 人已看简报，清掉 `unseen_briefing` |
 | `overview.llm.provider` | `#pulse-model` 当前底座 grok/deepseek/compatible/rules |
-| `GET /v1/quote-stream` · `POST /v1/quote-stream/start` · `POST /v1/quote-stream/stop` | `#pulse-quote-stream` 读 `running`。只订关注名单，写短缓存。404 时保持未订，不编造活盘 |
-| `overview.quote_stream` | `{running, cache_last}`。总览文本用：开没开、短缓存续到哪。缺字段当没打开、短缓存为空。读总览不得打开订阅 |
-| `overview.context` / 聊天 `result.context` | `{used,budget,pressure,pressure_zh}` → `#pulse-context`。`pressure` = `ok`/`tight`/`full`；`pressure_zh` = 宽裕/偏紧/已满。缺字段保持 0% · 宽裕，不编造预算 |
+| `GET /v1/quote-stream` · `POST /v1/quote-stream/start` · `POST /v1/quote-stream/stop` | 斯普特尼克 `#sputnik-quote-stream`、明细 `#sputnik-quote-detail` 与顶栏 `#pill-tape`/`#pop-tape` 共同读取：`{ state: "all" \| "partial" \| "stopped", running, channels: { binance?: { connected, label_zh?, reason? }, ibkr_tws?: { connected, label_zh?, reason? } }, not_subscribed?: [{ symbol, sleeve_id, channel, reason }] }`。只订关注名单、写短缓存；404 保持 `stopped`，不编造活盘，**绝不把 `partial` 标成「已订阅」** |
+| `overview.quote_stream` | 同上 `{ state, running, channels, not_subscribed, cache_last }`。总览文本与顶栏浮层同步使用；缺字段当 `stopped`。读总览不得打开订阅 |
+| `overview.context` / 聊天 `result.context` / SSE `context_notice` | `{ used, budget, pressure, pressure_zh, compacted?, notice_zh? }`。平时静默更新 `#pulse-model` 的悬停/提示；**仅当 `compacted === true` 或收到 `context_notice`（工具输出裁剪 / 记忆蒸馏 / 早期对话折叠）时**，在线程内渲染 `.pulse-context-notice` 胶囊 |
+| `propose_self_improve` / `grant_self_improve` | 脉冲调用 `propose_self_improve` 返回 `{ proposal_id, target_zh, sleeves[], quote: { time, rounds, tokens, research_est, backtest_est }, scopes[], gates_zh }` → 线程内直接渲染 `.self-improve-card`；用户点「准许这一轮」调用 `grant_self_improve` / `POST /v1/self-improve/{id}/start`（`live: false`），卡内更新 `running` → `done` 并产出可展开 `.self-improve-briefing-card`（胜出 / 退回 / 缺口） |
 | `overview.session_goal` 或聊天 / SSE `goal` | `{id,status,title|goal,summary?,kind?,replay_from?,start_ts?,freeze_ts|cutoff_ts?}` → `#pulse-goal`。`status`=`need_start`/`start_ready`/`proposed`/`running`/`paused`/`done`/`cleared`。`kind=blind_replay`（或带 replay 字段）揭开起点区。缺字段保持条 `hidden`。准许只开本会话长跑，`live` 恒 false；蒙眼重放 grant 必带 `replay_from`+`start_ts` |
 | 调教（内核摘取） | 从对话正向经验和调试过程进系统提示。不要接 `#pulse-memory*`。`#pulse-session-search` 仍搜标题 / 摘要 |
 | `evaluations[].metrics.equity_curve` | 回测「这颗」曲线。尘埃云展开层与审视层共用。总览可继续剥掉曲线 |
@@ -2107,19 +2135,23 @@ Tab：模型 →（跳过容量圆 tabindex=-1）→ 唤醒 → 实时行情
 | `GET /v1/sputnik/intel` · `POST /v1/sputnik/intel` | 投研情报档案列表与追加留痕 `{sleeve_id, symbol?, kind, title, body, source}`（只读留痕，不进晋升） |
 | `sputnik.fundamentals`（预留） | `{pit_available: false, current_snapshot?: []}`；`pit_available=false` 时展示诚实声明禁用于历史回测 |
 
-CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`#pulse-context`、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`（可选只读问）、`#chrome-datawarehouse[data-surface="sputnik"]`、`#page-datawarehouse[data-surface="sputnik"]`、`#dw-title`、`.sputnik-subtitle`、`#datawarehouse-close`、`#sputnik-market-watch`、`#sputnik-regime`、`#sputnik-regime-{sleeve}`、`#watchlist-edit-toggle`、`#watchlist-edit-save`、`#watchlist-edit-cancel`、`.tape-drag-handle`、`#sputnik-archive`、`#dw-membership`、`#dw-coverage`、`#dw-gaps`、`#dw-side`、`#sputnik-intel`、`.intel-filters`、`#intel-filter-sleeve`、`#intel-filter-symbol`、`#intel-filter-kind`、`.intel-item`、`.intel-disclaimer`、`#intel-add-toggle`、`#intel-add-form`、`#intel-add-submit`、`#sputnik-fundamentals`、`.fundamentals-honest-notice`、`#fact-membership` / `.fact-card[data-kind="membership"]`、`#membership-as-of`、`#membership-n`、`#membership-coverage`、`#membership-gaps`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`.backtest-chart-toolbar`、`.backtest-symbol-pills`、`.backtest-view-switch`、`.backtest-kline-main`、`.backtest-kline-empty`、`.backtest-kline-tooltip`、`.backtest-sub-indicator`、`.backtest-sub-equity`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-trades tr.is-selected`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`.dust-backtest`、`.dust-backtest-run`、`.dust-backtest-verdict`、`#dust-season-brief`、`#dust-goto-pulse-season`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#tape-search-form`、`#tape-search-input`、`#tape-search-submit`、`#tape-search-hint`、`#tape-suggest`、`.tape-suggest-item`、`.tape-suggest-src-watched`、`.tape-suggest-src-local`、`.tape-suggest-src-remote`、`#tape-watchlist`、`#tape-sentiment`（迁入 `#sputnik-intel`）、`.tape-remove`、`.tape-primary`、`.tape-row.is-unavailable`、`.tape-unavailable-tag`、`.tape-stale-tag`、`#pulse-slot`（通栏紧凑）。**不要**在 `.board` 内保留 `#mod-tape` / `"tape pulse"`，不要画 `#tape-markets` / `#tape-movers` / `.tape-add` / `#tape-add-*` / `.mod-paper` / `#mod-paper` / `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
+CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking`、`#send .send-label` / `.send-pulsar`、`#send-abort`（思考时清掉 `hidden`）、`details.thinking#thinking-row`、`details.thinking[data-phase]`、`details.thinking > summary`、`.thinking .pulse-spin`、`.thinking-label`、`.thinking-body`、`.thinking-tool`、`.thinking-progress`、`.thinking-stall`、`.thinking-fail`、`.thinking.is-thinking`、`.bot > .thinking`、`button.msg-edit`、`#pulse-goal`、`#pulse-goal[data-state]`、`#pulse-goal[data-replay-pick]`、`#pulse-goal-title`、`#pulse-goal-summary`、`#pulse-goal-grant`、`#pulse-goal-resume`、`#pulse-goal-pause`、`#pulse-goal-clear`、`.pulse-goal-actions`、`.pulse-goal-btn`、`#pulse-goal-replay`、`.pulse-replay-kicker`、`.pulse-replay-chips`、`#pulse-replay-freeze`、`#pulse-replay-freeze-label`、`#pulse-replay-custom`、`#pulse-replay-days`、`.pulse-replay-day`、`#pulse-replay-date`、`#pulse-replay-hint`、`.pulse-replay-chip`、`#pulse-sessions`、`#pulse-session-new`、`#pulse-session-search`、`#pulse-model`、`.pulse-suggestions`、`.pulse-suggest-chip`、`.pulse-context-notice`、`.self-improve-card`、`.self-improve-card-head`、`.self-improve-state-pill`、`.self-improve-card-target`、`.self-improve-card-quote`、`.self-improve-card-scopes`、`.self-improve-card-gates`、`.self-improve-card-actions`、`.self-improve-card-grant`、`.self-improve-card-dismiss`、`.self-improve-card-progress`、`.self-improve-card-stop`、`.self-improve-briefing-card`、`#chrome-datawarehouse[data-surface="sputnik"]`、`#page-datawarehouse[data-surface="sputnik"]`、`#dw-title`、`.sputnik-subtitle`、`#sputnik-market-watch`、`#sputnik-regime`、`#sputnik-regime-{sleeve}`、`.sputnik-watch-head`、`.sputnik-watch-actions`、`#sputnik-quote-stream`、`#sputnik-quote-detail`、`#sputnik-quote-missing`、`.quote-state-dot`、`#pill-tape`、`#pop-tape`、`#watchlist-edit-toggle`、`#watchlist-edit-save`、`#watchlist-edit-cancel`、`.tape-drag-handle`、`#sputnik-archive`、`#dw-membership`、`#dw-coverage`、`#dw-gaps`、`#dw-side`、`#sputnik-intel`、`.intel-filters`、`#intel-filter-sleeve`、`#intel-filter-symbol`、`#intel-filter-kind`、`.intel-item`、`.intel-disclaimer`、`#intel-add-toggle`、`#intel-add-form`、`#intel-add-submit`、`#sputnik-fundamentals`、`.fundamentals-honest-notice`、`#fact-membership` / `.fact-card[data-kind="membership"]`、`#membership-as-of`、`#membership-n`、`#membership-coverage`、`#membership-gaps`、`#self-improve-dialog`、`#self-improve-inventory`、`#self-improve-abilities`、`#self-improve-sources`、`#self-improve-tools`、`#self-improve-gaps`、`#self-improve-quote`、`#self-improve-time`、`#self-improve-rounds`、`#self-improve-tokens`、`#self-improve-research-est`、`#self-improve-backtest-est`、`#self-improve-scope-list`、`#self-improve-gates`、`#self-improve-live`、`#self-improve-briefing`、`#self-improve-briefing-reached`、`#self-improve-briefing-sim`、`#self-improve-briefing-rsi`、`#self-improve-briefing-keep`、`#self-improve-briefing-gaps`、`#self-improve-grant`、`#self-improve-cancel`、`#self-improve-status`、`#self-improve-briefing-card`、`#self-improve-schedule`、`#self-improve-interval`、`#self-improve-standing`、`#self-improve-pause`、`#self-improve-stop`、`#self-improve-horses`、`#self-improve-informed`、`#sec-strategy`、`#sec-backtest`、`.backtest-chart-toolbar`、`.backtest-symbol-pills`、`.backtest-view-switch`、`.backtest-kline-main`、`.backtest-kline-empty`、`.backtest-kline-tooltip`、`.backtest-sub-indicator`、`.backtest-sub-equity`、`#backtest-meta`、`#backtest-stats`、`#backtest-folds`、`#backtest-months`、`#backtest-packet`、`#backtest-tape-badge`、`.backtest-kicker-end`、`#backtest-universe`、`#backtest-trades`、`.backtest-trades tr.is-selected`、`.backtest-legend`、`#sec-backtest [data-chart]`、`.backtest-axis`、`#asteroid-backtest`、`.dust-backtest`、`.dust-backtest-run`、`.dust-backtest-verdict`、`#dust-season-brief`、`#dust-goto-pulse-season`、`#asteroid-strategy-note`、`#asteroid-style`、`#asteroid-stop`、`#asteroid-take`、`#asteroid-legs`、`#asteroid-compose`、`#asteroid-save`、`.asteroid-sheet-body`、`#asteroid-actions`、`.book-stack`、`.book-brief`、`.book-caption-title`、`.book-aside`、`.pnl-cell`、`.pnl-prior`、`.book-table`、`.book-group`、`button.book-group-head`、`.book-group-toggle`、`.book-group-chevron`、`.book-group-label`、`.book-group-count`、`.book-group-pnl`、`.book-group-body`、`#tape-search-form`、`#tape-search-input`、`#tape-search-submit`、`#tape-search-hint`、`#tape-suggest`、`.tape-suggest-item`、`.tape-suggest-src-watched`、`.tape-suggest-src-local`、`.tape-suggest-src-remote`、`#tape-watchlist`、`#tape-sentiment`（迁入 `#sputnik-intel`）、`.tape-remove`、`.tape-primary`、`.tape-row.is-unavailable`、`.tape-unavailable-tag`、`.tape-stale-tag`、`#pulse-slot`（通栏紧凑）。**不要**在 `.composer-chrome` 保留 `#pulse-context` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-membership`，**不要**在 `.board` 内保留 `#mod-tape` / `"tape pulse"`，不要画 `#tape-markets` / `#tape-movers` / `.tape-add` / `#tape-add-*` / `.mod-paper` / `#mod-paper` / `#asteroid-grokbot`。回复后父级 `takeThinkingDetails()` 把同一 `details.thinking` 移进 `.bot` 顶部并保持折叠；勿卸掉 summary。
 
-**递归自我改进钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
+**递归自我改进、静默上下文与三态行情钩子**（内核填值。不要改晋升数学，不要 POST `/v1/research`，不要勾选 `#self-improve-live`。）
 
 | 钩子 | 填 | 字段 / 事件 |
 | --- | --- | --- |
-| `#pulse-context` | `role="meter"` 只读圆；`--pulse-context-pct`、`data-pressure`、`aria-label`「上下文容量 n% · {pressure_zh}」 | `overview.context` 与聊天 `result.context`：`used`/`budget`/`pressure`/`pressure_zh`。`tabindex="-1"`。title 固定「偏紧会让出较早工具结果，不会打开主网。」不是按钮，不打开主网，不是 RSI |
-| `#pulse-self-improve` | 文案固定「唤醒递归自我改进」 | 点击已打开对话框并派发 `pulsar:self-improve-open`（`detail.mode === "global"`，`detail.live === false`） |
-| `#pulse-quote-stream` | 未订「实时行情」；已订 `aria-pressed=true`「已订阅」；忙碌「订阅中…」/「断开中…」 | 点一下开关，不弹对话框。GET `/v1/quote-stream`；POST `/v1/quote-stream/start` 与 `/stop`。读 `running`。不 POST `/v1/research`，不打开主网。研究 / 对照 / 续日线不调这颗键。自转 `display: none` |
-| `#pulse-membership` | 文案「成员表」；溪水 ghost 同伴；≥44px；可选 | 点一下只填/派发只读问句（`pulsar:membership-ask`）。title/aria：「只读问历史成员覆盖，不会开主网，不会拉全量，不会改停机和限额。」自转 `display: none`。不弹仪表盘 |
+| `#pulse-model` | 脉冲 `.composer-chrome` 唯一保留的模型选择胶囊（悬停/title 附静默上下文容量详情：`上下文容量 n% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，不会打开主网`） | `overview.llm.provider` + `overview.context` |
+| `.pulse-context-notice` | **新增（取代常驻 `#pulse-context` 圆环）**：线程内安静胶囊（`role="status"` `aria-live="polite"`），仅在真实发生工具输出裁剪、记忆蒸馏或早期对话折叠时出现 | `result.context.compacted` / SSE `context_notice`；默认「较早对话与工具细节已自动整理，关键经验已记入长期记忆」 |
+| `.pulse-suggestions` / `.pulse-suggest-chip` | **新增**：极简建议芯片区（≤3–4 枚发丝胶囊，非工具栏；含「跑一轮递归自我改进」） | 点击填入或直接发送自然语句；不开主网 |
+| `.self-improve-card` | **新增**：脉冲对话线程内 L3 轻玻璃报备审批卡（`data-proposal-id`、`data-state="proposed\|running\|done\|dismissed\|failed"`）；含 `.self-improve-card-target`、`.self-improve-card-quote`、`.self-improve-card-scopes`、`.self-improve-card-gates`、`.self-improve-card-actions`（`.self-improve-card-grant`「准许这一轮」+ `.self-improve-card-dismiss`「暂不执行」）、`.self-improve-card-progress`、`.self-improve-card-stop` | 由 `propose_self_improve` 触发渲染；主钮调用 `grant_self_improve`（`live: false`），不弹大模态；跑完产出可展开 `.self-improve-briefing-card` |
+| `#sputnik-quote-stream` | **迁入（取代 `#pulse-quote-stream`）**：位于斯普特尼克 `.sputnik-watch-head` 与「编辑」并排（≥44px）；`data-stream-state="stopped\|all\|partial"`、`aria-pressed`、`data-busy` | `GET /v1/quote-stream`、`POST /v1/quote-stream/start` & `/stop`；`stopped`「实时行情」/ `all`「关注行情 · 已订阅」（溪水青点）/ `partial`「部分订阅」（暖琥珀点，禁写「已订阅」） |
+| `#sputnik-quote-detail` / `#sputnik-quote-missing` | **新增**：仅 `state === "partial"` 显示的安静通道明细行（「仅币安已连 · 盈透 TWS 未通」）及可展开/悬停未订上标的与原因列表 | 绑 `quote_stream.channels` 与 `quote_stream.not_subscribed[]` |
+| `#pill-tape` / `#pop-tape` | 顶栏行情微点与半高轻玻璃浮层同步三态诚实（`all` 溪水青 / `partial` 暖琥珀 / `stopped` 静点） | 浮层分两行写「币安公开流」与「盈透 TWS」状态；`partial` 绝不写「已订阅」 |
+| ~~`#pulse-context` / `#pulse-self-improve` / `#pulse-quote-stream` / `#pulse-membership`~~ | **已从 `.composer-chrome` 彻底移除（2026-12-18 第一轮改造）** | 禁止在脉冲输入栏或自转小 Pulse 窗恢复这 4 个常驻控件 |
 | `#fact-membership` | kicker「历史成员表」；`#membership-as-of` / `#membership-n` / `#membership-coverage` / `#membership-gaps` | 工具返回后填。固定脚注：不能加入关注，不能出票，不能拿来比谁赢。禁止全量表、trial_run、回补 CTA |
-| `#chrome-datawarehouse[data-surface="sputnik"]` | **脉冲和自转两种模式下均露出**（自转：`S1` +「斯普特尼克」，≤900px 收成图标；脉冲：轻量 `S1` 卫星胶囊 `aria-label="斯普特尼克"`） | 揭开 `#page-datawarehouse[data-surface="sputnik"]`；`?view=datawarehouse`；不占棋盘格 |
-| `#page-datawarehouse[data-surface="sputnik"]` | 斯普特尼克整页根（路由 `/v1/datawarehouse` 保留） | 五块 `#sputnik-market-watch` / `#sputnik-archive`（`#dw-membership`+`#dw-coverage`+`#dw-side`）/ `#dw-gaps` / `#sputnik-intel` / `#sputnik-fundamentals`；关页 `#datawarehouse-close` |
+| `#chrome-datawarehouse[data-surface="sputnik"]` | **脉冲和自转均默认收起为 `S1` 卫星图标胶囊**（`aria-label="斯普特尼克"`），仅激活斯普特尼克页（`html[data-view="datawarehouse"]` / `aria-pressed="true"`）时平滑展开「斯普特尼克」文字（≤900px 仍收成图标） | 揭开 `#page-datawarehouse[data-surface="sputnik"]`；`?view=datawarehouse`；不占棋盘格 |
+| `#page-datawarehouse[data-surface="sputnik"]` | 斯普特尼克整页根（路由 `/v1/datawarehouse` 保留） | 五块 `#sputnik-market-watch` / `#sputnik-archive`（`#dw-membership`+`#dw-coverage`+`#dw-side`）/ `#dw-gaps` / `#sputnik-intel` / `#sputnik-fundamentals`；已移除 `#datawarehouse-close`，退出走顶栏模式胶囊或 `Escape`（按 `sputnikReturnMode` 返回） |
 | ~~`#mod-mining-universe`~~ | **废** | 自转主屏去掉；勿再画「挖因子宇宙」 |
 | `#self-improve-abilities` | 文本 | `self_improve.inventory.abilities` |
 | `#self-improve-sources` | 文本 | `self_improve.inventory.sources` |

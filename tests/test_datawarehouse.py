@@ -223,21 +223,21 @@ def test_ui_contract_hides_mining_board():
     assert "<h2>市场环境与关注名单</h2>" in html
     assert 'aria-label="关注名单"' in html
     assert "加入关注" in html
-    assert 'id="pulse-membership"' in html
+    assert 'id="pulse-membership"' not in html
     assert 'id="fact-membership"' in html
     assert "历史成员表" in html
-    assert "pulsar:membership-ask" in html
     assert "挖因子宇宙" not in html
     assert "选股宇宙" not in html
     assert "trial_run" not in html
-    assert 'html[data-mode="spinning"] #pulse-membership { display: none; }' in html
+    assert 'id="sputnik-quote-stream"' in html
+    assert 'id="sputnik-quote-detail"' in html
     assert 'id="chrome-datawarehouse"' in html
     assert 'data-surface="sputnik"' in html
     assert "斯普特尼克" in html
     assert 'id="page-datawarehouse"' in html
-    assert 'id="datawarehouse-close"' in html
-    assert 'aria-label="关闭斯普特尼克"' in html
-    assert "回到自转" in html
+    assert 'id="datawarehouse-close"' not in html
+    assert "回到自转" not in html
+    assert "回到脉冲" not in html
     assert 'id="sputnik-market-watch"' in html
     assert 'id="sputnik-archive"' in html
     assert 'id="sputnik-intel"' in html
@@ -256,8 +256,9 @@ def test_ui_contract_hides_mining_board():
     assert "dw-overlay-state" in html
     assert 'pulsar.ui.view' in html
     assert "/v1/datawarehouse" in html
-    assert 'html[data-mode="pulse"] #chrome-datawarehouse {' in html
-    assert 'html[data-mode="pulse"] #chrome-datawarehouse .sputnik-entry-label' in html
+    assert 'html[data-mode="pulse"] #chrome-datawarehouse {' not in html
+    assert 'html[data-view="datawarehouse"] #chrome-datawarehouse' in html
+    assert 'html[data-view="datawarehouse"] #chrome-datawarehouse .sputnik-entry-label' in html
     assert 'html[data-mode="pulse"] #page-datawarehouse { display: none !important; }' in html
     assert "市场环境、关注名单、档案覆盖与投研留痕（只读）" in html
     assert "旁路归档与研究主档隔离存放" in html
@@ -431,3 +432,53 @@ def test_datawarehouse_route_refuses_live_pull(tmp_path: Path):
     assert [row["sleeve_id"] for row in body["sleeves"]] == ["crypto_spot", "us_equity", "us_future"]
     assert "bars" not in body
     assert client.post("/v1/datawarehouse").status_code == 405
+
+
+def test_sputnik_topbar_exclusive_selection_contract():
+    html = Path("src/pulsar/api/static/index.html").read_text(encoding="utf-8")
+
+    # 1) 斯普特尼克打开时隐藏 .mode-thumb，且 #chrome-datawarehouse 默认收成图标，仅进入斯普特尼克展开文字
+    assert 'html[data-mode="pulse"] #page-datawarehouse { display: none !important; }' in html
+    assert 'html[data-view="datawarehouse"] .mode-thumb {' in html
+    dw_thumb = html.split('html[data-view="datawarehouse"] .mode-thumb {', 1)[1].split("}", 1)[0]
+    assert "opacity: 0;" in dw_thumb
+    assert "scale(0.92)" in dw_thumb
+    thumb_css = html.split(".mode-thumb {", 1)[1].split("}", 1)[0]
+    assert "opacity 200ms var(--ease-out)" in thumb_css
+    entry_css = html.split("#chrome-datawarehouse {", 1)[1].split("}", 1)[0]
+    assert "width: var(--hit);" in entry_css
+    assert "padding: 0;" in entry_css
+    label_css = html.split("#chrome-datawarehouse .sputnik-entry-label {", 1)[1].split("}", 1)[0]
+    assert "max-width: 0;" in label_css
+    assert "opacity: 0;" in label_css
+    open_label_css = html.split('html[data-view="datawarehouse"] #chrome-datawarehouse .sputnik-entry-label {', 1)[1].split("}", 1)[0]
+    assert "max-width: 96px;" in open_label_css
+    assert "opacity: 1;" in open_label_css
+
+    # 2) 页内 #datawarehouse-close（「回到自转」「回到脉冲」）已彻底移除
+    assert 'id="datawarehouse-close"' not in html
+    assert "回到自转" not in html
+    assert "回到脉冲" not in html
+    assert "syncDatawarehouseCloseLabel" not in html
+
+    # 3) syncModeButtons 在 data-view === "datawarehouse" 时把两个模式按钮的 aria-pressed 都置为 false
+    sync_btns = html.split("function syncModeButtons()", 1)[1].split("function syncCurrencyButtons()", 1)[0]
+    assert 'const inWarehouse = htmlEl.dataset.view === "datawarehouse";' in sync_btns
+    assert '!inWarehouse && currentMode === "pulse"' in sync_btns
+    assert '!inWarehouse && currentMode === "spinning"' in sync_btns
+
+    # 4) setMode 在斯普特尼克页点「自转 Spinning」(mode === currentMode) 会调 applyView("board", ...) 退出
+    set_mode_fn = html.split("function setMode(", 1)[1].split("function updateEmpty()", 1)[0]
+    assert 'if (htmlEl.dataset.view === "datawarehouse")' in set_mode_fn
+    assert 'applyView("board"' in set_mode_fn
+
+    # 5) sputnikReturnMode 记住来源页供 Esc 退出，且 jumpToAsteroidSleeve 能退出斯普特尼克
+    assert 'let sputnikReturnMode = "spinning";' in html
+    close_fn = html.split("function closeDatawarehouse()", 1)[1].split("function applyMode(", 1)[0]
+    assert 'if (sputnikReturnMode === "pulse") setMode("pulse", true);' in close_fn
+    assert 'else applyView("board", true);' in close_fn
+    assert 'if (htmlEl.dataset.view === "datawarehouse") { closeDatawarehouse(); return; }' in html
+    apply_view_fn = html.split("function applyView(", 1)[1].split("function closeDatawarehouse()", 1)[0]
+    assert apply_view_fn.index("sputnikReturnMode =") < apply_view_fn.index('applyMode("spinning", false)')
+    jump_fn = html.split("function jumpToAsteroidSleeve(", 1)[1].split("function renderSpinning(", 1)[0]
+    assert 'currentMode !== "spinning" || htmlEl.dataset.view === "datawarehouse"' in jump_fn

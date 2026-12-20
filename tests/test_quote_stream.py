@@ -215,15 +215,26 @@ def test_quote_stream_http_start_stop_matches_runtime(tmp_path: Path):
 def test_home_quote_stream_button_uses_stream_endpoints_not_research(tmp_path: Path):
     rt = _runtime(tmp_path)
     html = TestClient(create_app(rt)).get("/").text
-    assert 'id="pulse-quote-stream"' in html
+    assert 'id="pulse-quote-stream"' not in html
     composer = html.split('id="composer"', 1)[1].split('id="asteroid-dialog"', 1)[0]
-    assert 'id="pulse-quote-stream"' in composer
+    assert 'id="pulse-quote-stream"' not in composer
+    assert 'id="sputnik-quote-stream"' not in composer
+    sputnik = html.split('id="sputnik-market-watch"', 1)[1].split('id="sputnik-archive"', 1)[0]
+    assert 'id="sputnik-quote-stream"' in sputnik
+    assert 'id="sputnik-quote-detail"' in sputnik
+    assert 'id="sputnik-quote-missing"' in sputnik
+    assert 'data-stream-state="stopped"' in sputnik
+    assert 'class="quote-state-dot"' in sputnik
     actions = html.split('id="asteroid-actions"', 1)[1].split("</div>", 1)[0]
-    assert "pulse-quote-stream" not in actions
-    toggle = html.split("async function toggleQuoteStream", 1)[1].split("async function", 1)[0]
+    assert "quote-stream" not in actions
+    assert "关注行情 · 已订阅" in html
+    assert "部分订阅" in html
+    assert "pill-tape" in html
+    assert "pop-tape" in html
+    toggle = html.split("async function toggleQuoteStream", 1)[1].split("</script>", 1)[0]
     assert "/v1/quote-stream/" in toggle
     assert "/v1/research" not in toggle
-    load = html.split("async function loadQuoteStream", 1)[1].split("async function", 1)[0]
+    load = html.split("async function loadQuoteStream", 1)[1].split("async function toggleQuoteStream", 1)[0]
     assert "/v1/quote-stream" in load
     assert "/v1/research" not in load
 

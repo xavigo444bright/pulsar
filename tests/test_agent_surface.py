@@ -154,9 +154,15 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     home = client.get("/")
     assert 'id="pulse-sessions"' in home.text
     assert 'id="pulse-model"' in home.text
-    assert 'id="pulse-context"' in home.text
-    assert 'id="pulse-self-improve"' in home.text
-    assert 'id="pulse-quote-stream"' in home.text
+    assert 'id="pulse-context"' not in home.text
+    assert 'id="pulse-self-improve"' not in home.text
+    assert 'id="pulse-quote-stream"' not in home.text
+    assert 'id="pulse-membership"' not in home.text
+    assert 'class="pulse-suggestions"' in home.text
+    assert "pulse-context-notice" in home.text
+    assert "self-improve-card" in home.text
+    assert 'id="sputnik-quote-stream"' in home.text
+    assert 'id="sputnik-quote-detail"' in home.text
     assert 'id="pulse-memory"' not in home.text
     assert 'id="pulse-memory-filters"' not in home.text
     assert 'id="pulse-session-search"' in home.text
@@ -164,7 +170,6 @@ def test_sessions_memory_chat_and_backtest_api(tmp_path: Path):
     assert 'id="sputnik-market-watch"' in home.text
     assert "<h2>市场环境与关注名单</h2>" in home.text
     assert 'id="mod-mining-universe"' not in home.text
-    assert 'id="pulse-membership"' in home.text
     assert "选股宇宙" not in home.text
     assert "挖因子宇宙" not in home.text
     assert "trial_run" not in home.text

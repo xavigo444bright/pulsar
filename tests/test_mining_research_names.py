@@ -340,8 +340,9 @@ def test_universe_display_and_api_keep_two_rosters(tmp_path: Path):
     assert 'id="mod-mining-universe"' not in home.text
     assert 'id="mining-as-of"' not in home.text
     assert 'id="mining-members"' not in home.text
-    assert "<h2>行情</h2>" in home.text
-    assert 'id="pulse-membership"' in home.text
+    assert 'id="pulse-membership"' not in home.text
+    assert "<h2>市场环境与关注名单</h2>" in home.text
+    assert 'id="dw-membership"' in home.text
     assert 'id="fact-membership"' in home.text
     assert "选股宇宙" not in home.text
     assert "挖因子宇宙" not in home.text

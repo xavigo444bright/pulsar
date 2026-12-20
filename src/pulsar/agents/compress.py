@@ -6,27 +6,126 @@ Older turns fold into fixed sections. Walk-forward packets never enter the promp
 from __future__ import annotations
 
 import json
+import math
 import re
+from collections.abc import Callable
 from typing import Any
 
 from pulsar.research.archive import PACKET_KEYS, walk_card
 
-# Safety valve for one provider call. Normal sessions stay verbatim.
-# Raise or lower with PULSAR_CONTEXT_CHARS when the model window differs.
+# 单次调用兜底字符上限；环境变量 PULSAR_CONTEXT_CHARS 可显式覆盖。
 DEFAULT_CONTEXT_CHARS = 320_000
+CHARS_PER_TOKEN = 2.5
 SECTIONS = ("意图", "对准", "工具", "结论", "未完成")
 _AST = re.compile(r"ast_[A-Za-z0-9_]+")
 _CONCLUSION = ("拒绝", "过门", "Sharpe", "失败", "未击败", "记住", "摘要")
+_CJK_RE = re.compile(r"[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]")
+
+# 各模型家族输入安全预算（已为回复输出与工具定义留出安全余量）。
+MODEL_BUDGET_TOKENS: tuple[tuple[str, int], ...] = (
+    ("grok-4", 180_000),
+    ("grok-3", 96_000),
+    ("deepseek", 48_000),
+    ("claude", 140_000),
+    ("gemini", 240_000),
+    ("gpt-4", 92_000),
+    ("o1", 92_000),
+    ("o3", 92_000),
+    ("o4", 92_000),
+    ("rules", 32_000),
+)
+DEFAULT_MODEL_TOKENS = 64_000
 
 
-def context_budget(settings: Any) -> int:
+def estimate_tokens(text: Any) -> int:
+    """中英混排 Token 估算器：中文/全角约 0.70 token/字，英文与符号约 0.28 token/字符。"""
+    raw = str(text or "")
+    if not raw:
+        return 0
+    cjk_n = len(_CJK_RE.findall(raw))
+    other_n = len(raw) - cjk_n
+    est = math.ceil(cjk_n * 0.70 + other_n * 0.28)
+    return max(1, int(est))
+
+
+def messages_tokens(messages: list[dict[str, Any]]) -> int:
+    total = 0
+    for item in messages or []:
+        content = item.get("content")
+        if isinstance(content, list):
+            text = json.dumps(content, ensure_ascii=False, default=str)
+        else:
+            text = str(content or "")
+        total += estimate_tokens(text) + 4
+        calls = item.get("tool_calls")
+        if calls:
+            total += estimate_tokens(json.dumps(calls, ensure_ascii=False, default=str))
+    return total
+
+
+def chars_to_tokens(chars: int) -> int:
+    if chars <= 0:
+        return 0
+    return max(1, int(round(chars / CHARS_PER_TOKEN)))
+
+
+def _canonical_model(model: str | None) -> str:
+    raw = str(model or "").strip()
+    if " · " in raw:
+        raw = raw.split(" · ", 1)[1].strip()
+    return raw.lower() or "rules"
+
+
+def _explicit_context_chars(settings: Any) -> int | None:
+    if settings is None:
+        return None
+    raw = getattr(settings, "pulsar_context_chars", None)
     try:
-        value = int(getattr(settings, "pulsar_context_chars", DEFAULT_CONTEXT_CHARS))
+        value = int(raw)
     except (TypeError, ValueError):
-        value = DEFAULT_CONTEXT_CHARS
+        return None
     if value < 1:
-        return DEFAULT_CONTEXT_CHARS
-    return value
+        return None
+    fields_set = getattr(settings, "model_fields_set", None)
+    if isinstance(fields_set, (set, frozenset)) and "pulsar_context_chars" in fields_set:
+        return value
+    if value != DEFAULT_CONTEXT_CHARS:
+        return value
+    return None
+
+
+def model_context_budget(model: str | None = None, settings: Any = None) -> dict[str, Any]:
+    """按模型家族动态计算上下文预算；若显式配置了 PULSAR_CONTEXT_CHARS，优先尊重显式配置。"""
+    canonical = _canonical_model(model)
+    explicit = _explicit_context_chars(settings)
+    if explicit is not None:
+        return {
+            "model": canonical,
+            "budget_chars": explicit,
+            "budget_tokens": chars_to_tokens(explicit),
+            "explicit": True,
+        }
+    tokens = DEFAULT_MODEL_TOKENS
+    for prefix, cap in MODEL_BUDGET_TOKENS:
+        if canonical == prefix or canonical.startswith(prefix):
+            tokens = cap
+            break
+    chars = int(round(tokens * CHARS_PER_TOKEN))
+    return {
+        "model": canonical,
+        "budget_chars": chars,
+        "budget_tokens": tokens,
+        "explicit": False,
+    }
+
+
+def context_budget(settings: Any, model: str | None = None) -> int:
+    if model is not None:
+        return int(model_context_budget(model, settings)["budget_chars"])
+    explicit = _explicit_context_chars(settings)
+    if explicit is not None:
+        return explicit
+    return DEFAULT_CONTEXT_CHARS
 
 
 def fold_history(
@@ -36,8 +135,10 @@ def fold_history(
     *,
     budget_chars: int = DEFAULT_CONTEXT_CHARS,
     overhead_chars: int = 0,
+    summarizer: Callable[[str, list[dict[str, Any]]], str | None] | None = None,
+    on_fold: Callable[[list[dict[str, Any]]], None] | None = None,
 ) -> tuple[str, int, list[dict[str, Any]]]:
-    """Keep every turn that fits. Fold only the oldest span past the safety valve."""
+    """预算内原样保留；超预算时先触发折叠前钩子，再优先语义总结，失败无缝回退本地五栏。"""
     turns = [
         item
         for item in messages
@@ -53,14 +154,58 @@ def fold_history(
     older, recent = _split_turns(turns, prior, room)
     if not older:
         return prior, until, recent
-    merged = merge_summary(prior, older)
-    while len(recent) > 1 and _block_chars(merged, recent) > room:
+    local_merged = merge_summary(prior, older)
+    while len(recent) > 1 and _block_chars(local_merged, recent) > room:
         older.append(recent.pop(0))
-        merged = merge_summary(prior, older)
+        local_merged = merge_summary(prior, older)
+
+    merged = local_merged
+    if summarizer is not None:
+        try:
+            semantic_raw = summarizer(prior, list(older))
+        except Exception:  # noqa: BLE001
+            semantic_raw = None
+        normalized = _normalize_anchored_summary(semantic_raw, fallback=local_merged)
+        if normalized:
+            merged = normalized
+
+    while len(recent) > 1 and _block_chars(merged, recent) > room:
+        extra = recent.pop(0)
+        older.append(extra)
+        merged = merge_summary(merged, [extra])
+
+    if on_fold is not None:
+        try:
+            on_fold(list(older))
+        except Exception:  # noqa: BLE001
+            pass
+
     ids = [int(item["id"]) for item in older if item.get("id") is not None]
     if ids:
         until = max(until, max(ids))
     return merged, until, recent
+
+
+def _normalize_anchored_summary(raw: str | None, *, fallback: str) -> str | None:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    parsed = parse_summary(text)
+    if not any(parsed.values()):
+        return None
+    base = parse_summary(fallback)
+    # 兜底保住关键锚点：若语义摘要漏掉小行星编号、工具或核心意图，从本地摘要补齐。
+    if not parsed["意图"] and base["意图"]:
+        parsed["意图"] = base["意图"]
+    if base["对准"]:
+        parsed["对准"] = _uniq(parsed["对准"], [part.strip() for part in base["对准"].split("、") if part.strip()], 8)
+    if base["工具"]:
+        parsed["工具"] = _uniq(parsed["工具"], [part.strip() for part in base["工具"].split("、") if part.strip()], 10)
+    if not parsed["结论"] and base["结论"]:
+        parsed["结论"] = base["结论"]
+    if not parsed["未完成"] and base["未完成"]:
+        parsed["未完成"] = base["未完成"]
+    return "\n".join(f"{name}：{parsed[name]}" for name in SECTIONS)
 
 
 def merge_summary(prior: str, older: list[dict[str, Any]]) -> str:
@@ -98,10 +243,19 @@ def parse_summary(text: str | None) -> dict[str, str]:
         stripped = line.strip()
         if not stripped:
             continue
-        head, sep, rest = stripped.partition("：")
-        if sep and head in sections:
-            current = head
-            sections[head] = rest.strip()
+        cleaned = stripped.lstrip("-*• ").strip()
+        matched_head: str | None = None
+        rest = ""
+        for sep in ("：", ":"):
+            head, found, tail = cleaned.partition(sep)
+            head_clean = head.strip()
+            if found and head_clean in sections:
+                matched_head = head_clean
+                rest = tail.strip()
+                break
+        if matched_head is not None:
+            current = matched_head
+            sections[matched_head] = rest
             continue
         if current:
             sections[current] = _clip(f"{sections[current]} {stripped}", 500)
