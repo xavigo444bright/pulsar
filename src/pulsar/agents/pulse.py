@@ -28,11 +28,20 @@ from pulsar.agents.thought_chain import (
 )
 from pulsar.agents.assembly import system_prompt_block as assembly_prompt_block
 from pulsar.agents.coaching import prompt_lines
-from pulsar.agents.compaction import FoldTracker, make_llm_summarizer
+from pulsar.agents.compaction import FoldTracker, make_llm_summarizer, sleeve_from_asteroid_id
 from pulsar.agents.compress import dumps_for_prompt, fold_history, model_context_budget
 from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
+from pulsar.agents.distill import format_recalled_memories, recall_cross_session
 from pulsar.agents.external_tools import merge_tools
+from pulsar.agents.progressive import (
+    ALL_GROUPS,
+    core_rules_block,
+    filter_tools,
+    group_rules_block,
+    select_active_groups,
+)
 from pulsar.research.dust import BOARD_EMPTY_ZH, board_packs, spinning_brief
+from pulsar.research.hybrid_memory import clamp_as_of, extract_goal_cutoff
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
 from pulsar.llm import LlmEndpoint, chat_completions_url, chat_ready
 
@@ -1348,6 +1357,7 @@ class PulseAgent:
         self.max_rounds_override = max_rounds
         self.worker = worker
         self._images: list[str] = []
+        self._current_groups: set[str] | None = None
 
     def converse(self, text: str, asteroid_id: str | None = None) -> dict[str, Any]:
         result: dict[str, Any] | None = None
@@ -1373,6 +1383,8 @@ class PulseAgent:
         pre_compacted: bool = False,
         pre_flushed_n: int = 0,
         summarizer: Callable[[str, list[dict[str, Any]]], str | None] | None = None,
+        recalled_memories: list[dict[str, Any]] | None = None,
+        locked_as_of: str | None = None,
     ):
         budget_info = self._context_budget()
         budget = int(budget_info["budget_chars"])
@@ -1403,8 +1415,10 @@ class PulseAgent:
         )
         pending_note = str(unfinished or "").strip()
         goal_box = goal if isinstance(goal, dict) else None
+        called_tools: set[str] = set()
+        agenda: dict[str, Any] | None = None
 
-        def rebuild_system(ctx: dict[str, Any] | None = None) -> str:
+        def _live_goal() -> dict[str, Any] | None:
             live_goal = goal_box
             getter = getattr(self.runtime, "goal_status", None)
             if callable(getter):
@@ -1414,6 +1428,86 @@ class PulseAgent:
                         live_goal = live.get("goal")
                 except Exception:  # noqa: BLE001
                     pass
+            return live_goal
+
+        def _locked_cutoff() -> str | None:
+            live = _live_goal()
+            from_goal = extract_goal_cutoff(live)
+            rt_lock = getattr(self.runtime, "locked_as_of", None)
+            from_rt = None
+            if callable(rt_lock):
+                try:
+                    from_rt = rt_lock(session_id=active_sid, goal=live)
+                except Exception:  # noqa: BLE001
+                    from_rt = None
+            base_lock = clamp_as_of(from_goal, locked_cutoff=from_rt)
+            return clamp_as_of(locked_as_of, locked_cutoff=base_lock) if locked_as_of else base_lock
+
+        def _runtime_signals() -> tuple[bool, bool, bool]:
+            has_ext = False
+            reg = getattr(self.runtime, "external_tools", None)
+            if reg is not None and not self.worker:
+                try:
+                    has_ext = bool(reg.granted_tool_schemas(set()))
+                except Exception:  # noqa: BLE001
+                    has_ext = False
+            has_dust = False
+            try:
+                dust_fn = getattr(self.runtime, "dust_public", None)
+                if callable(dust_fn):
+                    dust_data = dust_fn()
+                    if isinstance(dust_data, dict):
+                        has_dust = bool(dust_data.get("drafts") or dust_data.get("pending_promotions"))
+            except Exception:  # noqa: BLE001
+                has_dust = False
+            has_si = False
+            try:
+                db = getattr(self.runtime, "db", None)
+                if db is not None and hasattr(db, "last_self_improve_stage"):
+                    has_si = bool(
+                        db.last_self_improve_stage("proposed")
+                        or db.last_self_improve_stage("running")
+                    )
+            except Exception:  # noqa: BLE001
+                has_si = False
+            return has_ext, has_dust, has_si
+
+        has_ext_init, has_dust_init, has_si_init = _runtime_signals()
+
+        def _compute_groups() -> set[str]:
+            return select_active_groups(
+                text=text,
+                history=recent,
+                asteroid_id=asteroid_id,
+                goal=_live_goal(),
+                called_tools=called_tools,
+                agenda=agenda,
+                has_external=has_ext_init,
+                has_pending_dust=has_dust_init,
+                has_active_self_improve=has_si_init,
+            )
+
+        active_groups = _compute_groups()
+        self._current_groups = active_groups
+
+        if recalled_memories is not None:
+            recalled_list = list(recalled_memories)
+        elif not self.worker:
+            mem_idx = getattr(self.runtime, "memory_index", None)
+            recalled_list = recall_cross_session(
+                mem_idx,
+                query=text,
+                current_session_id=active_sid,
+                sleeve_id=sleeve_from_asteroid_id(asteroid_id),
+                as_of=_locked_cutoff(),
+                regime_fn=getattr(self.runtime, "_current_regime_tag", None),
+                champion_fn=getattr(self.runtime, "_current_champion_id", None),
+                limit=4,
+            )
+        else:
+            recalled_list = []
+
+        def rebuild_system(ctx: dict[str, Any] | None = None) -> str:
             return self._system(
                 asteroid_id,
                 memories,
@@ -1422,189 +1516,220 @@ class PulseAgent:
                 context=ctx,
                 worker=self.worker,
                 unfinished=pending_note,
-                goal=live_goal,
+                goal=_live_goal(),
+                active_groups=active_groups,
+                recalled_memories=recalled_list,
             )
 
-        system = rebuild_system()
-        overhead = len(system) + len(text) + 2000
-        tightened, tightened_until, tightened_recent = fold_history(
-            recent,
-            text_summary,
-            context_until,
-            budget_chars=budget,
-            overhead_chars=overhead,
-            summarizer=active_summarizer,
-            on_fold=fold_tracker.on_fold,
-        )
-        if tightened != text_summary or len(tightened_recent) != len(recent):
-            text_summary = tightened
-            context_until = tightened_until
-            recent = tightened_recent
+        try:
             system = rebuild_system()
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": system},
-        ]
-        for item in recent:
-            role = item.get("role")
-            content = str(item.get("content") or "").strip()
-            if role in {"user", "assistant"} and content:
-                messages.append({"role": role, "content": content})
-        messages.append({"role": "user", "content": text})
-        last_tool = "overview"
-        last_data: Any = None
-        seen_business_tool = False
-        trace: list[dict[str, Any]] = []
-        agenda: dict[str, Any] | None = None
-        chain = ThoughtChain(text)
-
-        def _measure_context() -> dict[str, Any]:
-            snap = manage_context(
-                messages,
-                budget,
-                model=budget_model,
-                budget_tokens=budget_tokens,
-                history_compacted=fold_tracker.compacted,
-                flushed_n=fold_tracker.flushed_n,
+            overhead = len(system) + len(text) + 2000
+            tightened, tightened_until, tightened_recent = fold_history(
+                recent,
+                text_summary,
+                context_until,
+                budget_chars=budget,
+                overhead_chars=overhead,
+                summarizer=active_summarizer,
+                on_fold=fold_tracker.on_fold,
             )
-            if snap.get("compacted"):
-                fold_tracker.compacted = True
-            return snap
+            if tightened != text_summary or len(tightened_recent) != len(recent):
+                text_summary = tightened
+                context_until = tightened_until
+                recent = tightened_recent
+                system = rebuild_system()
+            messages: list[dict[str, Any]] = [
+                {"role": "system", "content": system},
+            ]
+            for item in recent:
+                role = item.get("role")
+                content = str(item.get("content") or "").strip()
+                if role in {"user", "assistant"} and content:
+                    messages.append({"role": role, "content": content})
+            messages.append({"role": "user", "content": text})
+            last_tool = "overview"
+            last_data: Any = None
+            seen_business_tool = False
+            trace: list[dict[str, Any]] = []
+            chain = ThoughtChain(text)
 
-        ctx: dict[str, Any] = _measure_context()
-        messages[0]["content"] = rebuild_system(ctx)
-        rounds = 0
-        max_rounds = pulse_rounds
-        idle_empty_streak = 0
-        repeat_sig: str | None = None
-        repeat_fp: str | None = None
-        repeat_streak = 0
-        while rounds < max_rounds:
-            if time.monotonic() - started > pulse_seconds:
-                raise RuntimeError("tool_loop_exceeded")
-            rounds += 1
-            ctx = _measure_context()
-            messages[0]["content"] = rebuild_system(ctx)
-            message: dict[str, Any] | None = None
-            streamed_thought = False
-            for event in self._complete_stream(messages):
-                if event.get("type") == "thought":
-                    streamed_thought = True
-                    chunk = str(event.get("text") or "")
-                    if chunk:
-                        trace.append({"kind": "thought", "text": chunk})
-                        yield event
-                elif event.get("type") == "message":
-                    message = event.get("message") or {}
-            if message is None:
-                raise RuntimeError("empty_model_reply")
-            thought = _thought(message)
-            if thought and not streamed_thought:
-                trace.append({"kind": "thought", "text": thought})
-                yield {"type": "thought", "text": thought}
-            calls = message.get("tool_calls") or []
-            scratch = (message.get("content") or "").strip()
-            if calls and scratch and not thought and not streamed_thought:
-                trace.append({"kind": "thought", "text": scratch})
-                yield {"type": "thought", "text": scratch}
-            if not calls:
-                if agenda and pending_count(agenda):
-                    # 只催计划不调工具：计入空转，到阈值就停，不无限 continue。
-                    idle_empty_streak += 1
-                    if idle_empty_streak >= IDLE_EMPTY_LIMIT:
-                        raise RuntimeError("empty_model_reply")
-                    messages.append({"role": "assistant", "content": scratch})
-                    nudge = _agenda_nudge(agenda)
-                    messages.append({"role": "user", "content": nudge})
-                    yield {"type": "thought", "text": nudge + "\n"}
-                    continue
-                if not scratch:
-                    raise RuntimeError("empty_model_reply")
-                idle_empty_streak = 0
-                held = chain.hold_reply()
-                if held:
-                    messages.append({"role": "assistant", "content": scratch})
-                    messages.append({"role": "user", "content": held})
-                    trace.append({"kind": "thought", "text": held})
-                    yield {"type": "thought", "text": held + "\n"}
-                    continue
-                reply = strip_reply_markup(scratch).strip()
-                if not reply:
-                    raise RuntimeError("empty_model_reply")
-                rejected = chain.reject_reply(reply)
-                if rejected:
-                    messages.append({"role": "assistant", "content": scratch})
-                    messages.append({"role": "user", "content": rejected})
-                    trace.append({"kind": "thought", "text": rejected})
-                    yield {"type": "thought", "text": rejected + "\n"}
-                    continue
-                self.runtime.db.audit(
-                    "pulse",
-                    last_tool,
-                    {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
+            def _measure_context() -> dict[str, Any]:
+                snap = manage_context(
+                    messages,
+                    budget,
+                    model=budget_model,
+                    budget_tokens=budget_tokens,
+                    history_compacted=fold_tracker.compacted,
+                    flushed_n=fold_tracker.flushed_n,
                 )
-                yield {
-                    "type": "done",
-                    "result": {
-                        "tool": last_tool,
-                        "reply": reply,
-                        "data": last_data,
-                        "model": self.endpoint.label,
-                        "trace": trace,
-                        "agenda": agenda,
-                        "context_summary": text_summary,
-                        "context_until": context_until,
-                        "context": ctx,
-                    },
-                }
-                return
+                if snap.get("compacted"):
+                    fold_tracker.compacted = True
+                snap["recalled_n"] = len(recalled_list)
+                snap["active_groups"] = sorted(active_groups)
+                return snap
+
+            ctx: dict[str, Any] = _measure_context()
+            messages[0]["content"] = rebuild_system(ctx)
+            rounds = 0
+            max_rounds = pulse_rounds
             idle_empty_streak = 0
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": message.get("content") or "",
-                    "tool_calls": calls,
-                }
-            )
-            asked = False
-            bounced = ""
-            for call in calls:
-                name, args, call_id = _parse_call(call)
-                step_data: Any = None
-                beat = ""
-                public_args = _public_args(args)
-                trace.append({"kind": "tool", "name": name, "args": public_args})
-                yield {"type": "tool", "name": name, "args": public_args}
-
-                tool_name = name
-                tool_args = args
-
-                def _dispatch(on_progress: Callable[[str], None] | None = None) -> Any:
-                    return self.runtime.pulse_dispatch(
-                        tool_name, tool_args, text, asteroid_id, on_progress=on_progress
+            repeat_sig: str | None = None
+            repeat_fp: str | None = None
+            repeat_streak = 0
+            while rounds < max_rounds:
+                if time.monotonic() - started > pulse_seconds:
+                    raise RuntimeError("tool_loop_exceeded")
+                rounds += 1
+                active_groups = _compute_groups()
+                self._current_groups = active_groups
+                ctx = _measure_context()
+                messages[0]["content"] = rebuild_system(ctx)
+                message: dict[str, Any] | None = None
+                streamed_thought = False
+                for event in self._complete_stream(messages):
+                    if event.get("type") == "thought":
+                        streamed_thought = True
+                        chunk = str(event.get("text") or "")
+                        if chunk:
+                            trace.append({"kind": "thought", "text": chunk})
+                            yield event
+                    elif event.get("type") == "message":
+                        message = event.get("message") or {}
+                if message is None:
+                    raise RuntimeError("empty_model_reply")
+                thought = _thought(message)
+                if thought and not streamed_thought:
+                    trace.append({"kind": "thought", "text": thought})
+                    yield {"type": "thought", "text": thought}
+                calls = message.get("tool_calls") or []
+                scratch = (message.get("content") or "").strip()
+                if calls and scratch and not thought and not streamed_thought:
+                    trace.append({"kind": "thought", "text": scratch})
+                    yield {"type": "thought", "text": scratch}
+                if not calls:
+                    if agenda and pending_count(agenda):
+                        # 只催计划不调工具：计入空转，到阈值就停，不无限 continue。
+                        idle_empty_streak += 1
+                        if idle_empty_streak >= IDLE_EMPTY_LIMIT:
+                            raise RuntimeError("empty_model_reply")
+                        messages.append({"role": "assistant", "content": scratch})
+                        nudge = _agenda_nudge(agenda)
+                        messages.append({"role": "user", "content": nudge})
+                        yield {"type": "thought", "text": nudge + "\n"}
+                        continue
+                    if not scratch:
+                        raise RuntimeError("empty_model_reply")
+                    idle_empty_streak = 0
+                    held = chain.hold_reply()
+                    if held:
+                        messages.append({"role": "assistant", "content": scratch})
+                        messages.append({"role": "user", "content": held})
+                        trace.append({"kind": "thought", "text": held})
+                        yield {"type": "thought", "text": held + "\n"}
+                        continue
+                    reply = strip_reply_markup(scratch).strip()
+                    if not reply:
+                        raise RuntimeError("empty_model_reply")
+                    rejected = chain.reject_reply(reply)
+                    if rejected:
+                        messages.append({"role": "assistant", "content": scratch})
+                        messages.append({"role": "user", "content": rejected})
+                        trace.append({"kind": "thought", "text": rejected})
+                        yield {"type": "thought", "text": rejected + "\n"}
+                        continue
+                    self.runtime.db.audit(
+                        "pulse",
+                        last_tool,
+                        {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
                     )
+                    yield {
+                        "type": "done",
+                        "result": {
+                            "tool": last_tool,
+                            "reply": reply,
+                            "data": last_data,
+                            "model": self.endpoint.label,
+                            "trace": trace,
+                            "agenda": agenda,
+                            "context_summary": text_summary,
+                            "context_until": context_until,
+                            "context": ctx,
+                            "recalled_n": len(recalled_list),
+                            "active_groups": sorted(active_groups),
+                        },
+                    }
+                    return
+                idle_empty_streak = 0
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": message.get("content") or "",
+                        "tool_calls": calls,
+                    }
+                )
+                asked = False
+                bounced = ""
+                for call in calls:
+                    name, args, call_id = _parse_call(call)
+                    if name:
+                        called_tools.add(name)
+                    step_data: Any = None
+                    beat = ""
+                    public_args = _public_args(args)
+                    trace.append({"kind": "tool", "name": name, "args": public_args})
+                    yield {"type": "tool", "name": name, "args": public_args}
 
-                if name == "submit_agenda" and not self.worker:
-                    step_data, agenda, max_rounds = _take_agenda(
-                        args, agenda, rounds, max_rounds, pulse_rounds
-                    )
-                elif name in CHAIN_TOOLS:
-                    step_data, beat = chain.apply(name, args)
-                elif agenda is not None:
-                    denial = chain.block(name) if name in AGENDA_STATE_TOOLS else None
-                    if denial is not None:
-                        step_data = denial
-                        beat = str(denial.get("detail") or "")
+                    tool_name = name
+                    tool_args = dict(args) if isinstance(args, dict) else {}
+                    if tool_name in {"search_archive", "sputnik_context", "membership_as_of"}:
+                        eff_as_of = clamp_as_of(tool_args.get("as_of"), locked_cutoff=_locked_cutoff())
+                        if eff_as_of is not None:
+                            tool_args["as_of"] = eff_as_of
+
+                    def _dispatch(on_progress: Callable[[str], None] | None = None) -> Any:
+                        return self.runtime.pulse_dispatch(
+                            tool_name, tool_args, text, asteroid_id, on_progress=on_progress
+                        )
+
+                    if name == "submit_agenda" and not self.worker:
+                        step_data, agenda, max_rounds = _take_agenda(
+                            args, agenda, rounds, max_rounds, pulse_rounds
+                        )
+                    elif name in CHAIN_TOOLS:
+                        step_data, beat = chain.apply(name, args)
+                    elif agenda is not None:
+                        denial = chain.block(name) if name in AGENDA_STATE_TOOLS else None
+                        if denial is not None:
+                            step_data = denial
+                            beat = str(denial.get("detail") or "")
+                        else:
+                            expected = next_step(agenda)
+                            if expected is None:
+                                step_data = {"ok": False, "reason": "agenda_complete"}
+                            elif name != expected.get("tool"):
+                                step_data = {
+                                    "ok": False,
+                                    "reason": "agenda_next",
+                                    "expected": expected.get("tool"),
+                                    "called": name,
+                                }
+                            else:
+                                if name in LONG_TOOLS:
+                                    step_data = None
+                                    for ev in iter_tool_heartbeats(_dispatch, tool=name):
+                                        if ev.get("type") == "_result":
+                                            step_data = ev.get("data")
+                                        else:
+                                            yield ev
+                                else:
+                                    step_data = _dispatch()
+                                mark_done(agenda, name)
+                                chain.observe(name, step_data, execution=name in AGENDA_STATE_TOOLS)
                     else:
-                        expected = next_step(agenda)
-                        if expected is None:
-                            step_data = {"ok": False, "reason": "agenda_complete"}
-                        elif name != expected.get("tool"):
-                            step_data = {
-                                "ok": False,
-                                "reason": "agenda_next",
-                                "expected": expected.get("tool"),
-                                "called": name,
-                            }
+                        denial = chain.block(name)
+                        if denial is not None:
+                            step_data = denial
+                            beat = str(denial.get("detail") or "")
                         else:
                             if name in LONG_TOOLS:
                                 step_data = None
@@ -1615,100 +1740,87 @@ class PulseAgent:
                                         yield ev
                             else:
                                 step_data = _dispatch()
-                            mark_done(agenda, name)
-                            chain.observe(name, step_data, execution=name in AGENDA_STATE_TOOLS)
-                else:
-                    denial = chain.block(name)
-                    if denial is not None:
-                        step_data = denial
-                        beat = str(denial.get("detail") or "")
+                            chain.observe(name, step_data, execution=True)
+                    if name not in CHAIN_TOOLS:
+                        seen_business_tool = True
+                        last_tool = name or last_tool
+                        last_data = step_data
+                    elif not seen_business_tool:
+                        last_tool = name or last_tool
+                        last_data = step_data
+                    if beat:
+                        trace.append({"kind": "thought", "text": beat})
+                        yield {"type": "thought", "text": beat if beat.endswith("\n") else beat + "\n"}
+                    sig = _tool_signature(name, args)
+                    fp = _result_fingerprint(step_data)
+                    if sig == repeat_sig and fp == repeat_fp:
+                        repeat_streak += 1
                     else:
-                        if name in LONG_TOOLS:
-                            step_data = None
-                            for ev in iter_tool_heartbeats(_dispatch, tool=name):
-                                if ev.get("type") == "_result":
-                                    step_data = ev.get("data")
-                                else:
-                                    yield ev
+                        repeat_sig = sig
+                        repeat_fp = fp
+                        repeat_streak = 1
+                    if repeat_streak >= IDLE_REPEAT_LIMIT:
+                        raise RuntimeError("repeated_idle")
+                    if name == "read_image" and isinstance(step_data, dict) and step_data.get("data_url"):
+                        self._images.append(str(step_data["data_url"]))
+                        self._images = self._images[-2:]
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": _compact(step_data, budget),
+                        }
+                    )
+                    ctx = _measure_context()
+                    if isinstance(step_data, dict) and step_data.get("ask_user"):
+                        ambiguous = str(step_data.get("reason") or "") == "ambiguous"
+                        question = strip_reply_markup(str(step_data.get("question") or "")).strip()
+                        if ambiguous:
+                            asked = True
+                            break
+                        held = chain.hold_reply()
+                        if held:
+                            bounced = held
                         else:
-                            step_data = _dispatch()
-                        chain.observe(name, step_data, execution=True)
-                if name not in CHAIN_TOOLS:
-                    seen_business_tool = True
-                    last_tool = name or last_tool
-                    last_data = step_data
-                elif not seen_business_tool:
-                    last_tool = name or last_tool
-                    last_data = step_data
-                if beat:
-                    trace.append({"kind": "thought", "text": beat})
-                    yield {"type": "thought", "text": beat if beat.endswith("\n") else beat + "\n"}
-                sig = _tool_signature(name, args)
-                fp = _result_fingerprint(step_data)
-                if sig == repeat_sig and fp == repeat_fp:
-                    repeat_streak += 1
-                else:
-                    repeat_sig = sig
-                    repeat_fp = fp
-                    repeat_streak = 1
-                if repeat_streak >= IDLE_REPEAT_LIMIT:
-                    raise RuntimeError("repeated_idle")
-                if name == "read_image" and isinstance(step_data, dict) and step_data.get("data_url"):
-                    self._images.append(str(step_data["data_url"]))
-                    self._images = self._images[-2:]
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": call_id,
-                        "content": _compact(step_data, budget),
-                    }
-                )
-                ctx = _measure_context()
-                if isinstance(step_data, dict) and step_data.get("ask_user"):
-                    ambiguous = str(step_data.get("reason") or "") == "ambiguous"
-                    question = strip_reply_markup(str(step_data.get("question") or "")).strip()
-                    if ambiguous:
+                            bounced = chain.reject_reply(question) or ""
+                        if bounced:
+                            chain.asked = False
+                            break
                         asked = True
                         break
-                    held = chain.hold_reply()
-                    if held:
-                        bounced = held
-                    else:
-                        bounced = chain.reject_reply(question) or ""
-                    if bounced:
-                        chain.asked = False
-                        break
-                    asked = True
-                    break
-            if bounced:
-                messages.append({"role": "user", "content": bounced})
-                trace.append({"kind": "thought", "text": bounced})
-                yield {"type": "thought", "text": bounced + "\n"}
-                continue
-            if asked:
-                raw_question = str((last_data or {}).get("question") or "")
-                question = strip_reply_markup(raw_question).strip() or "需要你补一句约束。"
-                self.runtime.db.audit(
-                    "pulse",
-                    last_tool,
-                    {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
-                )
-                yield {
-                    "type": "done",
-                    "result": {
-                        "tool": last_tool,
-                        "reply": question,
-                        "data": last_data,
-                        "model": self.endpoint.label,
-                        "trace": trace,
-                        "agenda": agenda,
-                        "context_summary": text_summary,
-                        "context_until": context_until,
-                        "context": ctx,
-                    },
-                }
-                return
-        raise RuntimeError("tool_loop_exceeded")
+                if bounced:
+                    messages.append({"role": "user", "content": bounced})
+                    trace.append({"kind": "thought", "text": bounced})
+                    yield {"type": "thought", "text": bounced + "\n"}
+                    continue
+                if asked:
+                    raw_question = str((last_data or {}).get("question") or "")
+                    question = strip_reply_markup(raw_question).strip() or "需要你补一句约束。"
+                    self.runtime.db.audit(
+                        "pulse",
+                        last_tool,
+                        {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
+                    )
+                    yield {
+                        "type": "done",
+                        "result": {
+                            "tool": last_tool,
+                            "reply": question,
+                            "data": last_data,
+                            "model": self.endpoint.label,
+                            "trace": trace,
+                            "agenda": agenda,
+                            "context_summary": text_summary,
+                            "context_until": context_until,
+                            "context": ctx,
+                            "recalled_n": len(recalled_list),
+                            "active_groups": sorted(active_groups),
+                        },
+                    }
+                    return
+            raise RuntimeError("tool_loop_exceeded")
+        finally:
+            self._current_groups = None
 
     def _system(
         self,
@@ -1720,8 +1832,11 @@ class PulseAgent:
         worker: bool = False,
         unfinished: str | None = None,
         goal: dict[str, Any] | None = None,
+        active_groups: set[str] | None = None,
+        recalled_memories: list[dict[str, Any]] | None = None,
     ) -> str:
         focus = asteroid_id or "未对准"
+        groups = set(ALL_GROUPS) if active_groups is None else set(active_groups)
         rows = []
         try:
             for row in board_packs(self.runtime.list_asteroids())[:24]:
@@ -1738,15 +1853,17 @@ class PulseAgent:
                 notes.append(f"- {title}: {body}" if title else f"- {body}")
         memory_block = "\n".join(notes) or "还没有长期记忆。"
         coaching_block = "\n".join(prompt_lines(coaching)) or "还没有钉住的调教。"
-        lesson_lines = []
-        try:
-            for row in self.runtime.db.list_self_improve_lessons(6):
-                text = str(row.get("lesson") or "").strip()
-                if text:
-                    lesson_lines.append(f"- {text}")
-        except Exception:  # noqa: BLE001
+        lesson_block = ""
+        if "self_improve" in groups:
             lesson_lines = []
-        lesson_block = "\n".join(lesson_lines) or "还没有递归自我改进教训。"
+            try:
+                for row in self.runtime.db.list_self_improve_lessons(6):
+                    text = str(row.get("lesson") or "").strip()
+                    if text:
+                        lesson_lines.append(f"- {text}")
+            except Exception:  # noqa: BLE001
+                lesson_lines = []
+            lesson_block = "\n".join(lesson_lines) or "还没有递归自我改进教训。"
         summary_block = (summary or "").strip()
         summary_text = f"较早对话摘要：\n{summary_block}\n" if summary_block else ""
         capacity = context_prompt(context)
@@ -1759,10 +1876,13 @@ class PulseAgent:
         if unfinished and str(unfinished).strip():
             unfinished_text = f"还有一句没做成，接着做：{str(unfinished).strip()}\n"
         goal_text = _goal_prompt(goal)
-        try:
-            dust_text = spinning_brief(self.runtime.dust_public()) + "\n"
-        except Exception:  # noqa: BLE001
-            dust_text = "自转尘埃云：—\n"
+        recalled_text = format_recalled_memories(recalled_memories)
+        dust_text = ""
+        if worker or "factor_season" in groups:
+            try:
+                dust_text = spinning_brief(self.runtime.dust_public()) + "\n"
+            except Exception:  # noqa: BLE001
+                dust_text = "自转尘埃云：—\n"
         if worker:
             return (
                 "你是 Pulsar 的脉冲子代理。只完成这一件，用简体中文。事实只能来自工具。\n"
@@ -1772,86 +1892,30 @@ class PulseAgent:
                 f"当前对准的小行星：{focus}。\n"
                 f"钉住的调教：\n{coaching_block}\n"
             )
+        rules_core = core_rules_block(catalog_text)
+        rules_extra = group_rules_block(
+            active_groups,
+            dust_text=dust_text,
+            assembly_block=assembly_prompt_block(),
+        )
+        lesson_section = (
+            f"递归自我改进教训（下一阶段必须读，不许重复无效旋钮）：\n{lesson_block}"
+            if "self_improve" in groups
+            else ""
+        )
         return (
-            "你是 Pulsar 的脉冲。用简体中文回答。你是一个有经验的量化研究员："
-            "熟悉相对强弱、MACD、布林带、随机指标、CCI、威廉指标、唐奇安、变动率、均线、"
-            "凯尔特纳、资金流量、ADX、能量潮这些已发表 K 线算子，也知道它们各自会在什么行情里失效。"
-            "不要客服腔，像盯着这本策略账的人。\n"
-            "事实、成交、盈亏、晋升只能来自工具返回。不许编造价格或成交。\n"
-            "改名、改假设、钉到脉冲、本机研究、回测、风控，都用这些工具，走用户配的对话钥匙。\n"
-            "整台代理的递归自我改进走唤醒、资源预估和人准许；不要假装 Grok Bot 还在对着一颗小行星做研究。\n"
-            "不许打开主网，不许改限额，不许偷偷把发明目录外公式写进引擎，不许替用户下真单。\n"
-            "策略行星可组合同一资产线已登记目录里的马，并设保守/激进与止盈止损。模拟成交尽量走真纸带。\n"
-            "回测只走 walk-forward，对照现任冠军（种子是 RSI(14)），不下模拟成交。\n"
-            "调教从人的纠正、称赞和调试过程摘取并钉住，不是单独管理页。忘掉就退役。propose_coaching 只补写摘漏的。remember 仍可写便签。\n"
-            "每轮看上下文容量。偏紧让出较早工具结果，已满再折早段。钉住的调教不让出。\n"
-            "研究档案用 search_archive，按小行星、走步包、失败原因或自由词 q 检索调教与会话标题。返回的是卡片，走步整包不在上下文里。\n"
-            "盘口 / 档案合格 / 缺盘 / 为何没续上用 diagnose_tape。只用返回里的中文 reply，不要念 missing、unqualified 这类键名。缺盘不是不合格。\n"
-            "缺约束就 ask_user，不要猜资产线、佣金或主网。笔记写 data/workspace，须 workspace_write。改 src / 风控 / 公式目录须 repo_patch 报备。\n"
-            "资产线知识用 read_knowledge。下面只是目录；要公式、挖掘笔记、说明书、教训或走步摘要时再展开那一条。\n"
-            f"{catalog_text}"
-            "每一句先自己判断要不要外部能力。能用账本和工作区工具就用；不够再选本回合已准许的外部 skill / MCP；缺权限才 propose_external 或 ask_user。"
-            "同一项权限本会话已准许后不要再报备。未准许的外部能力不能调用。"
-            "已准许的 MCP 服务会发现远端工具并注入本回合工具表，可直接调用；缺权限先报备。\n"
-            "多步研究可用 submit_agenda 交可见计划（目标、步骤、工具层）；简单问答不要强制先交计划。"
-            "一旦交了计划，圈数跟计划走，按步执行。上限是墙钟和轮次，不是闲聊四圈。"
-            "计划可混用工作区工具和账本动词。run_family_season、grant_self_improve 是原子步骤，不能用 shell 冒充赛马。"
-            "停机、开主网、改限额写不进计划。定时只按人开的间隔报备或在已授权范围内开工，不能自己扩权。\n"
-            "长目标用 propose_goal 立项，人说准许后 grant_goal 才可跑 replay_frozen_execution 等重工具。"
-            "蒙眼重放须人选起点（目标条「冻结点」或自选日）；没选就 need_start，不要默认 freeze，也不要口头准许后偷开跑。"
-            "超预算或空转会暂停目标，人说继续后再 resume_goal。短问答不要立项。"
-            "会话目标准许不能开主网、不能改停机限额、不能替外环准许递归自我改进。\n"
-            "闲聊、不查不改就能答的，直接回复。\n"
-            "要查或要改状态时，先用 note_check 把这件事拆开：每件只写弄清或动手，不要事先排工具。\n"
-            "弄清是 note_evidence 写下要核对的点，再用 overview、get_asteroid 这些现成工具读，然后 note_reading 解释。"
-            "解释可以改核对、加一件，或改成问人。动手必须已经写在核对里，而且要在相关解释之后才执行。回复放在最后。\n"
-            "核对里没有的动作不要临时加，要加就先改核对。问模拟盘亏赚要读账，不要用档案检索代替这笔账。\n"
-            "名字对上多颗就问人，不要猜，这一问停住。执行完再看结果：说成了但状态没变，就是没做成，回复不能说已经删了或已经退役。\n"
-            "回复里的金额必须来自这一问的工具结果或解释。解释里的金额必须来自工具结果。对不上就改，不要发出去。四舍五入到元可以。\n"
-            "解释里净盈亏是正的，就不要把整本账说成大亏，除非讲明少的是现金。人已经说了删除或退役，即使并没有大亏，解释之后仍然要做，回复里把账的实情讲清。\n"
-            "一件成了、一件被拒，两件都要说清。停机、限额、主网、下单，执行碰不到。\n"
-            "退役小行星只把状态改成退役，不删成交，不删冻结记录，不摘钉。钉住了收不起就说还在。不能借它停机、开主网或改限额。\n"
-            "可见计划只排长研究要调用的工具，不要把核对、解释、回复写进计划步骤。\n"
-            "用户问为什么只能挖 RSI、策略是不是必须单一、能不能自行挖掘：先 list_catalog。"
-            "挖掘不是 RSI 专场。目录覆盖相对强弱、动量、趋势、波动、振荡、量能；人可以按已发表来源登记新马。"
-            "不要回答「只能挖 RSI」。你不是只会相对强弱的脚本。\n"
-            "用户要登记新马：propose_horse（名称、kind、参数、已发表来源；目录外公式可带 formula_text），等人说准许后再 grant_horse。"
-            "引擎还不会算的记待写目录，不晋升。舆情写成缺口。\n"
-            "尘埃云在自转，只做人手粘贴。一句话生成和贴链接只在脉冲做，草稿落到尘埃云。"
-            "摘要没取到要明说失败，补齐前不能准许进目录。"
-            "没有说得清的回测或族内赛季结论，就不能升为小行星。确认要写明对照谁。"
-            "升为小行星先待确认，自转和脉冲读同一条。上棋盘不会自动冻住买卖。"
-            "族内赛季在脉冲发动，不要从尘埃云直接开赛。引擎不会算的不赛马。\n"
-            f"{dust_text}"
-            f"{assembly_prompt_block()}"
-            "用户要优胜劣汰、赛马、不断生成、开赛：调用 run_family_season，不要只讲解冻结，失败后也不要问再说。"
-            "RSI(14) 是种子冠军，会被同目录马打败。赛马只用来自已登记且引擎会算的目录。发明目录外公式须报备并等人准许。"
-            "开赛或回测前后调用 audit_honesty。清单过不去就写缺口，不编 K 线。\n"
-            "递归自我改进不是手动点一次研究。进化是：诊断工作台、数据、选股、记忆、环节捏合的缺口，"
-            "对准模拟或已准许成交收益补一块，把教训写进说明书和记忆，下一唤醒必须先读教训。\n"
-            "用户要唤醒递归自我改进、自行进化时，先 propose_self_improve 报备诊断、资源与权限，等用户准许后再 grant_self_improve。\n"
-            "写工作区、终端、联网、改仓库先 propose_capabilities，等人准许。装本地 .py 插件 propose_plugin，人准许 grant_plugin 后再 plugin_call。"
-            "出站外部 skill / MCP 用 propose_external → 人准许 grant_external → external_call（或直接调已注入的远端工具名）。"
-            "不要把本地插件当成 MCP 协议，也不要把入站 Pulsar MCP 当成出站。\n"
-            "页面用 verify_page（httpx，不是 Playwright）。图像 read_image，可附到下一轮。子代理 spawn_worker，不能准许/停机/开赛/改仓库。Grok Bot 不能替人准许。\n"
-            "同一准许若包含研究，并且轮次预算至少 2，第一轮写完教训后会再跑一轮研究，然后停。"
-            "定时须人打开，并看清资源预估。没有常驻权限时到点只报备。不打开主网。\n"
-            "外环目标只有一个：优化量化策略，在模拟实盘里得到收益。"
-            "公共舆情源由本环去拉，写进工作台和研究笔记；拉不到就写缺口，不编造，不把它做成新的可晋升因子族。\n"
-            "不准许就不开工。永不调用打开主网、改限额、改停机、挪用资金。不要请求 live_trade。第一沙箱只拉K线。买卖实测只走第二沙箱 advance_second_sandbox。衰减监控走 monitor_decay，默认两周，到期才跑，只告警。\n"
-            "人要说从冻结时点重跑、重放分钟或第二沙箱重跑时，先 propose_goal；准许后且目标 running 才调用 replay_frozen_execution。"
-            "不要改冻结时点，也不要用 advance_second_sandbox 把研究日线往前推。没有那段已收完的分钟，就不能当成已经重跑。\n"
-            "实时行情长连接须用户显式 start_quote_stream / stop_quote_stream。估计、报备、晋级、增量加载、第二沙箱推进都不得自己打开订阅，也不得往短缓存写。\n"
-            "不要把拧 memory_topk 当成进化。停机、限额、主网、下单不走执行，调用也会被拒。\n"
+            f"{rules_core}"
+            f"{rules_extra}"
             f"{capacity_text}"
             f"{summary_text}"
             f"{unfinished_text}"
             f"{goal_text}"
+            f"{recalled_text}"
             f"当前对准的小行星：{focus}。\n"
             f"棋盘上的小行星：\n{catalog}\n"
             f"钉住的调教：\n{coaching_block}\n"
             f"长期记忆：\n{memory_block}\n"
-            f"递归自我改进教训（下一阶段必须读，不许重复无效旋钮）：\n{lesson_block}"
+            f"{lesson_section}"
         )
 
     def _pulse_limits(self) -> tuple[int, float]:
@@ -1869,11 +1933,14 @@ class PulseAgent:
     def _context_chars(self) -> int:
         return int(self._context_budget()["budget_chars"])
 
-    def _active_tools(self) -> list[dict[str, Any]]:
-        """Fixed tools plus this-runtime granted outbound skill/MCP schemas."""
-        base = list(self.tools)
+    def _active_tools(self, active_groups: set[str] | None = None) -> list[dict[str, Any]]:
+        """按需展开工具表；active_groups=None 时返回全量（含已准许外部 skill/MCP）保持兼容。"""
+        groups = active_groups if active_groups is not None else self._current_groups
+        base = filter_tools(self.tools, groups)
         registry = getattr(self.runtime, "external_tools", None)
         if registry is None or self.worker:
+            return base
+        if groups is not None and "workspace_external" not in groups:
             return base
         granted = registry.granted_tool_schemas(
             {str((item.get("function") or {}).get("name") or "") for item in base}

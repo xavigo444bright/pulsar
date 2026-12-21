@@ -308,6 +308,42 @@ CREATE TABLE IF NOT EXISTS sputnik_intel (
 );
 """
 
+MEMORY_INDEX_SCHEMA = """
+CREATE TABLE IF NOT EXISTS memory_docs (
+  doc_id TEXT PRIMARY KEY,
+  source_table TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  sleeve_id TEXT,
+  symbol TEXT,
+  kind TEXT NOT NULL,
+  subkind TEXT,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  published_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  valid_until TEXT,
+  window_end TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  champion_id TEXT,
+  regime_tag TEXT,
+  content_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memory_docs_filter
+  ON memory_docs(sleeve_id, status, published_at);
+CREATE INDEX IF NOT EXISTS idx_memory_docs_source
+  ON memory_docs(source_table, source_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(doc_id UNINDEXED, tokens);
+CREATE TABLE IF NOT EXISTS memory_vectors (
+  doc_id TEXT PRIMARY KEY,
+  embed_model TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  vec_blob BLOB NOT NULL,
+  content_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+"""
+
 
 def _grant_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if row is None:
@@ -484,6 +520,7 @@ class Database:
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA)
+        self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._migrate()
         self._conn.commit()
 
@@ -919,6 +956,7 @@ class Database:
                   updated TEXT NOT NULL
                 )"""
             )
+        self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:

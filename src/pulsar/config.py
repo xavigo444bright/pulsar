@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     pulsar_deepseek_base_url: str = "https://api.deepseek.com/v1"
     pulsar_deepseek_model: str = "deepseek-chat"
 
+    pulsar_embed_model: str = ""
+    pulsar_embed_base_url: str = ""
+    pulsar_embed_api_key: str = ""
+
     pulsar_compute: str = "local"
     pulsar_mcp_token: str = ""
     pulsar_grokbot_scope: str = "paper"

@@ -71,8 +71,9 @@ from pulsar.agents.chat import (
     format_second_sandbox,
     format_tape_extend,
 )
-from pulsar.agents.compaction import FoldTracker, make_llm_summarizer
+from pulsar.agents.compaction import FoldTracker, make_llm_summarizer, sleeve_from_asteroid_id
 from pulsar.agents.compress import fold_history, model_context_budget
+from pulsar.agents.distill import distill_session as distill_chat_session, recall_cross_session
 from pulsar.agents.external_tools import ExternalRegistry, reserved_tool_names
 from pulsar.agents.plugins import public_plugin, run_plugin
 from pulsar.agents.workers import WORKER_DENY, run_worker
@@ -112,6 +113,7 @@ from pulsar.research.dust import (
     verdict_from_metrics,
 )
 from pulsar.research.gaps import data_gaps
+from pulsar.research.hybrid_memory import HybridMemoryIndex, clamp_as_of, extract_goal_cutoff
 from pulsar.research.knowledge import knowledge_catalog, render_sleeve_card, sleeve_card
 from pulsar.research.rsi.formula import factor_catalog, public_factor, spec_by_id
 from pulsar.research.user_horses import (
@@ -341,8 +343,10 @@ class Runtime:
     _assembly_backtests: int = field(default=0, init=False, repr=False)
     _last_sandbox_skipped: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False)
     _chart_cache: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict, init=False, repr=False)
+    memory_index: HybridMemoryIndex = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
+        self.memory_index = HybridMemoryIndex(self.db, settings=self.settings)
         self.bind_catalog()
         self.retire_kernel_coaching()
         self.restore_paper_books()
@@ -1006,6 +1010,30 @@ class Runtime:
         self.db.clear_chat_goal(sid)
         self.db.audit("pulse", "clear_goal", {"session_id": sid, "text": goal.get("text")})
         return {"ok": True, "goal": None, "cleared": goal, "reply": "已清除目标，回到普通单句。"}
+
+    def locked_as_of(
+        self,
+        session_id: str | None = None,
+        goal: dict[str, Any] | None = None,
+    ) -> str | None:
+        """解析当前会话目标锁定的研究截止时间（防前视硬锁）；无活跃锁定时返回 None。"""
+        row = goal if isinstance(goal, dict) else None
+        if row is None:
+            sid = self._chat_sid(session_id)
+            if sid:
+                row = self.db.get_chat_goal(sid)
+        if not isinstance(row, dict):
+            return None
+        cutoff = extract_goal_cutoff(row)
+        if cutoff is not None:
+            return cutoff
+        status = str(row.get("status") or "").strip().lower()
+        if status in {"done", "cleared"}:
+            return None
+        resources = row.get("resources") if isinstance(row.get("resources"), dict) else {}
+        if self._goal_work_tool(row) == "replay_frozen_execution" and resources.get("replay_from") == "freeze":
+            return clamp_as_of(self._earliest_freeze_cutoff())
+        return None
 
     def goal_status(self, session_id: str | None = None) -> dict[str, Any]:
         sid = self._chat_sid(session_id)
@@ -4585,6 +4613,17 @@ class Runtime:
         if (session.get("title") or "新对话") == "新对话":
             title = " ".join(text.strip().split())[:24] or "新对话"
             self.db.patch_chat_session(sid, title=title)
+        locked_cutoff = self.locked_as_of(session_id=sid, goal=session_goal)
+        recalled_memories = recall_cross_session(
+            self.memory_index,
+            query=text,
+            current_session_id=sid,
+            sleeve_id=sleeve_from_asteroid_id(asteroid_id),
+            as_of=locked_cutoff,
+            regime_fn=self._current_regime_tag,
+            champion_fn=self._current_champion_id,
+            limit=4,
+        )
         def _persist(event: dict[str, Any]) -> dict[str, Any]:
             if event.get("type") != "done":
                 return event
@@ -4604,6 +4643,7 @@ class Runtime:
             extra = dict(result.get("context")) if isinstance(result.get("context"), dict) else {}
             extra.setdefault("model", budget_model)
             extra.setdefault("budget_tokens", budget_tokens)
+            extra.setdefault("recalled_n", len(recalled_memories))
             merged_compacted = bool(extra.get("compacted") or fold_tracker.compacted)
             merged_flushed = max(int(extra.get("flushed_n") or 0), fold_tracker.flushed_n)
             extra["compacted"] = merged_compacted
@@ -4611,6 +4651,7 @@ class Runtime:
             if merged_compacted and not extra.get("notice_zh"):
                 extra["notice_zh"] = compaction_notice(True, merged_flushed)
             result["context"] = self._context_meter(sid, extra)
+            result.setdefault("recalled_n", int(extra.get("recalled_n") or 0))
             result["goal"] = self.goal_public(sid)
             result["session_goal"] = result["goal"]
             if str(result["context"].get("pressure") or "") in {"tight", "full"}:
@@ -4654,6 +4695,8 @@ class Runtime:
                     pre_compacted=fold_tracker.compacted,
                     pre_flushed_n=fold_tracker.flushed_n,
                     summarizer=summarizer,
+                    recalled_memories=recalled_memories,
+                    locked_as_of=locked_cutoff,
                 ):
                     persisted = _persist(event)
                     if persisted.get("type") == "done":
@@ -4869,9 +4912,13 @@ class Runtime:
 
                 return refuse_write()
             if name == "membership_as_of":
+                eff_as_of = clamp_as_of(
+                    str(args.get("as_of") or "") or None,
+                    locked_cutoff=self.locked_as_of(),
+                )
                 return self.membership_as_of(
                     str(args.get("sleeve_id") or "us_equity"),
-                    str(args.get("as_of") or "") or None,
+                    eff_as_of,
                 )
             if name == "tape_coverage":
                 return self.tape_coverage(str(args.get("sleeve_id") or "us_equity"))
@@ -4886,10 +4933,14 @@ class Runtime:
                     limit = int(args.get("limit") or 6)
                 except (TypeError, ValueError):
                     limit = 6
+                eff_as_of = clamp_as_of(
+                    str(args.get("as_of") or "") or None,
+                    locked_cutoff=self.locked_as_of(),
+                )
                 return self.sputnik_context(
                     str(args.get("sleeve_id") or "us_equity"),
                     str(args.get("symbol") or "") or None,
-                    str(args.get("as_of") or "") or None,
+                    eff_as_of,
                     limit=limit,
                 )
             return self.snapshot_get(str(args.get("snapshot_id") or ""))
@@ -4964,6 +5015,10 @@ class Runtime:
                 asteroid_id=str(args.get("asteroid_id") or "") or target,
             )
         if name == "search_archive":
+            eff_as_of = clamp_as_of(
+                str(args.get("as_of") or "") or None,
+                locked_cutoff=self.locked_as_of(),
+            )
             return self.search_archive(
                 asteroid_id=str(args.get("asteroid_id") or "") or None,
                 factor_id=str(args.get("factor_id") or "") or None,
@@ -4971,6 +5026,8 @@ class Runtime:
                 reason=str(args.get("reason") or "") or None,
                 backtest_id=str(args.get("backtest_id") or "") or None,
                 q=str(args.get("q") or args.get("query") or "") or None,
+                as_of=eff_as_of,
+                symbol=str(args.get("symbol") or "") or None,
             )
         if name == "forget":
             return self.forget(args.get("memory_id"))
@@ -5229,10 +5286,36 @@ class Runtime:
         created = self.create_session(model=model)
         return created["session"]
 
+    def distill_session(
+        self,
+        session_id: str,
+        *,
+        summarizer: Any = None,
+        min_messages: int = 4,
+    ) -> dict[str, Any]:
+        """将历史会话沉淀为一条结构化 session_note 写入 HybridMemoryIndex（不进晋升）。"""
+        return distill_chat_session(
+            self.db,
+            session_id,
+            memory_index=self.memory_index,
+            summarizer=summarizer,
+            regime_fn=lambda sid, sym=None: self._current_regime_tag(sid, symbol=sym),
+            champion_fn=self._current_champion_id,
+            min_messages=min_messages,
+        )
+
     def create_session(self, title: str | None = None, model: str | None = None) -> dict[str, Any]:
+        prev_rows = self.db.list_chat_sessions(limit=1)
         form = self._llm_public()
         chosen = (model or form.get("model") or "rules").strip() or "rules"
         row = self.db.create_chat_session("ses_" + uuid.uuid4().hex[:12], title or "新对话", chosen)
+        if prev_rows:
+            prev_id = str(prev_rows[0].get("id") or "")
+            if prev_id and prev_id != row["id"]:
+                try:
+                    self.distill_session(prev_id)
+                except Exception:  # noqa: BLE001
+                    pass
         return {"ok": True, "session": row, "messages": []}
 
     def list_sessions(self, q: str | None = None) -> dict[str, Any]:
@@ -5332,6 +5415,8 @@ class Runtime:
             status="pinned",
             source_session_id=self._chat_session_id,
         )
+        self.memory_index.index_pulse_memory(row)
+        self.memory_index.index_coaching(coached)
         return {"ok": True, "memory": row, "coaching": coaching_public(coached)}
 
     def recall(self) -> dict[str, Any]:
@@ -5351,6 +5436,7 @@ class Runtime:
             status="proposed",
             source_session_id=self._chat_session_id,
         )
+        self.memory_index.index_coaching(row)
         return {"ok": True, "coaching": coaching_public(row)}
 
     def pin_coaching(self, coaching_id: Any) -> dict[str, Any]:
@@ -5361,6 +5447,7 @@ class Runtime:
         row = self.db.set_coaching_status(mid, "pinned")
         if row is None:
             return {"ok": False, "reason": "unknown_coaching"}
+        self.memory_index.index_coaching(row)
         return {"ok": True, "coaching": coaching_public(row)}
 
     def retire_coaching(self, coaching_id: Any) -> dict[str, Any]:
@@ -5371,6 +5458,7 @@ class Runtime:
         row = self.db.set_coaching_status(mid, "retired")
         if row is None:
             return {"ok": False, "reason": "unknown_coaching"}
+        self.memory_index.index_coaching(row)
         return {"ok": True, "coaching": coaching_public(row)}
 
     def harvest_coaching(self, user_text: str, prior_assistant: str | None = None) -> dict[str, Any]:
@@ -5391,11 +5479,14 @@ class Runtime:
                 status="pinned",
                 source_session_id=self._chat_session_id,
             )
+            self.memory_index.index_coaching(row)
             pinned.append(coaching_public(row))
         for needle in extract_forgets(user_text):
             for row in self.db.list_coaching(status="pinned", limit=PINNED_CAP):
                 if same_lesson(needle, str(row.get("body") or "")) or needle in str(row.get("body") or ""):
-                    retired.append(coaching_public(self.db.set_coaching_status(int(row["id"]), "retired") or row))
+                    updated = self.db.set_coaching_status(int(row["id"]), "retired") or row
+                    self.memory_index.index_coaching(updated)
+                    retired.append(coaching_public(updated))
         return {"ok": True, "pinned": pinned, "retired": retired}
 
     def retire_kernel_coaching(self) -> dict[str, Any]:
@@ -5403,7 +5494,9 @@ class Runtime:
         for row in self.db.list_coaching(status="pinned", limit=PINNED_CAP):
             if is_kernel_slogan(str(row.get("body") or "")):
                 done = self.db.set_coaching_status(int(row["id"]), "retired")
-                retired.append(coaching_public(done or row))
+                updated = done or row
+                self.memory_index.index_coaching(updated)
+                retired.append(coaching_public(updated))
         return {"ok": True, "retired": retired}
 
     def bind_catalog(self) -> None:
@@ -5468,6 +5561,8 @@ class Runtime:
                 "compacted",
                 "flushed_n",
                 "notice_zh",
+                "recalled_n",
+                "active_groups",
             ):
                 if extra.get(key) is not None:
                     snap[key] = extra[key]
@@ -6296,6 +6391,47 @@ class Runtime:
             return {"ok": False, "reason": card.get("reason") or "unknown_sleeve", "catalog": catalog}
         return {"ok": True, "catalog": catalog, "card": card}
 
+    def _current_regime_tag(
+        self,
+        sleeve_id: str | None,
+        symbol: str | None = None,
+        *,
+        as_of: str | None = None,
+    ) -> str | None:
+        sid = str(sleeve_id or "").strip()
+        sleeve = SLEEVE_BY_ID.get(sid)
+        if sleeve is None:
+            return None
+        from pulsar.datawarehouse.sputnik import format_regime_tag, split_regime
+
+        sym = str(symbol or sleeve.symbol).strip().upper()
+        key = (sleeve.id, sym)
+        mem_bars = self._bars_by_key.get(key)
+        mem_tape = self._cached_watch_tapes().get(key)
+        use_mem = bool(mem_bars) and is_research_tape(mem_tape)
+        try:
+            regime = split_regime(
+                mem_bars if use_mem else None,
+                sleeve_id=sleeve.id,
+                symbol=sym,
+                timeframe=quote_timeframe(sleeve.id),
+                tape=mem_tape if use_mem else None,
+                data_dir=self.settings.pulsar_data_dir,
+                as_of=as_of,
+            )
+            return format_regime_tag(regime)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _current_champion_id(self, sleeve_id: str | None) -> str | None:
+        sid = str(sleeve_id or "").strip()
+        if sid not in SLEEVE_BY_ID:
+            return None
+        try:
+            return champion_id_or_seed(self.db.champion_factor(sid))
+        except Exception:  # noqa: BLE001
+            return None
+
     def search_archive(
         self,
         asteroid_id: str | None = None,
@@ -6304,9 +6440,18 @@ class Runtime:
         reason: str | None = None,
         backtest_id: str | None = None,
         q: str | None = None,
+        *,
+        as_of: str | None = None,
+        symbol: str | None = None,
+        include_expired: bool = False,
     ) -> dict[str, Any]:
         if asteroid_id:
             self.ensure_seed_asteroids()
+        eff_sleeve = sleeve_id
+        if not eff_sleeve and asteroid_id:
+            ast_row = self.db.get_asteroid(asteroid_id)
+            if isinstance(ast_row, dict):
+                eff_sleeve = str(ast_row.get("sleeve_id") or "") or None
         found = query_archive(
             self.db,
             asteroid_id=asteroid_id,
@@ -6315,6 +6460,12 @@ class Runtime:
             reason=reason,
             backtest_id=backtest_id,
             q=q,
+            as_of=as_of,
+            symbol=symbol,
+            current_regime=self._current_regime_tag(eff_sleeve, symbol=symbol, as_of=as_of),
+            current_champion_id=self._current_champion_id(eff_sleeve),
+            include_expired=include_expired,
+            memory_index=self.memory_index,
         )
         data_dir = self.settings.pulsar_data_dir
         if data_dir is None:
@@ -6365,6 +6516,7 @@ class Runtime:
             return {"ok": False, "reason": "unknown_memory"}
         if not self.db.delete_pulse_memory(mid):
             return {"ok": False, "reason": "unknown_memory"}
+        self.memory_index.delete_doc("pulse_memories", mid)
         return {"ok": True, "memory_id": mid}
 
     def add_watch(self, sleeve_id: str | None, symbol: str) -> dict[str, Any]:
@@ -7489,6 +7641,11 @@ class Runtime:
             body=clean_body,
             source=clean_source,
             published_at=pub_at,
+        )
+        self.memory_index.index_sputnik_intel(
+            item,
+            regime_tag=self._current_regime_tag(sid, symbol=sym),
+            champion_id=self._current_champion_id(sid),
         )
         self.db.audit(
             "user",

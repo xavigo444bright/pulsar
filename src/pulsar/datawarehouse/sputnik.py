@@ -21,6 +21,13 @@ from pulsar.markets.tapes import (
     is_stored_tape,
     tape_label_zh,
 )
+from pulsar.research.hybrid_memory import (
+    default_valid_until,
+    evaluate_card_warnings,
+    normalize_as_of_bound,
+    normalize_doc_ts,
+    utcnow_iso,
+)
 from pulsar.research.rsi.indicators import ema
 from pulsar.research.universe.store import parse_as_of, resolve_data_dir
 from pulsar.sleeves import SLEEVES, SLEEVE_BY_ID, quote_timeframe
@@ -306,6 +313,34 @@ def _sentiment_as_intel(
     return out
 
 
+def format_regime_tag(regime: dict[str, Any] | None) -> str | None:
+    """将斯普特尼克市场环境字典格式化为简短标签（如 偏多/低波）。"""
+    if not isinstance(regime, dict):
+        return None
+    trend = str(regime.get("trend_zh") or "").strip()
+    if not trend:
+        return None
+    vol = str(regime.get("vol_level_zh") or "").strip()
+    if vol:
+        return f"{trend}/{vol}波"
+    return trend
+
+
+def _memory_doc_meta(db: Any, doc_ids: list[str]) -> dict[str, dict[str, Any]]:
+    if db is None or not doc_ids:
+        return {}
+    placeholders = ",".join("?" for _ in doc_ids)
+    try:
+        rows = db.fetchall(
+            f"SELECT doc_id, subkind, status, valid_until, window_end, regime_tag, champion_id "
+            f"FROM memory_docs WHERE doc_id IN ({placeholders})",
+            tuple(doc_ids),
+        )
+    except Exception:  # noqa: BLE001
+        return {}
+    return {str(row["doc_id"]): row for row in rows}
+
+
 def sputnik_intel_list(
     db: Any,
     *,
@@ -313,21 +348,96 @@ def sputnik_intel_list(
     symbol: str | None = None,
     kind: str | None = None,
     limit: int = 40,
+    as_of: date | datetime | str | None = None,
+    include_expired: bool = False,
+    current_regime: str | None = None,
+    current_champion_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    """汇总 L4 投研情报与公共舆情快照；严禁进入晋升。"""
+    """汇总 L4 投研情报与公共舆情快照；支持 as_of 防前视、防过期与漂移告警，严禁进入晋升。"""
 
     cap = max(1, min(100, int(limit)))
     sid = str(sleeve_id or "").strip() or None
     sym = str(symbol or "").strip().upper() or None
     k = str(kind or "").strip() or None
+    cutoff = normalize_as_of_bound(as_of)
+    ref_iso = cutoff or utcnow_iso()
     items: list[dict[str, Any]] = []
     if db is not None:
-        for row in db.list_sputnik_intel(sleeve_id=sid, symbol=sym, kind=k, limit=cap):
+        raw_rows = db.list_sputnik_intel(sleeve_id=sid, symbol=sym, kind=k, limit=min(200, max(cap * 3, 60)))
+        meta_map = _memory_doc_meta(db, [f"sputnik_intel:{row['id']}" for row in raw_rows if row.get("id") is not None])
+        for row in raw_rows:
             item = dict(row)
+            meta = meta_map.get(f"sputnik_intel:{row.get('id')}") or {}
+            pub_iso = normalize_doc_ts(item.get("published_at"), fallback=str(item.get("created_at") or ""))
+            win_end = str(meta.get("window_end") or "").strip() or None
+            if cutoff and (pub_iso > cutoff or (win_end and win_end > cutoff)):
+                continue
+            status = str(meta.get("status") or "active").strip().lower()
+            if cutoff and status == "superseded":
+                newer = db.fetchone(
+                    """SELECT 1 AS hit FROM memory_docs
+                       WHERE source_table = 'sputnik_intel'
+                         AND sleeve_id IS ? AND symbol IS ? AND subkind IS ?
+                         AND doc_id != ? AND published_at > ? AND published_at <= ?
+                       LIMIT 1""",
+                    (
+                        item.get("sleeve_id"),
+                        item.get("symbol"),
+                        meta.get("subkind"),
+                        f"sputnik_intel:{row.get('id')}",
+                        pub_iso,
+                        cutoff,
+                    ),
+                )
+                if newer is None:
+                    status = "active"
+            valid_until = (
+                str(meta.get("valid_until") or "").strip()
+                or default_valid_until(pub_iso, "sputnik_intel", item.get("kind"))
+            )
+            expired = status == "expired" or (valid_until is not None and valid_until < ref_iso)
+            if not include_expired and expired:
+                continue
+            doc_view = {
+                "status": status,
+                "valid_until": valid_until,
+                "regime_tag": meta.get("regime_tag"),
+                "champion_id": meta.get("champion_id"),
+            }
+            stale_tags, drift_warnings = evaluate_card_warnings(
+                doc_view,
+                ref_iso=ref_iso,
+                current_regime=current_regime,
+                current_champion_id=current_champion_id,
+            )
+            item["status"] = status
+            item["valid_until"] = valid_until
+            item["regime_tag"] = meta.get("regime_tag")
+            item["champion_id"] = meta.get("champion_id")
+            item["stale_tags"] = stale_tags
+            item["drift_warnings"] = drift_warnings
             item["promotion_eligible"] = False
             item["note"] = INTEL_NOTE
             items.append(item)
-        items.extend(_sentiment_as_intel(db, sleeve_id=sid, symbol=sym, kind=k, limit=min(5, cap)))
+
+        for sent in _sentiment_as_intel(db, sleeve_id=sid, symbol=sym, kind=k, limit=min(5, cap)):
+            pub_iso = normalize_doc_ts(sent.get("published_at"), fallback=str(sent.get("created_at") or ""))
+            if cutoff and pub_iso > cutoff:
+                continue
+            valid_until = default_valid_until(pub_iso, "sputnik_intel", "sentiment")
+            if not include_expired and valid_until is not None and valid_until < ref_iso:
+                continue
+            stale_tags, drift_warnings = evaluate_card_warnings(
+                {"status": "active", "valid_until": valid_until},
+                ref_iso=ref_iso,
+                current_regime=current_regime,
+                current_champion_id=current_champion_id,
+            )
+            sent["status"] = "active"
+            sent["valid_until"] = valid_until
+            sent["stale_tags"] = stale_tags
+            sent["drift_warnings"] = drift_warnings
+            items.append(sent)
     items.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
     return items[:cap]
 
@@ -384,7 +494,15 @@ def sputnik_context(
         as_of=as_of,
         covered_n=int(coverage.get("covered_n") or 0),
     )
-    intel = sputnik_intel_list(db, sleeve_id=sleeve.id, symbol=sym if symbol else None, limit=limit)
+    regime_tag = format_regime_tag(regime)
+    intel = sputnik_intel_list(
+        db,
+        sleeve_id=sleeve.id,
+        symbol=sym if symbol else None,
+        limit=limit,
+        as_of=as_of,
+        current_regime=regime_tag,
+    )
     trend_txt = regime.get("trend_zh") or "无真K线"
     vol_txt = (
         f"{regime['vol_level_zh']}({regime['vol_percentile']}%)"

@@ -9,7 +9,11 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from pulsar.agents.coaching import public_row as coaching_public
+from pulsar.research.hybrid_memory import (
+    HybridMemoryIndex,
+    normalize_as_of_bound,
+    normalize_doc_ts,
+)
 from pulsar.research.planet import parse_legs
 
 REASON_ZH = {
@@ -258,17 +262,25 @@ def query_archive(
     backtest_id: str | None = None,
     q: str | None = None,
     limit: int = 8,
+    as_of: str | None = None,
+    symbol: str | None = None,
+    current_regime: str | None = None,
+    current_champion_id: str | None = None,
+    include_expired: bool = False,
+    memory_index: Any = None,
 ) -> dict[str, Any]:
     cap = max(1, min(int(limit or 8), 20))
     asteroid_id = (asteroid_id or "").strip() or None
     factor_id = (factor_id or "").strip() or None
     sleeve_id = (sleeve_id or "").strip() or None
     backtest_id = (backtest_id or "").strip() or None
+    sym = str(symbol or "").strip().upper() or None
+    cutoff = normalize_as_of_bound(as_of)
     query = " ".join(str(q or "").split())
     needles = reason_needles(reason)
     if query:
         needles = list(dict.fromkeys([*needles, query]))
-    if not any((asteroid_id, factor_id, sleeve_id, needles, backtest_id, query)):
+    if not any((asteroid_id, factor_id, sleeve_id, needles, backtest_id, query, sym)):
         return _empty("empty_query")
 
     if backtest_id and db.get_asteroid_backtest(backtest_id) is None:
@@ -284,18 +296,48 @@ def query_archive(
         if not factor_ids:
             factor_ids = parse_legs(pinned)
 
-    failures = _failures(db, sleeve_id, factor_ids, needles, cap) if (asteroid_id or factor_id or sleeve_id or needles) else []
-    walks = _walks(db, asteroid_id, sleeve_id, backtest_id, needles, cap) if (asteroid_id or sleeve_id or backtest_id or needles) else []
-    runs = _runs(db, asteroid_id, factor_id, sleeve_id, needles, cap) if (asteroid_id or factor_id or sleeve_id or needles) else []
-    notes = _notes(db, pinned, asteroid_id, factor_id, sleeve_id, needles, cap) if (pinned or factor_id or sleeve_id or needles) else []
-    coaching = _coaching(db, query or (reason or ""), cap) if query or reason else []
-    sessions = _sessions(db, query, cap) if query else []
+    failures = (
+        _failures(db, sleeve_id, factor_ids, needles, cap, cutoff=cutoff)
+        if (asteroid_id or factor_id or sleeve_id or needles)
+        else []
+    )
+    walks = (
+        _walks(db, asteroid_id, sleeve_id, backtest_id, needles, cap, cutoff=cutoff)
+        if (asteroid_id or sleeve_id or backtest_id or needles)
+        else []
+    )
+    runs = (
+        _runs(db, asteroid_id, factor_id, sleeve_id, needles, cap, cutoff=cutoff)
+        if (asteroid_id or factor_id or sleeve_id or needles)
+        else []
+    )
+    notes = (
+        _notes(db, pinned, asteroid_id, factor_id, sleeve_id, needles, cap, cutoff=cutoff)
+        if (pinned or factor_id or sleeve_id or needles)
+        else []
+    )
+    coaching = _coaching(db, query or (reason or ""), cap, cutoff=cutoff) if query or reason else []
+    sessions = _sessions(db, query, cap, cutoff=cutoff) if query else []
+    hybrid = _hybrid_cards(
+        db,
+        memory_index=memory_index,
+        query=query or (reason or ""),
+        sleeve_id=sleeve_id,
+        symbol=sym,
+        as_of=as_of,
+        limit=cap,
+        include_expired=include_expired,
+        current_regime=current_regime,
+        current_champion_id=current_champion_id,
+    )
     return {
         "ok": True,
         "query": {
             "asteroid_id": asteroid_id,
             "factor_id": factor_id,
             "sleeve_id": sleeve_id,
+            "symbol": sym,
+            "as_of": str(as_of).strip() if as_of not in (None, "") else None,
             "reason": (reason or "").strip() or None,
             "backtest_id": backtest_id,
             "q": query or None,
@@ -306,9 +348,53 @@ def query_archive(
         "notes": notes,
         "coaching": coaching,
         "sessions": sessions,
+        "hybrid": hybrid,
         "experiments": [],
         "reports": [],
     }
+
+
+def _hybrid_cards(
+    db: Any,
+    *,
+    memory_index: Any,
+    query: str,
+    sleeve_id: str | None,
+    symbol: str | None,
+    as_of: str | None,
+    limit: int,
+    include_expired: bool,
+    current_regime: str | None,
+    current_champion_id: str | None,
+) -> list[dict[str, Any]]:
+    idx = memory_index
+    if idx is None and db is not None and hasattr(db, "fetchall"):
+        try:
+            idx = HybridMemoryIndex(db)
+        except Exception:  # noqa: BLE001
+            idx = None
+    if idx is None:
+        return []
+    try:
+        idx.sync_from_db()
+        return idx.search(
+            query=query,
+            sleeve_id=sleeve_id,
+            symbol=symbol,
+            as_of=as_of,
+            limit=limit,
+            include_expired=include_expired,
+            current_regime=current_regime,
+            current_champion_id=current_champion_id,
+        )
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _within_cutoff(ts_val: Any, cutoff: str | None) -> bool:
+    if not cutoff or ts_val in (None, ""):
+        return True
+    return normalize_doc_ts(ts_val) <= cutoff
 
 
 def _failures(
@@ -317,6 +403,8 @@ def _failures(
     factor_ids: list[str],
     needles: list[str],
     cap: int,
+    *,
+    cutoff: str | None = None,
 ) -> list[dict[str, Any]]:
     window = 400 if needles and not factor_ids else max(cap, 80)
     rows = db.search_failure_memories(
@@ -324,6 +412,18 @@ def _failures(
         factor_ids=factor_ids or None,
         limit=window,
     )
+    if cutoff:
+        kept_rows: list[dict[str, Any]] = []
+        for row in rows:
+            cond = _obj(row.get("conditions"))
+            pub_ts = cond.get("observed_at") or row.get("created")
+            win_end = cond.get("window_end")
+            if not _within_cutoff(pub_ts, cutoff):
+                continue
+            if win_end and not _within_cutoff(win_end, cutoff):
+                continue
+            kept_rows.append(row)
+        rows = kept_rows
     if needles:
         rows = [row for row in rows if _blob_hit(_failure_blob(row), needles)]
     return [failure_card(row) for row in rows[:cap]]
@@ -336,6 +436,8 @@ def _walks(
     backtest_id: str | None,
     needles: list[str],
     cap: int,
+    *,
+    cutoff: str | None = None,
 ) -> list[dict[str, Any]]:
     if backtest_id:
         row = db.get_asteroid_backtest(backtest_id)
@@ -343,6 +445,13 @@ def _walks(
     else:
         rows = db.list_asteroid_backtests(asteroid_id=asteroid_id, sleeve_id=sleeve_id, limit=80)
         cards = [walk_card(row) for row in rows]
+    if cutoff:
+        cards = [
+            card
+            for card in cards
+            if _within_cutoff(card.get("created"), cutoff)
+            and _within_cutoff(card.get("last_ts"), cutoff)
+        ]
     if needles:
         cards = [card for card in cards if _blob_hit(_walk_blob(card), needles)]
     if asteroid_id:
@@ -357,10 +466,14 @@ def _runs(
     sleeve_id: str | None,
     needles: list[str],
     cap: int,
+    *,
+    cutoff: str | None = None,
 ) -> list[dict[str, Any]]:
     cards = []
     for row in db.list_research_runs(40):
         card = run_card(row)
+        if cutoff and not _within_cutoff(card.get("created"), cutoff):
+            continue
         summary = _obj(row.get("summary"))
         blob = json.dumps(summary, ensure_ascii=False, default=str)
         if asteroid_id and asteroid_id not in blob and card.get("asteroid_id") != asteroid_id:
@@ -377,6 +490,33 @@ def _runs(
     return cards[:cap]
 
 
+def _row_within_cutoff(row: dict[str, Any], cutoff: str | None) -> bool:
+    """严格防前视：若存在 cutoff，要求 created 与 updated（或 mining 节点时间）均不晚于 cutoff。"""
+    if not cutoff:
+        return True
+    updated = row.get("updated")
+    created = row.get("created")
+    eff_ts = updated or created
+    if eff_ts and not _within_cutoff(eff_ts, cutoff):
+        return False
+    if created and not _within_cutoff(created, cutoff):
+        return False
+    return True
+
+
+def _note_within_cutoff(row: dict[str, Any], cutoff: str | None) -> bool:
+    if not cutoff:
+        return True
+    if not _row_within_cutoff(row, cutoff):
+        return False
+    evidence = _obj(row.get("evidence"))
+    mining = evidence.get("mining") if isinstance(evidence.get("mining"), dict) else {}
+    for key in ("updated", "created", "as_of", "last_ts"):
+        if mining.get(key) and not _within_cutoff(mining.get(key), cutoff):
+            return False
+    return True
+
+
 def _notes(
     db: Any,
     pinned: dict[str, Any] | None,
@@ -385,14 +525,20 @@ def _notes(
     sleeve_id: str | None,
     needles: list[str],
     cap: int,
+    *,
+    cutoff: str | None = None,
 ) -> list[dict[str, Any]]:
     if pinned is not None:
+        if not _note_within_cutoff(pinned, cutoff):
+            return []
         card = mining_card(pinned)
         return [card] if card else []
     found: list[dict[str, Any]] = []
     if not needles and not factor_id and not sleeve_id:
         return found
     for row in db.list_asteroids():
+        if not _note_within_cutoff(row, cutoff):
+            continue
         if factor_id and str(row.get("factor_id") or "") != factor_id:
             continue
         if sleeve_id and str(row.get("sleeve_id") or "") != sleeve_id:
@@ -446,24 +592,45 @@ def _empty(reason: str) -> dict[str, Any]:
         "notes": [],
         "coaching": [],
         "sessions": [],
+        "hybrid": [],
         "experiments": [],
         "reports": [],
     }
 
 
-def _coaching(db: Any, needle: str, cap: int) -> list[dict[str, Any]]:
+def _coaching(
+    db: Any,
+    needle: str,
+    cap: int,
+    *,
+    cutoff: str | None = None,
+) -> list[dict[str, Any]]:
     text = str(needle or "").strip()
     if not text or not hasattr(db, "search_coaching"):
         return []
-    rows = db.search_coaching(text, cap)
-    return [coaching_public(row) for row in rows]
+    from pulsar.agents.coaching import public_row as coaching_public
+
+    fetch_n = max(cap * 6, 80) if cutoff else cap
+    rows = db.search_coaching(text, fetch_n)
+    if cutoff:
+        rows = [row for row in rows if _row_within_cutoff(row, cutoff)]
+    return [coaching_public(row) for row in rows[:cap]]
 
 
-def _sessions(db: Any, needle: str, cap: int) -> list[dict[str, Any]]:
+def _sessions(
+    db: Any,
+    needle: str,
+    cap: int,
+    *,
+    cutoff: str | None = None,
+) -> list[dict[str, Any]]:
     text = str(needle or "").strip()
     if not text or not hasattr(db, "search_chat_sessions"):
         return []
-    rows = db.search_chat_sessions(text, cap)
+    fetch_n = max(cap * 6, 80) if cutoff else cap
+    rows = db.search_chat_sessions(text, fetch_n)
+    if cutoff:
+        rows = [row for row in rows if _row_within_cutoff(row, cutoff)]
     return [
         {
             "id": row.get("id"),
@@ -471,7 +638,7 @@ def _sessions(db: Any, needle: str, cap: int) -> list[dict[str, Any]]:
             "summary": str(row.get("summary") or "")[:240],
             "updated": row.get("updated"),
         }
-        for row in rows
+        for row in rows[:cap]
     ]
 
 
