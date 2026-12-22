@@ -33,6 +33,7 @@ from pulsar.agents.compress import dumps_for_prompt, fold_history, model_context
 from pulsar.agents.context_loop import manage as manage_context, prompt_line as context_prompt
 from pulsar.agents.distill import format_recalled_memories, recall_cross_session
 from pulsar.agents.external_tools import merge_tools
+from pulsar.runtime_runs import call_with_transient_retry, is_transient_error
 from pulsar.agents.progressive import (
     ALL_GROUPS,
     core_rules_block,
@@ -1338,10 +1339,51 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "explore_alpha_dsl",
+            "description": "Sandbox-test a safe causal Alpha DSL expression on one sleeve with strict DSR, OOS RankIC, 2x cost stress, and causal regime checks. Never places fills, never opens mainnet, never auto-promotes. Deduplicates via experiment_cache.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "expr": {"type": "string", "description": "Safe causal Alpha DSL expression, e.g. ts_zscore(ts_delta(close, 5) / (atr(14) + 1e-6), 20)."},
+                    "hypothesis": {"type": "string"},
+                    "symbol": {"type": "string"},
+                    "entry": {"type": "number"},
+                    "exit": {"type": "number"},
+                    "zscore_window": {"type": "integer"},
+                    "hold": {"type": "boolean"},
+                    "as_of": {"type": "string", "description": "Optional YYYY-MM-DD or ISO cutoff; clamped by any locked session cutoff."},
+                    "dsr_min": {"type": "number"},
+                },
+                "required": ["sleeve_id", "expr"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_dsl_freeze",
+            "description": "Propose a passed Alpha DSL sandbox experiment for human review into catalog_horses (status=proposed). Rejects any experiment that did not pass strict validation. Never auto-grants or places fills.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "experiment_id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "hypothesis": {"type": "string"},
+                },
+                "required": ["experiment_id"],
+            },
+        },
+    },
 ]
 
 
 class PulseAgent:
+    _retry_backoff_base: float = 0.8
+
     def __init__(
         self,
         runtime: Any,
@@ -1681,7 +1723,7 @@ class PulseAgent:
 
                     tool_name = name
                     tool_args = dict(args) if isinstance(args, dict) else {}
-                    if tool_name in {"search_archive", "sputnik_context", "membership_as_of"}:
+                    if tool_name in {"search_archive", "sputnik_context", "membership_as_of", "explore_alpha_dsl"}:
                         eff_as_of = clamp_as_of(tool_args.get("as_of"), locked_cutoff=_locked_cutoff())
                         if eff_as_of is not None:
                             tool_args["as_of"] = eff_as_of
@@ -1978,7 +2020,7 @@ class PulseAgent:
             break
         return out
 
-    def _complete(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+    def _complete_once(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         url = chat_completions_url(self.endpoint.base_url)
         with httpx.Client(timeout=45.0) as client:
             resp = client.post(
@@ -1988,6 +2030,13 @@ class PulseAgent:
             )
             resp.raise_for_status()
             return resp.json()["choices"][0]["message"]
+
+    def _complete(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+        return call_with_transient_retry(
+            lambda: self._complete_once(messages),
+            max_retries=2,
+            backoff_base=self._retry_backoff_base,
+        )
 
     def _complete_stream(self, messages: list[dict[str, Any]]):
         try:
@@ -2007,55 +2056,74 @@ class PulseAgent:
 
     def _iter_stream(self, messages: list[dict[str, Any]]):
         url = chat_completions_url(self.endpoint.base_url)
-        tool_calls: dict[int, dict[str, Any]] = {}
-        content: list[str] = []
-        reasoning: list[str] = []
         timeout = httpx.Timeout(120.0, connect=15.0)
-        with httpx.Client(timeout=timeout) as client:
-            with client.stream(
-                "POST",
-                url,
-                headers={
-                    "Authorization": f"Bearer {self.endpoint.api_key}",
-                    "Accept": "text/event-stream",
-                },
-                json=self._complete_body(messages, True),
-            ) as resp:
-                if resp.status_code >= 400:
-                    raise RuntimeError(f"stream_{resp.status_code}")
-                for raw in resp.iter_lines():
-                    line = raw.decode() if isinstance(raw, bytes) else str(raw)
-                    if not line.startswith("data:"):
-                        continue
-                    data = line[5:].strip()
-                    if not data or data == "[DONE]":
-                        continue
-                    try:
-                        chunk = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    choice = (chunk.get("choices") or [{}])[0]
-                    delta = choice.get("delta") or choice.get("message") or {}
-                    thought = _delta_thought(delta)
-                    if thought:
-                        reasoning.append(thought)
-                        yield {"type": "thought", "text": thought}
-                    piece = delta.get("content")
-                    if isinstance(piece, str) and piece:
-                        content.append(piece)
-                    for call in delta.get("tool_calls") or []:
-                        idx = int(call.get("index") or 0)
-                        slot = tool_calls.setdefault(
-                            idx,
-                            {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
-                        )
-                        if call.get("id"):
-                            slot["id"] = call["id"]
-                        fn = call.get("function") or {}
-                        if fn.get("name"):
-                            slot["function"]["name"] += str(fn["name"])
-                        if fn.get("arguments"):
-                            slot["function"]["arguments"] += str(fn["arguments"])
+        max_retries = 2
+        attempt = 0
+        while True:
+            tool_calls: dict[int, dict[str, Any]] = {}
+            content: list[str] = []
+            reasoning: list[str] = []
+            emitted_model_output = False
+            try:
+                with httpx.Client(timeout=timeout) as client:
+                    with client.stream(
+                        "POST",
+                        url,
+                        headers={
+                            "Authorization": f"Bearer {self.endpoint.api_key}",
+                            "Accept": "text/event-stream",
+                        },
+                        json=self._complete_body(messages, True),
+                    ) as resp:
+                        if resp.status_code >= 400:
+                            raise RuntimeError(f"stream_{resp.status_code}")
+                        for raw in resp.iter_lines():
+                            line = raw.decode() if isinstance(raw, bytes) else str(raw)
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if not data or data == "[DONE]":
+                                continue
+                            try:
+                                chunk = json.loads(data)
+                            except json.JSONDecodeError:
+                                continue
+                            choice = (chunk.get("choices") or [{}])[0]
+                            delta = choice.get("delta") or choice.get("message") or {}
+                            thought = _delta_thought(delta)
+                            if thought:
+                                emitted_model_output = True
+                                reasoning.append(thought)
+                                yield {"type": "thought", "text": thought}
+                            piece = delta.get("content")
+                            if isinstance(piece, str) and piece:
+                                emitted_model_output = True
+                                content.append(piece)
+                            for call in delta.get("tool_calls") or []:
+                                emitted_model_output = True
+                                idx = int(call.get("index") or 0)
+                                slot = tool_calls.setdefault(
+                                    idx,
+                                    {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                                )
+                                if call.get("id"):
+                                    slot["id"] = call["id"]
+                                fn = call.get("function") or {}
+                                if fn.get("name"):
+                                    slot["function"]["name"] += str(fn["name"])
+                                if fn.get("arguments"):
+                                    slot["function"]["arguments"] += str(fn["arguments"])
+                break
+            except Exception as exc:
+                transient, code = is_transient_error(exc)
+                if not emitted_model_output and transient and attempt < max_retries:
+                    attempt += 1
+                    yield {"type": "thought", "text": f"接口瞬时抖动（{code}），正在第 {attempt} 次重试…\n"}
+                    delay = self._retry_backoff_base * (2 ** (attempt - 1))
+                    if delay > 0:
+                        time.sleep(delay)
+                    continue
+                raise
         message: dict[str, Any] = {
             "role": "assistant",
             "content": "".join(content),

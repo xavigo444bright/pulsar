@@ -26,6 +26,27 @@ class BacktestResult:
     stop_reasons: tuple[str | None, ...] = ()
 
 
+def sleeve_allows_short(sleeve_id: str | None) -> bool:
+    """现货与美股禁止做空，与第二沙箱一致；期货或未指定资产线允许做空。"""
+    sid = str(sleeve_id or "").strip()
+    if sid in {"crypto_spot", "us_equity"}:
+        return False
+    return True
+
+
+def periods_for_sleeve(sleeve_id: str | None, timeframe: str | None = None) -> float:
+    """按时间周期与资产线返回年化夏普使用的每年度柱数。"""
+    tf = str(timeframe or "").strip().lower()
+    if tf.startswith("1d"):
+        return 252.0
+    if tf.startswith("1h"):
+        return 8760.0
+    sid = str(sleeve_id or "").strip()
+    if sid in {"us_equity", "us_future"}:
+        return 252.0
+    return 8760.0
+
+
 def run_signal(
     close: np.ndarray,
     signal: np.ndarray,
@@ -35,11 +56,15 @@ def run_signal(
     size: float = 1.0,
     stop_loss_pct: float = 0.0,
     take_profit_pct: float = 0.0,
+    allow_short: bool = True,
 ) -> BacktestResult:
     close = np.asarray(close, dtype=float)
     signal = np.asarray(signal, dtype=float)
     scale = abs(float(size)) if size else 1.0
-    sized = np.where(signal > 0, scale, np.where(signal < 0, -scale, 0.0))
+    if allow_short:
+        sized = np.where(signal > 0, scale, np.where(signal < 0, -scale, 0.0))
+    else:
+        sized = np.where(signal > 0, scale, 0.0)
     if next_bar:
         pos = np.roll(sized, 1)
         pos[0] = 0.0
@@ -152,6 +177,7 @@ def walk_forward(
     warmup_bars: int = 0,
     embargo_bars: int = 1,
     min_bars: int = 50,
+    allow_short: bool = True,
 ) -> list[tuple[BacktestResult, int, int]]:
     n = len(close)
     fold = n // folds
@@ -178,6 +204,7 @@ def walk_forward(
                     size=size,
                     stop_loss_pct=stop_loss_pct,
                     take_profit_pct=take_profit_pct,
+                    allow_short=allow_short,
                 ),
                 score_start,
                 score_end,

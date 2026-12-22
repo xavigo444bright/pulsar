@@ -1846,6 +1846,10 @@
     #self-improve-status[data-stage="paused"] {
       color: var(--creek-800);
     }
+    #self-improve-status[data-stage="interrupted"] {
+      color: var(--quote-partial-ink);
+      font-weight: 600;
+    }
     #self-improve-status[data-stage="failed"] {
       color: var(--color-destructive);
     }
@@ -2524,6 +2528,20 @@
       background: color-mix(in srgb, var(--white-100) 70%, transparent);
       color: var(--ink-2);
     }
+    .self-improve-card[data-state="interrupted"] {
+      border-color: var(--quote-partial-border);
+    }
+    .self-improve-card[data-state="interrupted"] .self-improve-state-pill,
+    .self-improve-card-state[data-state="interrupted"] {
+      background: var(--quote-partial-bg);
+      color: var(--quote-partial-ink);
+      border-color: var(--quote-partial-border);
+    }
+    .self-improve-card[data-state="interrupted"] .self-improve-card-progress {
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+      color: var(--quote-partial-ink);
+    }
     .self-improve-card[data-cancelling="true"] .self-improve-state-pill {
       background: var(--quote-partial-bg);
       color: var(--quote-partial-ink);
@@ -2595,6 +2613,7 @@
     }
     .self-improve-card-actions[hidden] { display: none !important; }
     .self-improve-card-grant,
+    .self-improve-card-resume,
     .self-improve-card-dismiss,
     .self-improve-card-stop {
       display: inline-flex;
@@ -2607,7 +2626,8 @@
       font: 600 13.5px/1 var(--font-sans);
       cursor: pointer;
     }
-    .self-improve-card-grant {
+    .self-improve-card-grant,
+    .self-improve-card-resume {
       border: 0;
       background: var(--creek-700);
       color: var(--caustic);
@@ -2616,7 +2636,9 @@
         0 6px 16px color-mix(in srgb, var(--creek-700) 22%, transparent);
     }
     .self-improve-card-grant:hover,
-    .self-improve-card-grant:focus-visible {
+    .self-improve-card-grant:focus-visible,
+    .self-improve-card-resume:hover,
+    .self-improve-card-resume:focus-visible {
       background: var(--creek-800);
     }
     .self-improve-card-dismiss,
@@ -5999,6 +6021,8 @@
       .self-improve-card-quote,
       .self-improve-card-gates,
       .self-improve-card-progress,
+      .self-improve-card[data-state="interrupted"],
+      .self-improve-card[data-state="interrupted"] .self-improve-card-progress,
       .self-improve-card .self-improve-briefing-card,
       #sputnik-quote-stream,
       #sputnik-quote-detail {
@@ -6006,6 +6030,11 @@
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
         box-shadow: none;
+      }
+      .self-improve-card[data-state="interrupted"],
+      .self-improve-card[data-state="interrupted"] .self-improve-card-progress,
+      .self-improve-card-state[data-state="interrupted"] {
+        border-color: var(--quote-partial-ink);
       }
       #pulse-sessions,
       html[data-mode="pulse"].is-empty #pulse-sessions.is-open,
@@ -10636,7 +10665,7 @@
       for (const card of cards) {
         const state = card.dataset.state || "";
         const stageId = card.dataset.proposalId || "";
-        if (!stageId || (state !== "proposed" && state !== "running")) continue;
+        if (!stageId || (state !== "proposed" && state !== "running" && state !== "interrupted")) continue;
         try {
           const got = await (await fetch(API + "/v1/self-improve/" + encodeURIComponent(stageId))).json();
           if (!got || !got.stage || !document.body.contains(card)) continue;
@@ -11044,6 +11073,7 @@
     function selfImproveCardState(rawStatus) {
       const s = String(rawStatus || "").toLowerCase();
       if (s === "running" || s === "granted") return "running";
+      if (s === "interrupted") return "interrupted";
       if (s === "done") return "done";
       if (s === "dismissed") return "dismissed";
       if (s === "cancelled") return "cancelled";
@@ -11065,6 +11095,7 @@
       return {
         proposed: "待准许",
         running: "运行中",
+        interrupted: "已中断",
         done: "本轮完成",
         dismissed: "已暂缓",
         cancelled: "已停止",
@@ -11127,22 +11158,59 @@
         ? scopeRows.map((row) => `<li>${esc(typeof row === "string" ? row : (row.label || row.id || ""))}</li>`).join("")
         : `<li>按本阶段最小权限执行（不含主网）</li>`;
       const cancelling = state === "running" && selfImproveCancelRequested(data);
-      const showActions = state === "proposed";
-      const showProgress = state === "running" || state === "dismissed" || state === "cancelled";
+      const showActions = state === "proposed" || state === "interrupted";
+      const showProgress = state === "running" || state === "interrupted" || state === "dismissed" || state === "cancelled";
       let progressText = "";
       if (state === "running") {
         progressText = cancelling
           ? "已发出停止请求，等待当前步骤收尾，不会打开主网…"
           : ((facts.stepLines && facts.stepLines.length) ? facts.stepLines[facts.stepLines.length - 1] : "本轮正在运行，不会打开主网…");
+      } else if (state === "interrupted") {
+        const reasonText = String(
+          (data && data.interrupted_reason)
+          || (stage && stage.interrupted_reason)
+          || (facts.briefing && facts.briefing.interrupted_reason)
+          || ""
+        ).trim();
+        const doneSteps = ((facts.briefing && facts.briefing.steps) || []).filter((row) => row && row.status === "done");
+        const rawCompleted = (data && data.completed_steps_n != null)
+          ? data.completed_steps_n
+          : ((data && data.completed_steps != null)
+            ? data.completed_steps
+            : ((stage && stage.completed_steps_n != null)
+              ? stage.completed_steps_n
+              : (stage && stage.completed_steps)));
+        const completedN = Array.isArray(rawCompleted)
+          ? rawCompleted.length
+          : (Number.isFinite(Number(rawCompleted)) && rawCompleted !== "" && rawCompleted != null ? Number(rawCompleted) : doneSteps.length);
+        const lastStep = String(
+          (data && data.last_completed_step)
+          || (stage && stage.last_completed_step)
+          || (doneSteps.length ? (doneSteps[doneSteps.length - 1].label || doneSteps[doneSteps.length - 1].id || "") : "")
+        ).trim();
+        if (reasonText) {
+          progressText = lastStep && !reasonText.includes(lastStep)
+            ? (reasonText + "（最后完成：" + lastStep + "）")
+            : reasonText;
+        } else {
+          progressText = "执行中途断网或服务重启，已完成前 " + completedN + " 步并保存断点"
+            + (lastStep ? "（最后完成：" + lastStep + "）" : "")
+            + "，不会打开主网。";
+        }
       } else if (state === "dismissed") {
         progressText = "本轮报备已暂缓，未执行，不会打开主网。";
       } else if (state === "cancelled") {
         progressText = "本轮已中途停下，未打开主网。";
       }
+      const actionsHtml = state === "interrupted"
+        ? `<button type="button" class="self-improve-card-dismiss" data-action="si-dismiss" data-proposal-id="${esc(proposalId)}">暂不继续</button>
+          <button type="button" class="self-improve-card-resume" data-action="si-resume" data-proposal-id="${esc(proposalId)}">从断点继续</button>`
+        : `<button type="button" class="self-improve-card-dismiss" data-action="si-dismiss" data-proposal-id="${esc(proposalId)}">暂不执行</button>
+          <button type="button" class="self-improve-card-grant" data-action="si-grant" data-proposal-id="${esc(proposalId)}">准许这一轮</button>`;
       const showBriefing = state === "done" || state === "failed" || state === "cancelled" || !!(facts.briefing && facts.briefing.steps && facts.briefing.steps.length);
       return `<div class="self-improve-card-head">
           <span class="self-improve-card-kicker">递归自我改进 · 报备审批</span>
-          <span class="self-improve-state-pill">${esc(selfImproveStateLabel(state, cancelling))}</span>
+          <span class="self-improve-state-pill self-improve-card-state" data-state="${esc(state)}">${esc(selfImproveStateLabel(state, cancelling))}</span>
         </div>
         <p class="self-improve-card-target">${esc(targetText)}</p>
         <dl class="self-improve-card-quote">
@@ -11155,8 +11223,7 @@
         <ul class="self-improve-card-scopes">${scopesHtml}</ul>
         <p class="self-improve-card-gates">永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。</p>
         <div class="self-improve-card-actions"${showActions ? "" : " hidden"}>
-          <button type="button" class="self-improve-card-dismiss" data-action="si-dismiss" data-proposal-id="${esc(proposalId)}">暂不执行</button>
-          <button type="button" class="self-improve-card-grant" data-action="si-grant" data-proposal-id="${esc(proposalId)}">准许这一轮</button>
+          ${actionsHtml}
         </div>
         <div class="self-improve-card-progress"${showProgress ? "" : " hidden"}>
           <span class="self-improve-card-progress-text">${esc(progressText)}</span>
@@ -11210,7 +11277,7 @@
           updateSelfImproveCardDom(card, got);
           paintSelfImproveStatus({ self_improve: got });
           const st = selfImproveCardState(got.status || got.stage.status);
-          if (selfImproveIsTerminal(st)) {
+          if (selfImproveIsTerminal(st) || st === "interrupted") {
             stopSelfImproveCardPoll(stageId);
             refresh();
           }
@@ -11247,12 +11314,21 @@
             body: JSON.stringify({ live: false }),
           });
           const data = await res.json().catch(() => ({}));
-          if (data && data.stage) {
-            selfImproveStage = data.stage;
-            updateSelfImproveCardDom(card, data);
-            paintSelfImproveStatus({ self_improve: { stage: data.stage, schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {} } });
-            const st = selfImproveCardState(data.status || data.stage.status);
-            if (selfImproveIsTerminal(st)) {
+          if (data && (data.stage || data.interrupted || data.status === "interrupted")) {
+            const fallbackStatus = data.interrupted ? "interrupted" : (data.status || (data.stage && data.stage.status) || "running");
+            const nextPayload = data.stage
+              ? (data.interrupted && !data.status ? Object.assign({}, data, { status: "interrupted" }) : data)
+              : Object.assign({ stage_id: proposalId, status: fallbackStatus, stage: { id: proposalId, status: fallbackStatus } }, data);
+            if (nextPayload.stage) selfImproveStage = nextPayload.stage;
+            updateSelfImproveCardDom(card, nextPayload);
+            paintSelfImproveStatus({
+              self_improve: {
+                stage: nextPayload.stage || { id: proposalId, status: fallbackStatus },
+                schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {},
+              },
+            });
+            const st = selfImproveCardState((nextPayload.interrupted ? "interrupted" : "") || nextPayload.status || (nextPayload.stage && nextPayload.stage.status));
+            if (selfImproveIsTerminal(st) || st === "interrupted") {
               stopSelfImproveCardPoll(proposalId);
               refresh();
             }
@@ -11266,6 +11342,47 @@
           stopSelfImproveCardPoll(proposalId);
           card.dataset.state = "failed";
           if (prog) prog.innerHTML = `<span class="self-improve-card-progress-text">请求失败：${esc(err)}</span>`;
+        }
+        return;
+      }
+      if (action === "si-resume") {
+        card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+        const progText = card.querySelector(".self-improve-card-progress-text");
+        if (progText) progText.textContent = "正在从断点续跑，不会打开主网…";
+        try {
+          const res = await fetch(API + "/v1/self-improve/" + encodeURIComponent(proposalId) + "/resume", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ live: false }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && (data.ok || data.stage || data.interrupted || data.status === "interrupted")) {
+            const fallbackStatus = data.interrupted ? "interrupted" : (data.status || (data.stage && data.stage.status) || "running");
+            const nextPayload = data.stage
+              ? (data.interrupted && !data.status ? Object.assign({}, data, { status: "interrupted" }) : data)
+              : Object.assign({ stage_id: proposalId, status: fallbackStatus, stage: { id: proposalId, status: fallbackStatus } }, data);
+            if (nextPayload.stage) selfImproveStage = nextPayload.stage;
+            updateSelfImproveCardDom(card, nextPayload);
+            paintSelfImproveStatus({
+              self_improve: {
+                stage: nextPayload.stage || { id: proposalId, status: fallbackStatus },
+                schedule: (lastOverview && lastOverview.self_improve && lastOverview.self_improve.schedule) || {},
+              },
+            });
+            const st = selfImproveCardState((nextPayload.interrupted ? "interrupted" : "") || nextPayload.status || (nextPayload.stage && nextPayload.stage.status));
+            if (selfImproveIsTerminal(st) || st === "interrupted") {
+              stopSelfImproveCardPoll(proposalId);
+              refresh();
+            } else {
+              watchSelfImproveCard(card, proposalId);
+            }
+          } else {
+            card.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+            if (progText) progText.textContent = "续跑未成功（" + (data.detail || data.reason || res.status) + "），可稍后重试。";
+          }
+        } catch (err) {
+          card.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+          if (progText) progText.textContent = "续跑请求失败：" + String(err);
         }
         return;
       }
@@ -11329,6 +11446,7 @@
       let key = "";
       let text = "尚无阶段";
       if (status === "running") { key = "running"; text = "进行中"; }
+      else if (status === "interrupted") { key = "interrupted"; text = "已中断"; }
       else if (status === "proposed" || status === "granted") { key = "proposed"; text = "已报备"; }
       else if (sched.unseen_briefing) { key = "unread"; text = "有简报未看"; }
       else if (sched.enabled && sched.paused) { key = "paused"; text = "定时已暂停"; }
@@ -13248,7 +13366,7 @@
     });
     sendAbortEl.addEventListener("click", () => abortChat());
     logEl.addEventListener("click", (e) => {
-      const siBtn = e.target.closest(".self-improve-card-grant, .self-improve-card-dismiss, .self-improve-card-stop");
+      const siBtn = e.target.closest(".self-improve-card-grant, .self-improve-card-resume, .self-improve-card-dismiss, .self-improve-card-stop");
       if (siBtn) {
         handleSelfImproveCardAction(siBtn);
         return;

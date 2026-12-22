@@ -309,8 +309,41 @@ def test_default_scopes_omit_live():
     assert "shell" not in STANDING_SCOPES
 
 
-def test_run_picks_sleeve_symbols_and_backtests_mix(tmp_path: Path):
+def test_run_picks_sleeve_symbols_and_backtests_mix(tmp_path: Path, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+
+    import numpy as np
+
+    from pulsar.ports.market import Bar
+
     rt = _runtime(tmp_path)
+    # 现货回测严格禁空（allow_short=False）后，喂一段明确多头波段合成 K 线，
+    # 让至少 2 只目录因子在真实纯多头口径下打败 RSI(14) 并触发多因子组合流程。
+    rng = np.random.default_rng(1)
+    idx = np.arange(800, dtype=float)
+    rets = 0.0008 + 0.0022 * np.sin(idx / 45.0) + rng.normal(0.0, 0.005, size=800)
+    closes = 30000.0 * np.cumprod(1.0 + rets)
+    t0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    long_bars = [
+        Bar(
+            ts=t0 + timedelta(hours=i),
+            open=float(px),
+            high=float(px * 1.004),
+            low=float(px * 0.996),
+            close=float(px),
+            volume=100.0,
+        )
+        for i, px in enumerate(closes)
+    ]
+    binance = rt.markets.get("binance_spot")
+    orig_candles = binance.candles
+
+    def _candles(symbol: str, timeframe: str = "1h", limit: int = 1000):
+        if symbol == "BTCUSDT":
+            return list(long_bars[-min(len(long_bars), int(limit)) :])
+        return orig_candles(symbol, timeframe=timeframe, limit=limit)
+
+    monkeypatch.setattr(binance, "candles", _candles)
     stage_id = rt.propose_self_improve(mode="thrifty")["stage"]["id"]
     out = rt.grant_and_run_self_improve(stage_id)
     assert out["ok"] is True
@@ -611,3 +644,43 @@ def test_thinking_live_step_and_session_keepalive_contracts():
     sync_fn = html.split("async function syncReplayedSelfImproveCards()", 1)[1].split("function attachActiveTurnForSession(", 1)[0]
     assert "/v1/self-improve/" in sync_fn
     assert "watchSelfImproveCard(card, stageId);" in sync_fn
+
+
+def test_self_improve_card_interrupted_resume_contract():
+    html = Path("src/pulsar/api/static/index.html").read_text(encoding="utf-8")
+
+    # 1) CSS：暖琥珀 interrupted 状态样式、.self-improve-card-resume 主按钮、自转胶囊 interrupted 提示态
+    assert '.self-improve-card[data-state="interrupted"]' in html
+    assert '.self-improve-card-state[data-state="interrupted"]' in html
+    assert ".self-improve-card-resume" in html
+    assert '#self-improve-status[data-stage="interrupted"]' in html
+
+    # 2) JS 状态机：interrupted 独立识别且返回「已中断」，不属于终态
+    state_fn = html.split("function selfImproveCardState(", 1)[1].split("function selfImproveSleevesZh(", 1)[0]
+    assert 'if (s === "interrupted") return "interrupted";' in state_fn
+    assert 'interrupted: "已中断"' in state_fn
+    term_line = html.split("function selfImproveIsTerminal(", 1)[1].split("}", 1)[0]
+    assert "interrupted" not in term_line
+
+    # 3) 渲染与交互：优先读 completed_steps_n、「从断点继续」(si-resume) + 「暂不继续」+ si-grant/si-resume 承接 interrupted
+    assert 'class="self-improve-card-resume" data-action="si-resume"' in html
+    assert "从断点继续" in html
+    assert "暂不继续" in html
+    assert "completed_steps_n" in html
+    assert "interrupted_reason" in html
+    assert "last_completed_step" in html
+    grant_branch = html.split('if (action === "si-grant")', 1)[1].split('if (action === "si-resume")', 1)[0]
+    assert 'st === "interrupted"' in grant_branch
+    assert "data.interrupted" in grant_branch
+    resume_branch = html.split('if (action === "si-resume")', 1)[1].split('if (action === "si-dismiss")', 1)[0]
+    assert '/resume' in resume_branch
+    assert "live: false" in resume_branch
+    assert 'st === "interrupted"' in resume_branch
+    assert "watchSelfImproveCard(card, proposalId);" in resume_branch
+    assert ".self-improve-card-resume" in html.split("logEl.addEventListener(", 1)[1].split("});", 1)[0]
+
+    # 4) 回放自同步与尘埃云状态胶囊支持 interrupted
+    sync_fn = html.split("async function syncReplayedSelfImproveCards()", 1)[1].split("function attachActiveTurnForSession(", 1)[0]
+    assert 'state !== "interrupted"' in sync_fn
+    status_fn = html.split("function paintSelfImproveStatus(", 1)[1].split("function paintSelfImproveSchedule(", 1)[0]
+    assert 'else if (status === "interrupted") { key = "interrupted"; text = "已中断"; }' in status_fn

@@ -32,6 +32,7 @@ COMPUTABLE_KINDS = (
     "mfi",
     "adx",
     "obv_ma",
+    "alpha_dsl",
 )
 FAMILY_BY_KIND = {
     "rsi_mean_reversion": "rsi",
@@ -54,6 +55,7 @@ FAMILY_BY_KIND = {
     "mfi": "volume",
     "adx": "trend",
     "obv_ma": "volume",
+    "alpha_dsl": "dsl",
 }
 KIND_ZH = {
     "rsi_mean_reversion": "相对强弱回归",
@@ -76,6 +78,7 @@ KIND_ZH = {
     "mfi": "资金流量",
     "adx": "平均趋向",
     "obv_ma": "能量潮均线",
+    "alpha_dsl": "表达式因子",
 }
 DEFAULT_PARAMS = {
     "rsi_mean_reversion": {"period": 14, "oversold": 30, "overbought": 70},
@@ -98,6 +101,7 @@ DEFAULT_PARAMS = {
     "mfi": {"period": 14, "oversold": 20, "overbought": 80},
     "adx": {"period": 14, "threshold": 25},
     "obv_ma": {"period": 20},
+    "alpha_dsl": {"expr": "", "entry": 0.5, "exit": 0.0, "zscore_window": 60, "hold": True},
 }
 _SLUG = re.compile(r"[^a-z0-9]+")
 

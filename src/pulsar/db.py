@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -344,6 +345,70 @@ CREATE TABLE IF NOT EXISTS memory_vectors (
 );
 """
 
+PHASE1_EXECUTION_SCHEMA = """
+CREATE TABLE IF NOT EXISTS agent_runs (
+  run_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  ref_id TEXT,
+  status TEXT NOT NULL,
+  current_step TEXT,
+  checkpoint_json TEXT NOT NULL DEFAULT '{}',
+  budget_json TEXT NOT NULL DEFAULT '{}',
+  error_code TEXT,
+  error_detail TEXT,
+  pid INTEGER,
+  heartbeat_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_status
+  ON agent_runs(status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_ref
+  ON agent_runs(kind, ref_id);
+CREATE TABLE IF NOT EXISTS run_steps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  step_key TEXT NOT NULL,
+  label TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attempt INTEGER NOT NULL DEFAULT 1,
+  input_hash TEXT,
+  output_json TEXT,
+  error_code TEXT,
+  error_detail TEXT,
+  duration_ms INTEGER,
+  started_at TEXT,
+  finished_at TEXT,
+  UNIQUE(run_id, step_key)
+);
+CREATE TABLE IF NOT EXISTS experiment_cache (
+  cache_key TEXT PRIMARY KEY,
+  experiment_id TEXT NOT NULL,
+  sleeve_id TEXT NOT NULL,
+  symbol TEXT,
+  ast_hash TEXT NOT NULL,
+  expr_text TEXT NOT NULL,
+  hypothesis TEXT,
+  as_of TEXT,
+  params_json TEXT NOT NULL DEFAULT '{}',
+  metrics_json TEXT NOT NULL,
+  validation_json TEXT NOT NULL,
+  critique_code TEXT NOT NULL,
+  passed INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_experiment_cache_exp
+  ON experiment_cache(experiment_id);
+CREATE INDEX IF NOT EXISTS idx_experiment_cache_sleeve
+  ON experiment_cache(sleeve_id, passed, created_at);
+CREATE TABLE IF NOT EXISTS trial_counters (
+  sleeve_id TEXT PRIMARY KEY,
+  total_trials INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+"""
+
 
 def _grant_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if row is None:
@@ -513,14 +578,78 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+class _LockedCursor:
+    def __init__(self, cursor: sqlite3.Cursor, lock: threading.RLock) -> None:
+        self._cursor = cursor
+        self._lock = lock
+
+    def fetchone(self) -> Any:
+        with self._lock:
+            return self._cursor.fetchone()
+
+    def fetchall(self) -> list[Any]:
+        with self._lock:
+            return self._cursor.fetchall()
+
+    def fetchmany(self, size: int | None = None) -> list[Any]:
+        with self._lock:
+            return self._cursor.fetchmany() if size is None else self._cursor.fetchmany(size)
+
+    def __iter__(self) -> Any:
+        with self._lock:
+            return iter(self._cursor.fetchall())
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._cursor, name)
+
+
+class _LockedConnection:
+    """串行化同一 SQLite 连接上的跨线程读写，避免后台续跑线程与请求线程竞争。"""
+
+    def __init__(self, conn: sqlite3.Connection, lock: threading.RLock) -> None:
+        self._conn = conn
+        self._lock = lock
+
+    def execute(self, sql: str, params: Any = ()) -> _LockedCursor:
+        with self._lock:
+            return _LockedCursor(self._conn.execute(sql, params), self._lock)
+
+    def executemany(self, sql: str, seq: Any) -> _LockedCursor:
+        with self._lock:
+            return _LockedCursor(self._conn.executemany(sql, seq), self._lock)
+
+    def executescript(self, sql: str) -> _LockedCursor:
+        with self._lock:
+            return _LockedCursor(self._conn.executescript(sql), self._lock)
+
+    def commit(self) -> None:
+        with self._lock:
+            self._conn.commit()
+
+    def rollback(self) -> None:
+        with self._lock:
+            self._conn.rollback()
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+
 class Database:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        self._conn = sqlite3.connect(path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
+        self._lock = threading.RLock()
+        raw_conn = sqlite3.connect(path, check_same_thread=False)
+        raw_conn.row_factory = sqlite3.Row
+        raw_conn.execute("PRAGMA busy_timeout=5000")
+        self._conn: Any = _LockedConnection(raw_conn, self._lock)
         self._conn.executescript(SCHEMA)
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
+        self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._migrate()
         self._conn.commit()
 
@@ -957,6 +1086,7 @@ class Database:
                 )"""
             )
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
+        self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:
@@ -2196,8 +2326,22 @@ class Database:
         row = self.fetchone("SELECT * FROM self_improve_stages WHERE id = ?", (stage_id,))
         return _stage_public(row)
 
-    def list_self_improve_stages(self, limit: int = 8) -> list[dict[str, Any]]:
-        rows = self.fetchall("SELECT * FROM self_improve_stages ORDER BY created DESC LIMIT ?", (int(limit),))
+    def list_self_improve_stages(
+        self,
+        limit: int = 8,
+        *,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
+        if status:
+            rows = self.fetchall(
+                "SELECT * FROM self_improve_stages WHERE status = ? ORDER BY created DESC LIMIT ?",
+                (str(status), int(limit)),
+            )
+        else:
+            rows = self.fetchall(
+                "SELECT * FROM self_improve_stages ORDER BY created DESC LIMIT ?",
+                (int(limit),),
+            )
         return [item for item in (_stage_public(row) for row in rows) if item]
 
     def last_self_improve_stage(self, status: str | None = None) -> dict[str, Any] | None:
@@ -2230,9 +2374,10 @@ class Database:
             sets.append(f"{key} = ?")
             values.append(value)
         values.append(stage_id)
-        self._conn.execute(f"UPDATE self_improve_stages SET {', '.join(sets)} WHERE id = ?", values)
-        self._conn.commit()
-        return self.get_self_improve_stage(stage_id)
+        with self._lock:
+            self._conn.execute(f"UPDATE self_improve_stages SET {', '.join(sets)} WHERE id = ?", values)
+            self._conn.commit()
+            return self.get_self_improve_stage(stage_id)
 
     def get_self_improve_schedule(self) -> dict[str, Any]:
         row = self.fetchone("SELECT * FROM self_improve_schedule WHERE id = 'default'")
@@ -2321,10 +2466,309 @@ class Database:
         data["created"] = row.get("created")
         return data
 
+    # ---- Phase 1 持久执行与实验缓存 CRUD ----
+
+    def get_trial_counter(self, sleeve_id: str) -> int:
+        row = self.fetchone(
+            "SELECT total_trials FROM trial_counters WHERE sleeve_id = ?",
+            (str(sleeve_id),),
+        )
+        return int(row["total_trials"]) if row else 0
+
+    def increment_trial_counter(self, sleeve_id: str, delta: int = 1) -> int:
+        sid = str(sleeve_id)
+        step = max(1, int(delta))
+        now = utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO trial_counters (sleeve_id, total_trials, updated_at)
+                   VALUES (?, ?, ?)
+                   ON CONFLICT(sleeve_id) DO UPDATE SET
+                     total_trials = trial_counters.total_trials + excluded.total_trials,
+                     updated_at = excluded.updated_at""",
+                (sid, step, now),
+            )
+            self._conn.commit()
+            return self.get_trial_counter(sid)
+
+    @staticmethod
+    def _parse_experiment_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        for src_key, dst_key in (
+            ("params_json", "params"),
+            ("metrics_json", "metrics"),
+            ("validation_json", "validation"),
+        ):
+            raw = out.get(src_key)
+            if isinstance(raw, str) and raw:
+                try:
+                    out[dst_key] = json.loads(raw)
+                except json.JSONDecodeError:
+                    out[dst_key] = {}
+            elif isinstance(raw, dict):
+                out[dst_key] = raw
+            else:
+                out[dst_key] = {}
+        out["passed"] = bool(int(out.get("passed") or 0))
+        return out
+
+    def get_experiment_cache(self, cache_key: str) -> dict[str, Any] | None:
+        row = self.fetchone(
+            "SELECT * FROM experiment_cache WHERE cache_key = ?",
+            (str(cache_key),),
+        )
+        return self._parse_experiment_row(row)
+
+    def get_experiment_by_id(self, experiment_id: str) -> dict[str, Any] | None:
+        row = self.fetchone(
+            "SELECT * FROM experiment_cache WHERE experiment_id = ?",
+            (str(experiment_id),),
+        )
+        return self._parse_experiment_row(row)
+
+    def put_experiment_cache(
+        self,
+        *,
+        cache_key: str,
+        experiment_id: str,
+        sleeve_id: str,
+        symbol: str | None,
+        ast_hash: str,
+        expr_text: str,
+        hypothesis: str | None,
+        as_of: str | None,
+        params: dict[str, Any],
+        metrics: dict[str, Any],
+        validation: dict[str, Any],
+        critique_code: str,
+        passed: bool,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT OR REPLACE INTO experiment_cache (
+                     cache_key, experiment_id, sleeve_id, symbol, ast_hash, expr_text,
+                     hypothesis, as_of, params_json, metrics_json, validation_json,
+                     critique_code, passed, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(cache_key),
+                    str(experiment_id),
+                    str(sleeve_id),
+                    str(symbol) if symbol else None,
+                    str(ast_hash),
+                    str(expr_text),
+                    str(hypothesis or ""),
+                    str(as_of) if as_of else None,
+                    json.dumps(params or {}, ensure_ascii=False, default=str),
+                    json.dumps(metrics or {}, ensure_ascii=False, default=str),
+                    json.dumps(validation or {}, ensure_ascii=False, default=str),
+                    str(critique_code or ""),
+                    1 if passed else 0,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            return self.get_experiment_cache(cache_key) or {}
+
+    def list_experiment_cache(
+        self,
+        sleeve_id: str | None = None,
+        passed_only: bool = False,
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if sleeve_id:
+            clauses.append("sleeve_id = ?")
+            params.append(str(sleeve_id))
+        if passed_only:
+            clauses.append("passed = 1")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM experiment_cache {where} ORDER BY created_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        rows = self.fetchall(sql, tuple(params))
+        return [parsed for r in rows if (parsed := self._parse_experiment_row(r)) is not None]
+
+    def upsert_agent_run(
+        self,
+        *,
+        run_id: str,
+        kind: str,
+        status: str,
+        ref_id: str | None = None,
+        current_step: str | None = None,
+        checkpoint: dict[str, Any] | None = None,
+        budget: dict[str, Any] | None = None,
+        error_code: str | None = None,
+        error_detail: str | None = None,
+        pid: int | None = None,
+        finished_at: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO agent_runs (
+                     run_id, kind, ref_id, status, current_step, checkpoint_json, budget_json,
+                     error_code, error_detail, pid, heartbeat_at, created_at, updated_at, finished_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(run_id) DO UPDATE SET
+                     status = excluded.status,
+                     current_step = excluded.current_step,
+                     checkpoint_json = excluded.checkpoint_json,
+                     budget_json = excluded.budget_json,
+                     error_code = excluded.error_code,
+                     error_detail = excluded.error_detail,
+                     pid = COALESCE(excluded.pid, agent_runs.pid),
+                     heartbeat_at = excluded.heartbeat_at,
+                     updated_at = excluded.updated_at,
+                     finished_at = COALESCE(excluded.finished_at, agent_runs.finished_at)""",
+                (
+                    str(run_id),
+                    str(kind),
+                    str(ref_id) if ref_id else None,
+                    str(status),
+                    str(current_step) if current_step else None,
+                    json.dumps(checkpoint or {}, ensure_ascii=False, default=str),
+                    json.dumps(budget or {}, ensure_ascii=False, default=str),
+                    str(error_code) if error_code else None,
+                    str(error_detail) if error_detail else None,
+                    int(pid) if pid is not None else None,
+                    now,
+                    now,
+                    now,
+                    str(finished_at) if finished_at else None,
+                ),
+            )
+            self._conn.commit()
+            return self.get_agent_run(run_id) or {}
+
+    def get_agent_run(self, run_id: str) -> dict[str, Any] | None:
+        row = self.fetchone("SELECT * FROM agent_runs WHERE run_id = ?", (str(run_id),))
+        return self._parse_agent_run_row(row)
+
+    @staticmethod
+    def _parse_agent_run_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        for src, dst in (("checkpoint_json", "checkpoint"), ("budget_json", "budget")):
+            raw = out.get(src)
+            try:
+                out[dst] = json.loads(raw) if isinstance(raw, str) and raw else {}
+            except json.JSONDecodeError:
+                out[dst] = {}
+        return out
+
+    def list_agent_runs(
+        self,
+        status: str | None = None,
+        kind: str | None = None,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status:
+            clauses.append("status = ?")
+            params.append(str(status))
+        if kind:
+            clauses.append("kind = ?")
+            params.append(str(kind))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM agent_runs {where} ORDER BY updated_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        rows = self.fetchall(sql, tuple(params))
+        return [parsed for r in rows if (parsed := self._parse_agent_run_row(r)) is not None]
+
+    def get_agent_run_by_ref(self, kind: str, ref_id: str) -> dict[str, Any] | None:
+        row = self.fetchone(
+            "SELECT * FROM agent_runs WHERE kind = ? AND ref_id = ? ORDER BY updated_at DESC LIMIT 1",
+            (str(kind), str(ref_id)),
+        )
+        return self._parse_agent_run_row(row)
+
+    def upsert_run_step(
+        self,
+        *,
+        run_id: str,
+        step_key: str,
+        label: str,
+        status: str,
+        attempt: int = 1,
+        input_hash: str | None = None,
+        output: dict[str, Any] | None = None,
+        error_code: str | None = None,
+        error_detail: str | None = None,
+        duration_ms: int | None = None,
+        started_at: str | None = None,
+        finished_at: str | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO run_steps (
+                     run_id, step_key, label, status, attempt, input_hash, output_json,
+                     error_code, error_detail, duration_ms, started_at, finished_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(run_id, step_key) DO UPDATE SET
+                     label = excluded.label,
+                     status = excluded.status,
+                     attempt = excluded.attempt,
+                     input_hash = COALESCE(excluded.input_hash, run_steps.input_hash),
+                     output_json = COALESCE(excluded.output_json, run_steps.output_json),
+                     error_code = excluded.error_code,
+                     error_detail = excluded.error_detail,
+                     duration_ms = COALESCE(excluded.duration_ms, run_steps.duration_ms),
+                     started_at = COALESCE(run_steps.started_at, excluded.started_at),
+                     finished_at = COALESCE(excluded.finished_at, run_steps.finished_at)""",
+                (
+                    str(run_id),
+                    str(step_key),
+                    str(label),
+                    str(status),
+                    max(1, int(attempt)),
+                    str(input_hash) if input_hash else None,
+                    json.dumps(output, ensure_ascii=False, default=str) if output is not None else None,
+                    str(error_code) if error_code else None,
+                    str(error_detail) if error_detail else None,
+                    int(duration_ms) if duration_ms is not None else None,
+                    str(started_at) if started_at else None,
+                    str(finished_at) if finished_at else None,
+                ),
+            )
+            self._conn.commit()
+            row = self.fetchone(
+                "SELECT * FROM run_steps WHERE run_id = ? AND step_key = ?",
+                (str(run_id), str(step_key)),
+            )
+            return dict(row) if row else {}
+
+    def list_run_steps(self, run_id: str) -> list[dict[str, Any]]:
+        rows = self.fetchall(
+            "SELECT * FROM run_steps WHERE run_id = ? ORDER BY id ASC",
+            (str(run_id),),
+        )
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            item = dict(row)
+            raw = item.get("output_json")
+            if isinstance(raw, str) and raw:
+                try:
+                    item["output"] = json.loads(raw)
+                except json.JSONDecodeError:
+                    item["output"] = None
+            else:
+                item["output"] = None
+            out.append(item)
+        return out
+
     def fetchall(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
-        rows = self._conn.execute(sql, params).fetchall()
-        return [dict(r) for r in rows]
+        with self._lock:
+            rows = self._conn.execute(sql, params).fetchall()
+            return [dict(r) for r in rows]
 
     def fetchone(self, sql: str, params: tuple = ()) -> dict[str, Any] | None:
-        row = self._conn.execute(sql, params).fetchone()
-        return dict(row) if row else None
+        with self._lock:
+            row = self._conn.execute(sql, params).fetchone()
+            return dict(row) if row else None

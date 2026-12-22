@@ -35,6 +35,8 @@ AGENDA_TOOLS = (
     "run_family_season",
     "list_catalog",
     "propose_horse",
+    "explore_alpha_dsl",
+    "propose_dsl_freeze",
     "dust_cloud",
     "compose_dust",
     "fetch_dust_link",

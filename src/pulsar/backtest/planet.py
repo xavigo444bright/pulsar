@@ -11,7 +11,9 @@ from pulsar.backtest.engine import (
     drawdown_series,
     extract_trades,
     monthly_returns,
+    periods_for_sleeve,
     run_signal,
+    sleeve_allows_short,
     slice_result,
     walk_forward,
 )
@@ -24,6 +26,7 @@ from pulsar.research.planet import ALLOWED_FACTORS, normalize_style, resolve_sto
 from pulsar.research.rsi.family import BASELINE_ID, SEEDS, FactorSpec, signal_from_spec, warmup_bars
 from pulsar.research.rsi.formula import public_factor
 from pulsar.research.rsi.indicators import rsi as rsi_indicator
+from pulsar.research.validation import apply_validation_metrics, validate_strategy
 
 
 def mix_signal(series: list[np.ndarray], style: str) -> np.ndarray:
@@ -98,10 +101,18 @@ def evaluate_planet(
     baseline_spec = benchmark_spec or next(seed for seed in SEEDS if seed.id == BASELINE_ID)
     bench_label = benchmark_label(baseline_spec)
     base_signal = signal_from_spec(baseline_spec)(arrays)
-    periods = 252.0 if str(timeframe).startswith("1d") else float(24 * 365)
+    allow_short = sleeve_allows_short(sleeve_id or None)
+    periods = periods_for_sleeve(sleeve_id or None, timeframe)
     result = slice_result(
         run_signal(
-            close, signal, fee_bps, periods_per_year=periods, size=size, stop_loss_pct=sl, take_profit_pct=tp
+            close,
+            signal,
+            fee_bps,
+            periods_per_year=periods,
+            size=size,
+            stop_loss_pct=sl,
+            take_profit_pct=tp,
+            allow_short=allow_short,
         ),
         i0,
         i1,
@@ -109,14 +120,27 @@ def evaluate_planet(
     )
     baseline = slice_result(
         run_signal(
-            close, base_signal, fee_bps, periods_per_year=periods, size=size, stop_loss_pct=sl, take_profit_pct=tp
+            close,
+            base_signal,
+            fee_bps,
+            periods_per_year=periods,
+            size=size,
+            stop_loss_pct=sl,
+            take_profit_pct=tp,
+            allow_short=allow_short,
         ),
         i0,
         i1,
         periods,
     )
     buy_hold = slice_result(
-        run_signal(close, np.ones(len(close), dtype=float), fee_bps, periods_per_year=periods),
+        run_signal(
+            close,
+            np.ones(len(close), dtype=float),
+            fee_bps,
+            periods_per_year=periods,
+            allow_short=allow_short,
+        ),
         i0,
         i1,
         periods,
@@ -139,6 +163,7 @@ def evaluate_planet(
         take_profit_pct=tp,
         warmup_bars=warm,
         embargo_bars=embargo,
+        allow_short=allow_short,
     )
     base_folds = walk_forward(
         close_w,
@@ -151,6 +176,7 @@ def evaluate_planet(
         take_profit_pct=tp,
         warmup_bars=warm,
         embargo_bars=embargo,
+        allow_short=allow_short,
     )
     fold_wins = 0
     fold_rows: list[dict] = []
@@ -184,6 +210,7 @@ def evaluate_planet(
         size=size,
         stop_loss_pct=sl,
         take_profit_pct=tp,
+        allow_short=allow_short,
     )
     base_test = run_signal(
         close_w[-test_len:],
@@ -193,6 +220,7 @@ def evaluate_planet(
         size=size,
         stop_loss_pct=sl,
         take_profit_pct=tp,
+        allow_short=allow_short,
     )
     excess = result.sharpe - baseline.sharpe
     rsi_series = rsi_indicator(close, 14)
@@ -349,6 +377,7 @@ def evaluate_planet(
         "sharpe_basis": basis,
         "annualization": f"Sharpe {basis}",
         "periods_per_year": periods,
+        "allow_short": allow_short,
         "trade_list": trade_list if primary else [],
         "trades_omitted": trades_omitted if primary else 0,
         "bars": chart_bars,
@@ -414,6 +443,28 @@ def evaluate_planet(
         if result.max_drawdown > 0.45:
             reasons.append("drawdown_too_high")
         passed = len(reasons) == 0
+    validation = validate_strategy(
+        close_w,
+        signal_w,
+        result.returns,
+        fee_bps=fee_bps,
+        sleeve_id=sleeve_id or None,
+        periods_per_year=periods,
+        allow_short=allow_short,
+        warmup=warm,
+        size=size,
+        stop_loss_pct=sl,
+        take_profit_pct=tp,
+        min_bars=need,
+        passed=passed,
+        reasons=reasons,
+        turnover=result.turnover,
+        max_drawdown=result.max_drawdown,
+        excess_sharpe=excess,
+        holdout_beat=test.sharpe > base_test.sharpe,
+        strict_dsr=False,
+    )
+    apply_validation_metrics(metrics, validation)
     metrics["factors"] = [public_factor(spec) for spec in specs]
     if include_legs is None:
         include_legs = primary

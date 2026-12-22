@@ -109,6 +109,19 @@ class ResearchIn(BaseModel):
     sleeve_id: str | None = None
 
 
+class ExploreDslIn(BaseModel):
+    sleeve_id: str
+    expr: str
+    hypothesis: str = ""
+    symbol: str | None = None
+    entry: float = 0.5
+    exit: float = 0.0
+    zscore_window: int = 60
+    hold: bool = True
+    as_of: str | None = None
+    dsr_min: float = 0.95
+
+
 class GrokbotIn(BaseModel):
     asteroid_id: str
     kind: str = "research"
@@ -343,7 +356,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.post("/v1/self-improve/{stage_id}/run")
     def run_self_improve(stage_id: str) -> dict[str, Any]:
         result = get_runtime().run_self_improve(stage_id)
-        if not result.get("ok"):
+        if not result.get("ok") and not result.get("interrupted"):
             status = 404 if result.get("reason") == "unknown_stage" else 400
             raise HTTPException(status_code=status, detail=result.get("reason") or "run_failed")
         return result
@@ -354,7 +367,7 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         body = payload or SelfImproveGrantIn()
         result = get_runtime().grant_and_run_self_improve(stage_id, body.scopes)
-        if not result.get("ok"):
+        if not result.get("ok") and not result.get("interrupted"):
             status = 404 if result.get("reason") == "unknown_stage" else 400
             raise HTTPException(status_code=status, detail=result.get("reason") or "start_failed")
         return result
@@ -365,6 +378,29 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if not result.get("ok"):
             status = 404 if result.get("reason") == "unknown_stage" else 400
             raise HTTPException(status_code=status, detail=result.get("reason") or "dismiss_failed")
+        return result
+
+    @app.post("/v1/self-improve/{stage_id}/resume")
+    def resume_self_improve(stage_id: str, drain: bool = False) -> dict[str, Any]:
+        result = get_runtime().resume_self_improve(stage_id, drain=drain)
+        if not result.get("ok") and not result.get("interrupted"):
+            status = 404 if result.get("reason") == "unknown_stage" else 400
+            raise HTTPException(status_code=status, detail=result.get("reason") or "resume_failed")
+        return result
+
+    @app.get("/v1/runs")
+    def list_runs(
+        status: str | None = None,
+        kind: str | None = None,
+        limit: int = 30,
+    ) -> dict[str, Any]:
+        return get_runtime().list_runs(status=status, kind=kind, limit=limit)
+
+    @app.get("/v1/runs/{run_id}")
+    def get_run(run_id: str) -> dict[str, Any]:
+        result = get_runtime().get_run(run_id)
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_run")
         return result
 
     @app.post("/v1/self-improve/{stage_id}/cancel")
@@ -406,6 +442,21 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
     @app.post("/v1/dust/import")
     def dust_import(payload: Annotated[DustImportIn, Body()]) -> dict[str, Any]:
         return get_runtime().import_dust(payload.text, payload.sleeve_id, payload.source, origin="spinning")
+
+    @app.post("/v1/research/explore-dsl")
+    def research_explore_dsl(payload: Annotated[ExploreDslIn, Body()]) -> dict[str, Any]:
+        return get_runtime().explore_alpha_dsl(
+            sleeve_id=payload.sleeve_id,
+            expr=payload.expr,
+            hypothesis=payload.hypothesis,
+            symbol=payload.symbol,
+            entry=payload.entry,
+            exit=payload.exit,
+            zscore_window=payload.zscore_window,
+            hold=payload.hold,
+            as_of=payload.as_of,
+            dsr_min=payload.dsr_min,
+        )
 
     @app.post("/v1/dust/compose")
     def dust_compose(payload: Annotated[DustComposeIn, Body()]) -> dict[str, Any]:

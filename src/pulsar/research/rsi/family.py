@@ -5,6 +5,7 @@ from typing import Callable
 
 import numpy as np
 
+from pulsar.research.alpha_dsl import AlphaDslError, compile_alpha_dsl, score_to_signal
 from pulsar.research.rsi.indicators import (
     adx_signal,
     bollinger_mr_signal,
@@ -27,7 +28,7 @@ from pulsar.research.rsi.indicators import (
 )
 
 SignalFn = Callable[[dict[str, np.ndarray]], np.ndarray]
-RACE_FAMILIES = {"rsi", "momentum", "trend", "volatility", "oscillator", "volume"}
+RACE_FAMILIES = {"rsi", "momentum", "trend", "volatility", "oscillator", "volume", "dsl"}
 
 
 @dataclass(frozen=True)
@@ -220,6 +221,17 @@ def signal_from_spec(spec: FactorSpec) -> SignalFn:
             int(p.get("period", 20)),
         )
 
+    def _alpha_dsl(arrays: dict[str, np.ndarray]) -> np.ndarray:
+        compiled = compile_alpha_dsl(str(p.get("expr") or ""))
+        score = compiled.evaluate(arrays)
+        return score_to_signal(
+            score,
+            entry=float(p.get("entry", 0.5)),
+            exit=float(p.get("exit", 0.0)),
+            zscore_window=int(p.get("zscore_window", 60)),
+            hold=bool(p.get("hold", True)),
+        )
+
     table = {
         "rsi_mean_reversion": _rsi_mr,
         "rsi_slope": _rsi_slope_mr,
@@ -241,6 +253,7 @@ def signal_from_spec(spec: FactorSpec) -> SignalFn:
         "mfi": _mfi,
         "adx": _adx,
         "obv_ma": _obv_ma,
+        "alpha_dsl": _alpha_dsl,
         "noise": _noise,
     }
     if kind not in table:
@@ -375,4 +388,14 @@ def warmup_bars(spec: FactorSpec) -> int:
         return max(2, int(spec.params.get("slow", 26) or 26))
     if kind == "adx":
         return 2 * period
+    if kind == "alpha_dsl":
+        try:
+            zw = max(0, int(spec.params.get("zscore_window", 60) or 0))
+        except (TypeError, ValueError):
+            zw = 60
+        try:
+            compiled = compile_alpha_dsl(str(spec.params.get("expr") or ""))
+            return min(600, compiled.warmup_bars + zw)
+        except AlphaDslError:
+            return max(2, zw or 60)
     return period

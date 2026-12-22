@@ -80,6 +80,8 @@ GROUP_TOOLS: dict[str, frozenset[str]] = {
             "propose_assembly_limit",
             "grant_assembly_limit",
             "reject_assembly_limit",
+            "explore_alpha_dsl",
+            "propose_dsl_freeze",
         }
     ),
     "sputnik_data": frozenset(
@@ -146,7 +148,7 @@ _GROUP_PATTERNS: dict[str, re.Pattern[str]] = {
         r"(因子|算子|相对强弱|RSI|MACD|布林|随机指标|CCI|威廉|唐奇安|变动率|均线|EMA|SMA|"
         r"凯尔特纳|资金流量|ADX|能量潮|趋势|量能|动量|赛马|赛季|优胜劣汰|目录|登记新马|新马|"
         r"尘埃云|升为小行星|小行星|回测|走步|组合|行星|晋升|没晋升|退役|删掉|删除|改名|改假设|"
-        r"钉住|摘钉|待确认|确认这几|确认小行星|上限|配额|开始研究|挖掘|链接|摘要|ast_[A-Za-z0-9_]+)",
+        r"钉住|摘钉|待确认|确认这几|确认小行星|上限|配额|开始研究|挖掘|链接|摘要|表达式|DSL|alpha_dsl|ast_[A-Za-z0-9_]+)",
         re.IGNORECASE,
     ),
     "sputnik_data": re.compile(

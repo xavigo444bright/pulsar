@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import inspect
 from typing import Any
 
 from pulsar.backtest.gates import GateReport, evaluate_factor, evaluate_factor_on_names, fragility_diagnostic
@@ -27,6 +28,21 @@ from pulsar.research.rsi.miner import candidate_universe, spec_by_id
 from pulsar.sleeves import SLEEVES, Sleeve, watchlist_for
 
 STATES = ("hypothesis", "candidate", "paper", "live", "retired", "rejected")
+
+
+def _invoke_evaluator(fn: Any, *args: Any, **kwargs: Any) -> GateReport:
+    """兼容单测中只接 4 个位置参数的 fake evaluate_factor。"""
+    if not kwargs:
+        return fn(*args)
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return fn(*args, **kwargs)
+    params = sig.parameters
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return fn(*args, **kwargs)
+    filtered = {k: v for k, v in kwargs.items() if k in params}
+    return fn(*args, **filtered)
 
 
 @dataclass
@@ -186,11 +202,27 @@ class PromotionMachine:
                     tape_cache=mining_tape_cache,
                 )
                 if len(bars_for_eval) <= 1:
-                    report = evaluate_factor(spec, bars_by_sleeve[sleeve.id], sleeve.fee_bps, baseline)
+                    report = _invoke_evaluator(
+                        evaluate_factor,
+                        spec,
+                        bars_by_sleeve[sleeve.id],
+                        sleeve.fee_bps,
+                        baseline,
+                        sleeve_id=sleeve.id,
+                        n_trials=max(1, len(universe)),
+                    )
                     report.metrics["selection_symbols"] = list(bars_for_eval)
                     report.metrics["selection_n"] = len(bars_for_eval)
                 else:
-                    report = evaluate_factor_on_names(spec, bars_for_eval, sleeve.fee_bps, baseline)
+                    report = _invoke_evaluator(
+                        evaluate_factor_on_names,
+                        spec,
+                        bars_for_eval,
+                        sleeve.fee_bps,
+                        baseline,
+                        sleeve_id=sleeve.id,
+                        n_trials=max(1, len(universe)),
+                    )
                 market = markets.get(sleeve.market_id)
                 report.metrics["tape"] = tape_by_sleeve[sleeve.id] or getattr(
                     market, "tape_source", "synthetic"
@@ -298,7 +330,14 @@ class PromotionMachine:
                 continue
             if len(bars) < 200:
                 continue
-            report = evaluate_factor(spec, bars, sleeve.fee_bps, baseline)
+            report = _invoke_evaluator(
+                evaluate_factor,
+                spec,
+                bars,
+                sleeve.fee_bps,
+                baseline,
+                sleeve_id=sleeve.id,
+            )
             report.metrics["tape"] = tape or getattr(market, "tape_source", "synthetic")
             report.metrics["snapshot_id"] = snap
             report.metrics["sentiment_used"] = False

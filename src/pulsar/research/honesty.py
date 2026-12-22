@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pulsar.backtest.engine import sleeve_allows_short
 from pulsar.markets.tapes import RESEARCH_TAPES, STORED_TAPES, is_research_tape
 from pulsar.sleeves import SLEEVE_BY_ID, symbol_fits_sleeve
 
@@ -73,6 +74,15 @@ def audit_metrics(
                 "资产线不混",
                 symbol_fits_sleeve(sid, sym),
                 f"{sym} 不属于 {sid}，不能和本线主标的放进同一轮。",
+            )
+        )
+    if sid and sid in SLEEVE_BY_ID and "allow_short" in data:
+        checks.append(
+            _check(
+                "short_parity",
+                "做空口径一致",
+                bool(data.get("allow_short")) == sleeve_allows_short(sid),
+                "现货与美股回测不得做空，须与第二沙箱一致。",
             )
         )
     failed = [row for row in checks if not row["ok"]]
