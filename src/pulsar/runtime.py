@@ -5055,6 +5055,42 @@ class Runtime:
                 name=str(args.get("name") or ""),
                 hypothesis=str(args.get("hypothesis") or ""),
             )
+        if name == "explore_cross_sectional":
+            eff_as_of = clamp_as_of(
+                str(args.get("as_of") or "") or None,
+                locked_cutoff=self.locked_as_of(),
+            )
+            return self.explore_cross_sectional(
+                sleeve_id=str(args.get("sleeve_id") or ""),
+                expr=str(args.get("expr") or ""),
+                hypothesis=str(args.get("hypothesis") or ""),
+                as_of=eff_as_of,
+                rebalance_every=int(args["rebalance_every"]) if args.get("rebalance_every") is not None else None,
+                top_q=float(args["top_q"]) if args.get("top_q") is not None else 0.20,
+                hold_q=float(args["hold_q"]) if args.get("hold_q") is not None else 0.35,
+                weight_mode=str(args.get("weight_mode") or "equal"),
+                dsr_min=float(args["dsr_min"]) if args.get("dsr_min") is not None else 0.95,
+            )
+        if name == "portfolio_risk_summary":
+            return self.portfolio_risk_summary(
+                sleeve_id=str(args.get("sleeve_id") or ""),
+                style=str(args.get("style") or "conservative"),
+            )
+        if name == "run_research_loop":
+            eff_as_of = clamp_as_of(
+                str(args.get("as_of") or "") or None,
+                locked_cutoff=self.locked_as_of(),
+            )
+            return self.run_research_loop(
+                sleeve_id=str(args.get("sleeve_id") or ""),
+                eval_mode=str(args.get("eval_mode") or "auto"),
+                max_experiments=int(args["max_experiments"]) if args.get("max_experiments") is not None else 8,
+                max_generations=int(args["max_generations"]) if args.get("max_generations") is not None else 3,
+                as_of=eff_as_of,
+                run_id=str(args.get("run_id") or "") or None,
+                resume=bool(args.get("resume") or False),
+                on_progress=on_progress,
+            )
         if name == "forget":
             return self.forget(args.get("memory_id"))
         if name == "propose_coaching":
@@ -5733,6 +5769,27 @@ class Runtime:
             name=name,
             hypothesis=hypothesis,
         )
+
+    def explore_cross_sectional(self, **kwargs: Any) -> dict[str, Any]:
+        from pulsar.services.dsl_explore import explore_cross_sectional_dsl as _explore_cs
+
+        return _explore_cs(self, **kwargs)
+
+    def run_research_loop(self, **kwargs: Any) -> dict[str, Any]:
+        from pulsar.services.research_loop import run_research_loop as _run_loop
+
+        return _run_loop(self, **kwargs)
+
+    def portfolio_risk_summary(
+        self,
+        sleeve_id: str,
+        *,
+        style: str = "conservative",
+        returns_by_id: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        from pulsar.services.research_loop import portfolio_risk_summary as _pm_summary
+
+        return _pm_summary(self, sleeve_id, style=style, returns_by_id=returns_by_id)
 
     def propose_horse_from_text(self, text: str) -> dict[str, Any]:
         blob = " ".join(str(text or "").split())
@@ -10778,6 +10835,33 @@ class Runtime:
                     "bottleneck": (diagnosis.get("bottleneck") or {}).get("id"),
                 }
             gaps, fresh_gaps = self._refresh_data_gaps(sleeves, gaps)
+            research_loop_summary: dict[str, Any] | None = None
+            if (
+                focus
+                and "research" in granted
+                and "catalog_propose" in granted
+                and (str((next_bn or {}).get("id") or "") == "human_gap" or mode == "research")
+            ):
+                try:
+                    rl_out = self.run_research_loop(
+                        sleeve_id=focus[0],
+                        max_experiments=3,
+                        max_generations=2,
+                        max_seconds=30.0,
+                        on_progress=on_progress,
+                    )
+                    research_loop_summary = {
+                        "ok": bool(rl_out.get("ok")),
+                        "run_id": rl_out.get("run_id"),
+                        "sleeve_id": rl_out.get("sleeve_id"),
+                        "eval_mode": rl_out.get("eval_mode"),
+                        "experiments_run": int(rl_out.get("experiments_run") or 0),
+                        "passed_n": int(rl_out.get("passed_n") or 0),
+                        "proposals_n": len(rl_out.get("proposals") or []),
+                        "stop_reason": rl_out.get("stop_reason"),
+                    }
+                except Exception:  # noqa: BLE001
+                    research_loop_summary = None
             briefing = publish(
                 {
                     "memory_written": True,
@@ -10789,6 +10873,7 @@ class Runtime:
                     "continuation": continuation,
                     "data_gaps": fresh_gaps,
                     "decay": decay_out,
+                    **({"research_loop": research_loop_summary} if research_loop_summary is not None else {}),
                 }
             )
             finished = self.db.patch_self_improve_stage(

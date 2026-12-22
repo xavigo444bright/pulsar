@@ -1500,6 +1500,137 @@
       line-height: 1.5;
       color: var(--creek-800);
     }
+    .feature-sleeve-card {
+      background: var(--sputnik-regime-bg);
+      border: 0.5px solid var(--sputnik-regime-border);
+      border-radius: 14px;
+      padding: 12px;
+      min-width: 0;
+    }
+    .feature-sleeve-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .feature-item {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-top: 0.5px solid color-mix(in srgb, var(--creek-700) 10%, transparent);
+      font-size: 12.5px;
+      min-width: 0;
+    }
+    .feature-item:first-child { border-top: 0; padding-top: 2px; }
+    .feature-item-name {
+      font-weight: 600;
+      color: var(--color-foreground);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .feature-item-meta {
+      color: var(--color-muted-foreground);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-size: 12px;
+    }
+    .feature-empty {
+      margin: 4px 0 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--color-muted-foreground);
+    }
+    .lineage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .lineage-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      min-height: var(--hit);
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--sputnik-regime-bg);
+      border: 0.5px solid var(--sputnik-regime-border);
+    }
+    .lineage-main {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+      min-width: 0;
+      flex: 1 1 260px;
+    }
+    .lineage-formula {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--color-foreground);
+      overflow-wrap: anywhere;
+    }
+    .lineage-eval-mode {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-capsule);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-100) 56%, var(--white-100));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      white-space: nowrap;
+    }
+    .lineage-verdict {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: var(--radius-capsule);
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      color: var(--pepper-700);
+      background: color-mix(in srgb, var(--pepper-500) 10%, var(--white-100));
+      border: 0.5px solid color-mix(in srgb, var(--pepper-500) 24%, transparent);
+    }
+    .lineage-verdict[data-verdict="passed"] {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+    }
+    .lineage-verdict[data-verdict="high_corr"] {
+      color: var(--quote-partial-ink);
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+    }
+    .lineage-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 12px;
+      font-size: 12px;
+      color: var(--color-muted-foreground);
+    }
+    .lineage-dsr,
+    .lineage-rankic,
+    .lineage-gen,
+    .lineage-parent {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+    }
+    .lineage-dsr,
+    .lineage-rankic {
+      font-weight: 600;
+      color: var(--color-foreground);
+    }
     @media (max-width: 900px) {
       .sputnik-regime-grid,
       .intel-add-grid { grid-template-columns: 1fr; }
@@ -2106,6 +2237,89 @@
     .fact-row { font-size: 14px; font-variant-numeric: tabular-nums; }
     #fact-membership #membership-n { font-variant-numeric: tabular-nums; font-weight: 600; }
     .fact-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--color-muted-foreground); }
+    #fact-cross-sectional,
+    #fact-portfolio-risk,
+    #fact-research-loop {
+      width: min(100%, 560px);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .fact-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .fact-head .fact-kicker { margin-bottom: 0; }
+    .fact-verdict-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: var(--radius-capsule);
+      font: 600 11.5px/1.3 var(--font-sans);
+      white-space: nowrap;
+      color: var(--quote-partial-ink);
+      background: var(--quote-partial-bg);
+      border: 0.5px solid var(--quote-partial-border);
+    }
+    .fact-verdict-pill.is-pass {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+    }
+    .fact-dl {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 8px 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 58%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .fact-dl > div {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .fact-dl dt {
+      font: 500 11px/1.2 var(--font-sans);
+      color: var(--ink-2);
+    }
+    .fact-dl dd {
+      margin: 0;
+      font: 600 13px/1.3 var(--font-sans);
+      color: var(--color-foreground);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+    }
+    .fact-verdict-line {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.45;
+      color: var(--color-foreground);
+    }
+    .fact-verdict-line.is-pass { color: var(--quote-all-ink); }
+    .fact-verdict-line.is-fail { color: var(--quote-partial-ink); }
+    .risk-corr-note,
+    .risk-weights,
+    .risk-caps {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .risk-weights strong,
+    .risk-caps strong {
+      color: var(--color-foreground);
+      font-weight: 600;
+    }
 
     .composer {
       width: min(var(--composer-max), 100%);
@@ -6048,12 +6262,19 @@
       #self-improve-briefing,
       .tape-row:hover,
       .sputnik-regime-card,
+      .feature-sleeve-card,
+      .lineage-row,
+      .fact-dl,
+      #fact-cross-sectional,
+      #fact-portfolio-risk,
+      #fact-research-loop,
       .intel-item,
       .fundamentals-honest-notice,
       .backtest-kline-tooltip {
         background: var(--color-surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
+        border-color: var(--color-border);
       }
     }
   </style>
@@ -6400,6 +6621,33 @@
         <div class="fundamentals-honest-notice" id="sputnik-fundamentals-notice">尚未接入带公告时点的历史基本面源；只可查看当前概况，禁用于历史回测。</div>
         <div id="sputnik-fundamentals-list" hidden></div>
       </article>
+      <article class="module dw-block" id="sputnik-research-lineage">
+        <h2>特征覆盖与实验谱系</h2>
+        <p class="dw-note">已存衍生特征覆盖与最近实验谱系（只读）</p>
+        <section class="dw-subblock" id="sputnik-feature-coverage" aria-label="已存衍生特征覆盖">
+          <h3>衍生特征覆盖</h3>
+          <div class="dw-cols">
+            <section class="dw-sleeve feature-sleeve-card" id="sputnik-feature-crypto_spot">
+              <h3>BTC 现货</h3>
+              <div class="feature-sleeve-body"><p class="feature-empty">尚无特征缓存，绝不填 0 伪造</p></div>
+            </section>
+            <section class="dw-sleeve feature-sleeve-card" id="sputnik-feature-us_equity">
+              <h3>美股</h3>
+              <div class="feature-sleeve-body"><p class="feature-empty">尚无特征缓存，绝不填 0 伪造</p></div>
+            </section>
+            <section class="dw-sleeve feature-sleeve-card" id="sputnik-feature-us_future">
+              <h3>美股期货</h3>
+              <div class="feature-sleeve-body"><p class="feature-empty">尚无特征缓存，绝不填 0 伪造</p></div>
+            </section>
+          </div>
+        </section>
+        <section class="dw-subblock" aria-label="最近实验谱系">
+          <h3>最近实验谱系</h3>
+          <div class="lineage-list" id="sputnik-lineage-list">
+            <p class="dw-note">还没有实验谱系记录；在脉冲跑完研究或横截面探索后会自动记入。</p>
+          </div>
+        </section>
+      </article>
     </section>
     <div class="board" id="board" hidden>
       <article class="module mod-asteroids" id="mod-asteroids">
@@ -6531,7 +6779,7 @@
           <button type="button" class="chip" data-msg="为什么没晋升">为什么没晋升</button>
           <button type="button" class="chip" data-msg="假设还成立吗">假设还成立吗</button>
           <button type="button" class="chip" data-msg="下一步改不改">下一步改不改</button>
-          <button type="button" class="chip" data-msg="风控">停机和限额</button>
+          <button type="button" class="chip" data-msg="停机和限额">停机和限额</button>
           <button type="button" class="chip" data-msg="停机">停机</button>
         </div>
         <form id="form">
@@ -6940,6 +7188,11 @@
       extend_us_equity_daily: "续美股日线",
       extend_mes_daily: "续 MES 日线",
       extend_btcusdt_hourly: "续比特币小时线",
+      explore_alpha_dsl: "表达式试算",
+      propose_dsl_freeze: "报备冻结实测",
+      explore_cross_sectional: "横截面探索",
+      portfolio_risk_summary: "组合相关性与敞口",
+      run_research_loop: "科研循环",
     };
 
     const htmlEl = document.documentElement;
@@ -10522,18 +10775,106 @@
       if (Array.isArray(sputnik.intel)) paintSputnikIntel(sputnik.intel);
       paintSputnikFundamentals(sputnik.fundamentals || {});
     }
+    function parseMaybeJson(val) {
+      if (val && typeof val === "object") return val;
+      if (typeof val === "string" && val.trim()) {
+        try { return JSON.parse(val); } catch (_) { return {}; }
+      }
+      return {};
+    }
+    function sleeveLabelZh(sleeveId) {
+      return { crypto_spot: "BTC 现货", us_equity: "美股", us_future: "美股期货" }[sleeveId] || sleeveId || "—";
+    }
+    function lineageVerdictInfo(code, passed) {
+      const c = String(code || "").trim();
+      if (passed || c === "passed") return { key: "passed", label: "通过审计" };
+      const map = {
+        cost_killed: "2×成本淘汰",
+        turnover_too_high: "换手过高",
+        high_corr: "高相关淘汰",
+        overfit_dsr: "DSR 未达标",
+        no_ic: "预测力不足",
+        regime_narrow: "单一环境偏科",
+        honesty_audit_failed: "诚实校验未过",
+        drawdown_too_high: "回撤过大",
+        did_not_beat_incumbent: "未胜过现任冠军",
+        holdout_failed: "留出窗口未过",
+        insufficient_bars: "K 线样本不足",
+      };
+      return { key: c || "rejected", label: map[c] || "未通过审计" };
+    }
+    function paintSputnikFeatureCoverage(payload) {
+      const bySleeve = (payload && payload.by_sleeve) || {};
+      ["crypto_spot", "us_equity", "us_future"].forEach((sid) => {
+        const card = document.getElementById("sputnik-feature-" + sid);
+        const body = card && card.querySelector(".feature-sleeve-body");
+        if (!body) return;
+        const rows = Array.isArray(bySleeve[sid]) ? bySleeve[sid] : [];
+        if (!rows.length) {
+          body.innerHTML = `<p class="feature-empty">尚无特征缓存，绝不填 0 伪造</p>`;
+          return;
+        }
+        body.innerHTML = rows.map((row) => {
+          const name = String(row.feature_name || "—");
+          const rowsN = row.rows_n != null ? (row.rows_n + " 行") : "—";
+          const symsN = row.symbols_n != null ? (row.symbols_n + " 标的") : "";
+          const lastDay = row.last_ts ? String(row.last_ts).slice(0, 10) : "—";
+          const meta = [symsN, rowsN, "至 " + lastDay].filter(Boolean).join(" · ");
+          return `<div class="feature-item">
+            <span class="feature-item-name" title="${esc(name)}">${esc(name)}</span>
+            <span class="feature-item-meta">${esc(meta)}</span>
+          </div>`;
+        }).join("");
+      });
+    }
+    function paintSputnikLineage(payload) {
+      const host = document.getElementById("sputnik-lineage-list");
+      if (!host) return;
+      const rows = (payload && Array.isArray(payload.lineage)) ? payload.lineage : [];
+      if (!rows.length) {
+        host.innerHTML = `<p class="dw-note">还没有实验谱系记录；在脉冲跑完研究或横截面探索后会自动记入。</p>`;
+        return;
+      }
+      host.innerHTML = rows.map((row) => {
+        const expr = String(row.canonical_expr || row.expr_text || row.experiment_id || "—");
+        const exprShort = expr.length > 56 ? (expr.slice(0, 55) + "…") : expr;
+        const sleeveZh = sleeveLabelZh(row.sleeve_id);
+        const evalModeZh = row.eval_mode === "cross_sectional" ? "横截面" : "单标的";
+        const vInfo = lineageVerdictInfo(row.critique_code, !!row.passed);
+        const metricsObj = parseMaybeJson(row.metrics || row.metrics_json);
+        const valObj = parseMaybeJson(row.validation || metricsObj.validation);
+        const dsrRaw = valObj.dsr != null ? valObj.dsr : metricsObj.dsr;
+        const icRaw = valObj.rank_ic_oos != null ? valObj.rank_ic_oos : (metricsObj.rank_ic_oos != null ? metricsObj.rank_ic_oos : metricsObj.rank_ic);
+        const dsrText = dsrRaw != null && Number.isFinite(Number(dsrRaw)) ? ("DSR " + Number(dsrRaw).toFixed(2)) : "DSR —";
+        const icText = icRaw != null && Number.isFinite(Number(icRaw)) ? ("RankIC " + Number(icRaw).toFixed(3)) : "RankIC —";
+        const genN = row.generation != null ? Number(row.generation) : 0;
+        const parentText = row.parent_experiment_id ? ("父：" + String(row.parent_experiment_id)) : "初代";
+        return `<div class="lineage-row">
+          <div class="lineage-main">
+            <span class="lineage-formula" title="${esc(expr)}">${esc(exprShort)} · ${esc(sleeveZh)}</span>
+            <span class="lineage-eval-mode">${esc(evalModeZh)}</span>
+            <span class="lineage-verdict" data-verdict="${esc(vInfo.key)}" title="${esc(row.critique_zh || vInfo.label)}">${esc(vInfo.label)}</span>
+          </div>
+          <div class="lineage-metrics">
+            <span class="lineage-dsr">${esc(dsrText)}</span>
+            <span class="lineage-rankic">${esc(icText)}</span>
+            <span class="lineage-gen">第 ${esc(genN)} 代</span>
+            <span class="lineage-parent">${esc(parentText)}</span>
+          </div>
+        </div>`;
+      }).join("");
+    }
     let warehouseToken = 0;
     async function loadDatawarehouse() {
       const token = ++warehouseToken;
-      let data = null;
-      try {
-        const res = await fetch(API + "/v1/datawarehouse?limit=8");
-        data = await res.json();
-      } catch (err) {
-        data = null;
-      }
+      const mainP = fetch(API + "/v1/datawarehouse?limit=8").then((r) => r.json()).catch(() => null);
+      const featP = fetch(API + "/v1/datawarehouse/features").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const linP = fetch(API + "/v1/research/lineage?limit=12").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const [data, featData, linData] = await Promise.all([mainP, featP, linP]);
       if (token !== warehouseToken || htmlEl.dataset.view !== "datawarehouse") return;
       paintDatawarehouse(data);
+      paintSputnikFeatureCoverage(featData);
+      paintSputnikLineage(linData);
     }
     function applyView(view, persistUrl) {
       const next = (view === "datawarehouse" || view === "sputnik") ? "datawarehouse" : "board";
@@ -10947,7 +11288,117 @@
       if (tool === "request_dust_promote" || tool === "confirm_dust_promote" || tool === "cancel_dust_promote") {
         return dustPromoteCard(data);
       }
+      if (tool === "explore_cross_sectional") {
+        return crossSectionalFactCard(data);
+      }
+      if (tool === "portfolio_risk_summary") {
+        return portfolioRiskFactCard(data);
+      }
+      if (tool === "run_research_loop") {
+        return researchLoopFactCard(data);
+      }
       return "";
+    }
+    function crossSectionalFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const m = parseMaybeJson(d.metrics);
+      const v = parseMaybeJson(d.validation || m.validation);
+      const sleeveZh = sleeveLabelZh(d.sleeve_id);
+      const passed = !!d.passed;
+      const poolN = d.symbols_n != null ? (d.symbols_n + " 只") : (m.symbols_n != null ? (m.symbols_n + " 只") : "—");
+      const rebal = m.rebalance_every != null ? ("每 " + m.rebalance_every + " 根") : "—";
+      const holdQ = m.hold_q != null ? Number(m.hold_q) : (m.buffer_quantile != null ? Number(m.buffer_quantile) : NaN);
+      const topQ = m.top_q != null ? Number(m.top_q) : NaN;
+      let buf = "";
+      if (Number.isFinite(topQ) && Number.isFinite(holdQ)) {
+        buf = "前 " + Math.round(topQ * 100) + "% 买 · 前 " + Math.round(holdQ * 100) + "% 续持";
+      } else if (Number.isFinite(holdQ)) {
+        buf = "前 " + Math.round(holdQ * 100) + "% 续持";
+      }
+      const rebalText = buf ? (rebal + " · " + buf) : rebal;
+      const excess = m.excess_sharpe != null && Number.isFinite(Number(m.excess_sharpe)) ? fmt(m.excess_sharpe, 3) : "—";
+      const icVal = m.rank_ic_oos != null ? m.rank_ic_oos : (v.rank_ic_oos != null ? v.rank_ic_oos : m.rank_ic);
+      const icText = icVal != null && Number.isFinite(Number(icVal)) ? Number(icVal).toFixed(3) : "—";
+      const dsrText = v.dsr != null && Number.isFinite(Number(v.dsr)) ? Number(v.dsr).toFixed(2) : "—";
+      const stressText = v.stress_passed === true ? "通过" : (v.stress_passed === false ? "淘汰" : "—");
+      const critique = String(d.critique_zh || "").trim();
+      const verdictLine = passed
+        ? "通过全部审计，可报备待人审冻结"
+        : ("已自动淘汰 · 写入失败记忆" + (critique ? ("（" + critique + "）") : ""));
+      return `<div class="fact-card glass" id="fact-cross-sectional" data-kind="cross-sectional">
+        <div class="fact-head">
+          <div class="fact-kicker">横截面探索 · ${esc(sleeveZh)}</div>
+          <span class="fact-verdict-pill${passed ? " is-pass" : ""}">${passed ? "通过" : "未通过"}</span>
+        </div>
+        <dl class="fact-dl">
+          <div><dt>池规模</dt><dd>${esc(poolN)}</dd></div>
+          <div><dt>调仓与缓冲</dt><dd>${esc(rebalText)}</dd></div>
+          <div><dt>超额夏普</dt><dd>${esc(excess)}</dd></div>
+          <div><dt>横截面 RankIC</dt><dd>${esc(icText)}</dd></div>
+          <div><dt>DSR</dt><dd>${esc(dsrText)}</dd></div>
+          <div><dt>2× 成本结论</dt><dd>${esc(stressText)}</dd></div>
+        </dl>
+        <p class="fact-verdict-line ${passed ? "is-pass" : "is-fail"}">${esc(verdictLine)}</p>
+        <p class="fact-note">未下模拟成交 · 主网保持关闭</p>
+      </div>`;
+    }
+    function portfolioRiskFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const sleeveZh = sleeveLabelZh(d.sleeve_id);
+      const alloc = parseMaybeJson(d.allocation);
+      const corrObj = parseMaybeJson(d.pairwise_corr);
+      const corrEntries = Object.entries(corrObj).filter(([, val]) => Number.isFinite(Number(val)));
+      let corrNote = "当前在跑策略少于 2 只，尚无两两相关性";
+      if (corrEntries.length) {
+        corrEntries.sort((a, b) => Math.abs(Number(b[1])) - Math.abs(Number(a[1])));
+        const [pair, topVal] = corrEntries[0];
+        corrNote = "最高两两绝对相关：" + Number(topVal).toFixed(2) + "（" + pair.replace("|", " / ") + "，共 " + corrEntries.length + " 对）";
+      }
+      const weightsObj = parseMaybeJson(alloc.weights);
+      const weightParts = Object.entries(weightsObj).map(([k, w]) => k + " " + (Number(w) * 100).toFixed(1) + "%");
+      const targetVol = alloc.target_vol != null && Number.isFinite(Number(alloc.target_vol))
+        ? ((Number(alloc.target_vol) * 100).toFixed(0) + "%")
+        : "—";
+      const grossExp = alloc.gross_exposure != null && Number.isFinite(Number(alloc.gross_exposure))
+        ? ((Number(alloc.gross_exposure) * 100).toFixed(1) + "%")
+        : "0.0%";
+      const sleeveCap = alloc.gross_cap != null && Number.isFinite(Number(alloc.gross_cap))
+        ? ((Number(alloc.gross_cap) * 100).toFixed(0) + "%")
+        : "100%";
+      return `<div class="fact-card glass" id="fact-portfolio-risk" data-kind="portfolio-risk">
+        <div class="fact-head">
+          <div class="fact-kicker">组合相关性与敞口摘要 · ${esc(sleeveZh)}</div>
+        </div>
+        <p class="risk-corr-note">${esc(corrNote)}</p>
+        <p class="risk-weights"><strong>目标波动 ${esc(targetVol)} · 建议权重：</strong>${esc(weightParts.length ? weightParts.join(" · ") : "尚无在跑策略权重")}</p>
+        <p class="risk-caps"><strong>总敞口 ${esc(grossExp)}</strong> · 单策略上限 35% · 单标的上限 25% · 资产线总敞口上限 ${esc(sleeveCap)}</p>
+        <p class="fact-note">只读建议，绝不触碰停机限额或主网 · LLM 不下单</p>
+      </div>`;
+    }
+    function researchLoopFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const sleeveZh = sleeveLabelZh(d.sleeve_id);
+      const exps = Array.isArray(d.experiments) ? d.experiments : [];
+      const runN = d.experiments_run != null ? Number(d.experiments_run) : exps.length;
+      const maxGen = exps.reduce((mx, row) => Math.max(mx, Number((row && row.generation) || 0)), 0);
+      const branchN = exps.filter((row) => row && row.parent_experiment_id).length;
+      const passedN = d.passed_n != null ? Number(d.passed_n) : exps.filter((row) => row && row.passed).length;
+      const propN = Array.isArray(d.proposals) ? d.proposals.length : (d.proposals_n != null ? Number(d.proposals_n) : 0);
+      const interrupted = !!d.interrupted;
+      return `<div class="fact-card glass" id="fact-research-loop" data-kind="research-loop">
+        <div class="fact-head">
+          <div class="fact-kicker">研究循环摘要 · ${esc(sleeveZh)}</div>
+          ${interrupted ? `<span class="fact-verdict-pill">已中断 · 可续跑</span>` : ""}
+        </div>
+        <dl class="fact-dl">
+          <div><dt>试错数</dt><dd>${esc(runN)} 次</dd></div>
+          <div><dt>演化深度</dt><dd>第 ${esc(maxGen)} 代 · ${esc(branchN)} 分叉</dd></div>
+          <div><dt>过审数</dt><dd>${esc(passedN)}</dd></div>
+          <div><dt>待人审提案</dt><dd>${esc(propN)}</dd></div>
+        </dl>
+        ${interrupted ? `<p class="fact-verdict-line is-fail">本轮科研循环中途中断，已完成前 ${esc(runN)} 次试错并落盘断点，可从断点续跑。</p>` : ""}
+        <p class="fact-note">待人审提案须人核准后才进入后续流程 · 绝不触碰停机限额或主网</p>
+      </div>`;
     }
     function dustFactCard(data) {
       const dust = (data && (data.dust || data.horse)) || {};

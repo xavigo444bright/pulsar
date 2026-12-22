@@ -24,7 +24,18 @@ MAX_WINDOW = 500
 MIN_DELAY = 1
 MAX_DELAY = 500
 
-INPUT_COLUMNS = frozenset({"open", "high", "low", "close", "volume", "vwap", "returns"})
+BASE_INPUT_COLUMNS = frozenset({"open", "high", "low", "close", "volume", "vwap", "returns"})
+FEATURE_COLUMNS = frozenset(
+    {
+        "funding_rate",
+        "open_interest",
+        "basis_bps",
+        "market_breadth",
+        "rel_strength",
+        "realized_vol_20",
+    }
+)
+INPUT_COLUMNS = BASE_INPUT_COLUMNS | FEATURE_COLUMNS
 TS_DELAY_OPS = frozenset({"ts_delay", "ts_delta", "ts_pct_change"})
 TS_WINDOW_UNARY_OPS = frozenset(
     {
@@ -495,12 +506,13 @@ def _atr(env: dict[str, np.ndarray], w: int) -> np.ndarray:
     low = env["low"]
     close = env["close"]
     prev_c = _ts_delay(close, 1)
-    tr = np.maximum(
-        high - low,
+    hl = high - low
+    tr_full = np.maximum(
+        hl,
         np.maximum(np.abs(high - prev_c), np.abs(low - prev_c)),
     )
-    if tr.shape[0] > 0:
-        tr[0] = high[0] - low[0]
+    # 首根有效上市 K 线（prev_c 为 NaN 但当日 high/low 有限）用 high - low，避免新上市首根被误置 NaN
+    tr = np.where(np.isfinite(prev_c), tr_full, hl)
     return _ts_mean(tr, w)
 
 
@@ -550,16 +562,23 @@ def _require_panel(x: np.ndarray, op: str) -> np.ndarray:
 
 def _cs_demean(x: np.ndarray) -> np.ndarray:
     arr = _require_panel(x, "cs_demean")
-    with np.errstate(invalid="ignore"):
-        mu = np.nanmean(arr, axis=1, keepdims=True)
+    finite = np.isfinite(arr)
+    cnt = np.sum(finite, axis=1, keepdims=True)
+    safe = np.where(finite, arr, 0.0)
+    mu = np.where(cnt > 0, np.sum(safe, axis=1, keepdims=True) / np.where(cnt > 0, cnt, 1.0), np.nan)
     return arr - mu
 
 
 def _cs_zscore(x: np.ndarray) -> np.ndarray:
     arr = _require_panel(x, "cs_zscore")
-    with np.errstate(invalid="ignore"):
-        mu = np.nanmean(arr, axis=1, keepdims=True)
-        sd = np.nanstd(arr, axis=1, keepdims=True)
+    finite = np.isfinite(arr)
+    cnt = np.sum(finite, axis=1, keepdims=True)
+    safe = np.where(finite, arr, 0.0)
+    denom = np.where(cnt > 0, cnt, 1.0)
+    mu = np.where(cnt > 0, np.sum(safe, axis=1, keepdims=True) / denom, np.nan)
+    diff = np.where(finite, arr - np.where(np.isfinite(mu), mu, 0.0), 0.0)
+    var = np.where(cnt > 0, np.sum(diff * diff, axis=1, keepdims=True) / denom, np.nan)
+    sd = np.sqrt(var)
     return (arr - mu) / (sd + 1e-12)
 
 
@@ -605,7 +624,7 @@ def _prepare_env(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     else:
         vwap = (high + low + close) / 3.0
     returns = _ts_pct_change(close, 1)
-    return {
+    env: dict[str, np.ndarray] = {
         "open": open_,
         "high": high,
         "low": low,
@@ -614,6 +633,14 @@ def _prepare_env(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
         "vwap": vwap,
         "returns": returns,
     }
+    for fname in FEATURE_COLUMNS:
+        raw = arrays.get(fname)
+        if raw is None:
+            continue
+        f_arr = np.asarray(raw, dtype=float)
+        if f_arr.shape == close.shape and np.any(np.isfinite(f_arr)):
+            env[fname] = f_arr
+    return env
 
 
 def _to_array(val: Any, ref: np.ndarray) -> np.ndarray:
@@ -636,6 +663,8 @@ def _eval_node(node: ast.AST, env: dict[str, np.ndarray]) -> Any:
     if isinstance(node, ast.Constant):
         return float(node.value)
     if isinstance(node, ast.Name):
+        if node.id not in env:
+            raise AlphaDslError("missing_feature", f"缺少特征列 {node.id}，不会填 0 伪造。")
         return env[node.id]
     if isinstance(node, ast.UnaryOp):
         v = _eval_node(node.operand, env)
@@ -794,3 +823,45 @@ def score_to_signal(
             pos = 0.0
         out[t] = pos
     return out
+
+
+def rank_score_to_long_short(
+    score: np.ndarray,
+    *,
+    top_q: float = 0.20,
+    allow_short: bool = False,
+    min_names: int = 2,
+    tradable_mask: np.ndarray | None = None,
+) -> np.ndarray:
+    """将 2D (T, N) 截面因子打分映射为等权多头或多空目标权重矩阵。"""
+    arr = np.asarray(score, dtype=float)
+    if arr.ndim != 2:
+        raise AlphaDslError("cs_requires_panel", "rank_score_to_long_short 需要二维面板 (T, N)。")
+    t_len, n_sym = arr.shape
+    weights = np.zeros((t_len, n_sym), dtype=float)
+    mask_base = (
+        np.asarray(tradable_mask, dtype=bool)
+        if tradable_mask is not None
+        else np.ones((t_len, n_sym), dtype=bool)
+    )
+    q = min(0.5, max(0.01, float(top_q)))
+    floor_n = max(1, int(min_names))
+    for t in range(t_len):
+        elig = np.flatnonzero(mask_base[t] & np.isfinite(arr[t]))
+        m = len(elig)
+        if m < floor_n:
+            continue
+        order = elig[np.argsort(-arr[t, elig], kind="mergesort")]
+        k = min(m, max(floor_n, int(math.ceil(m * q))))
+        longs = order[:k]
+        if allow_short and m >= 2 * floor_n:
+            k_short = min(m - len(longs), k)
+            shorts = order[-k_short:] if k_short > 0 else np.zeros(0, dtype=int)
+            if len(shorts) >= floor_n:
+                weights[t, longs] = 0.5 / float(len(longs))
+                weights[t, shorts] = -0.5 / float(len(shorts))
+            else:
+                weights[t, longs] = 1.0 / float(len(longs))
+        else:
+            weights[t, longs] = 1.0 / float(len(longs))
+    return weights

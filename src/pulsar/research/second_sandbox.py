@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Callable
 
 from pulsar.markets.sandbox import SandboxCosts, SandboxQuote, quote_fill
@@ -83,6 +83,26 @@ def parse_ts(value: object) -> datetime | None:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed
+
+
+def as_of_upper_bound(as_of: object) -> datetime | None:
+    """将日期/时间戳统一解析为 UTC 上界：纯日期自动补到当日 23:59:59.999999+00:00。"""
+    if as_of is None or as_of == "":
+        return None
+    if isinstance(as_of, datetime):
+        return as_of if as_of.tzinfo else as_of.replace(tzinfo=timezone.utc)
+    if isinstance(as_of, date):
+        return datetime(as_of.year, as_of.month, as_of.day, 23, 59, 59, 999999, tzinfo=timezone.utc)
+    text = str(as_of).strip()
+    if not text:
+        return None
+    if len(text) == 10 and text[4] == "-" and text[7] == "-":
+        try:
+            year, month, day = (int(part) for part in text.split("-"))
+            return datetime(year, month, day, 23, 59, 59, 999999, tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return parse_ts(text)
 
 
 def second_sample(bars: list[Bar], cutoff: object) -> list[Bar]:

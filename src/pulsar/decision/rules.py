@@ -169,6 +169,8 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("permit_dust", "grant_horse"))
             elif any(w in intent for w in ("尘埃云", "现任冠军")):
                 picked = _prefer(keys, ("dust_cloud", "overview"))
+            elif any(w in intent for w in ("停机和限额", "停机限额", "限额", "停机状态", "有没有停机", "查看停机")):
+                picked = _prefer(keys, ("risk_status",))
             elif any(w in intent for w in ("kill", "停机", "halt")):
                 picked = _prefer(keys, ("kill", "risk_status"))
             elif any(w in intent for w in ("假设", "成立", "下一步", "改不改", "退役", "笔记")):

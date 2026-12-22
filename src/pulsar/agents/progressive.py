@@ -82,6 +82,8 @@ GROUP_TOOLS: dict[str, frozenset[str]] = {
             "reject_assembly_limit",
             "explore_alpha_dsl",
             "propose_dsl_freeze",
+            "explore_cross_sectional",
+            "portfolio_risk_summary",
         }
     ),
     "sputnik_data": frozenset(
@@ -110,6 +112,7 @@ GROUP_TOOLS: dict[str, frozenset[str]] = {
             "advance_second_sandbox",
             "replay_frozen_execution",
             "monitor_decay",
+            "run_research_loop",
         }
     ),
     "workspace_external": frozenset(
@@ -148,7 +151,7 @@ _GROUP_PATTERNS: dict[str, re.Pattern[str]] = {
         r"(因子|算子|相对强弱|RSI|MACD|布林|随机指标|CCI|威廉|唐奇安|变动率|均线|EMA|SMA|"
         r"凯尔特纳|资金流量|ADX|能量潮|趋势|量能|动量|赛马|赛季|优胜劣汰|目录|登记新马|新马|"
         r"尘埃云|升为小行星|小行星|回测|走步|组合|行星|晋升|没晋升|退役|删掉|删除|改名|改假设|"
-        r"钉住|摘钉|待确认|确认这几|确认小行星|上限|配额|开始研究|挖掘|链接|摘要|表达式|DSL|alpha_dsl|ast_[A-Za-z0-9_]+)",
+        r"钉住|摘钉|待确认|确认这几|确认小行星|上限|配额|开始研究|挖掘|链接|摘要|表达式|DSL|alpha_dsl|横截面|组合经理|波动率定仓|相关性|ast_[A-Za-z0-9_]+)",
         re.IGNORECASE,
     ),
     "sputnik_data": re.compile(
@@ -160,7 +163,7 @@ _GROUP_PATTERNS: dict[str, re.Pattern[str]] = {
     "self_improve": re.compile(
         r"(递归自我改进|自我改进|进化|唤醒|报备|准许开工|阶段简报|简报|定时|说明书|回滚|"
         r"第二沙箱|买卖实测|模拟实盘推进|推进第二|蒙眼重放|重放分钟|从冻结时点|冻结点|重跑|"
-        r"冻结|衰减|Grok\s*Bot)",
+        r"冻结|衰减|科研循环|自主科研|谱系|Grok\s*Bot)",
         re.IGNORECASE,
     ),
     "workspace_external": re.compile(

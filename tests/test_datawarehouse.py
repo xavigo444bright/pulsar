@@ -482,3 +482,79 @@ def test_sputnik_topbar_exclusive_selection_contract():
     assert apply_view_fn.index("sputnikReturnMode =") < apply_view_fn.index('applyMode("spinning", false)')
     jump_fn = html.split("function jumpToAsteroidSleeve(", 1)[1].split("function renderSpinning(", 1)[0]
     assert 'currentMode !== "spinning" || htmlEl.dataset.view === "datawarehouse"' in jump_fn
+
+
+def test_phase2_sputnik_lineage_and_pulse_fact_cards_contract():
+    html = Path("src/pulsar/api/static/index.html").read_text(encoding="utf-8")
+
+    # 1) 斯普特尼克第 6 块只读 L1 玻璃：特征覆盖与实验谱系
+    assert 'id="sputnik-research-lineage"' in html
+    assert "<h2>特征覆盖与实验谱系</h2>" in html
+    assert 'id="sputnik-feature-coverage"' in html
+    assert 'id="sputnik-feature-crypto_spot"' in html
+    assert 'id="sputnik-feature-us_equity"' in html
+    assert 'id="sputnik-feature-us_future"' in html
+    assert "尚无特征缓存，绝不填 0 伪造" in html
+    assert 'id="sputnik-lineage-list"' in html
+    assert "还没有实验谱系记录；在脉冲跑完研究或横截面探索后会自动记入。" in html
+    assert "/v1/datawarehouse/features" in html
+    assert "/v1/research/lineage?limit=12" in html
+    load_dw = html.split("async function loadDatawarehouse()", 1)[1].split("function applyView(", 1)[0]
+    assert "Promise.all" in load_dw
+    assert "token !== warehouseToken" in load_dw
+    assert "paintSputnikFeatureCoverage" in load_dw
+    assert "paintSputnikLineage" in load_dw
+    for token in (
+        "通过审计",
+        "2×成本淘汰",
+        "高相关淘汰",
+        "DSR 未达标",
+        "no_ic",
+        "预测力不足",
+        "regime_narrow",
+        "单一环境偏科",
+        "honesty_audit_failed",
+        "诚实校验未过",
+        "turnover_too_high",
+        "drawdown_too_high",
+        "did_not_beat_incumbent",
+        "holdout_failed",
+        "insufficient_bars",
+        "lineage-eval-mode",
+        "lineage-verdict",
+        "lineage-dsr",
+        "lineage-rankic",
+    ):
+        assert token in html
+    assert "weak_ic" not in html
+    assert "low_ic" not in html
+    cs_fn = html.split("function crossSectionalFactCard(", 1)[1].split("function portfolioRiskFactCard(", 1)[0]
+    assert "m.hold_q" in cs_fn
+    assert "m.top_q" in cs_fn
+
+    # 2) 脉冲 3 张只读事实卡与 TOOL_ZH 中文映射
+    for tool_zh in (
+        'explore_alpha_dsl: "表达式试算"',
+        'propose_dsl_freeze: "报备冻结实测"',
+        'explore_cross_sectional: "横截面探索"',
+        'portfolio_risk_summary: "组合相关性与敞口"',
+        'run_research_loop: "科研循环"',
+    ):
+        assert tool_zh in html
+    assert 'id="fact-cross-sectional"' in html
+    assert 'data-kind="cross-sectional"' in html
+    assert "通过全部审计，可报备待人审冻结" in html
+    assert "已自动淘汰 · 写入失败记忆" in html
+    assert 'id="fact-portfolio-risk"' in html
+    assert 'data-kind="portfolio-risk"' in html
+    assert "组合相关性与敞口摘要" in html
+    assert "只读建议，绝不触碰停机限额或主网 · LLM 不下单" in html
+    assert 'id="fact-research-loop"' in html
+    assert 'data-kind="research-loop"' in html
+    assert "研究循环摘要" in html
+    assert "待人审提案须人核准后才进入后续流程 · 绝不触碰停机限额或主网" in html
+
+    # 3) 禁止黑话红线：整份 index.html 不得出现 过门 / 真宇宙 / 风控
+    assert "过门" not in html
+    assert "真宇宙" not in html
+    assert "风控" not in html

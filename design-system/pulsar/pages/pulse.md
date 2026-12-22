@@ -54,6 +54,19 @@ Greeting once（有事直接问 Pulsar）+ 1-sentence subtitle（`研究策略�
 
 能力名 **历史成员表**（不是自转模块）。人可直接在对话里问覆盖 / as_of 人数 / 缺口尾巴（`#pulse-membership` 已从 `.composer-chrome` 撤除）。详见 `docs/design/interaction.md` §13。结果进气泡与 `#fact-membership`，不进主屏展览。
 
+### 线程内只读科研事实卡（Phase 2 Batch 2C · 2026-12-22）
+
+脉冲对话流按工具返回渲染两类轻量 **L3 轻玻璃事实卡**（`width: min(100%, 560px)`，`border-radius: 20px`，`padding: 16px 18px`，遵循溪光日照 L3 玻璃层；`prefers-reduced-transparency` 回退 `--color-surface` + 实色描边；`prefers-reduced-motion` 瞬时出现；卡片内交互元素命中 ≥44px；严禁黑话，绝不触碰停机限额或主网）：
+
+1. **`explore_cross_sectional` 卡片（`#fact-cross-sectional` / `.fact-card[data-kind="cross-sectional"]`）：**
+   - 眉题「**横截面探索**」+ 资产线中文 + 右侧结论胶囊 `.fact-verdict-pill`（颜色+文字双写）。
+   - 紧凑定义格 `.fact-grid`（`tabular-nums; white-space: nowrap`）：池规模（`symbols_n`）、换手缓冲带与调仓频率、相对同池等权超额夏普、横截面 RankIC、DSR、2× 成本压力结论。
+   - 结论行 `.fact-verdict-line`：通过显示「**通过全部审计，可报备待人审冻结**」（溪水青语义 `--quote-all-ink`），淘汰显示「**已自动淘汰 · 写入失败记忆**」（红彩椒/暖琥珀语义）。
+   - 固定声明 `.fact-note`：**「未下模拟成交 · 主网保持关闭」**。
+2. **`portfolio_risk_summary` / `run_research_loop` 卡片（`#fact-portfolio-risk` / `#fact-research-loop`）：**
+   - **`#fact-portfolio-risk`**（`.fact-card[data-kind="portfolio-risk"]`，眉题「**组合相关性与敞口摘要**」，禁写「风控」）：只读展示所属资产线在跑策略相关性提示（`.risk-corr-note`）、波动率目标定仓建议权重（`.risk-weights`，`tabular-nums`）、单策略 / 单标的 / 总敞口上限提示（`.risk-caps`）。固定声明：**「只读建议，绝不触碰停机限额或主网 · LLM 不下单」**。
+   - **`#fact-research-loop`**（`.fact-card[data-kind="research-loop"]`，眉题「**研究循环摘要**」）：只读展示科研循环试错数、演化代数、分叉次数、待人审提案数（`tabular-nums`）。固定声明：**「待人审提案须人核准后才进入后续流程 · 绝不触碰停机限额或主网」**。
+
 ### 斯普特尼克整页入口（顶栏轻量胶囊，不进 composer）
 
 运维与盯盘整页 `#page-datawarehouse[data-surface="sputnik"]` 在脉冲顶栏右侧以轻量 `S1` 卫星胶囊 `#chrome-datawarehouse[data-surface="sputnik"]`（`aria-label="斯普特尼克"`，44×44px 热区）露出，点击后整页从右侧滑入（28px）；**禁止**在 `#composer` 或问候区放置斯普特尼克卡片、实时行情开关或成员表按钮，保持对话主区极空。composer 顶排仅保留 `#pulse-model`。

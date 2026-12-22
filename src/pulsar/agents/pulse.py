@@ -1378,6 +1378,63 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "explore_cross_sectional",
+            "description": "Sandbox-test a 2D cross-sectional Alpha DSL expression on a multi-symbol sleeve panel with PIT tradable mask, turnover buffer zone, DSR, OOS RankIC, and 2x cost stress. Never places fills or opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "expr": {"type": "string", "description": "2D Alpha DSL expression, e.g. cs_rank(ts_pct_change(close, 20))."},
+                    "hypothesis": {"type": "string"},
+                    "as_of": {"type": "string"},
+                    "rebalance_every": {"type": "integer"},
+                    "top_q": {"type": "number"},
+                    "hold_q": {"type": "number"},
+                    "weight_mode": {"type": "string", "enum": ["equal", "inv_vol"]},
+                    "dsr_min": {"type": "number"},
+                },
+                "required": ["sleeve_id", "expr"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "portfolio_risk_summary",
+            "description": "Read-only portfolio manager check: correlation matrix and causal volatility-target weights with strategy/symbol/sleeve caps. Never touches kill, limits, or mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "style": {"type": "string", "enum": ["conservative", "aggressive"]},
+                },
+                "required": ["sleeve_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_research_loop",
+            "description": "Run the 6-state autonomous research loop (HYPOTHESIZE->IMPLEMENT->EVALUATE->CRITIQUE->BRANCH->PROMOTE_GATE) with isolated auditor, DurableRun checkpoints, and human-review proposals only. Never places orders or opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "eval_mode": {"type": "string", "enum": ["auto", "single", "cross_sectional"]},
+                    "max_experiments": {"type": "integer"},
+                    "max_generations": {"type": "integer"},
+                    "as_of": {"type": "string"},
+                    "run_id": {"type": "string"},
+                    "resume": {"type": "boolean"},
+                },
+                "required": ["sleeve_id"],
+            },
+        },
+    },
 ]
 
 
@@ -1723,7 +1780,14 @@ class PulseAgent:
 
                     tool_name = name
                     tool_args = dict(args) if isinstance(args, dict) else {}
-                    if tool_name in {"search_archive", "sputnik_context", "membership_as_of", "explore_alpha_dsl"}:
+                    if tool_name in {
+                        "search_archive",
+                        "sputnik_context",
+                        "membership_as_of",
+                        "explore_alpha_dsl",
+                        "explore_cross_sectional",
+                        "run_research_loop",
+                    }:
                         eff_as_of = clamp_as_of(tool_args.get("as_of"), locked_cutoff=_locked_cutoff())
                         if eff_as_of is not None:
                             tool_args["as_of"] = eff_as_of

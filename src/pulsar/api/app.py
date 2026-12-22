@@ -458,6 +458,52 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             dsr_min=payload.dsr_min,
         )
 
+    @app.get("/v1/research/lineage")
+    def research_lineage(
+        sleeve_id: str | None = None,
+        run_id: str | None = None,
+        passed_only: bool = False,
+        limit: int = 30,
+    ) -> dict[str, Any]:
+        rt = get_runtime()
+        rows = rt.db.list_experiment_lineage(
+            sleeve_id=sleeve_id,
+            run_id=run_id,
+            passed_only=passed_only,
+            limit=limit,
+        )
+        hyps = rt.db.list_research_hypotheses(sleeve_id=sleeve_id, run_id=run_id, limit=limit)
+        return {
+            "ok": True,
+            "sleeve_id": sleeve_id,
+            "lineage": rows,
+            "hypotheses": hyps,
+            "count": len(rows),
+        }
+
+    @app.get("/v1/portfolio/{sleeve_id}")
+    def portfolio_summary(sleeve_id: str, style: str = "conservative") -> dict[str, Any]:
+        result = get_runtime().portfolio_risk_summary(sleeve_id, style=style)
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_sleeve")
+        return result
+
+    @app.get("/v1/datawarehouse/features")
+    def datawarehouse_features(sleeve_id: str | None = None) -> dict[str, Any]:
+        rt = get_runtime()
+        from pulsar.sleeves import SLEEVE_BY_ID
+
+        if sleeve_id:
+            if sleeve_id not in SLEEVE_BY_ID:
+                raise HTTPException(status_code=404, detail="unknown_sleeve")
+            return {
+                "ok": True,
+                "sleeve_id": sleeve_id,
+                "features": rt.db.feature_coverage(sleeve_id),
+            }
+        by_sleeve = {sid: rt.db.feature_coverage(sid) for sid in SLEEVE_BY_ID}
+        return {"ok": True, "by_sleeve": by_sleeve}
+
     @app.post("/v1/dust/compose")
     def dust_compose(payload: Annotated[DustComposeIn, Body()]) -> dict[str, Any]:
         return get_runtime().compose_dust(payload.text, payload.sleeve_id)

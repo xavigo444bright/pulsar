@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
 from typing import Any
 
+from pulsar.backtest.cross_sectional import MarketPanel, build_panel, run_cross_sectional
 from pulsar.backtest.engine import periods_for_sleeve
 from pulsar.backtest.gates import evaluate_factor
+from pulsar.datawarehouse.features import align_features_to_panel
 from pulsar.markets.research_snapshot import load_research_bars
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.markets.tapes import TapeStore
@@ -24,25 +25,13 @@ from pulsar.research.alpha_dsl import AlphaDslError, compile_alpha_dsl
 from pulsar.research.failures import record_failure
 from pulsar.research.honesty import audit_metrics
 from pulsar.research.hybrid_memory import clamp_as_of
+from pulsar.research.picking import list_local_research_symbols
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
 from pulsar.research.rsi.miner import spec_by_id
-from pulsar.research.second_sandbox import bar_ts, parse_ts
-from pulsar.sleeves import SLEEVE_BY_ID, quote_timeframe, symbol_fits_sleeve
+from pulsar.research.second_sandbox import as_of_upper_bound, bar_ts
+from pulsar.sleeves import SCREEN, SLEEVE_BY_ID, quote_timeframe, symbol_fits_sleeve
 
 COST_MODEL_VERSION = "v1"
-
-
-def _as_of_upper_bound(as_of: str | None) -> datetime | None:
-    text = str(as_of or "").strip()
-    if not text:
-        return None
-    if len(text) == 10 and text[4] == "-" and text[7] == "-":
-        try:
-            year, month, day = (int(part) for part in text.split("-"))
-            return datetime(year, month, day, 23, 59, 59, 999999, tzinfo=timezone.utc)
-        except ValueError:
-            return None
-    return parse_ts(text)
 
 
 def _load_bars_for_explore(
@@ -86,7 +75,7 @@ def _load_bars_for_explore(
                 or "synthetic"
             )
 
-    edge = _as_of_upper_bound(as_of)
+    edge = as_of_upper_bound(as_of)
     if edge is not None and bars:
         bars = [bar for bar in bars if bar_ts(bar) <= edge]
     return bars, (tape or "synthetic")
@@ -247,6 +236,11 @@ def explore_alpha_dsl(
             "placed_fills": False,
         }
 
+    try:
+        raw_score = compiled.evaluate(bars_to_arrays(bar_list))
+    except AlphaDslError as exc:
+        return {"ok": False, "reason": exc.code, "detail": exc.message}
+
     n_trials = runtime.db.increment_trial_counter(sid)
     params = {
         "expr": compiled.canonical_expr,
@@ -268,7 +262,6 @@ def explore_alpha_dsl(
     baseline = _incumbent_for_sleeve(runtime, sid)
     tf = quote_timeframe(sid)
     periods = periods_for_sleeve(sid, tf)
-    raw_score = compiled.evaluate(bars_to_arrays(bar_list))
     report = evaluate_factor(
         spec,
         bar_list,
@@ -440,5 +433,373 @@ def propose_dsl_freeze(
         "experiment_id": exp_id,
         "sleeve_id": sleeve_id,
         "awaiting_human_grant": True,
+        "placed_fills": False,
+    }
+
+
+def _slice_panel_as_of(panel: MarketPanel, as_of: str | None) -> MarketPanel:
+    edge = as_of_upper_bound(as_of)
+    if edge is None or not panel.timestamps:
+        return panel
+    keep = [i for i, dt in enumerate(panel.timestamps) if dt <= edge]
+    if len(keep) == len(panel.timestamps):
+        return panel
+    idx = keep
+    return MarketPanel(
+        timestamps=tuple(panel.timestamps[i] for i in idx),
+        symbols=panel.symbols,
+        arrays={k: v[idx] for k, v in panel.arrays.items()},
+        tradable_mask=panel.tradable_mask[idx],
+        sleeve_id=panel.sleeve_id,
+        timeframe=panel.timeframe,
+        periods_per_year=panel.periods_per_year,
+        as_of=str(as_of),
+    )
+
+
+def load_sleeve_panel(
+    runtime: Any,
+    sleeve_id: str,
+    *,
+    as_of: str | None = None,
+    symbols: list[str] | tuple[str, ...] | None = None,
+    bars_by_symbol: dict[str, list[Bar]] | None = None,
+    max_symbols: int = 80,
+) -> tuple[MarketPanel | None, str]:
+    """从本地 TapeStore 或给定 K 线字典加载 (T, N) 面板并按 PIT 对齐特征表。"""
+    sid = str(sleeve_id or "").strip()
+    sleeve = SLEEVE_BY_ID.get(sid)
+    if sleeve is None:
+        return None, "unknown_sleeve"
+    tf = quote_timeframe(sid)
+    data_dir = runtime.settings.pulsar_data_dir
+
+    if bars_by_symbol is not None:
+        loaded_map = {
+            str(sym).strip().upper(): list(blist)
+            for sym, blist in bars_by_symbol.items()
+            if str(sym).strip() and blist
+        }
+        tape_label = "binance_public" if sid == "crypto_spot" else "ibkr"
+    else:
+        store = TapeStore(data_dir, sleeve.market_id)
+        target_syms = (
+            [str(s).strip().upper() for s in symbols if str(s).strip()]
+            if symbols
+            else list_local_research_symbols(data_dir, sleeve.market_id, tf)
+        )
+        if not target_syms and sid == "crypto_spot":
+            target_syms = list(SCREEN.get("crypto_spot") or ("BTCUSDT",))
+        if not target_syms and store.root is not None and store.root.is_dir():
+            suffix = f"_{tf}.json"
+            for p in sorted(store.root.glob(f"*{suffix}")):
+                stem = p.stem[: -len(f"_{tf}")].strip().upper()
+                if stem:
+                    target_syms.append(stem)
+        target_syms = target_syms[: max(2, int(max_symbols))]
+        loaded_map = {}
+        tape_label = ""
+        for sym in target_syms:
+            packed = store.load(sym, tf)
+            if packed and packed.get("bars"):
+                loaded_map[sym] = list(packed["bars"])
+                if not tape_label:
+                    tape_label = str(packed.get("tape") or "")
+        if not tape_label:
+            tape_label = "stored_tape" if loaded_map else "synthetic"
+
+    if len(loaded_map) < 2:
+        return None, tape_label or "missing"
+
+    base_panel = build_panel(
+        loaded_map,
+        sleeve_id=sid,
+        timeframe=tf,
+        as_of=as_of,
+        data_dir=data_dir if bars_by_symbol is None else None,
+    )
+    if not base_panel.timestamps:
+        return None, tape_label
+    feats = align_features_to_panel(
+        runtime.db,
+        sid,
+        base_panel.symbols,
+        base_panel.timestamps,
+        as_of=as_of,
+    )
+    if feats:
+        panel = MarketPanel(
+            timestamps=base_panel.timestamps,
+            symbols=base_panel.symbols,
+            arrays={**base_panel.arrays, **feats},
+            tradable_mask=base_panel.tradable_mask,
+            sleeve_id=base_panel.sleeve_id,
+            timeframe=base_panel.timeframe,
+            periods_per_year=base_panel.periods_per_year,
+            as_of=base_panel.as_of,
+        )
+    else:
+        panel = base_panel
+    return panel, tape_label
+
+
+def explore_cross_sectional_dsl(
+    runtime: Any,
+    *,
+    sleeve_id: str,
+    expr: str,
+    hypothesis: str = "",
+    as_of: str | None = None,
+    rebalance_every: int | None = None,
+    top_q: float = 0.20,
+    hold_q: float = 0.35,
+    min_names: int = 2,
+    max_names: int = 30,
+    weight_mode: str = "equal",
+    dsr_min: float = 0.95,
+    panel: MarketPanel | None = None,
+    bars_by_symbol: dict[str, list[Bar]] | None = None,
+    symbols: list[str] | tuple[str, ...] | None = None,
+    tape: str | None = None,
+) -> dict[str, Any]:
+    """在 2D 横截面面板上沙箱试算一条 Alpha DSL 表达式（幂等缓存 + 严苛审计，绝不下单）。"""
+    sid = str(sleeve_id or "").strip()
+    if sid not in SLEEVE_BY_ID:
+        return {"ok": False, "reason": "unknown_sleeve", "detail": f"未知资产线：{sid}"}
+    try:
+        compiled = compile_alpha_dsl(expr)
+    except AlphaDslError as exc:
+        return {"ok": False, "reason": exc.code, "detail": exc.message}
+
+    locked_cutoff = runtime.locked_as_of() if hasattr(runtime, "locked_as_of") else None
+    eff_as_of = clamp_as_of(as_of, locked_cutoff=locked_cutoff)
+
+    if panel is not None:
+        active_panel = _slice_panel_as_of(panel, eff_as_of)
+        tape_name = str(tape or ("binance_public" if sid == "crypto_spot" else "ibkr"))
+    else:
+        active_panel, loaded_tape = load_sleeve_panel(
+            runtime,
+            sid,
+            as_of=eff_as_of,
+            symbols=symbols,
+            bars_by_symbol=bars_by_symbol,
+        )
+        tape_name = str(tape or loaded_tape)
+        if active_panel is None:
+            return {
+                "ok": False,
+                "reason": "insufficient_symbols",
+                "detail": f"{sid} 本地可用标的不足 2 只，暂无法跑横截面回测。",
+                "sleeve_id": sid,
+                "as_of": eff_as_of,
+                "tape": tape_name,
+            }
+
+    if len(active_panel.timestamps) < 60 or len(active_panel.symbols) < max(2, int(min_names)):
+        return {
+            "ok": False,
+            "reason": "insufficient_bars",
+            "detail": f"{sid} 横截面面板有效长度不足（{len(active_panel.timestamps)} 期 × {len(active_panel.symbols)} 只）。",
+            "sleeve_id": sid,
+            "as_of": eff_as_of,
+            "bars": len(active_panel.timestamps),
+            "symbols_n": len(active_panel.symbols),
+            "tape": tape_name,
+        }
+
+    rebal = (
+        max(1, int(rebalance_every))
+        if rebalance_every is not None
+        else (24 if active_panel.timeframe.startswith("1h") else 5)
+    )
+    panel_fp = (
+        f"{len(active_panel.timestamps)}:{len(active_panel.symbols)}:"
+        f"{active_panel.timestamps[0].isoformat()}:{active_panel.timestamps[-1].isoformat()}:"
+        f"{','.join(active_panel.symbols[:8])}"
+    )
+    raw_key = "|".join(
+        [
+            "cross_sectional",
+            compiled.ast_hash,
+            sid,
+            str(eff_as_of or ""),
+            panel_fp,
+            str(rebal),
+            f"{float(top_q):.4f}",
+            f"{float(hold_q):.4f}",
+            str(weight_mode),
+            f"{float(dsr_min):.4f}",
+            COST_MODEL_VERSION,
+        ]
+    )
+    cache_key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+    cached = runtime.db.get_experiment_cache(cache_key)
+    if cached is not None:
+        metrics = dict(cached.get("metrics") or {})
+        validation = dict(cached.get("validation") or {})
+        passed = bool(cached.get("passed"))
+        honesty = audit_metrics(metrics, sleeve_id=sid)
+        return {
+            "ok": True,
+            "cache_hit": True,
+            "eval_mode": "cross_sectional",
+            "experiment_id": cached["experiment_id"],
+            "sleeve_id": sid,
+            "symbols_n": len(active_panel.symbols),
+            "expr": cached["expr_text"],
+            "canonical_expr": compiled.canonical_expr,
+            "ast_hash": compiled.ast_hash,
+            "hypothesis": cached.get("hypothesis") or hypothesis,
+            "as_of": cached.get("as_of"),
+            "passed": passed,
+            "can_propose_freeze": passed,
+            "critique_code": cached.get("critique_code") or validation.get("critique_code"),
+            "critique_zh": validation.get("critique_zh") or "",
+            "metrics": metrics,
+            "validation": validation,
+            "honesty": honesty,
+            "n_trials": runtime.db.get_trial_counter(sid),
+            "returns": list(metrics.get("returns_tail") or []),
+            "placed_fills": False,
+        }
+
+    try:
+        pre_score = compiled.evaluate(active_panel.arrays)
+    except AlphaDslError as exc:
+        return {"ok": False, "reason": exc.code, "detail": exc.message}
+
+    n_trials = runtime.db.increment_trial_counter(sid)
+    report = run_cross_sectional(
+        active_panel,
+        compiled=compiled,
+        score=pre_score,
+        rebalance_every=rebal,
+        top_q=float(top_q),
+        hold_q=float(hold_q),
+        min_names=int(min_names),
+        max_names=int(max_names),
+        weight_mode=str(weight_mode),
+        n_trials=n_trials,
+        strict_dsr=True,
+        dsr_min=float(dsr_min),
+    )
+    metrics = dict(report.metrics)
+    metrics["tape"] = tape_name
+    metrics["as_of"] = eff_as_of
+    metrics["n_trials"] = n_trials
+    # 保存净收益序列供组合经理相关性测算（最多保留 600 期以控表体积）
+    ret_list = [float(x) for x in report.returns[-600:]]
+    metrics["returns_tail"] = ret_list
+
+    honesty = audit_metrics(metrics, sleeve_id=sid)
+    reasons = list(report.reasons)
+    passed = bool(report.passed and honesty["ok"])
+    validation = dict(metrics.get("validation") or {})
+    if not honesty["ok"]:
+        if "honesty_audit_failed" not in reasons:
+            reasons.append("honesty_audit_failed")
+        gap_text = "；".join(str(g) for g in (honesty.get("gaps") or []) if g)
+        critique_code = "honesty_audit_failed"
+        critique_zh = (
+            f"诚实审计未通过：{gap_text}" if gap_text else "诚实审计未通过，不得作为有效研究结果。"
+        )
+        validation["critique_code"] = critique_code
+        validation["critique_zh"] = critique_zh
+        metrics["validation"] = validation
+        metrics["critique_code"] = critique_code
+        metrics["critique_zh"] = critique_zh
+    else:
+        critique_code = report.critique_code
+        critique_zh = report.critique_zh
+
+    params = {
+        "expr": compiled.canonical_expr,
+        "eval_mode": "cross_sectional",
+        "rebalance_every": rebal,
+        "top_q": float(top_q),
+        "hold_q": float(hold_q),
+        "weight_mode": str(weight_mode),
+    }
+    experiment_id = f"exp_{uuid.uuid4().hex[:12]}"
+    runtime.db.put_experiment_cache(
+        cache_key=cache_key,
+        experiment_id=experiment_id,
+        sleeve_id=sid,
+        symbol=f"PANEL({len(active_panel.symbols)})",
+        ast_hash=compiled.ast_hash,
+        expr_text=compiled.canonical_expr,
+        hypothesis=hypothesis.strip(),
+        as_of=eff_as_of,
+        params=params,
+        metrics=metrics,
+        validation=validation,
+        critique_code=critique_code,
+        passed=passed,
+    )
+
+    if not passed:
+        spec = FactorSpec(
+            id=f"cs_{compiled.ast_hash[:12]}",
+            name=(hypothesis.strip()[:60] or f"CS {compiled.ast_hash[:8]}"),
+            family="dsl",
+            kind="alpha_dsl",
+            params=params,
+            description=hypothesis.strip() or compiled.canonical_expr,
+            complexity=compiled.complexity,
+            source="Alpha DSL 横截面沙箱探索",
+        )
+        record_failure(
+            runtime.db,
+            spec,
+            sid,
+            critique_code,
+            conditions={
+                "eval_mode": "cross_sectional",
+                "symbols_n": len(active_panel.symbols),
+                "experiment_id": experiment_id,
+                "expr": compiled.canonical_expr,
+                "dsr": validation.get("dsr"),
+                "critique_zh": critique_zh,
+                "as_of": eff_as_of,
+            },
+        )
+        if hasattr(runtime, "memory_index") and runtime.memory_index is not None:
+            try:
+                runtime.memory_index.upsert_doc(
+                    source_table="memories",
+                    source_id=experiment_id,
+                    sleeve_id=sid,
+                    symbol=None,
+                    kind="failure_memory",
+                    title=f"横截面 DSL 淘汰 · {compiled.canonical_expr[:72]}",
+                    body=f"原因：{critique_code}（{critique_zh}）；DSR={float(validation.get('dsr') or 0.0):.3f}",
+                    published_at=eff_as_of or active_panel.timestamps[-1].isoformat(),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+
+    return {
+        "ok": True,
+        "cache_hit": False,
+        "eval_mode": "cross_sectional",
+        "experiment_id": experiment_id,
+        "sleeve_id": sid,
+        "symbols_n": len(active_panel.symbols),
+        "expr": compiled.expr,
+        "canonical_expr": compiled.canonical_expr,
+        "ast_hash": compiled.ast_hash,
+        "hypothesis": hypothesis.strip(),
+        "as_of": eff_as_of,
+        "passed": passed,
+        "can_propose_freeze": passed,
+        "reasons": reasons,
+        "critique_code": critique_code,
+        "critique_zh": critique_zh,
+        "metrics": metrics,
+        "validation": validation,
+        "honesty": honesty,
+        "n_trials": n_trials,
+        "returns": ret_list,
         "placed_fills": False,
     }

@@ -409,6 +409,74 @@ CREATE TABLE IF NOT EXISTS trial_counters (
 );
 """
 
+PHASE2_SCHEMA = """
+CREATE TABLE IF NOT EXISTS market_features (
+  sleeve_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  ts TEXT NOT NULL,
+  feature_name TEXT NOT NULL,
+  value REAL NOT NULL,
+  published_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  source TEXT NOT NULL,
+  PRIMARY KEY (sleeve_id, symbol, ts, feature_name)
+);
+CREATE INDEX IF NOT EXISTS idx_market_features_pit
+  ON market_features(sleeve_id, feature_name, published_at);
+CREATE TABLE IF NOT EXISTS fundamental_pit (
+  symbol TEXT NOT NULL,
+  metric TEXT NOT NULL,
+  period_end TEXT NOT NULL,
+  filing_date TEXT NOT NULL,
+  value REAL NOT NULL,
+  source TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (symbol, metric, period_end, filing_date)
+);
+CREATE INDEX IF NOT EXISTS idx_fundamental_pit_filing
+  ON fundamental_pit(symbol, metric, filing_date);
+CREATE TABLE IF NOT EXISTS research_hypotheses (
+  hypothesis_id TEXT PRIMARY KEY,
+  run_id TEXT,
+  sleeve_id TEXT NOT NULL,
+  eval_mode TEXT NOT NULL,
+  rationale TEXT NOT NULL,
+  holding_horizon TEXT NOT NULL,
+  failure_condition TEXT NOT NULL,
+  novelty_note TEXT,
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS experiment_lineage (
+  experiment_id TEXT PRIMARY KEY,
+  parent_experiment_id TEXT,
+  run_id TEXT,
+  hypothesis_id TEXT NOT NULL,
+  sleeve_id TEXT NOT NULL,
+  eval_mode TEXT NOT NULL,
+  expr_text TEXT NOT NULL,
+  canonical_expr TEXT NOT NULL,
+  ast_hash TEXT NOT NULL,
+  mutation_kind TEXT NOT NULL,
+  generation INTEGER NOT NULL DEFAULT 0,
+  metrics_json TEXT NOT NULL,
+  validation_json TEXT NOT NULL,
+  critique_code TEXT NOT NULL,
+  critique_zh TEXT NOT NULL,
+  max_corr REAL,
+  passed INTEGER NOT NULL DEFAULT 0,
+  tokens_used INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_lineage_sleeve
+  ON experiment_lineage(sleeve_id, passed, created_at);
+CREATE INDEX IF NOT EXISTS idx_lineage_run
+  ON experiment_lineage(run_id, generation);
+CREATE INDEX IF NOT EXISTS idx_lineage_parent
+  ON experiment_lineage(parent_experiment_id);
+"""
+
 
 def _grant_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if row is None:
@@ -650,6 +718,7 @@ class Database:
         self._conn.executescript(SCHEMA)
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
+        self._conn.executescript(PHASE2_SCHEMA)
         self._migrate()
         self._conn.commit()
 
@@ -1087,6 +1156,7 @@ class Database:
             )
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
+        self._conn.executescript(PHASE2_SCHEMA)
         self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:
@@ -2762,6 +2832,356 @@ class Database:
                 item["output"] = None
             out.append(item)
         return out
+
+    # ---- Phase 2 结构化特征数仓 CRUD ----
+
+    @staticmethod
+    def _pit_cutoff_iso(as_of: str | None) -> str | None:
+        text = str(as_of or "").strip()
+        if not text:
+            return None
+        if len(text) == 10 and text[4] == "-" and text[7] == "-":
+            return text + "T23:59:59+00:00"
+        return text
+
+    def upsert_market_features(self, rows: list[dict[str, Any]]) -> int:
+        if not rows:
+            return 0
+        import math
+
+        now = utcnow()
+        batch: list[tuple[Any, ...]] = []
+        for row in rows:
+            try:
+                val = float(row["value"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(val):
+                continue
+            sleeve_id = str(row.get("sleeve_id") or "").strip()
+            symbol = str(row.get("symbol") or "").strip().upper()
+            ts = str(row.get("ts") or "").strip()
+            feature_name = str(row.get("feature_name") or "").strip()
+            published_at = str(row.get("published_at") or ts).strip()
+            source = str(row.get("source") or "local").strip()
+            if not (sleeve_id and symbol and ts and feature_name and published_at):
+                continue
+            batch.append((sleeve_id, symbol, ts, feature_name, val, published_at, now, source))
+        if not batch:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                """INSERT INTO market_features (
+                     sleeve_id, symbol, ts, feature_name, value, published_at, created_at, source
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(sleeve_id, symbol, ts, feature_name) DO UPDATE SET
+                     value = excluded.value,
+                     published_at = excluded.published_at,
+                     created_at = excluded.created_at,
+                     source = excluded.source""",
+                batch,
+            )
+            self._conn.commit()
+        return len(batch)
+
+    def list_market_features(
+        self,
+        sleeve_id: str,
+        *,
+        symbol: str | None = None,
+        symbols: list[str] | tuple[str, ...] | None = None,
+        feature_name: str | None = None,
+        as_of: str | None = None,
+        limit: int = 5000,
+    ) -> list[dict[str, Any]]:
+        clauses = ["sleeve_id = ?"]
+        params: list[Any] = [str(sleeve_id)]
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(str(symbol).strip().upper())
+        elif symbols:
+            clean = [str(s).strip().upper() for s in symbols if str(s).strip()]
+            if not clean:
+                return []
+            placeholders = ",".join("?" for _ in clean)
+            clauses.append(f"symbol IN ({placeholders})")
+            params.extend(clean)
+        if feature_name:
+            clauses.append("feature_name = ?")
+            params.append(str(feature_name).strip())
+        cutoff = self._pit_cutoff_iso(as_of)
+        if cutoff:
+            clauses.append("published_at <= ? AND ts <= ?")
+            params.extend([cutoff, cutoff])
+        sql = (
+            f"SELECT * FROM market_features WHERE {' AND '.join(clauses)} "
+            f"ORDER BY ts ASC, published_at ASC LIMIT ?"
+        )
+        params.append(max(1, int(limit)))
+        return self.fetchall(sql, tuple(params))
+
+    def feature_coverage(self, sleeve_id: str) -> list[dict[str, Any]]:
+        rows = self.fetchall(
+            """SELECT
+                 feature_name,
+                 COUNT(DISTINCT symbol) AS symbols_n,
+                 COUNT(*) AS rows_n,
+                 MIN(ts) AS first_ts,
+                 MAX(ts) AS last_ts,
+                 MAX(published_at) AS last_published_at
+               FROM market_features
+               WHERE sleeve_id = ?
+               GROUP BY feature_name
+               ORDER BY feature_name ASC""",
+            (str(sleeve_id),),
+        )
+        return [
+            {
+                "feature_name": str(r["feature_name"]),
+                "symbols_n": int(r["symbols_n"] or 0),
+                "rows_n": int(r["rows_n"] or 0),
+                "first_ts": r.get("first_ts"),
+                "last_ts": r.get("last_ts"),
+                "last_published_at": r.get("last_published_at"),
+            }
+            for r in rows
+        ]
+
+    def upsert_fundamental_pit(self, rows: list[dict[str, Any]]) -> int:
+        if not rows:
+            return 0
+        import math
+
+        now = utcnow()
+        batch: list[tuple[Any, ...]] = []
+        for row in rows:
+            try:
+                val = float(row["value"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(val):
+                continue
+            symbol = str(row.get("symbol") or "").strip().upper()
+            metric = str(row.get("metric") or "").strip()
+            period_end = str(row.get("period_end") or "").strip()
+            filing_date = str(row.get("filing_date") or "").strip()
+            source = str(row.get("source") or "pit_filing").strip()
+            if not (symbol and metric and period_end and filing_date):
+                continue
+            batch.append((symbol, metric, period_end, filing_date, val, source, now))
+        if not batch:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                """INSERT INTO fundamental_pit (
+                     symbol, metric, period_end, filing_date, value, source, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(symbol, metric, period_end, filing_date) DO UPDATE SET
+                     value = excluded.value,
+                     source = excluded.source,
+                     created_at = excluded.created_at""",
+                batch,
+            )
+            self._conn.commit()
+        return len(batch)
+
+    def list_fundamental_pit(
+        self,
+        *,
+        symbol: str | None = None,
+        metric: str | None = None,
+        as_of: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(str(symbol).strip().upper())
+        if metric:
+            clauses.append("metric = ?")
+            params.append(str(metric).strip())
+        if as_of:
+            cutoff_day = str(as_of).strip()[:10]
+            clauses.append("substr(filing_date, 1, 10) <= ?")
+            params.append(cutoff_day)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM fundamental_pit {where} ORDER BY filing_date ASC, period_end ASC LIMIT ?"
+        params.append(max(1, int(limit)))
+        return self.fetchall(sql, tuple(params))
+
+    # ---- Phase 2 科研假设与实验谱系 CRUD ----
+
+    def upsert_research_hypothesis(
+        self,
+        *,
+        hypothesis_id: str,
+        sleeve_id: str,
+        eval_mode: str,
+        rationale: str,
+        holding_horizon: str,
+        failure_condition: str,
+        status: str = "active",
+        run_id: str | None = None,
+        novelty_note: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO research_hypotheses (
+                     hypothesis_id, run_id, sleeve_id, eval_mode, rationale,
+                     holding_horizon, failure_condition, novelty_note, status,
+                     created_at, updated_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(hypothesis_id) DO UPDATE SET
+                     run_id = COALESCE(excluded.run_id, research_hypotheses.run_id),
+                     rationale = excluded.rationale,
+                     holding_horizon = excluded.holding_horizon,
+                     failure_condition = excluded.failure_condition,
+                     novelty_note = COALESCE(excluded.novelty_note, research_hypotheses.novelty_note),
+                     status = excluded.status,
+                     updated_at = excluded.updated_at""",
+                (
+                    str(hypothesis_id),
+                    str(run_id) if run_id else None,
+                    str(sleeve_id),
+                    str(eval_mode),
+                    str(rationale),
+                    str(holding_horizon),
+                    str(failure_condition),
+                    str(novelty_note) if novelty_note else None,
+                    str(status),
+                    now,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            row = self.fetchone(
+                "SELECT * FROM research_hypotheses WHERE hypothesis_id = ?",
+                (str(hypothesis_id),),
+            )
+            return dict(row) if row else {}
+
+    def list_research_hypotheses(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        run_id: str | None = None,
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if sleeve_id:
+            clauses.append("sleeve_id = ?")
+            params.append(str(sleeve_id))
+        if run_id:
+            clauses.append("run_id = ?")
+            params.append(str(run_id))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM research_hypotheses {where} ORDER BY updated_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        return self.fetchall(sql, tuple(params))
+
+    @staticmethod
+    def _parse_lineage_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        for src, dst in (("metrics_json", "metrics"), ("validation_json", "validation")):
+            raw = out.get(src)
+            try:
+                out[dst] = json.loads(raw) if isinstance(raw, str) and raw else {}
+            except json.JSONDecodeError:
+                out[dst] = {}
+        out["passed"] = bool(int(out.get("passed") or 0))
+        return out
+
+    def add_experiment_lineage(
+        self,
+        *,
+        experiment_id: str,
+        hypothesis_id: str,
+        sleeve_id: str,
+        eval_mode: str,
+        expr_text: str,
+        canonical_expr: str,
+        ast_hash: str,
+        mutation_kind: str,
+        generation: int = 0,
+        metrics: dict[str, Any] | None = None,
+        validation: dict[str, Any] | None = None,
+        critique_code: str = "",
+        critique_zh: str = "",
+        max_corr: float | None = None,
+        passed: bool = False,
+        tokens_used: int = 0,
+        parent_experiment_id: str | None = None,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT OR REPLACE INTO experiment_lineage (
+                     experiment_id, parent_experiment_id, run_id, hypothesis_id, sleeve_id,
+                     eval_mode, expr_text, canonical_expr, ast_hash, mutation_kind,
+                     generation, metrics_json, validation_json, critique_code, critique_zh,
+                     max_corr, passed, tokens_used, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(experiment_id),
+                    str(parent_experiment_id) if parent_experiment_id else None,
+                    str(run_id) if run_id else None,
+                    str(hypothesis_id),
+                    str(sleeve_id),
+                    str(eval_mode),
+                    str(expr_text),
+                    str(canonical_expr),
+                    str(ast_hash),
+                    str(mutation_kind),
+                    int(generation),
+                    json.dumps(metrics or {}, ensure_ascii=False, default=str),
+                    json.dumps(validation or {}, ensure_ascii=False, default=str),
+                    str(critique_code or ""),
+                    str(critique_zh or ""),
+                    float(max_corr) if max_corr is not None else None,
+                    1 if passed else 0,
+                    int(tokens_used or 0),
+                    now,
+                ),
+            )
+            self._conn.commit()
+            return self.get_experiment_lineage(experiment_id) or {}
+
+    def get_experiment_lineage(self, experiment_id: str) -> dict[str, Any] | None:
+        row = self.fetchone(
+            "SELECT * FROM experiment_lineage WHERE experiment_id = ?",
+            (str(experiment_id),),
+        )
+        return self._parse_lineage_row(row)
+
+    def list_experiment_lineage(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        run_id: str | None = None,
+        passed_only: bool = False,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if sleeve_id:
+            clauses.append("sleeve_id = ?")
+            params.append(str(sleeve_id))
+        if run_id:
+            clauses.append("run_id = ?")
+            params.append(str(run_id))
+        if passed_only:
+            clauses.append("passed = 1")
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM experiment_lineage {where} ORDER BY created_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        rows = self.fetchall(sql, tuple(params))
+        return [parsed for r in rows if (parsed := self._parse_lineage_row(r)) is not None]
 
     def fetchall(self, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         with self._lock:
