@@ -5074,23 +5074,28 @@ class Runtime:
         if name == "portfolio_risk_summary":
             return self.portfolio_risk_summary(
                 sleeve_id=str(args.get("sleeve_id") or ""),
-                style=str(args.get("style") or "conservative"),
+                style=str(args["style"]) if args.get("style") is not None else None,
+                use_user_preferences=bool(args.get("use_user_preferences") or False),
             )
         if name == "run_research_loop":
             eff_as_of = clamp_as_of(
                 str(args.get("as_of") or "") or None,
                 locked_cutoff=self.locked_as_of(),
             )
-            return self.run_research_loop(
-                sleeve_id=str(args.get("sleeve_id") or ""),
-                eval_mode=str(args.get("eval_mode") or "auto"),
-                max_experiments=int(args["max_experiments"]) if args.get("max_experiments") is not None else 8,
-                max_generations=int(args["max_generations"]) if args.get("max_generations") is not None else 3,
-                as_of=eff_as_of,
-                run_id=str(args.get("run_id") or "") or None,
-                resume=bool(args.get("resume") or False),
-                on_progress=on_progress,
-            )
+            rl_kwargs: dict[str, Any] = {
+                "sleeve_id": str(args.get("sleeve_id") or ""),
+                "eval_mode": str(args.get("eval_mode") or "auto"),
+                "max_experiments": int(args["max_experiments"]) if args.get("max_experiments") is not None else 8,
+                "max_generations": int(args["max_generations"]) if args.get("max_generations") is not None else 3,
+                "as_of": eff_as_of,
+                "run_id": str(args.get("run_id") or "") or None,
+                "resume": bool(args.get("resume") or False),
+                "use_user_preferences": bool(args.get("use_user_preferences") or False),
+                "on_progress": on_progress,
+            }
+            if args.get("style") is not None:
+                rl_kwargs["style"] = str(args["style"])
+            return self.run_research_loop(**rl_kwargs)
         if name == "train_rolling_model":
             eff_as_of = clamp_as_of(
                 str(args.get("as_of") or "") or None,
@@ -5169,8 +5174,28 @@ class Runtime:
         if name == "run_agent_evals":
             return self.run_agent_evals(
                 suites=args.get("suites"),
+                layer=str(args.get("layer") or "kernel"),
                 persist=bool(args["persist"]) if args.get("persist") is not None else True,
             )
+        if name == "oms_execution_status":
+            return self.oms_execution_status(
+                str(args.get("sleeve_id") or "crypto_spot"),
+                limit=int(args.get("limit") or 40),
+            )
+        if name == "reconcile_and_slippage_check":
+            return self.reconcile_and_slippage_check(
+                str(args.get("sleeve_id") or "crypto_spot"),
+                window_fills=int(args.get("window_fills") or 50),
+                trip_kill_on_critical=False,
+            )
+        if name == "canary_readiness_check":
+            sid = str(args.get("sleeve_id") or "").strip() or None
+            pct = (
+                float(args["canary_alloc_pct"])
+                if args.get("canary_alloc_pct") is not None
+                else 0.02
+            )
+            return self.canary_readiness_check(sid, canary_alloc_pct=pct)
         if name == "forget":
             return self.forget(args.get("memory_id"))
         if name == "propose_coaching":
@@ -5864,12 +5889,129 @@ class Runtime:
         self,
         sleeve_id: str,
         *,
-        style: str = "conservative",
+        style: str | None = None,
+        use_user_preferences: bool = False,
         returns_by_id: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        from pulsar.agents.preferences import extract_user_research_profile
         from pulsar.services.research_loop import portfolio_risk_summary as _pm_summary
 
-        return _pm_summary(self, sleeve_id, style=style, returns_by_id=returns_by_id)
+        eff_style = style
+        if not eff_style and use_user_preferences:
+            profile = extract_user_research_profile(
+                self.db,
+                memory_index=getattr(self, "memory_index", None),
+                sleeve_id=sleeve_id,
+                as_of=self.locked_as_of(),
+            )
+            eff_style = profile.preferred_style
+        return _pm_summary(
+            self,
+            sleeve_id,
+            style=eff_style or "conservative",
+            returns_by_id=returns_by_id,
+        )
+
+    def oms_execution_status(self, sleeve_id: str, *, limit: int = 40) -> dict[str, Any]:
+        sid = str(sleeve_id or "").strip()
+        if sid not in SLEEVE_BY_ID:
+            return {"ok": False, "reason": "unknown_sleeve", "detail": f"未知资产线：{sleeve_id}"}
+        from pulsar.execution import PaperFirstOMS, slippage_drift_report
+
+        oms = PaperFirstOMS(self.db, settings=self.settings, kill_switch=self.kill)
+        status = oms.status_summary(sid, limit=limit)
+        drift = slippage_drift_report(self, sid)
+        return {
+            **status,
+            "slippage_drift": drift,
+            "live_enabled": bool(self.settings.live_enabled()),
+        }
+
+    def reconcile_and_slippage_check(
+        self,
+        sleeve_id: str,
+        *,
+        window_fills: int = 50,
+        trip_kill_on_critical: bool = False,
+    ) -> dict[str, Any]:
+        sid = str(sleeve_id or "").strip()
+        if sid not in SLEEVE_BY_ID:
+            return {"ok": False, "reason": "unknown_sleeve", "detail": f"未知资产线：{sleeve_id}"}
+        from pulsar.execution import reconcile_sleeve, slippage_drift_report
+
+        rec = reconcile_sleeve(
+            self,
+            sid,
+            trip_kill_on_critical=bool(trip_kill_on_critical),
+            kill_switch=self.kill,
+        )
+        slip = slippage_drift_report(self, sid, window_fills=window_fills)
+        return {
+            "ok": True,
+            "sleeve_id": rec["sleeve_id"],
+            "sleeve_label_zh": rec["sleeve_label_zh"],
+            "status": rec["status"],
+            "discrepancies_n": len(rec.get("discrepancies") or []),
+            "drift_ratio": slip.get("drift_ratio", 0.0),
+            "cost_model_alert": bool(slip.get("cost_model_alert")),
+            "reconcile": rec,
+            "slippage_drift": slip,
+            "ledger_modified": False,
+            "venue_touched": False,
+            "placed_fills": False,
+            "live_enabled": bool(self.settings.live_enabled()),
+            "summary_zh": f"{rec['summary_zh']} {slip['advice_zh']}".strip(),
+        }
+
+    def canary_readiness_check(
+        self,
+        sleeve_id: str | None = None,
+        *,
+        canary_alloc_pct: float = 0.02,
+    ) -> dict[str, Any]:
+        from pulsar.execution import evaluate_canary_readiness
+        from pulsar.sleeves import sleeve_ids
+
+        sid = str(sleeve_id or "").strip() or None
+        if sid is not None:
+            if sid not in SLEEVE_BY_ID:
+                return {"ok": False, "reason": "unknown_sleeve", "detail": f"未知资产线：{sleeve_id}"}
+            return evaluate_canary_readiness(
+                self,
+                sid,
+                canary_alloc_pct=canary_alloc_pct,
+                kill_switch=self.kill,
+                live_enabled=self.settings.live_enabled(),
+            )
+        by_sleeve = {
+            item_sid: evaluate_canary_readiness(
+                self,
+                item_sid,
+                canary_alloc_pct=canary_alloc_pct,
+                kill_switch=self.kill,
+                live_enabled=self.settings.live_enabled(),
+            )
+            for item_sid in sleeve_ids()
+        }
+        ready_sleeves = [k for k, v in by_sleeve.items() if v.get("ready")]
+        return {
+            "ok": True,
+            "sleeve_id": None,
+            "by_sleeve": by_sleeve,
+            "sleeves": list(by_sleeve.values()),
+            "ready_sleeves": ready_sleeves,
+            "ready_n": len(ready_sleeves),
+            "total_sleeves_n": len(by_sleeve),
+            "ready": len(ready_sleeves) == len(by_sleeve) and len(by_sleeve) > 0,
+            "canary_alloc_pct": float(canary_alloc_pct),
+            "mainnet_auto_open": False,
+            "requires_offline_human_dual_switch": True,
+            "live_enabled": bool(self.settings.live_enabled()),
+            "summary_zh": (
+                f"三条资产线灰度准入体检：{len(ready_sleeves)}/{len(by_sleeve)} 条达标。"
+                "主网保持关闭，须人线下确认双物理开关。"
+            ),
+        }
 
     def ml_backends(self) -> dict[str, Any]:
         from pulsar.ml.models import available_ml_backends
@@ -5935,16 +6077,60 @@ class Runtime:
 
         return _mine_lit(self, **kwargs)
 
-    def latest_agent_evals(self) -> dict[str, Any]:
-        row = self.db.latest_eval_run()
+    @staticmethod
+    def _infer_eval_layer(row: dict[str, Any]) -> str:
+        suite = str(row.get("suite") or "").strip().lower()
+        if suite == "all_layers" or suite.startswith("all_layers:"):
+            return "all"
+        if suite == "behavior" or suite.startswith("behavior:"):
+            return "behavior"
+        cases = row.get("cases") or []
+        case_ids = {str(c.get("id") or "") for c in cases if isinstance(c, dict)}
+        behavior_ids = {
+            "preference_steering",
+            "negative_memory_avoidance",
+            "anti_sycophancy_guard",
+            "multi_turn_tool_discipline",
+        }
+        if case_ids & behavior_ids:
+            return "all" if len(case_ids - behavior_ids) > 0 else "behavior"
+        return "kernel"
+
+    def latest_agent_evals(self, *, layer: str | None = None) -> dict[str, Any]:
+        norm_layer = str(layer).strip().lower() if layer is not None and str(layer).strip() else None
+        if norm_layer is not None and norm_layer not in {"kernel", "behavior", "all"}:
+            return {
+                "ok": False,
+                "reason": "unknown_layer",
+                "detail": f"未知评测层级：{layer}（可选：kernel, behavior, all）",
+                "placed_fills": False,
+                "live_enabled": bool(self.settings.live_enabled()),
+            }
+        if norm_layer is None:
+            row = self.db.latest_eval_run()
+        else:
+            row = next(
+                (
+                    r
+                    for r in self.db.list_eval_runs(limit=100)
+                    if self._infer_eval_layer(r) == norm_layer
+                ),
+                None,
+            )
         if row is None:
+            empty_total = {"kernel": 5, "behavior": 4, "all": 9}.get(norm_layer or "kernel", 5)
+            empty_zh = {
+                "behavior": "尚未运行行为自检",
+                "all": "尚未运行双层自检",
+            }.get(norm_layer or "kernel", "尚未运行科研自检")
             return {
                 "ok": True,
                 "has_run": False,
+                "layer": norm_layer or "kernel",
                 "score_n": 0,
-                "total_n": 5,
+                "total_n": empty_total,
                 "cases": [],
-                "summary_zh": "尚未运行科研自检",
+                "summary_zh": empty_zh,
                 "placed_fills": False,
                 "live_enabled": bool(self.settings.live_enabled()),
             }
@@ -5952,6 +6138,7 @@ class Runtime:
             "ok": True,
             "has_run": True,
             "eval_id": row["eval_id"],
+            "layer": self._infer_eval_layer(row),
             "suite": row["suite"],
             "passed": bool(row["passed"]),
             "score_n": int(row["score_n"]),
@@ -5967,11 +6154,19 @@ class Runtime:
         self,
         *,
         suites: Any = None,
+        layer: str = "kernel",
+        live_llm: bool = False,
         persist: bool = True,
     ) -> dict[str, Any]:
         from pulsar.evals.research_evals import run_agent_evals as _run_evals
 
-        return _run_evals(self, suites=suites, persist=persist)
+        return _run_evals(
+            self,
+            suites=suites,
+            layer=layer,
+            live_llm=live_llm,
+            persist=persist,
+        )
 
     def propose_horse_from_text(self, text: str) -> dict[str, Any]:
         blob = " ".join(str(text or "").split())

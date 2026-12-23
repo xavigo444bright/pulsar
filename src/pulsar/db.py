@@ -492,6 +492,68 @@ CREATE INDEX IF NOT EXISTS idx_eval_runs_suite
   ON eval_runs(suite, created_at);
 """
 
+PHASE4_SCHEMA = """
+CREATE TABLE IF NOT EXISTS oms_orders (
+  client_order_id TEXT PRIMARY KEY,
+  sleeve_id TEXT NOT NULL,
+  asteroid_id TEXT,
+  symbol TEXT NOT NULL,
+  side TEXT NOT NULL,
+  order_type TEXT NOT NULL,
+  qty_target REAL NOT NULL,
+  qty_filled REAL NOT NULL DEFAULT 0.0,
+  limit_price REAL,
+  avg_fill_price REAL,
+  expected_mid REAL,
+  expected_cost_bps REAL,
+  realized_cost_bps REAL,
+  status TEXT NOT NULL,
+  parent_batch_id TEXT,
+  slice_index INTEGER NOT NULL DEFAULT 0,
+  sandbox TEXT NOT NULL DEFAULT 'second',
+  reason TEXT,
+  meta_json TEXT NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_oms_orders_sleeve_created
+  ON oms_orders(sleeve_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_oms_orders_status_sleeve
+  ON oms_orders(status, sleeve_id);
+CREATE TABLE IF NOT EXISTS oms_fills (
+  fill_id TEXT PRIMARY KEY,
+  client_order_id TEXT NOT NULL,
+  sleeve_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  side TEXT NOT NULL,
+  quantity REAL NOT NULL,
+  price REAL NOT NULL,
+  fee REAL NOT NULL DEFAULT 0.0,
+  liquidity_role TEXT NOT NULL,
+  slippage_bps REAL NOT NULL DEFAULT 0.0,
+  fill_ts TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_oms_fills_sleeve_ts
+  ON oms_fills(sleeve_id, fill_ts);
+CREATE INDEX IF NOT EXISTS idx_oms_fills_client
+  ON oms_fills(client_order_id);
+CREATE TABLE IF NOT EXISTS reconciliation_events (
+  event_id TEXT PRIMARY KEY,
+  sleeve_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  local_cash REAL,
+  ref_cash REAL,
+  cash_diff_pct REAL,
+  max_qty_diff REAL,
+  discrepancies_json TEXT NOT NULL DEFAULT '[]',
+  kill_tripped INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_reconcile_events_sleeve_created
+  ON reconciliation_events(sleeve_id, created_at);
+"""
+
 
 def _grant_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if row is None:
@@ -735,6 +797,7 @@ class Database:
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._conn.executescript(PHASE2_SCHEMA)
         self._conn.executescript(PHASE3_SCHEMA)
+        self._conn.executescript(PHASE4_SCHEMA)
         self._migrate()
         self._conn.commit()
 
@@ -1174,6 +1237,7 @@ class Database:
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._conn.executescript(PHASE2_SCHEMA)
         self._conn.executescript(PHASE3_SCHEMA)
+        self._conn.executescript(PHASE4_SCHEMA)
         self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:
@@ -3286,3 +3350,287 @@ class Database:
                     (cap,),
                 )
             return [parsed for r in rows if (parsed := self._parse_eval_row(r)) is not None]
+
+    # ---- Phase 4 纸面优先 OMS 与独立对账 CRUD ----
+
+    @staticmethod
+    def _parse_oms_order_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        raw = out.get("meta_json")
+        try:
+            loaded = json.loads(raw) if isinstance(raw, str) and raw else {}
+            out["meta"] = loaded if isinstance(loaded, dict) else {}
+        except json.JSONDecodeError:
+            out["meta"] = {}
+        out["qty_target"] = float(out.get("qty_target") or 0.0)
+        out["qty_filled"] = float(out.get("qty_filled") or 0.0)
+        out["slice_index"] = int(out.get("slice_index") or 0)
+        return out
+
+    @staticmethod
+    def _parse_reconcile_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        raw = out.get("discrepancies_json")
+        try:
+            loaded = json.loads(raw) if isinstance(raw, str) and raw else []
+            out["discrepancies"] = loaded if isinstance(loaded, list) else []
+        except json.JSONDecodeError:
+            out["discrepancies"] = []
+        out["kill_tripped"] = bool(int(out.get("kill_tripped") or 0))
+        return out
+
+    def upsert_oms_order(
+        self,
+        *,
+        client_order_id: str,
+        sleeve_id: str,
+        symbol: str,
+        side: str,
+        order_type: str,
+        qty_target: float,
+        status: str,
+        asteroid_id: str | None = None,
+        qty_filled: float = 0.0,
+        limit_price: float | None = None,
+        avg_fill_price: float | None = None,
+        expected_mid: float | None = None,
+        expected_cost_bps: float | None = None,
+        realized_cost_bps: float | None = None,
+        parent_batch_id: str | None = None,
+        slice_index: int = 0,
+        sandbox: str = "second",
+        reason: str | None = None,
+        meta: dict[str, Any] | None = None,
+        created_at: str | None = None,
+        updated_at: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        created = str(created_at or "").strip() or now
+        updated = str(updated_at or "").strip() or now
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO oms_orders (
+                     client_order_id, sleeve_id, asteroid_id, symbol, side, order_type,
+                     qty_target, qty_filled, limit_price, avg_fill_price, expected_mid,
+                     expected_cost_bps, realized_cost_bps, status, parent_batch_id,
+                     slice_index, sandbox, reason, meta_json, created_at, updated_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(client_order_id) DO UPDATE SET
+                     qty_filled = excluded.qty_filled,
+                     limit_price = COALESCE(excluded.limit_price, oms_orders.limit_price),
+                     avg_fill_price = COALESCE(excluded.avg_fill_price, oms_orders.avg_fill_price),
+                     expected_mid = COALESCE(excluded.expected_mid, oms_orders.expected_mid),
+                     expected_cost_bps = COALESCE(excluded.expected_cost_bps, oms_orders.expected_cost_bps),
+                     realized_cost_bps = COALESCE(excluded.realized_cost_bps, oms_orders.realized_cost_bps),
+                     status = excluded.status,
+                     reason = excluded.reason,
+                     meta_json = excluded.meta_json,
+                     updated_at = excluded.updated_at""",
+                (
+                    str(client_order_id),
+                    str(sleeve_id),
+                    str(asteroid_id) if asteroid_id else None,
+                    str(symbol).strip().upper(),
+                    str(side).strip().lower(),
+                    str(order_type).strip().lower(),
+                    float(qty_target),
+                    float(qty_filled),
+                    float(limit_price) if limit_price is not None else None,
+                    float(avg_fill_price) if avg_fill_price is not None else None,
+                    float(expected_mid) if expected_mid is not None else None,
+                    float(expected_cost_bps) if expected_cost_bps is not None else None,
+                    float(realized_cost_bps) if realized_cost_bps is not None else None,
+                    str(status).strip().lower(),
+                    str(parent_batch_id) if parent_batch_id else None,
+                    int(slice_index),
+                    str(sandbox or "second").strip().lower(),
+                    str(reason) if reason else None,
+                    json.dumps(meta or {}, ensure_ascii=False, default=str),
+                    created,
+                    updated,
+                ),
+            )
+            self._conn.commit()
+            return self.get_oms_order(client_order_id) or {}
+
+    def get_oms_order(self, client_order_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.fetchone(
+                "SELECT * FROM oms_orders WHERE client_order_id = ?",
+                (str(client_order_id),),
+            )
+            return self._parse_oms_order_row(row)
+
+    def list_oms_orders(
+        self,
+        sleeve_id: str | None = None,
+        *,
+        status: str | None = None,
+        parent_batch_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if sleeve_id:
+            clauses.append("sleeve_id = ?")
+            params.append(str(sleeve_id))
+        if status:
+            clauses.append("status = ?")
+            params.append(str(status).strip().lower())
+        if parent_batch_id:
+            clauses.append("parent_batch_id = ?")
+            params.append(str(parent_batch_id))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM oms_orders {where} ORDER BY created_at DESC, rowid DESC LIMIT ?"
+        params.append(max(1, int(limit or 100)))
+        with self._lock:
+            rows = self.fetchall(sql, tuple(params))
+            return [parsed for r in rows if (parsed := self._parse_oms_order_row(r)) is not None]
+
+    def add_oms_fill(
+        self,
+        *,
+        fill_id: str,
+        client_order_id: str,
+        sleeve_id: str,
+        symbol: str,
+        side: str,
+        quantity: float,
+        price: float,
+        fee: float = 0.0,
+        liquidity_role: str = "taker",
+        slippage_bps: float = 0.0,
+        fill_ts: str | None = None,
+        created_at: str | None = None,
+    ) -> dict[str, Any]:
+        now = utcnow()
+        fts = str(fill_ts or "").strip() or now
+        created = str(created_at or "").strip() or now
+        with self._lock:
+            self._conn.execute(
+                """INSERT OR IGNORE INTO oms_fills (
+                     fill_id, client_order_id, sleeve_id, symbol, side, quantity,
+                     price, fee, liquidity_role, slippage_bps, fill_ts, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(fill_id),
+                    str(client_order_id),
+                    str(sleeve_id),
+                    str(symbol).strip().upper(),
+                    str(side).strip().lower(),
+                    float(quantity),
+                    float(price),
+                    float(fee),
+                    str(liquidity_role).strip().lower(),
+                    float(slippage_bps),
+                    fts,
+                    created,
+                ),
+            )
+            self._conn.commit()
+            row = self.fetchone("SELECT * FROM oms_fills WHERE fill_id = ?", (str(fill_id),))
+            return dict(row) if row else {}
+
+    def list_oms_fills(
+        self,
+        sleeve_id: str | None = None,
+        *,
+        client_order_id: str | None = None,
+        symbol: str | None = None,
+        limit: int = 500,
+        ascending: bool = False,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if sleeve_id:
+            clauses.append("sleeve_id = ?")
+            params.append(str(sleeve_id))
+        if client_order_id:
+            clauses.append("client_order_id = ?")
+            params.append(str(client_order_id))
+        if symbol:
+            clauses.append("symbol = ?")
+            params.append(str(symbol).strip().upper())
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        order = "ASC" if ascending else "DESC"
+        sql = f"SELECT * FROM oms_fills {where} ORDER BY fill_ts {order}, rowid {order} LIMIT ?"
+        params.append(max(1, int(limit or 500)))
+        with self._lock:
+            return self.fetchall(sql, tuple(params))
+
+    def add_reconciliation_event(
+        self,
+        *,
+        event_id: str,
+        sleeve_id: str,
+        status: str,
+        local_cash: float | None = None,
+        ref_cash: float | None = None,
+        cash_diff_pct: float | None = None,
+        max_qty_diff: float | None = None,
+        discrepancies: list[dict[str, Any]] | None = None,
+        kill_tripped: bool = False,
+        created_at: str | None = None,
+    ) -> dict[str, Any]:
+        ts = str(created_at or "").strip() or utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO reconciliation_events (
+                     event_id, sleeve_id, status, local_cash, ref_cash, cash_diff_pct,
+                     max_qty_diff, discrepancies_json, kill_tripped, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(event_id),
+                    str(sleeve_id),
+                    str(status).strip().lower(),
+                    float(local_cash) if local_cash is not None else None,
+                    float(ref_cash) if ref_cash is not None else None,
+                    float(cash_diff_pct) if cash_diff_pct is not None else None,
+                    float(max_qty_diff) if max_qty_diff is not None else None,
+                    json.dumps(discrepancies or [], ensure_ascii=False, default=str),
+                    1 if kill_tripped else 0,
+                    ts,
+                ),
+            )
+            self._conn.commit()
+            row = self.fetchone(
+                "SELECT * FROM reconciliation_events WHERE event_id = ?",
+                (str(event_id),),
+            )
+            return self._parse_reconcile_row(row) or {}
+
+    def list_reconciliation_events(
+        self,
+        sleeve_id: str | None = None,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if sleeve_id:
+            clauses.append("sleeve_id = ?")
+            params.append(str(sleeve_id))
+        if status:
+            clauses.append("status = ?")
+            params.append(str(status).strip().lower())
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sql = f"SELECT * FROM reconciliation_events {where} ORDER BY created_at DESC, rowid DESC LIMIT ?"
+        params.append(max(1, int(limit or 50)))
+        with self._lock:
+            rows = self.fetchall(sql, tuple(params))
+            return [parsed for r in rows if (parsed := self._parse_reconcile_row(r)) is not None]
+
+    def latest_reconciliation_event(self, sleeve_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.fetchone(
+                """SELECT * FROM reconciliation_events
+                   WHERE sleeve_id = ?
+                   ORDER BY created_at DESC, rowid DESC LIMIT 1""",
+                (str(sleeve_id),),
+            )
+            return self._parse_reconcile_row(row)

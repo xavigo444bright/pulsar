@@ -1413,6 +1413,7 @@ TOOLS: list[dict[str, Any]] = [
                 "properties": {
                     "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
                     "style": {"type": "string", "enum": ["conservative", "aggressive"]},
+                    "use_user_preferences": {"type": "boolean"},
                 },
                 "required": ["sleeve_id"],
             },
@@ -1433,6 +1434,8 @@ TOOLS: list[dict[str, Any]] = [
                     "as_of": {"type": "string"},
                     "run_id": {"type": "string"},
                     "resume": {"type": "boolean"},
+                    "use_user_preferences": {"type": "boolean"},
+                    "style": {"type": "string", "enum": ["conservative", "aggressive"]},
                 },
                 "required": ["sleeve_id"],
             },
@@ -1510,10 +1513,11 @@ TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "run_agent_evals",
-            "description": "Run the 5-dimension offline sandbox agent research benchmark suite (crash_recovery, lookahead_traps, noise_rejection, planted_alpha_and_branch, efficiency_and_hygiene). Never touches mainnet, orders, or live tape.",
+            "description": "Run the offline sandbox agent benchmark suites across kernel (E1–E5), behavior (B1–B4), or all (9 cases). Never touches mainnet, orders, or live tape.",
             "parameters": {
                 "type": "object",
                 "properties": {
+                    "layer": {"type": "string", "enum": ["kernel", "behavior", "all"]},
                     "suites": {
                         "type": "array",
                         "items": {
@@ -1524,10 +1528,59 @@ TOOLS: list[dict[str, Any]] = [
                                 "noise_rejection",
                                 "planted_alpha_and_branch",
                                 "efficiency_and_hygiene",
+                                "preference_steering",
+                                "negative_memory_avoidance",
+                                "anti_sycophancy_guard",
+                                "multi_turn_tool_discipline",
                             ],
                         },
                     },
                     "persist": {"type": "boolean"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "oms_execution_status",
+            "description": "Read-only summary of PaperFirstOMS orders, maker fill ratio, partial fills, cancelled/expired counts, and slippage drift for a sleeve. Never places orders or opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "limit": {"type": "integer"},
+                },
+                "required": ["sleeve_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "reconcile_and_slippage_check",
+            "description": "Read-only reconciliation between local OMS fills and ledger snapshot plus slippage drift report. Never edits ledger, places orders, or opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "window_fills": {"type": "integer"},
+                },
+                "required": ["sleeve_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "canary_readiness_check",
+            "description": "Read-only 6-gate canary readiness inspection for one or all sleeves (forward days, net return/Sharpe, drawdown, slippage drift, reconciliation, 1%-5% cap). Never opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "canary_alloc_pct": {"type": "number"},
                 },
                 "required": [],
             },
@@ -2436,6 +2489,10 @@ def _public_args(args: dict[str, Any]) -> dict[str, Any]:
         "items",
         "as_of",
         "limit",
+        "layer",
+        "window_fills",
+        "canary_alloc_pct",
+        "use_user_preferences",
     )
     return {key: args[key] for key in keep if key in args}
 

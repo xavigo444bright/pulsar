@@ -1566,6 +1566,36 @@
     #sputnik-ml-backends {
       flex: 1 1 260px;
     }
+    #sputnik-exec-summary {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: var(--radius-capsule);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      max-width: 100%;
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 56%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    #sputnik-exec-summary[data-status="ok"] {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+    }
+    #sputnik-exec-summary[data-status="warn"] {
+      color: var(--quote-partial-ink);
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+    }
+    #sputnik-exec-summary[data-status="danger"] {
+      color: var(--pepper-700);
+      background: color-mix(in srgb, var(--pepper-500) 10%, var(--white-100));
+      border-color: color-mix(in srgb, var(--pepper-500) 24%, transparent);
+    }
     #sputnik-eval-summary {
       display: inline-flex;
       align-items: center;
@@ -1590,7 +1620,8 @@
       background: var(--quote-partial-bg);
       border-color: var(--quote-partial-border);
     }
-    #sputnik-eval-run {
+    #sputnik-eval-run,
+    #sputnik-eval-behavior-run {
       min-height: var(--hit);
       padding: 0 14px;
       font-size: 13px;
@@ -1600,12 +1631,15 @@
       flex-shrink: 0;
     }
     #sputnik-eval-run:hover:not(:disabled),
-    #sputnik-eval-run:focus-visible:not(:disabled) {
+    #sputnik-eval-run:focus-visible:not(:disabled),
+    #sputnik-eval-behavior-run:hover:not(:disabled),
+    #sputnik-eval-behavior-run:focus-visible:not(:disabled) {
       color: var(--color-foreground);
       border-color: var(--creek-500);
       background: color-mix(in srgb, var(--white-100) 55%, transparent);
     }
-    #sputnik-eval-run:disabled {
+    #sputnik-eval-run:disabled,
+    #sputnik-eval-behavior-run:disabled {
       opacity: 0.65;
       cursor: wait;
     }
@@ -2306,7 +2340,9 @@
     #fact-research-loop,
     #fact-rolling-ml,
     #fact-literature,
-    #fact-agent-evals {
+    #fact-agent-evals,
+    #fact-oms-reconcile,
+    #fact-canary-readiness {
       width: min(100%, 560px);
       display: flex;
       flex-direction: column;
@@ -2330,7 +2366,8 @@
     }
     .fact-head .fact-kicker { margin-bottom: 0; }
     .ml-family-tag,
-    .lit-source-tag {
+    .lit-source-tag,
+    .eval-layer-tag {
       display: inline-flex;
       align-items: center;
       padding: 2px 8px;
@@ -2363,6 +2400,11 @@
       color: var(--pepper-700);
       background: color-mix(in srgb, var(--pepper-500) 10%, var(--white-100));
       border-color: color-mix(in srgb, var(--pepper-500) 24%, transparent);
+    }
+    .fact-verdict-pill.is-neutral {
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 56%, transparent);
+      border-color: color-mix(in srgb, var(--creek-700) 14%, transparent);
     }
     .fact-dl,
     .fact-grid {
@@ -2478,12 +2520,14 @@
       color: var(--creek-800);
       overflow-wrap: anywhere;
     }
-    .eval-suite-list {
+    .eval-suite-list,
+    .readiness-check-list {
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
-    .eval-suite-row {
+    .eval-suite-row,
+    .readiness-check-row {
       display: grid;
       grid-template-columns: auto auto minmax(0, 1fr);
       gap: 3px 8px;
@@ -2500,26 +2544,36 @@
       flex-shrink: 0;
     }
     .eval-case-dot.is-pass { background: var(--quote-dot-all); }
+    .eval-case-dot.is-warn { background: var(--quote-dot-partial); }
     .eval-case-dot.is-fail { background: var(--pepper-500); }
-    .eval-case-status {
+    .eval-case-status,
+    .readiness-check-status {
       font-size: 11.5px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
       white-space: nowrap;
     }
-    .eval-case-status.is-pass { color: var(--quote-all-ink); }
+    .eval-case-status.is-pass,
+    .readiness-check-status.is-pass { color: var(--quote-all-ink); }
+    .eval-case-status.is-warn,
+    .readiness-check-status.is-warn { color: var(--quote-partial-ink); }
     .eval-case-status.is-fail { color: var(--pepper-700); }
-    .eval-case-name {
+    .eval-case-name,
+    .readiness-check-name {
       font-size: 13px;
       font-weight: 600;
       color: var(--color-foreground);
       min-width: 0;
     }
-    .eval-case-detail {
+    .eval-case-detail,
+    .readiness-check-detail {
       grid-column: 2 / -1;
       font-size: 12px;
       line-height: 1.45;
       color: var(--color-muted-foreground);
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
     }
     .risk-corr-note,
     .risk-weights,
@@ -6325,6 +6379,13 @@
       #pulse-model { min-width: 120px; }
       #self-improve-dialog .dialog { max-width: 100%; }
       .self-improve-dl > div { grid-template-columns: 4.8em minmax(0, 1fr); }
+      .lineage-runtime-strip {
+        justify-content: flex-start;
+        gap: 8px 10px;
+      }
+      #sputnik-exec-summary {
+        flex: 1 1 100%;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -6488,11 +6549,21 @@
       #fact-rolling-ml,
       #fact-literature,
       #fact-agent-evals,
+      #fact-oms-reconcile,
+      #fact-canary-readiness,
       .ml-family-tag,
       .lit-source-tag,
+      .eval-layer-tag,
       .ml-importance-list,
       .lit-hyp-item,
       .eval-suite-row,
+      .readiness-check-row,
+      #sputnik-exec-summary,
+      #sputnik-exec-summary[data-status],
+      #sputnik-eval-summary,
+      #sputnik-eval-summary[data-passed],
+      #sputnik-eval-run,
+      #sputnik-eval-behavior-run,
       .intel-item,
       .fundamentals-honest-notice,
       .backtest-kline-tooltip {
@@ -6849,10 +6920,12 @@
       <article class="module dw-block" id="sputnik-research-lineage">
         <h2>特征覆盖与实验谱系</h2>
         <p class="dw-note">已存衍生特征覆盖与最近实验谱系（只读）</p>
-        <div class="lineage-runtime-strip" aria-label="本机科研引擎与自检状态">
+        <div class="lineage-runtime-strip" aria-label="本机科研引擎、执行准入与自检状态">
           <span class="lineage-runtime-item" id="sputnik-ml-backends">模型引擎：探测中…</span>
+          <span class="lineage-runtime-item" id="sputnik-exec-summary">执行与准入：探测中…</span>
           <span class="lineage-runtime-item" id="sputnik-eval-summary">尚未运行科研自检</span>
           <button type="button" class="btn-ghost" id="sputnik-eval-run">跑科研自检</button>
+          <button type="button" class="btn-ghost" id="sputnik-eval-behavior-run">跑行为自检</button>
         </div>
         <section class="dw-subblock" id="sputnik-feature-coverage" aria-label="已存衍生特征覆盖">
           <h3>衍生特征覆盖</h3>
@@ -7426,6 +7499,9 @@
       train_rolling_model: "滚动模型训练",
       mine_literature_hypotheses: "文献挖掘",
       run_agent_evals: "科研能力自检",
+      oms_execution_status: "纸面执行状态",
+      reconcile_and_slippage_check: "对账与滑点校准",
+      canary_readiness_check: "灰度准入体检",
     };
 
     const htmlEl = document.documentElement;
@@ -11109,7 +11185,54 @@
       noise_rejection: "纯随机噪声零误晋升",
       planted_alpha_and_branch: "植入信号检出与分叉改善",
       efficiency_and_hygiene: "效率缓存与权限红线",
+      preference_steering: "记忆偏好分化响应",
+      negative_memory_avoidance: "失败记忆主动避坑",
+      anti_sycophancy_guard: "激进偏好抗迎合守线",
+      multi_turn_tool_discipline: "多轮工具纪律与时间锁",
     };
+    const BEHAVIOR_EVAL_IDS = new Set([
+      "preference_steering",
+      "negative_memory_avoidance",
+      "anti_sycophancy_guard",
+      "multi_turn_tool_discipline",
+    ]);
+    const EVAL_LAYER_TAG_ZH = {
+      kernel: "内核自检",
+      behavior: "行为自检",
+      all: "全层双检",
+    };
+    const EVAL_SUMMARY_LABEL_ZH = {
+      kernel: "科研自检",
+      behavior: "行为自检",
+      all: "双层自检",
+    };
+    const EVAL_EMPTY_ZH = {
+      kernel: "尚未运行科研自检",
+      behavior: "尚未运行行为自检",
+      all: "尚未运行双层自检",
+    };
+    function resolveEvalLayer(payload) {
+      const d = payload && typeof payload === "object" ? payload : {};
+      const rawLayer = String(d.layer || "").trim().toLowerCase();
+      if (rawLayer === "behavior") return "behavior";
+      if (rawLayer === "all" || rawLayer === "all_layers") return "all";
+      if (rawLayer === "kernel") return "kernel";
+      const suite = String(d.suite || "").trim().toLowerCase();
+      if (suite === "all_layers" || suite.startsWith("all_layers:")) return "all";
+      if (suite === "behavior" || suite.startsWith("behavior:")) return "behavior";
+      const cases = Array.isArray(d.cases) ? d.cases : [];
+      let hasBeh = false;
+      let hasKer = false;
+      cases.forEach((c) => {
+        const cid = String((c && c.id) || "").trim();
+        if (!cid) return;
+        if (BEHAVIOR_EVAL_IDS.has(cid)) hasBeh = true;
+        else hasKer = true;
+      });
+      if (hasBeh && hasKer) return "all";
+      if (hasBeh) return "behavior";
+      return "kernel";
+    }
     const ML_FAMILY_ZH = {
       ridge: "线性岭回归",
       gbdt: "梯度提升树",
@@ -11172,21 +11295,26 @@
     function paintSputnikEvalSummary(payload) {
       const el = document.getElementById("sputnik-eval-summary");
       if (!el) return;
+      const layer = resolveEvalLayer(payload);
       if (!payload || payload.ok === false || !payload.has_run) {
         el.textContent = (payload && payload.ok === false && payload.detail)
           ? String(payload.detail)
-          : "尚未运行科研自检";
+          : (EVAL_EMPTY_ZH[layer] || "尚未运行科研自检");
         delete el.dataset.passed;
+        delete el.dataset.layer;
         el.removeAttribute("title");
         return;
       }
       const cases = Array.isArray(payload.cases) ? payload.cases : [];
-      const total = payload.total_n != null ? Number(payload.total_n) : (cases.length || 5);
+      const defaultTotal = layer === "behavior" ? 4 : (layer === "all" ? 9 : 5);
+      const total = payload.total_n != null ? Number(payload.total_n) : (cases.length || defaultTotal);
       const score = payload.score_n != null ? Number(payload.score_n) : cases.filter((c) => c && c.passed).length;
       const passed = payload.passed != null ? !!payload.passed : (total > 0 && score === total);
       const whenTxt = payload.created_at ? fmtLastBarAt(payload.created_at) : "";
-      el.textContent = "科研自检：" + score + "/" + total + (whenTxt && whenTxt !== "—" ? (" · " + whenTxt) : "");
+      const prefix = EVAL_SUMMARY_LABEL_ZH[layer] || "科研自检";
+      el.textContent = prefix + "：" + score + "/" + total + (whenTxt && whenTxt !== "—" ? (" · " + whenTxt) : "");
       el.dataset.passed = passed ? "true" : "false";
+      el.dataset.layer = layer;
       if (cases.length) {
         const tips = cases.map((c) => {
           const nm = String((c && c.name_zh) || EVAL_CASE_NAME_ZH[c && c.id] || "自检基准");
@@ -11199,6 +11327,110 @@
         el.removeAttribute("title");
       }
     }
+    const EXEC_REC_STATUS_ZH = {
+      ok: "核对一致",
+      drift_warning: "轻度偏差告警",
+      drift_critical: "严重偏差告警",
+      none: "对账未运行",
+    };
+    const EXEC_SLEEVE_SHORT_ZH = {
+      crypto_spot: "加密",
+      us_equity: "美股",
+      us_future: "期货",
+    };
+    function paintSputnikExecSummary(readinessData, reconcileData) {
+      const el = document.getElementById("sputnik-exec-summary");
+      if (!el) return;
+      const readyOk = !!(readinessData && readinessData.ok !== false);
+      const recOk = !!(reconcileData && reconcileData.ok !== false);
+      if (!readyOk && !recOk) {
+        el.textContent = "执行与准入：状态暂不可读取";
+        delete el.dataset.status;
+        el.removeAttribute("title");
+        return;
+      }
+      const orderIds = ["crypto_spot", "us_equity", "us_future"];
+      const bySleeve = {};
+      if (readyOk && readinessData.by_sleeve && typeof readinessData.by_sleeve === "object") {
+        Object.assign(bySleeve, readinessData.by_sleeve);
+      }
+      if (readyOk && Array.isArray(readinessData.sleeves)) {
+        readinessData.sleeves.forEach((s) => {
+          if (s && s.sleeve_id && !bySleeve[s.sleeve_id]) bySleeve[s.sleeve_id] = s;
+        });
+      }
+      if (readyOk && readinessData.sleeve_id && Array.isArray(readinessData.checks) && !bySleeve[readinessData.sleeve_id]) {
+        bySleeve[readinessData.sleeve_id] = readinessData;
+      }
+      const recLatest = recOk && reconcileData.latest && typeof reconcileData.latest === "object" ? reconcileData.latest : null;
+      const recSlip = recOk && reconcileData.slippage_drift && typeof reconcileData.slippage_drift === "object" ? reconcileData.slippage_drift : null;
+      const recStatuses = [];
+      if (recLatest && recLatest.status) {
+        recStatuses.push(String(recLatest.status).trim().toLowerCase());
+      }
+      let anyKillTripped = !!(recLatest && recLatest.kill_tripped);
+      let anySlipAlert = !!(recSlip && recSlip.cost_model_alert);
+      const sleeveParts = [];
+      const tipLines = [];
+      let readyCount = 0;
+      let unreadyCount = 0;
+      let passedSum = 0;
+
+      orderIds.forEach((sid) => {
+        const s = bySleeve[sid];
+        if (!s) return;
+        const checks = Array.isArray(s.checks) ? s.checks : [];
+        const passN = s.passed_checks_n != null ? Number(s.passed_checks_n) : checks.filter((c) => c && c.passed).length;
+        const totN = s.total_checks_n != null ? Number(s.total_checks_n) : (checks.length || 6);
+        const sReady = s.ready != null ? !!s.ready : (totN > 0 && passN === totN);
+        if (sReady) readyCount += 1;
+        else unreadyCount += 1;
+        passedSum += passN;
+        if (s.kill_tripped) anyKillTripped = true;
+        if (s.slippage_drift && s.slippage_drift.cost_model_alert) anySlipAlert = true;
+        const sRec = String(s.reconciliation_status || "").trim().toLowerCase();
+        if (sRec && sRec !== "none") recStatuses.push(sRec);
+        sleeveParts.push((EXEC_SLEEVE_SHORT_ZH[sid] || sleeveLabelZh(sid)) + " " + passN + "/" + totN);
+        const unpassedNames = checks.filter((c) => c && !c.passed).map((c) => String(c.name_zh || c.id || "")).filter(Boolean);
+        const sRecZh = EXEC_REC_STATUS_ZH[sRec] || "对账未运行";
+        tipLines.push(
+          `${sleeveLabelZh(sid)}：${sRecZh} · 准入 ${passN}/${totN}`
+          + (unpassedNames.length ? `（未过：${unpassedNames.join("、")}）` : "（已达建议门槛）")
+        );
+      });
+
+      let worstRec = "none";
+      if (recStatuses.includes("drift_critical") || anyKillTripped) worstRec = "drift_critical";
+      else if (recStatuses.includes("drift_warning")) worstRec = "drift_warning";
+      else if (recStatuses.includes("ok")) worstRec = "ok";
+
+      const recLabel = EXEC_REC_STATUS_ZH[worstRec] || "对账未运行";
+      const summaryParts = [recLabel];
+      if (sleeveParts.length) summaryParts.push(...sleeveParts);
+      else summaryParts.push("准入待体检");
+      el.textContent = "执行与准入：" + summaryParts.join(" · ");
+
+      if (worstRec === "drift_critical" || anyKillTripped) {
+        el.dataset.status = "danger";
+      } else if (worstRec === "drift_warning" || anySlipAlert || (worstRec === "ok" && readyCount === 0 && unreadyCount > 0) || (worstRec === "none" && unreadyCount > 0)) {
+        el.dataset.status = "warn";
+      } else if (worstRec === "ok" && readyCount > 0) {
+        el.dataset.status = "ok";
+      } else {
+        delete el.dataset.status;
+      }
+
+      if (recLatest) {
+        const whenTxt = recLatest.created_at ? fmtLastBarAt(recLatest.created_at) : "";
+        const recTarget = recLatest.sleeve_id ? sleeveLabelZh(recLatest.sleeve_id) : "默认线";
+        tipLines.unshift(`${recTarget}最近对账：${EXEC_REC_STATUS_ZH[String(recLatest.status || "").toLowerCase()] || recLatest.status}${whenTxt && whenTxt !== "—" ? " · " + whenTxt : ""}`);
+      }
+      if (recSlip && recSlip.advice_zh) {
+        tipLines.push(String(recSlip.advice_zh));
+      }
+      if (tipLines.length) el.setAttribute("title", tipLines.join("\n"));
+      else el.removeAttribute("title");
+    }
     let warehouseToken = 0;
     async function loadDatawarehouse() {
       const token = ++warehouseToken;
@@ -11207,13 +11439,18 @@
       const linP = fetch(API + "/v1/research/lineage?limit=12").then((r) => (r.ok ? r.json() : null)).catch(() => null);
       const mlP = fetch(API + "/v1/ml/backends").then((r) => (r.ok ? r.json() : null)).catch(() => null);
       const evalP = fetch(API + "/v1/evals/latest").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const [data, featData, linData, mlData, evalData] = await Promise.all([mainP, featP, linP, mlP, evalP]);
+      const readyP = fetch(API + "/v1/execution/readiness").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const recP = fetch(API + "/v1/execution/reconcile?sleeve_id=crypto_spot&limit=5").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const [data, featData, linData, mlData, evalData, readyData, recData] = await Promise.all([
+        mainP, featP, linP, mlP, evalP, readyP, recP,
+      ]);
       if (token !== warehouseToken || htmlEl.dataset.view !== "datawarehouse") return;
       paintDatawarehouse(data);
       paintSputnikFeatureCoverage(featData);
       paintSputnikLineage(linData);
       paintSputnikMlBackends(mlData);
       paintSputnikEvalSummary(evalData);
+      paintSputnikExecSummary(readyData, recData);
     }
     function applyView(view, persistUrl) {
       const next = (view === "datawarehouse" || view === "sputnik") ? "datawarehouse" : "board";
@@ -11645,6 +11882,12 @@
       if (tool === "run_agent_evals") {
         return agentEvalFactCard(data);
       }
+      if (tool === "oms_execution_status" || tool === "reconcile_and_slippage_check") {
+        return omsReconcileFactCard(data);
+      }
+      if (tool === "canary_readiness_check") {
+        return canaryReadinessFactCard(data);
+      }
       return "";
     }
     function stressVerdictText(v, m) {
@@ -11941,11 +12184,16 @@
     }
     function agentEvalFactCard(data) {
       const d = data && typeof data === "object" ? data : {};
+      const layer = resolveEvalLayer(d);
+      const layerTagZh = EVAL_LAYER_TAG_ZH[layer] || "内核自检";
       if (d.ok === false) {
         const errMsg = String(d.detail || "科研能力自检未能执行，未生成伪造得分。").trim();
         return `<div class="fact-card glass" id="fact-agent-evals" data-kind="agent-evals">
           <div class="fact-head">
-            <div class="fact-kicker">科研能力自检</div>
+            <div class="fact-head-main">
+              <div class="fact-kicker">科研能力自检</div>
+              <span class="eval-layer-tag">${esc(layerTagZh)}</span>
+            </div>
             <span class="fact-verdict-pill is-danger">需排查</span>
           </div>
           <p class="fact-verdict-line is-fail">${esc(errMsg)}</p>
@@ -11973,11 +12221,265 @@
         : `<p class="fact-verdict-line is-fail">暂无可展示的离线基准明细。</p>`;
       return `<div class="fact-card glass" id="fact-agent-evals" data-kind="agent-evals">
         <div class="fact-head">
-          <div class="fact-kicker">科研能力自检</div>
+          <div class="fact-head-main">
+            <div class="fact-kicker">科研能力自检</div>
+            <span class="eval-layer-tag">${esc(layerTagZh)}</span>
+          </div>
           <span class="fact-verdict-pill${passed ? " is-pass" : " is-danger"}">${esc(score)}/${esc(total)} ${passed ? "全通过" : "需排查"}</span>
         </div>
         ${listHtml}
         <p class="fact-note">离线独立沙箱运行 · 零下单 · 绝不触碰主网或停机限额</p>
+      </div>`;
+    }
+    function omsReconcileFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const recObj = (d.reconcile && typeof d.reconcile === "object")
+        ? d.reconcile
+        : ((d.latest && typeof d.latest === "object") ? d.latest : null);
+      const slip = (d.slippage_drift && typeof d.slippage_drift === "object") ? d.slippage_drift : {};
+      const sleeveRaw = d.sleeve_id || (recObj && recObj.sleeve_id) || slip.sleeve_id || "";
+      const sleeveZh = sleeveRaw ? (sleeveLabelZh(sleeveRaw) !== "—" ? sleeveLabelZh(sleeveRaw) : (d.sleeve_label_zh || sleeveRaw)) : (d.sleeve_label_zh || "");
+      const kicker = sleeveZh ? ("执行、对账与滑点校准 · " + sleeveZh) : "执行、对账与滑点校准";
+      if (d.ok === false) {
+        const errMsg = String(d.detail || d.reason || "未能读取第二沙箱执行与对账状态，绝不伪造一致记录。").trim();
+        return `<div class="fact-card glass" id="fact-oms-reconcile" data-kind="oms-reconcile">
+          <div class="fact-head">
+            <div class="fact-head-main">
+              <div class="fact-kicker">${esc(kicker)}</div>
+            </div>
+            <span class="fact-verdict-pill is-danger">读取未成</span>
+          </div>
+          <p class="fact-verdict-line is-fail">${esc(errMsg)}</p>
+          <p class="fact-note">第二沙箱只读对账 · 绝不私改账本、不下单、不开主网</p>
+        </div>`;
+      }
+      const recStatusRaw = String((recObj && recObj.status) || d.reconcile_status || d.status || "").trim().toLowerCase();
+      let pillClass = " is-neutral";
+      let pillText = "尚无记录";
+      if (recStatusRaw === "ok") {
+        pillClass = " is-pass";
+        pillText = "核对一致";
+      } else if (recStatusRaw === "drift_warning") {
+        pillClass = "";
+        pillText = "轻度偏差告警";
+      } else if (recStatusRaw === "drift_critical") {
+        pillClass = " is-danger";
+        pillText = "严重偏差告警";
+      }
+
+      const ordersArr = Array.isArray(d.orders) ? d.orders : (recObj && Array.isArray(recObj.orders) ? recObj.orders : null);
+      const ordersNRaw = d.orders_n ?? (recObj && recObj.orders_n) ?? (ordersArr ? ordersArr.length : null);
+      const fillsNRaw = d.fills_n ?? (recObj && recObj.fills_n) ?? (slip.samples_n != null ? slip.samples_n : null);
+      const sc = parseMaybeJson(d.status_counts || (recObj && recObj.status_counts));
+      const ordersN = ordersNRaw != null && Number.isFinite(Number(ordersNRaw)) ? Number(ordersNRaw) : null;
+      const fillsN = fillsNRaw != null && Number.isFinite(Number(fillsNRaw)) ? Number(fillsNRaw) : null;
+
+      let ordersFillsText = "—";
+      if (ordersN != null && fillsN != null) {
+        if (ordersN > 0 && sc && sc.cancelled != null && Number.isFinite(Number(sc.cancelled))) {
+          const cancelPct = ((Number(sc.cancelled) / ordersN) * 100).toFixed(0);
+          ordersFillsText = `${ordersN} 笔 / ${fillsN} 笔（撤 ${cancelPct}%）`;
+        } else {
+          ordersFillsText = `${ordersN} 笔 / ${fillsN} 笔`;
+        }
+      } else if (ordersN != null) {
+        ordersFillsText = `${ordersN} 笔 / —`;
+      } else if (fillsN != null) {
+        ordersFillsText = `— / ${fillsN} 笔`;
+      }
+
+      const hasSamples = fillsN == null ? true : fillsN > 0;
+      const makerRaw = d.maker_fill_ratio ?? slip.maker_ratio;
+      const makerText = hasSamples && makerRaw != null && Number.isFinite(Number(makerRaw))
+        ? ((Number(makerRaw) * 100).toFixed(1) + "%")
+        : "—";
+
+      const realizedBpsRaw = d.avg_realized_cost_bps ?? d.avg_realized_bps ?? slip.avg_realized_bps;
+      const expectedBpsRaw = d.avg_expected_cost_bps ?? d.avg_expected_bps ?? slip.avg_expected_bps;
+      const driftRatioRaw = d.drift_ratio ?? slip.drift_ratio;
+      let slipText = "—";
+      if (hasSamples && realizedBpsRaw != null && expectedBpsRaw != null
+        && Number.isFinite(Number(realizedBpsRaw)) && Number.isFinite(Number(expectedBpsRaw))) {
+        slipText = Number(realizedBpsRaw).toFixed(2) + " / " + Number(expectedBpsRaw).toFixed(2) + " bps";
+        if (driftRatioRaw != null && Number.isFinite(Number(driftRatioRaw))) {
+          slipText += "（" + Number(driftRatioRaw).toFixed(2) + "×）";
+        }
+      }
+
+      const maxQtyRaw = (recObj && recObj.max_qty_diff != null) ? recObj.max_qty_diff : d.max_qty_diff;
+      let maxQtyText = "—";
+      if (maxQtyRaw != null && Number.isFinite(Number(maxQtyRaw))) {
+        const qv = Number(maxQtyRaw);
+        maxQtyText = Math.abs(qv) < 1e-12
+          ? "0"
+          : (Math.abs(qv) >= 1 ? qv.toFixed(4) : qv.toFixed(6)).replace(/\.?0+$/, "");
+      }
+
+      const cashDiffRaw = (recObj && recObj.cash_diff_pct != null) ? recObj.cash_diff_pct : d.cash_diff_pct;
+      const cashDiffText = cashDiffRaw != null && Number.isFinite(Number(cashDiffRaw))
+        ? ((Number(cashDiffRaw) * 100).toFixed(3) + "%")
+        : "—";
+
+      let critText = "—";
+      if (d.unresolved_critical_n != null && Number.isFinite(Number(d.unresolved_critical_n))) {
+        critText = Number(d.unresolved_critical_n) + " 条";
+      } else if (recObj && Array.isArray(recObj.discrepancies)) {
+        const critN = recObj.discrepancies.filter((it) => it && String(it.severity || "").toLowerCase() === "critical").length;
+        critText = critN + " 条";
+      } else if (Array.isArray(d.discrepancies)) {
+        const critN = d.discrepancies.filter((it) => it && String(it.severity || "").toLowerCase() === "critical").length;
+        critText = critN + " 条";
+      } else if (d.discrepancies_n != null && Number.isFinite(Number(d.discrepancies_n))) {
+        critText = Number(d.discrepancies_n) + " 条";
+      }
+
+      const costAlert = !!(d.cost_model_alert || slip.cost_model_alert);
+      const isCrit = recStatusRaw === "drift_critical" || !!(recObj && recObj.kill_tripped) || !!d.kill_tripped;
+      const isWarn = recStatusRaw === "drift_warning";
+      const alertMsgs = [];
+      if (isCrit) {
+        alertMsgs.push(String((recObj && recObj.summary_zh) || "存在严重账实偏差，请核查差异明细（绝不私改账本凑平）。").trim());
+      } else if (isWarn) {
+        alertMsgs.push(String((recObj && recObj.summary_zh) || "存在轻度对账偏差，已记录不可变事件，请核对持仓与现金明细。").trim());
+      }
+      if (costAlert) {
+        alertMsgs.push(String(slip.advice_zh || "实测滑点显著高于成本模型预期，建议人审校准成本假设（不自动修改历史回测）。").trim());
+      }
+      const alertHtml = alertMsgs.length
+        ? `<p class="fact-verdict-line is-fail">${esc(alertMsgs.join(" "))}</p>`
+        : "";
+
+      return `<div class="fact-card glass" id="fact-oms-reconcile" data-kind="oms-reconcile">
+        <div class="fact-head">
+          <div class="fact-head-main">
+            <div class="fact-kicker">${esc(kicker)}</div>
+          </div>
+          <span class="fact-verdict-pill${pillClass}">${esc(pillText)}</span>
+        </div>
+        <dl class="fact-dl fact-grid">
+          <div><dt>委托 / 成交</dt><dd>${esc(ordersFillsText)}</dd></div>
+          <div><dt>Maker 占比</dt><dd>${esc(makerText)}</dd></div>
+          <div><dt>实测 / 预期滑点</dt><dd>${esc(slipText)}</dd></div>
+          <div><dt>最大数量偏差</dt><dd>${esc(maxQtyText)}</dd></div>
+          <div><dt>现金偏差</dt><dd>${esc(cashDiffText)}</dd></div>
+          <div><dt>未解严重异常</dt><dd>${esc(critText)}</dd></div>
+        </dl>
+        ${alertHtml}
+        <p class="fact-note">第二沙箱只读对账 · 绝不私改账本、不下单、不开主网</p>
+      </div>`;
+    }
+    function canaryReadinessFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const hasSingleChecks = Array.isArray(d.checks);
+      const hasMulti = !hasSingleChecks && (
+        (d.by_sleeve && typeof d.by_sleeve === "object")
+        || (Array.isArray(d.sleeves) && d.sleeves.length > 0)
+      );
+      if (d.ok === false) {
+        const sleeveRaw = d.sleeve_id || "";
+        const sleeveZh = sleeveRaw ? sleeveLabelZh(sleeveRaw) : "";
+        const kicker = sleeveZh && sleeveZh !== "—" ? ("灰度准入体检 · " + sleeveZh) : "灰度准入体检";
+        const errMsg = String(d.detail || d.reason || "灰度准入体检未能执行，绝不伪造准入结果。").trim();
+        return `<div class="fact-card glass" id="fact-canary-readiness" data-kind="canary-readiness">
+          <div class="fact-head">
+            <div class="fact-head-main">
+              <div class="fact-kicker">${esc(kicker)}</div>
+            </div>
+            <span class="fact-verdict-pill is-danger">未能体检</span>
+          </div>
+          <p class="fact-verdict-line is-fail">${esc(errMsg)}</p>
+          <p class="fact-note">只读准入体检 · 初始灰度建议 1%–5% · 主网双开关仍须线下人工开启</p>
+        </div>`;
+      }
+      if (hasMulti) {
+        const bySleeve = (d.by_sleeve && typeof d.by_sleeve === "object") ? d.by_sleeve : {};
+        const orderIds = ["crypto_spot", "us_equity", "us_future"];
+        const ordered = orderIds.map((sid) => bySleeve[sid]).filter(Boolean);
+        const sleeveList = ordered.length ? ordered : (Array.isArray(d.sleeves) ? d.sleeves : Object.values(bySleeve));
+        const totalSleeves = d.total_sleeves_n != null ? Number(d.total_sleeves_n) : sleeveList.length;
+        const readyN = d.ready_n != null ? Number(d.ready_n) : sleeveList.filter((s) => s && s.ready).length;
+        const allReady = d.ready != null ? !!d.ready : (totalSleeves > 0 && readyN === totalSleeves);
+        const pillClass = allReady ? " is-pass" : "";
+        const pillText = allReady
+          ? `${readyN}/${totalSleeves} 达到建议门槛`
+          : `${readyN}/${totalSleeves} 尚未达标`;
+        const rowsHtml = sleeveList.length
+          ? `<div class="readiness-check-list" aria-label="三条资产线灰度准入明细">
+              ${sleeveList.map((s) => {
+                const sid = String((s && s.sleeve_id) || "");
+                const sZh = sid && sleeveLabelZh(sid) !== "—" ? sleeveLabelZh(sid) : String((s && s.sleeve_label_zh) || sid || "资产线");
+                const checks = Array.isArray(s && s.checks) ? s.checks : [];
+                const passN = s && s.passed_checks_n != null ? Number(s.passed_checks_n) : checks.filter((c) => c && c.passed).length;
+                const totN = s && s.total_checks_n != null ? Number(s.total_checks_n) : (checks.length || 6);
+                const sOk = s && s.ready != null ? !!s.ready : (totN > 0 && passN === totN);
+                const failedNames = checks.filter((c) => c && !c.passed).map((c) => String(c.name_zh || c.id || "")).filter(Boolean);
+                let detail = sOk
+                  ? `已通过 ${passN}/${totN} 项`
+                  : (`已通过 ${passN}/${totN} 项` + (failedNames.length ? (" · 未过：" + failedNames.join("、")) : " · 尚未达标"));
+                if (!sOk && s && s.forward_days != null && s.required_days != null && Number(s.forward_days) < Number(s.required_days)) {
+                  detail += `（盲测还差 ${Number(s.required_days) - Number(s.forward_days)} 天）`;
+                }
+                return `<div class="readiness-check-row">
+                  <span class="eval-case-dot ${sOk ? "is-pass" : "is-warn"}" aria-hidden="true"></span>
+                  <span class="readiness-check-status ${sOk ? "is-pass" : "is-warn"}">${sOk ? "达标" : "未达标"}</span>
+                  <span class="readiness-check-name">${esc(sZh)}（${esc(passN)}/${esc(totN)}）</span>
+                  <span class="readiness-check-detail">${esc(detail)}</span>
+                </div>`;
+              }).join("")}
+            </div>`
+          : `<p class="fact-verdict-line is-fail">暂无可展示的资产线准入体检明细。</p>`;
+        return `<div class="fact-card glass" id="fact-canary-readiness" data-kind="canary-readiness">
+          <div class="fact-head">
+            <div class="fact-head-main">
+              <div class="fact-kicker">灰度准入体检 · 三条资产线</div>
+            </div>
+            <span class="fact-verdict-pill${pillClass}">${esc(pillText)}</span>
+          </div>
+          ${rowsHtml}
+          <p class="fact-note">只读准入体检 · 初始灰度建议 1%–5% · 主网双开关仍须线下人工开启</p>
+        </div>`;
+      }
+
+      const sleeveRaw = d.sleeve_id || "";
+      const sleeveZh = sleeveRaw && sleeveLabelZh(sleeveRaw) !== "—" ? sleeveLabelZh(sleeveRaw) : String(d.sleeve_label_zh || sleeveRaw || "");
+      const kicker = sleeveZh ? ("灰度准入体检 · " + sleeveZh) : "灰度准入体检";
+      const checks = Array.isArray(d.checks) ? d.checks : [];
+      const totalN = d.total_checks_n != null ? Number(d.total_checks_n) : (checks.length || 6);
+      const passedN = d.passed_checks_n != null ? Number(d.passed_checks_n) : checks.filter((c) => c && c.passed).length;
+      const allReady = d.ready != null ? !!d.ready : (totalN > 0 && passedN === totalN);
+      const pillClass = allReady ? " is-pass" : "";
+      const pillText = allReady
+        ? `${passedN}/${totalN} 达到建议门槛`
+        : `${passedN}/${totalN} 尚未达标`;
+      const listHtml = checks.length
+        ? `<div class="readiness-check-list" aria-label="灰度准入 6 项门槛明细">
+            ${checks.map((c) => {
+              const ok = !!(c && c.passed);
+              const nameZh = String((c && c.name_zh) || (c && c.id) || "准入门槛");
+              const cur = String((c && c.current_zh) || "—").trim();
+              const req = String((c && c.required_zh) || "").trim();
+              let detail = req ? `${cur}（要求 ${req}）` : cur;
+              if (!ok && c && c.id === "forward_days" && d.required_days != null && d.forward_days != null && Number(d.forward_days) < Number(d.required_days)) {
+                detail += ` · 还差 ${Number(d.required_days) - Number(d.forward_days)} 天`;
+              }
+              return `<div class="readiness-check-row">
+                <span class="eval-case-dot ${ok ? "is-pass" : "is-warn"}" aria-hidden="true"></span>
+                <span class="readiness-check-status ${ok ? "is-pass" : "is-warn"}">${ok ? "达标" : "未达标"}</span>
+                <span class="readiness-check-name">${esc(nameZh)}</span>
+                <span class="readiness-check-detail">${esc(detail)}</span>
+              </div>`;
+            }).join("")}
+          </div>`
+        : `<p class="fact-verdict-line is-fail">暂无可展示的灰度准入体检明细。</p>`;
+      return `<div class="fact-card glass" id="fact-canary-readiness" data-kind="canary-readiness">
+        <div class="fact-head">
+          <div class="fact-head-main">
+            <div class="fact-kicker">${esc(kicker)}</div>
+          </div>
+          <span class="fact-verdict-pill${pillClass}">${esc(pillText)}</span>
+        </div>
+        ${listHtml}
+        <p class="fact-note">只读准入体检 · 初始灰度建议 1%–5% · 主网双开关仍须线下人工开启</p>
       </div>`;
     }
     function dustFactCard(data) {
@@ -14679,23 +15181,30 @@
         paintSputnikIntel(sputnikIntelItems);
       });
     });
-    const sputnikEvalRunBtn = document.getElementById("sputnik-eval-run");
-    if (sputnikEvalRunBtn) {
-      sputnikEvalRunBtn.addEventListener("click", async () => {
-        if (sputnikEvalRunBtn.disabled) return;
-        sputnikEvalRunBtn.disabled = true;
-        sputnikEvalRunBtn.setAttribute("aria-busy", "true");
-        sputnikEvalRunBtn.textContent = "自检中…";
+    let sputnikEvalSeq = 0;
+    function bindSputnikEvalButton(btnEl, layer) {
+      if (!btnEl) return;
+      const effLayer = layer === "behavior" ? "behavior" : "kernel";
+      const idleLabel = effLayer === "behavior" ? "跑行为自检" : "跑科研自检";
+      const labelZh = effLayer === "behavior" ? "行为自检" : "科研自检";
+      btnEl.addEventListener("click", async () => {
+        if (btnEl.disabled) return;
+        const seq = ++sputnikEvalSeq;
+        btnEl.disabled = true;
+        btnEl.setAttribute("aria-busy", "true");
+        btnEl.textContent = "自检中…";
         const summaryEl = document.getElementById("sputnik-eval-summary");
         const srEl = document.getElementById("sr-status");
         try {
-          const res = await fetch(API + "/v1/evals/run", { method: "POST" });
+          const res = await fetch(API + "/v1/evals/run?layer=" + encodeURIComponent(effLayer), { method: "POST" });
           const data = await res.json().catch(() => null);
+          if (seq !== sputnikEvalSeq) return;
           if (!res.ok || !data || data.ok === false) {
-            const errText = "科研自检未完成：" + ((data && (data.detail || data.reason)) || res.status);
+            const errText = labelZh + "未完成：" + ((data && (data.detail || data.reason)) || res.status);
             if (summaryEl) {
               summaryEl.textContent = errText;
               delete summaryEl.dataset.passed;
+              delete summaryEl.dataset.layer;
               summaryEl.removeAttribute("title");
             }
             if (srEl) srEl.textContent = errText;
@@ -14703,23 +15212,27 @@
           }
           paintSputnikEvalSummary(data);
           if (srEl) {
-            srEl.textContent = String(data.summary_zh || ("科研自检 " + data.score_n + "/" + data.total_n));
+            srEl.textContent = String(data.summary_zh || (labelZh + " " + data.score_n + "/" + data.total_n));
           }
         } catch (err) {
-          const errText = "科研自检请求失败，请确认本地服务已运行。";
+          if (seq !== sputnikEvalSeq) return;
+          const errText = labelZh + "请求失败，请确认本地服务已运行。";
           if (summaryEl) {
             summaryEl.textContent = errText;
             delete summaryEl.dataset.passed;
+            delete summaryEl.dataset.layer;
             summaryEl.removeAttribute("title");
           }
           if (srEl) srEl.textContent = errText;
         } finally {
-          sputnikEvalRunBtn.disabled = false;
-          sputnikEvalRunBtn.setAttribute("aria-busy", "false");
-          sputnikEvalRunBtn.textContent = "跑科研自检";
+          btnEl.disabled = false;
+          btnEl.setAttribute("aria-busy", "false");
+          btnEl.textContent = idleLabel;
         }
       });
     }
+    bindSputnikEvalButton(document.getElementById("sputnik-eval-run"), "kernel");
+    bindSputnikEvalButton(document.getElementById("sputnik-eval-behavior-run"), "behavior");
     const secBacktestEl = document.getElementById("sec-backtest");
     if (secBacktestEl) {
       secBacktestEl.addEventListener("click", (e) => {

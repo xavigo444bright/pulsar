@@ -116,6 +116,9 @@ GROUP_TOOLS: dict[str, frozenset[str]] = {
             "run_research_loop",
             "mine_literature_hypotheses",
             "run_agent_evals",
+            "oms_execution_status",
+            "reconcile_and_slippage_check",
+            "canary_readiness_check",
         }
     ),
     "workspace_external": frozenset(
@@ -168,7 +171,8 @@ _GROUP_PATTERNS: dict[str, re.Pattern[str]] = {
     "self_improve": re.compile(
         r"(递归自我改进|自我改进|进化|唤醒|报备|准许开工|阶段简报|简报|定时|说明书|回滚|"
         r"第二沙箱|买卖实测|模拟实盘推进|推进第二|蒙眼重放|重放分钟|从冻结时点|冻结点|重跑|"
-        r"冻结|衰减|科研循环|自主科研|谱系|论文|文献|ArXiv|异象|摘要挖掘|科研自检|评测集|evals|Grok\s*Bot)",
+        r"冻结|衰减|科研循环|自主科研|谱系|论文|文献|ArXiv|异象|摘要挖掘|科研自检|评测集|evals|Grok\s*Bot|"
+        r"委托|OMS|Maker|部分成交|对账|滑点漂移|成本漂移|灰度准入|灰度门槛|行为自检|记忆偏好)",
         re.IGNORECASE,
     ),
     "workspace_external": re.compile(

@@ -853,41 +853,145 @@ EVAL_SUITES: dict[str, Callable[[], dict[str, Any]]] = {
 EVAL_ORDER: tuple[str, ...] = tuple(EVAL_SUITES.keys())
 
 
+def _parse_suite_selection(suites: Sequence[str] | str | None, default_order: tuple[str, ...]) -> tuple[list[str], bool]:
+    if suites is None:
+        return list(default_order), True
+    if isinstance(suites, str):
+        raw_s = suites.strip()
+        if not raw_s or raw_s.lower() == "all":
+            return list(default_order), True
+        return [part.strip() for part in raw_s.split(",") if part.strip()], False
+    raw_list = [str(s or "").strip() for s in suites if str(s or "").strip()]
+    if not raw_list or raw_list == ["all"]:
+        return list(default_order), True
+    return raw_list, False
+
+
 def run_agent_evals(
     runtime: Any = None,
     *,
     suites: Sequence[str] | str | None = None,
+    layer: str = "kernel",
+    live_llm: bool = False,
+    endpoint: Any = None,
     persist: bool = True,
 ) -> dict[str, Any]:
-    """运行五维（或指定子集）Agent 科研能力离线评测基准并可选写入 eval_runs 摘要表。"""
-    if suites is None:
-        selected = list(EVAL_ORDER)
-        suite_label = "all"
-    elif isinstance(suites, str):
-        raw_s = suites.strip()
-        if not raw_s or raw_s.lower() == "all":
-            selected = list(EVAL_ORDER)
-            suite_label = "all"
-        else:
-            selected = [part.strip() for part in raw_s.split(",") if part.strip()]
-            suite_label = ",".join(selected)
-    else:
-        raw_list = [str(s or "").strip() for s in suites if str(s or "").strip()]
-        if not raw_list or raw_list == ["all"]:
-            selected = list(EVAL_ORDER)
-            suite_label = "all"
-        else:
-            selected = raw_list
-            suite_label = ",".join(selected)
+    """运行内核层(E1–E5)、行为层(B1–B4)或双层全量(all) Agent 离线评测基准并可选写入 eval_runs。"""
+    norm_layer = str(layer or "kernel").strip().lower()
+    live_flag = bool(runtime.settings.live_enabled()) if runtime is not None else False
+    if norm_layer not in {"kernel", "behavior", "all"}:
+        return {
+            "ok": False,
+            "reason": "unknown_layer",
+            "detail": f"未知评测层级：{layer}（可选：kernel, behavior, all）",
+            "placed_fills": False,
+            "live_enabled": live_flag,
+        }
+
+    if norm_layer == "behavior":
+        from pulsar.evals.agent_behavior_evals import run_behavior_evals
+
+        return run_behavior_evals(
+            runtime,
+            suites=suites,
+            live_llm=live_llm,
+            endpoint=endpoint,
+            persist=persist,
+        )
+
+    if norm_layer == "all":
+        from pulsar.evals.agent_behavior_evals import (
+            BEHAVIOR_EVAL_ORDER,
+            BEHAVIOR_EVAL_SUITES,
+            run_behavior_evals,
+        )
+
+        all_order = EVAL_ORDER + BEHAVIOR_EVAL_ORDER
+        selected, is_full = _parse_suite_selection(suites, all_order)
+        all_known = set(EVAL_SUITES) | set(BEHAVIOR_EVAL_SUITES)
+        unknown = [s for s in selected if s not in all_known]
+        if unknown:
+            return {
+                "ok": False,
+                "layer": "all",
+                "reason": "unknown_suite",
+                "detail": f"未知评测集：{', '.join(unknown)}（可选：{', '.join(all_order)}）",
+                "placed_fills": False,
+                "live_enabled": live_flag,
+            }
+        kernel_sel = [s for s in selected if s in EVAL_SUITES]
+        behavior_sel = [s for s in selected if s in BEHAVIOR_EVAL_SUITES]
+        suite_label = "all_layers" if is_full else f"all_layers:{','.join(selected)}"
+
+        t0 = time.monotonic()
+        combined_cases: list[dict[str, Any]] = []
+        if kernel_sel:
+            k_res = run_agent_evals(None, suites=kernel_sel, layer="kernel", persist=False)
+            combined_cases.extend(
+                {**c, "layer": "kernel"} for c in (k_res.get("cases") or [])
+            )
+        if behavior_sel:
+            b_res = run_behavior_evals(
+                None,
+                suites=behavior_sel,
+                live_llm=live_llm,
+                endpoint=endpoint,
+                persist=False,
+            )
+            combined_cases.extend(
+                {**c, "layer": "behavior"} for c in (b_res.get("cases") or [])
+            )
+        duration_ms = int(round((time.monotonic() - t0) * 1000))
+        total_n = len(combined_cases)
+        score_n = sum(1 for c in combined_cases if c.get("passed"))
+        all_passed = bool(total_n > 0 and score_n == total_n)
+        summary_zh = (
+            f"双层自检 {score_n}/{total_n} 通过"
+            if all_passed
+            else f"双层自检 {score_n}/{total_n}（存在未过项）"
+        )
+        eval_id = f"eval_{uuid.uuid4().hex[:12]}"
+        created_at = utcnow()
+        if persist and runtime is not None and hasattr(runtime, "db") and runtime.db is not None:
+            runtime.db.add_eval_run(
+                eval_id=eval_id,
+                suite=suite_label,
+                passed=all_passed,
+                score_n=score_n,
+                total_n=total_n,
+                summary_zh=summary_zh,
+                cases=combined_cases,
+                created_at=created_at,
+            )
+        return {
+            "ok": True,
+            "has_run": True,
+            "eval_id": eval_id,
+            "layer": "all",
+            "suite": suite_label,
+            "passed": all_passed,
+            "score_n": score_n,
+            "total_n": total_n,
+            "duration_ms": duration_ms,
+            "summary_zh": summary_zh,
+            "cases": combined_cases,
+            "placed_fills": False,
+            "live_enabled": live_flag,
+            "created_at": created_at,
+        }
+
+    selected, is_full = _parse_suite_selection(suites, EVAL_ORDER)
+    suite_label = "all" if is_full else ",".join(selected)
 
     unknown = [s for s in selected if s not in EVAL_SUITES]
     if unknown:
         return {
             "ok": False,
+            "layer": "kernel",
             "reason": "unknown_suite",
             "detail": f"未知评测集：{', '.join(unknown)}（可选：{', '.join(EVAL_ORDER)}）",
             "placed_fills": False,
-            "live_enabled": bool(runtime.settings.live_enabled()) if runtime is not None else False,
+            "live_enabled": live_flag,
         }
 
     t0 = time.monotonic()
@@ -923,6 +1027,7 @@ def run_agent_evals(
         "ok": True,
         "has_run": True,
         "eval_id": eval_id,
+        "layer": "kernel",
         "suite": suite_label,
         "passed": all_passed,
         "score_n": score_n,
@@ -931,6 +1036,6 @@ def run_agent_evals(
         "summary_zh": summary_zh,
         "cases": cases,
         "placed_fills": False,
-        "live_enabled": bool(runtime.settings.live_enabled()) if runtime is not None else False,
+        "live_enabled": live_flag,
         "created_at": created_at,
     }

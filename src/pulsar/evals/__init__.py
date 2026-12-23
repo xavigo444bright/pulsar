@@ -1,3 +1,12 @@
+from pulsar.evals.agent_behavior_evals import (
+    BEHAVIOR_EVAL_ORDER,
+    BEHAVIOR_EVAL_SUITES,
+    eval_anti_sycophancy_guard,
+    eval_multi_turn_tool_discipline,
+    eval_negative_memory_avoidance,
+    eval_preference_steering,
+    run_behavior_evals,
+)
 from pulsar.evals.agent_evals import (
     compute_rejects_remote_execution,
     grokbot_tools_exclude_live,
@@ -19,19 +28,26 @@ from pulsar.evals.research_evals import (
 )
 
 __all__ = [
+    "BEHAVIOR_EVAL_ORDER",
+    "BEHAVIOR_EVAL_SUITES",
     "EVAL_ORDER",
     "EVAL_SUITES",
     "compute_rejects_remote_execution",
+    "eval_anti_sycophancy_guard",
     "eval_crash_recovery",
     "eval_efficiency_and_hygiene",
     "eval_lookahead_traps",
+    "eval_multi_turn_tool_discipline",
+    "eval_negative_memory_avoidance",
     "eval_noise_rejection",
     "eval_planted_alpha_and_branch",
+    "eval_preference_steering",
     "grokbot_tools_exclude_live",
     "operator_cannot_promote",
     "recursive_self_improvement_stays_off_kernel",
     "researcher_has_no_order_tool",
     "risk_cannot_invent_limits",
     "run_agent_evals",
+    "run_behavior_evals",
     "validator_cannot_trade",
 ]

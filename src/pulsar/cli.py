@@ -170,12 +170,14 @@ def live_status() -> None:
 @app.command(name="eval")
 def eval_cmd(
     suite: str = "all",
+    layer: str = typer.Option("kernel", "--layer", help="评测层级：kernel | behavior | all"),
+    live_llm: bool = typer.Option(False, "--live-llm", help="行为评测启用真实对话模型实测"),
     json_output: bool = False,
 ) -> None:
-    """Run offline 5-dimension Agent research capability benchmarks in isolated sandboxes."""
+    """Run offline Agent kernel/behavior benchmarks in isolated sandboxes."""
     rt = build_runtime()
     try:
-        res = rt.run_agent_evals(suites=suite, persist=True)
+        res = rt.run_agent_evals(suites=suite, layer=layer, live_llm=live_llm, persist=True)
         if json_output:
             typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
         else:

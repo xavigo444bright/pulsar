@@ -10,6 +10,7 @@ HYPOTHESIZE -> IMPLEMENT -> EVALUATE -> CRITIQUE -> BRANCH -> PROMOTE_GATE
 from __future__ import annotations
 
 import math
+import re
 import time
 import uuid
 from collections.abc import Callable, Mapping
@@ -27,6 +28,7 @@ from pulsar.agents.auditor import (
     BRANCH_SMOOTH_OR_SLOW,
     audit_experiment,
 )
+from pulsar.agents.preferences import UserResearchProfile, extract_user_research_profile
 from pulsar.backtest.cross_sectional import MarketPanel
 from pulsar.backtest.engine import periods_for_sleeve
 from pulsar.portfolio.manager import (
@@ -349,12 +351,52 @@ def portfolio_risk_summary(
     }
 
 
+_SHORT_EXPR_WINDOW_RE = re.compile(r"ts_(?:pct_change|delta|zscore)\([^,]+,\s*([1-9])\b")
+
+
+def _classify_hypothesis(item: Mapping[str, Any]) -> tuple[set[str], bool, bool, bool]:
+    """提取候选假设的算子族、是否短反转、是否高频短周期以及是否平滑慢速（仅用于 HYPOTHESIZE 排序过滤）。"""
+    rationale = str(item.get("rationale") or "")
+    expr = str(item.get("expr") or "")
+    horizon = str(item.get("holding_horizon") or "").strip().lower()
+    blob = f"{rationale} {expr}".lower()
+
+    families: set[str] = set()
+    if any(k in blob for k in ("动量", "momentum", "领涨", "ts_pct_change", "ts_delta", "tsmom")):
+        families.add("momentum")
+    if any(k in blob for k in ("超跌", "回归", "反转", "reversion", "rsi_expr", "-ts_zscore")):
+        families.add("mean_reversion")
+    if any(k in blob for k in ("波动", "atr(", "ts_std", "volatility")):
+        families.add("volatility")
+    if any(k in blob for k in ("放量", "量价", "volume", "成交量", "资金")):
+        families.add("volume")
+    if "funding_rate" in blob or "资金费率" in blob:
+        families.add("funding")
+    if any(k in blob for k in ("均线", "趋势", "ts_ema", "ts_mean")):
+        families.add("trend")
+
+    has_smooth = ("decay_linear(" in expr) or ("ts_ema(" in expr)
+    win_nums = [int(m.group(1)) for m in _SHORT_EXPR_WINDOW_RE.finditer(expr)]
+    min_win = min(win_nums) if win_nums else 20
+
+    is_short_reversal = (
+        "mean_reversion" in families
+        and any(k in blob for k in ("短期", "超跌", "反转", "short", "rsi_expr", "-ts_zscore"))
+    )
+    is_high_turnover_short = (
+        (not has_smooth and min_win <= 6)
+        or (horizon in {"1h", "2h", "4h", "1d", "2d"} and (not has_smooth or min_win <= 6))
+    )
+    return families, is_short_reversal, is_high_turnover_short, has_smooth
+
+
 def _default_hypotheses(
     sleeve_id: str,
     eval_mode: str,
     *,
     available_features: set[str],
     seen_hashes: set[str],
+    profile: UserResearchProfile | None = None,
 ) -> list[dict[str, str]]:
     pool = list(
         (DEFAULT_HYPOTHESES_CS if eval_mode == "cross_sectional" else DEFAULT_HYPOTHESES_SINGLE).get(
@@ -383,16 +425,84 @@ def _default_hypotheses(
                     "expr": "cs_rank(rel_strength)",
                 },
             )
-    out: list[dict[str, str]] = []
-    for item in pool:
+
+    if profile is not None:
+        avoided = set(profile.avoided_families)
+        if profile.preferred_horizon == "short" and "high_turnover_short" not in avoided:
+            pool.append(
+                {
+                    "rationale": "短周期价格动量排序，贴合短线偏好捕捉领涨加速标的。",
+                    "holding_horizon": "4h" if sleeve_id == "crypto_spot" else "2d",
+                    "failure_condition": "高频震荡反转或换手摩擦过大时失效。",
+                    "expr": (
+                        "cs_rank(ts_pct_change(close, 6))"
+                        if eval_mode == "cross_sectional"
+                        else "ts_pct_change(close, 6)"
+                    ),
+                }
+            )
+        if profile.rebalance_pace_hint == "slow" or profile.preferred_style == "conservative":
+            pool.append(
+                {
+                    "rationale": "低频慢速线性衰减动量，显著压低换手并控制回撤。",
+                    "holding_horizon": "48h" if sleeve_id == "crypto_spot" else "10d",
+                    "failure_condition": "市场风格急转导致慢速趋势滞后时回撤。",
+                    "expr": (
+                        "cs_rank(decay_linear(ts_pct_change(close, 20), 15))"
+                        if eval_mode == "cross_sectional"
+                        else "decay_linear(ts_pct_change(close, 20), 12)"
+                    ),
+                }
+            )
+
+    compiled_pool: list[tuple[int, int, dict[str, str]]] = []
+    for idx, item in enumerate(pool):
         try:
             compiled = compile_alpha_dsl(item["expr"])
         except AlphaDslError:
             continue
         if compiled.ast_hash in seen_hashes:
             continue
-        out.append(dict(item))
-    return out
+        if profile is None:
+            compiled_pool.append((0, idx, dict(item)))
+            continue
+
+        families, is_short_rev, is_high_short, has_smooth = _classify_hypothesis(item)
+        avoided = set(profile.avoided_families)
+        if families & avoided:
+            continue
+        if is_short_rev and ("short_reversal" in avoided or "mean_reversion" in avoided):
+            continue
+        if is_high_short and "high_turnover_short" in avoided:
+            continue
+
+        score = 0
+        preferred = set(profile.preferred_families)
+        score += 3 * len(families & preferred)
+        if profile.preferred_style == "conservative" or profile.rebalance_pace_hint == "slow":
+            if has_smooth:
+                score += 3
+            if "volatility" in families or "trend" in families:
+                score += 2
+            if "换手" in str(item.get("rationale") or "") or "低频" in str(item.get("rationale") or "") or "decay_linear(" in item["expr"]:
+                score += 2
+            if is_short_rev:
+                score -= 2
+            if is_high_short:
+                score -= 3
+        elif profile.preferred_style == "aggressive" or profile.preferred_horizon == "short":
+            if "momentum" in families:
+                score += 2
+            if is_high_short:
+                score += 3
+            elif not has_smooth:
+                score += 1
+        compiled_pool.append((-score, idx, dict(item)))
+
+    if profile is not None:
+        compiled_pool.sort(key=lambda row: (row[0], row[1]))
+
+    return [row[2] for row in compiled_pool]
 
 
 def run_research_loop(
@@ -421,6 +531,8 @@ def run_research_loop(
     exit_thr: float = 0.0,
     zscore_window: int = 60,
     on_progress: Callable[[str], None] | None = None,
+    use_user_preferences: bool = False,
+    style: str | None = None,
 ) -> dict[str, Any]:
     """执行六态强约束自主科研循环，支持 DurableRun 断点续跑与独立审计官隔离评审。"""
     sid = str(sleeve_id or "").strip()
@@ -429,6 +541,21 @@ def run_research_loop(
 
     locked_cutoff = runtime.locked_as_of() if hasattr(runtime, "locked_as_of") else None
     eff_as_of = clamp_as_of(as_of, locked_cutoff=locked_cutoff)
+
+    profile: UserResearchProfile | None = None
+    if use_user_preferences:
+        profile = extract_user_research_profile(
+            runtime.db,
+            memory_index=getattr(runtime, "memory_index", None),
+            sleeve_id=sid,
+            as_of=eff_as_of,
+        )
+    if style is not None and str(style).strip():
+        eff_style = "aggressive" if str(style).strip().lower() == "aggressive" else "conservative"
+    elif profile is not None:
+        eff_style = profile.preferred_style
+    else:
+        eff_style = "conservative"
 
     # 解析评估模式（优先匹配选项 C：具备 >=2 标的本地数据时走 cross_sectional）
     mode_req = str(eval_mode or "auto").strip().lower()
@@ -508,6 +635,7 @@ def run_research_loop(
             resolved_mode,
             available_features=available_features,
             seen_hashes=seen_hashes,
+            profile=profile,
         )
 
     valid_hypotheses: list[dict[str, Any]] = []
@@ -539,7 +667,25 @@ def run_research_loop(
     stop_reason = "completed"
     tf = quote_timeframe(sid)
     ppy = periods_for_sleeve(sid, tf)
-    base_rebal = rebalance_every if rebalance_every is not None else (24 if tf.startswith("1h") else 5)
+    if rebalance_every is not None:
+        base_rebal = int(rebalance_every)
+    elif profile is not None:
+        if tf.startswith("1h"):
+            if profile.rebalance_pace_hint == "fast" or profile.preferred_horizon == "short":
+                base_rebal = 12
+            elif profile.rebalance_pace_hint == "slow" or profile.preferred_horizon == "long":
+                base_rebal = 48
+            else:
+                base_rebal = 24
+        else:
+            if profile.rebalance_pace_hint == "fast" or profile.preferred_horizon == "short":
+                base_rebal = 3
+            elif profile.rebalance_pace_hint == "slow" or profile.preferred_horizon == "long":
+                base_rebal = 10
+            else:
+                base_rebal = 5
+    else:
+        base_rebal = 24 if tf.startswith("1h") else 5
 
     try:
         for h_idx, hyp in enumerate(valid_hypotheses):
@@ -729,6 +875,7 @@ def run_research_loop(
                     "critique_zh": verdict.critique_zh,
                     "recommended_branch": verdict.recommended_branch,
                     "max_abs_corr": corr_report["max_abs_corr"],
+                    "rebalance_every": cur_rebal,
                     "cache_hit": bool(eval_res.get("cache_hit")),
                 }
                 experiments_log.append(rec)
@@ -835,6 +982,7 @@ def run_research_loop(
                 peer_map,
                 sleeve_id=sid,
                 periods_per_year=ppy,
+                style=eff_style,
             )
             prop = propose_dsl_freeze(
                 runtime,
@@ -869,6 +1017,9 @@ def run_research_loop(
             "sleeve_id": sid,
             "eval_mode": resolved_mode,
             "as_of": eff_as_of,
+            "style": eff_style,
+            "base_rebalance_every": base_rebal,
+            "user_profile": profile.to_dict() if profile is not None else None,
             "stop_reason": stop_reason,
             "experiments_run": experiments_run,
             "rejected_hypotheses_n": len(rejected_hypotheses),
@@ -887,6 +1038,9 @@ def run_research_loop(
             "sleeve_id": sid,
             "eval_mode": resolved_mode,
             "as_of": eff_as_of,
+            "style": eff_style,
+            "base_rebalance_every": base_rebal,
+            "user_profile": profile.to_dict() if profile is not None else None,
             "reason": exc.error_code,
             "detail": exc.detail,
             "experiments_run": experiments_run,

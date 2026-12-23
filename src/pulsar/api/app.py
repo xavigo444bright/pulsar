@@ -215,6 +215,11 @@ class GoalActionIn(BaseModel):
     start_ts: str | None = None
 
 
+class ReconcileRunIn(BaseModel):
+    sleeve_id: str | None = None
+    window_fills: int = 50
+
+
 def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
@@ -509,12 +514,69 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         return get_runtime().ml_backends()
 
     @app.get("/v1/evals/latest")
-    def evals_latest() -> dict[str, Any]:
-        return get_runtime().latest_agent_evals()
+    def evals_latest(layer: str | None = None) -> dict[str, Any]:
+        return get_runtime().latest_agent_evals(layer=layer)
 
     @app.post("/v1/evals/run")
-    def evals_run(suite: str | None = None) -> dict[str, Any]:
-        return get_runtime().run_agent_evals(suites=suite, persist=True)
+    def evals_run(suite: str | None = None, layer: str = "kernel") -> dict[str, Any]:
+        return get_runtime().run_agent_evals(suites=suite, layer=layer, persist=True)
+
+    @app.get("/v1/execution/oms")
+    def execution_oms(sleeve_id: str = "crypto_spot", limit: int = 40) -> dict[str, Any]:
+        result = get_runtime().oms_execution_status(sleeve_id, limit=limit)
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_sleeve")
+        return result
+
+    @app.get("/v1/execution/reconcile")
+    def execution_reconcile(sleeve_id: str = "crypto_spot", limit: int = 20) -> dict[str, Any]:
+        if sleeve_id not in SLEEVE_BY_ID:
+            raise HTTPException(status_code=404, detail="unknown_sleeve")
+        rt = get_runtime()
+        from pulsar.execution import slippage_drift_report
+
+        events = rt.db.list_reconciliation_events(sleeve_id, limit=max(1, int(limit or 20)))
+        slip = slippage_drift_report(rt, sleeve_id)
+        return {
+            "ok": True,
+            "sleeve_id": sleeve_id,
+            "latest": events[0] if events else None,
+            "events": events,
+            "count": len(events),
+            "slippage_drift": slip,
+            "ledger_modified": False,
+            "venue_touched": False,
+            "live_enabled": bool(rt.settings.live_enabled()),
+        }
+
+    @app.post("/v1/execution/reconcile/run")
+    def execution_reconcile_run(
+        sleeve_id: str | None = None,
+        payload: Annotated[ReconcileRunIn | None, Body()] = None,
+    ) -> dict[str, Any]:
+        body = payload or ReconcileRunIn()
+        eff_sleeve = (body.sleeve_id or sleeve_id or "crypto_spot").strip()
+        result = get_runtime().reconcile_and_slippage_check(
+            eff_sleeve,
+            window_fills=body.window_fills,
+            trip_kill_on_critical=False,
+        )
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_sleeve")
+        return result
+
+    @app.get("/v1/execution/readiness")
+    def execution_readiness(
+        sleeve_id: str | None = None,
+        canary_alloc_pct: float = 0.02,
+    ) -> dict[str, Any]:
+        result = get_runtime().canary_readiness_check(
+            sleeve_id=sleeve_id,
+            canary_alloc_pct=canary_alloc_pct,
+        )
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_sleeve")
+        return result
 
     @app.post("/v1/dust/compose")
     def dust_compose(payload: Annotated[DustComposeIn, Body()]) -> dict[str, Any]:
