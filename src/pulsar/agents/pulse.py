@@ -64,6 +64,9 @@ LONG_TOOLS = frozenset(
         "propose_self_improve",
         "grant_self_improve",
         "start_improve",
+        "train_rolling_model",
+        "mine_literature_hypotheses",
+        "run_agent_evals",
     }
 )
 
@@ -1435,6 +1438,101 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "train_rolling_model",
+            "description": "Train and strictly out-of-sample evaluate a walk-forward purged/embargoed rolling ML/DL model (ridge, gbdt, torch_conv1d, torch_gru) on Alpha DSL features with CausalScaler fitted only per training fold. Never places fills or opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "feature_exprs": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Up to 12 causal Alpha DSL expressions.",
+                    },
+                    "model_type": {"type": "string", "enum": ["ridge", "gbdt", "torch_conv1d", "torch_gru"]},
+                    "eval_mode": {"type": "string", "enum": ["auto", "single", "cross_sectional"]},
+                    "hypothesis": {"type": "string"},
+                    "symbol": {"type": "string"},
+                    "as_of": {"type": "string"},
+                    "label_horizon": {"type": "integer"},
+                    "purge_bars": {"type": "integer"},
+                    "embargo_bars": {"type": "integer"},
+                    "min_train_bars": {"type": "integer"},
+                    "test_bars": {"type": "integer"},
+                    "rolling_mode": {"type": "string", "enum": ["expanding", "rolling"]},
+                    "rebalance_every": {"type": "integer"},
+                    "top_q": {"type": "number"},
+                    "hold_q": {"type": "number"},
+                    "weight_mode": {"type": "string", "enum": ["equal", "inv_vol"]},
+                    "dsr_min": {"type": "number"},
+                },
+                "required": ["sleeve_id", "feature_exprs"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "mine_literature_hypotheses",
+            "description": "Mine quantitative finance papers from ArXiv (requires network capability) or local offline abstracts, enforce strict PIT published_at <= as_of filtering, store non-promotable notes in sputnik_intel, and translate into validated Alpha DSL hypotheses (optionally screening via run_research_loop). Never places fills or opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string"},
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "eval_mode": {"type": "string", "enum": ["auto", "single", "cross_sectional"]},
+                    "categories": {"type": "array", "items": {"type": "string"}},
+                    "limit": {"type": "integer"},
+                    "as_of": {"type": "string"},
+                    "local_abstracts": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string"},
+                                "summary": {"type": "string"},
+                                "published_at": {"type": "string"},
+                                "url": {"type": "string"},
+                            },
+                        },
+                    },
+                    "run_loop": {"type": "boolean"},
+                    "max_experiments": {"type": "integer"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_agent_evals",
+            "description": "Run the 5-dimension offline sandbox agent research benchmark suite (crash_recovery, lookahead_traps, noise_rejection, planted_alpha_and_branch, efficiency_and_hygiene). Never touches mainnet, orders, or live tape.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "suites": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "crash_recovery",
+                                "lookahead_traps",
+                                "noise_rejection",
+                                "planted_alpha_and_branch",
+                                "efficiency_and_hygiene",
+                            ],
+                        },
+                    },
+                    "persist": {"type": "boolean"},
+                },
+                "required": [],
+            },
+        },
+    },
 ]
 
 
@@ -1787,6 +1885,8 @@ class PulseAgent:
                         "explore_alpha_dsl",
                         "explore_cross_sectional",
                         "run_research_loop",
+                        "train_rolling_model",
+                        "mine_literature_hypotheses",
                     }:
                         eff_as_of = clamp_as_of(tool_args.get("as_of"), locked_cutoff=_locked_cutoff())
                         if eff_as_of is not None:

@@ -167,6 +167,35 @@ def live_status() -> None:
     )
 
 
+@app.command(name="eval")
+def eval_cmd(
+    suite: str = "all",
+    json_output: bool = False,
+) -> None:
+    """Run offline 5-dimension Agent research capability benchmarks in isolated sandboxes."""
+    rt = build_runtime()
+    try:
+        res = rt.run_agent_evals(suites=suite, persist=True)
+        if json_output:
+            typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
+        else:
+            if not res.get("ok"):
+                typer.echo(f"评测失败：{res.get('detail') or res.get('reason') or 'unknown_error'}")
+            else:
+                typer.echo(
+                    f"{res['summary_zh']} | 编号 {res['eval_id']} | 用时 {res.get('duration_ms', 0)} ms | 主网关闭={not res.get('live_enabled')}"
+                )
+                typer.echo("-" * 72)
+                for idx, item in enumerate(res.get("cases") or [], start=1):
+                    badge = "通过" if item.get("passed") else "未过"
+                    typer.echo(f"{idx}. [{badge}] {item.get('name_zh')} ({item.get('id')})")
+                    typer.echo(f"   {item.get('detail_zh')}")
+        if not res.get("ok") or not res.get("passed"):
+            raise typer.Exit(code=1)
+    finally:
+        rt.db.close()
+
+
 @app.command(hidden=True)
 def reflux(
     mark_reviewed_path: Path | None = typer.Option(

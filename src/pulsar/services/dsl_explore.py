@@ -61,9 +61,9 @@ def _load_bars_for_explore(
         if not bars:
             store = TapeStore(runtime.settings.pulsar_data_dir, sleeve.market_id)
             loaded = store.load(symbol, tf)
-            if loaded:
-                bars = list(loaded)
-                tape = store.tape_label(symbol, tf) or "stored_tape"
+            if loaded and loaded.get("bars"):
+                bars = list(loaded["bars"])
+                tape = str(loaded.get("tape") or loaded.get("stored_tape") or "stored_tape")
         if not bars and market is not None:
             try:
                 bars = list(market.candles(symbol, timeframe=tf, limit=1000) or [])
@@ -408,26 +408,48 @@ def propose_dsl_freeze(
     sleeve_id = str(row.get("sleeve_id") or "")
     expr = str(row.get("expr_text") or "")
     params = dict(row.get("params") or {})
-    params["expr"] = expr
+    is_ml = bool(params.get("model_type") or str(params.get("eval_mode") or "").startswith("ml_"))
     validation = dict(row.get("validation") or {})
     dsr = float(validation.get("dsr") or 0.0)
-    label = " ".join(str(name or "").split()) or f"DSL {exp_id[-6:]}"
-    note_text = (
-        " ".join(str(hypothesis or "").split())
-        or str(row.get("hypothesis") or "").strip()
-        or f"Alpha DSL 沙箱实验 {exp_id} 已过审，待人审准许进入目录与第二沙箱实测。"
-    )
-    source = f"Alpha DSL 沙箱验证 ({exp_id}, DSR={dsr:.3f})"
+    if is_ml:
+        model_type = str(params.get("model_type") or "ridge")
+        feat_list = [str(item) for item in (params.get("feature_exprs") or []) if item]
+        summary_expr = expr or f"ML({model_type}): " + " ; ".join(feat_list[:6])
+        label = " ".join(str(name or "").split()) or f"ML({model_type}) {exp_id[-6:]}"
+        note_text = (
+            " ".join(str(hypothesis or "").split())
+            or str(row.get("hypothesis") or "").strip()
+            or f"滚动隔离 ML 沙箱实验 {exp_id}（{model_type}，特征：{', '.join(feat_list[:4])}）已过审，待人审准许后安排后续流程。"
+        )
+        source = f"滚动 ML 沙箱验证 ({exp_id}, {model_type}, DSR={dsr:.3f})"
+        proposed = runtime.propose_horse(
+            name=label,
+            kind="ml_rolling",
+            params=params,
+            source=source,
+            note=note_text,
+            formula_text=summary_expr,
+            sleeve_id=sleeve_id or None,
+        )
+    else:
+        params["expr"] = expr
+        label = " ".join(str(name or "").split()) or f"DSL {exp_id[-6:]}"
+        note_text = (
+            " ".join(str(hypothesis or "").split())
+            or str(row.get("hypothesis") or "").strip()
+            or f"Alpha DSL 沙箱实验 {exp_id} 已过审，待人审准许进入目录与第二沙箱实测。"
+        )
+        source = f"Alpha DSL 沙箱验证 ({exp_id}, DSR={dsr:.3f})"
 
-    proposed = runtime.propose_horse(
-        name=label,
-        kind="alpha_dsl",
-        params=params,
-        source=source,
-        note=note_text,
-        formula_text=expr,
-        sleeve_id=sleeve_id or None,
-    )
+        proposed = runtime.propose_horse(
+            name=label,
+            kind="alpha_dsl",
+            params=params,
+            source=source,
+            note=note_text,
+            formula_text=expr,
+            sleeve_id=sleeve_id or None,
+        )
     return {
         **proposed,
         "experiment_id": exp_id,

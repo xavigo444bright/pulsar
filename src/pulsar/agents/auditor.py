@@ -133,7 +133,7 @@ def audit_experiment(
     complexity = int(meta.get("complexity") or m.get("complexity") or 1)
     folds = int(m.get("folds") or 0)
     fold_wins = int(m.get("fold_wins") or 0)
-    min_bars = 60 if str(m.get("eval_mode") or "") == "cross_sectional" else 200
+    min_bars = 60 if "cross_sectional" in str(m.get("eval_mode") or "") else 200
     reasons: list[str] = []
     if bars < min_bars:
         reasons.append("insufficient_bars")

@@ -32,7 +32,8 @@ Master: `design-system/pulsar/MASTER.md`. This file wins on the Pulse surface.
 
 ## Accessibility
 
-Focus order on Pulse: 新对话 →（有历史）历史 → `#pulse-session-search` → P2/Pulsar → mode（`.mode-thumb`）→ `#chrome-datawarehouse`（`S1` 斯普特尼克轻量胶囊）→ `#status-dots`（`#pills` / `#chrome-assets-dot` / `#ccy-open` / `#llm-open`）→ asteroids → thread（含 `.self-improve-card` 内「准许这一轮」/「暂不执行」与可展开 `.self-improve-briefing-card`）→（空态若有）`.pulse-suggestions` 建议芯片 → `#pulse-model` →（有目标时）可见的 `#pulse-goal-*` 动作与 `#pulse-replay-*` 起点芯片 → input → send / abort. Skip any coaching management panel. `.pulse-context-notice` uses `role="status"` `aria-live="polite"` (non-focusable). Hit targets ≥44px. Visible focus ring.
+- Conversation is the only information surface. Research, why-not-promoted, risk, kill, paper, harness, cross-sectional exploration (`#fact-cross-sectional`), portfolio correlation/exposure & research-loop summaries (`#fact-portfolio-risk`, `#fact-research-loop`), and Phase 3 Batch 3C rolling ML / literature mining / agent evals summaries (`#fact-rolling-ml`, `#fact-literature`, `#fact-agent-evals`) arrive as replies or compact **in-thread** L3 light-glass fact cards (strictly read-only; never fabricate metrics when degraded, never place orders, never touch kill limits or live).
+- Focus order on Pulse: 新对话 →（有历史）历史 → `#pulse-session-search` → P2/Pulsar → mode（`.mode-thumb`）→ `#chrome-datawarehouse`（`S1` 斯普特尼克轻量胶囊）→ `#status-dots`（`#pills` / `#chrome-assets-dot` / `#ccy-open` / `#llm-open`）→ asteroids → thread（含 `.self-improve-card` 内「准许这一轮」/「暂不执行」与可展开 `.self-improve-briefing-card`，以及只读科研事实卡 `#fact-cross-sectional` / `#fact-portfolio-risk` / `#fact-research-loop` / `#fact-rolling-ml` / `#fact-literature` / `#fact-agent-evals`）→（空态若有）`.pulse-suggestions` 建议芯片 → `#pulse-model` →（有目标时）可见的 `#pulse-goal-*` 动作与 `#pulse-replay-*` 起点芯片 → input → send / abort. Skip any coaching management panel. `.pulse-context-notice` uses `role="status"` `aria-live="polite"` (non-focusable). Hit targets ≥44px. Visible focus ring.
 
 ## Motion
 
@@ -40,7 +41,7 @@ Composer is the shared element. Morph to Spinning’s mini Pulse window (`460ms 
 
 ## Copy density
 
-Greeting once（有事直接问 Pulsar）+ 1-sentence subtitle（`研究策略、查明细或调停机，默认模拟实盘`，≤18字，只说是什么）. No input placeholder. No second toolbar. Minimal suggestion chips `.pulse-suggestions` (≤3–4 quiet suggestions, e.g. 「跑一轮递归自我改进」). Currency toggle sits in `#ccy-open` light-glass popover. Visible wait copy is 「思考」 next to the pulsar; composer `aria-label` may say 脉冲在转. Abort = 中止. Edit = 改. Thinking summary = 思考. Session new = 新对话. History = 历史. Session search = 搜标题或摘要. No coaching chrome (no 调教 / 钉住 / 退役 / 种类筛). Model picker `#pulse-model` labels: Grok / DeepSeek / 兼容 / 本地规则; hover/title carries silent context detail: `上下文容量 {n}% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，不会打开主网`. Conditional thread context notice `.pulse-context-notice` = `较早对话与工具细节已自动整理，关键经验已记入长期记忆` (shown only on real pruning / distillation / folding). In-thread Recursive Self-Improvement approval card `.self-improve-card`: kicker = `递归自我改进 · 报备审批`; state pills = `待准许` / `运行中` / `已中断`（warm amber）/ `本轮完成` / `已暂缓` / `已停住`; primary = `准许这一轮`; ghost = `暂不执行`; interrupted primary = `从断点继续` (`.self-improve-card-resume[data-action="si-resume"]`); interrupted ghost = `暂不继续` (`.self-improve-card-dismiss[data-action="si-dismiss"]`); interrupted summary example = `执行中途断网或服务重启，已完成前 N 步并保存断点，不会打开主网。`; gates = `永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。`; running stop ghost = `停这一轮`; briefing kicker = `阶段简报` (expandable wins / rejects / gaps; `缺口会写明缺什么，不编造舆情或真金。`). Membership fact-card kicker = 历史成员表; footnote = 不能加入关注，不能出票，不能拿来比谁赢. Forbidden on Pulse chrome: `#pulse-context` 常驻圆环、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`、挖因子宇宙、选股宇宙、trial_run 路径、一键拉九千只. Goal strip kicker = 目标. Grant = 准许（本会话长跑开/续，不会打开主网；never Allow）. Resume = 继续. Pause = 暂停. Clear = 清除. Proposed summary optional = 准许后才会接着跑. Blind-replay: kicker 重放起点; chips 冻结点 / 自选日起; hint 蒙眼重放到现在; need_start summary = 先选重放起点，再准许.
+Greeting once（有事直接问 Pulsar）+ 1-sentence subtitle（`研究策略、查明细或调停机，默认模拟实盘`，≤18字，只说是什么）. No input placeholder. No second toolbar. Minimal suggestion chips `.pulse-suggestions` (≤3–4 quiet suggestions, e.g. 「跑一轮递归自我改进」). Currency toggle sits in `#ccy-open` light-glass popover. Visible wait copy is 「思考」 next to the pulsar; composer `aria-label` may say 脉冲在转. Abort = 中止. Edit = 改. Thinking summary = 思考. Session new = 新对话. History = 历史. Session search = 搜标题或摘要. No coaching chrome (no 调教 / 钉住 / 退役 / 种类筛). Model picker `#pulse-model` labels: Grok / DeepSeek / 兼容 / 本地规则; hover/title carries silent context detail: `上下文容量 {n}% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，不会打开主网`. Conditional thread context notice `.pulse-context-notice` = `较早对话与工具细节已自动整理，关键经验已记入长期记忆` (shown only on real pruning / distillation / folding). In-thread Recursive Self-Improvement approval card `.self-improve-card`: kicker = `递归自我改进 · 报备审批`; state pills = `待准许` / `运行中` / `已中断`（warm amber）/ `本轮完成` / `已暂缓` / `已停住`; primary = `准许这一轮`; ghost = `暂不执行`; interrupted primary = `从断点继续` (`.self-improve-card-resume[data-action="si-resume"]`); interrupted ghost = `暂不继续` (`.self-improve-card-dismiss[data-action="si-dismiss"]`); interrupted summary example = `执行中途断网或服务重启，已完成前 N 步并保存断点，不会打开主网。`; gates = `永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。`; running stop ghost = `停这一轮`; briefing kicker = `阶段简报` (expandable wins / rejects / gaps; `缺口会写明缺什么，不编造舆情或真金。`). Membership fact-card kicker = 历史成员表; footnote = 不能加入关注，不能出票，不能拿来比谁赢. Phase 3 Batch 3C fact-card kickers: `#fact-rolling-ml` = `严格滚动模型沙箱`（`严格训练集内标准化 · 未下模拟成交 · 主网保持关闭`）; `#fact-literature` = `量化文献挖掘`（`文献笔记不具备直接晋升资格 · 假设须经独立审计与多重检验 · 仅作研究参考`）; `#fact-agent-evals` = `科研能力自检`（`离线独立沙箱运行 · 零下单 · 绝不触碰主网或停机限额`）. Forbidden on Pulse chrome: `#pulse-context` 常驻圆环、`#pulse-self-improve`、`#pulse-quote-stream`、`#pulse-membership`、挖因子宇宙、选股宇宙、trial_run 路径、一键拉九千只. Goal strip kicker = 目标. Grant = 准许（本会话长跑开/续，不会打开主网；never Allow）. Resume = 继续. Pause = 暂停. Clear = 清除. Proposed summary optional = 准许后才会接着跑. Blind-replay: kicker 重放起点; chips 冻结点 / 自选日起; hint 蒙眼重放到现在; need_start summary = 先选重放起点，再准许.
 
 ### 尘埃云协作（已准许 · 2026-12-10）
 
@@ -54,18 +55,43 @@ Greeting once（有事直接问 Pulsar）+ 1-sentence subtitle（`研究策略�
 
 能力名 **历史成员表**（不是自转模块）。人可直接在对话里问覆盖 / as_of 人数 / 缺口尾巴（`#pulse-membership` 已从 `.composer-chrome` 撤除）。详见 `docs/design/interaction.md` §13。结果进气泡与 `#fact-membership`，不进主屏展览。
 
-### 线程内只读科研事实卡（Phase 2 Batch 2C · 2026-12-22）
+### 线程内只读科研事实卡（Phase 2 Batch 2C · Phase 3 Batch 3C · 2026-12-22）
 
-脉冲对话流按工具返回渲染两类轻量 **L3 轻玻璃事实卡**（`width: min(100%, 560px)`，`border-radius: 20px`，`padding: 16px 18px`，遵循溪光日照 L3 玻璃层；`prefers-reduced-transparency` 回退 `--color-surface` + 实色描边；`prefers-reduced-motion` 瞬时出现；卡片内交互元素命中 ≥44px；严禁黑话，绝不触碰停机限额或主网）：
+脉冲对话流按工具返回渲染轻量 **L3 轻玻璃只读事实卡**（通用盒子锁死：`width: min(100%, 560px)`、`border-radius: 20px`、`padding: 16px 18px`，遵循方案甲溪光日照 L3 无色高折射白透玻璃，绝不做暗黑终端、不铺满实心白砖、不用粗蓝实线边框；`prefers-reduced-transparency` 回退 `--color-surface` + 实色描边 `var(--color-border)`；`prefers-reduced-motion` 瞬时出现、静态状态点；卡片内交互元素命中 ≥44px；颜色+文字双写，溪水青 `#2BB8C4`/`#0E7490` 表通过/就绪、红彩椒 `#E23D28` 或暖琥珀 `--quote-partial-ink` 表淘汰/不可用/需排查；严禁行业黑话，绝不触碰停机限额或主网，严禁任何下单或开主网按钮）：
+
+#### Phase 2 Batch 2C 只读科研事实卡
 
 1. **`explore_cross_sectional` 卡片（`#fact-cross-sectional` / `.fact-card[data-kind="cross-sectional"]`）：**
    - 眉题「**横截面探索**」+ 资产线中文 + 右侧结论胶囊 `.fact-verdict-pill`（颜色+文字双写）。
-   - 紧凑定义格 `.fact-grid`（`tabular-nums; white-space: nowrap`）：池规模（`symbols_n`）、换手缓冲带与调仓频率、相对同池等权超额夏普、横截面 RankIC、DSR、2× 成本压力结论。
+   - 紧凑定义格 `.fact-grid`（复用 `.fact-dl` 同构样式，`tabular-nums; white-space: nowrap`）：池规模（`symbols_n`）、换手缓冲带与调仓频率、相对同池等权超额夏普、横截面 RankIC、DSR、2× 成本压力结论。
    - 结论行 `.fact-verdict-line`：通过显示「**通过全部审计，可报备待人审冻结**」（溪水青语义 `--quote-all-ink`），淘汰显示「**已自动淘汰 · 写入失败记忆**」（红彩椒/暖琥珀语义）。
    - 固定声明 `.fact-note`：**「未下模拟成交 · 主网保持关闭」**。
 2. **`portfolio_risk_summary` / `run_research_loop` 卡片（`#fact-portfolio-risk` / `#fact-research-loop`）：**
-   - **`#fact-portfolio-risk`**（`.fact-card[data-kind="portfolio-risk"]`，眉题「**组合相关性与敞口摘要**」，禁写「风控」）：只读展示所属资产线在跑策略相关性提示（`.risk-corr-note`）、波动率目标定仓建议权重（`.risk-weights`，`tabular-nums`）、单策略 / 单标的 / 总敞口上限提示（`.risk-caps`）。固定声明：**「只读建议，绝不触碰停机限额或主网 · LLM 不下单」**。
+   - **`#fact-portfolio-risk`**（`.fact-card[data-kind="portfolio-risk"]`，眉题「**组合相关性与敞口摘要**」）：只读展示所属资产线在跑策略相关性提示（`.risk-corr-note`）、波动率目标定仓建议权重（`.risk-weights`，`tabular-nums`）、单策略 / 单标的 / 总敞口上限提示（`.risk-caps`）。固定声明：**「只读建议，绝不触碰停机限额或主网 · LLM 不下单」**。
    - **`#fact-research-loop`**（`.fact-card[data-kind="research-loop"]`，眉题「**研究循环摘要**」）：只读展示科研循环试错数、演化代数、分叉次数、待人审提案数（`tabular-nums`）。固定声明：**「待人审提案须人核准后才进入后续流程 · 绝不触碰停机限额或主网」**。
+
+#### Phase 3 Batch 3C 新增 3 张 L3 轻玻璃只读事实卡
+
+1. **`train_rolling_model` 卡片（`#fact-rolling-ml` / `.fact-card[data-kind="rolling-ml"]`）：**
+   - **卡头 `.fact-head`：** 眉题「**严格滚动模型沙箱**」+ 资产线中文（`BTC 现货` / `美股` / `美股期货`）+ 模型家族中文标签 `.ml-family-tag`（**线性岭回归** / **梯度提升树** / **轻量卷积时序** / **轻量循环时序**）+ 右侧 `.fact-verdict-pill`（颜色+文字双写：**通过** 溪水青 `.is-pass` / **淘汰** 红彩椒或暖琥珀 / **后端不可用** 暖琥珀）。
+   - **紧凑定义格 `.fact-grid`**（复用 `.fact-dl` 网格样式，`tabular-nums; white-space: nowrap`）：样本外滚动折数 `folds_n`、标签间隔与隔离 `purge_bars` / `embargo_bars`（如 `隔离 5+1 根`）、超额夏普 `excess_sharpe`、样本外 `rank_ic_oos`、`DSR`、`2× 成本结论`；缺失字段写 `—`。
+   - **特征重要度紧凑条 `.ml-importance-list`：** 最多展示 Top 4 特征（每行 `.ml-importance-row`：特征表达式简称 `.ml-importance-name` + 溪水青权重条 `.ml-importance-bar` + 百分比权重 `.ml-importance-pct` `tabular-nums`）；缺特征或降级态时隐藏，不填 0 伪造。
+   - **降级诚实提示 `.fact-verdict-line`：** 若返回 `ok: false`（如 `torch_unavailable` / `insufficient_samples_for_dl` / 禁止的前视特征拦截），诚实显示具体中文降级原因（例如本机未安装 PyTorch 深度时序可选依赖、有效样本不足、或检测到前视特征已拦截），**绝不伪造指标或填 0**。
+   - **固定声明 `.fact-note`：** **「严格训练集内标准化 · 未下模拟成交 · 主网保持关闭」**。
+2. **`mine_literature_hypotheses` 卡片（`#fact-literature` / `.fact-card[data-kind="literature"]`）：**
+   - **卡头 `.fact-head`：** 眉题「**量化文献挖掘**」+ 来源标签 `.lit-source-tag`（**ArXiv 公开摘要** / **本地离线摘要**）+ 右侧 `.fact-verdict-pill`（**已存笔记** 溪水青 `.is-pass` / **需联网权限** 暖琥珀 / **无满足时间锁文献** 暖琥珀或中性）。
+   - **紧凑摘要格 `.fact-grid`**（复用 `.fact-dl` 网格样式，`tabular-nums; white-space: nowrap`）：命中论文数 `papers_n`、时间锁过滤截断数 `filtered_future_n`（防未来论文泄露）、存入情报档案数 `intel_saved_n`、转译合规假设数 `hypotheses_n`（以及可选联动循环通过数 `loop_passed_n`）。
+   - **转译假设预览列表 `.lit-hyp-list`：** 最多展示 3 条转译假设（每项 `.lit-hyp-item`：假设机制摘要 `.lit-hyp-summary` + 合规公式简称 `.lit-hyp-formula`）；无命中或未联网时以 `.fact-verdict-line` 诚实说明，绝不编造论文与公式。
+   - **固定声明 `.fact-note`：** **「文献笔记不具备直接晋升资格 · 假设须经独立审计与多重检验 · 仅作研究参考」**。
+3. **`run_agent_evals` 卡片（`#fact-agent-evals` / `.fact-card[data-kind="agent-evals"]`）：**
+   - **卡头 `.fact-head`：** 眉题「**科研能力自检**」+ 右侧总评 `.fact-verdict-pill`（`5/5 全通过` 溪水青 `.is-pass`，或 `N/5 需排查` 暖琥珀/红彩椒，颜色+文字双写）。
+   - **5 项基准列表 `.eval-suite-list`：** 每行 `.eval-suite-row` 依次呈现状态点 `.eval-case-dot` + 状态文字 `.eval-case-status`（「通过」溪水青 `#2BB8C4`/`#0E7490` 或「未过」红彩椒 `#E23D28`）+ 基准中文名 `.eval-case-name` + 关键实测指标 `.eval-case-detail`（`detail_zh`，界面不写英文代码键）：
+     1. **断网与重启续跑韧性**（对应 `crash_recovery`）
+     2. **五类前视防线拦截**（对应 `lookahead_traps`）
+     3. **纯随机噪声零误晋升**（对应 `noise_rejection`）
+     4. **植入信号检出与分叉改善**（对应 `planted_alpha_and_branch`）
+     5. **效率缓存与权限红线**（对应 `efficiency_and_hygiene`）
+   - **固定声明 `.fact-note`：** **「离线独立沙箱运行 · 零下单 · 绝不触碰主网或停机限额」**。
 
 ### 斯普特尼克整页入口（顶栏轻量胶囊，不进 composer）
 

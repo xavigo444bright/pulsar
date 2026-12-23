@@ -1545,6 +1545,70 @@
       line-height: 1.45;
       color: var(--color-muted-foreground);
     }
+    .lineage-runtime-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      margin: 0 0 14px;
+      padding: 8px 12px;
+      border-radius: 14px;
+      background: var(--sputnik-regime-bg);
+      border: 0.5px solid var(--sputnik-regime-border);
+    }
+    .lineage-runtime-item {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--color-muted-foreground);
+      min-width: 0;
+    }
+    #sputnik-ml-backends {
+      flex: 1 1 260px;
+    }
+    #sputnik-eval-summary {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: var(--radius-capsule);
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 56%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    #sputnik-eval-summary[data-passed="true"] {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+    }
+    #sputnik-eval-summary[data-passed="false"] {
+      color: var(--quote-partial-ink);
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+    }
+    #sputnik-eval-run {
+      min-height: var(--hit);
+      padding: 0 14px;
+      font-size: 13px;
+      color: var(--creek-700);
+      background: transparent;
+      border: 1px solid var(--color-border);
+      flex-shrink: 0;
+    }
+    #sputnik-eval-run:hover:not(:disabled),
+    #sputnik-eval-run:focus-visible:not(:disabled) {
+      color: var(--color-foreground);
+      border-color: var(--creek-500);
+      background: color-mix(in srgb, var(--white-100) 55%, transparent);
+    }
+    #sputnik-eval-run:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
     .lineage-list {
       display: flex;
       flex-direction: column;
@@ -2239,11 +2303,16 @@
     .fact-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--color-muted-foreground); }
     #fact-cross-sectional,
     #fact-portfolio-risk,
-    #fact-research-loop {
+    #fact-research-loop,
+    #fact-rolling-ml,
+    #fact-literature,
+    #fact-agent-evals {
       width: min(100%, 560px);
       display: flex;
       flex-direction: column;
       gap: 8px;
+      padding: 16px 18px;
+      border-radius: 20px;
     }
     .fact-head {
       display: flex;
@@ -2252,13 +2321,34 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+    .fact-head-main {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
     .fact-head .fact-kicker { margin-bottom: 0; }
+    .ml-family-tag,
+    .lit-source-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-capsule);
+      font: 600 11px/1.25 var(--font-sans);
+      white-space: nowrap;
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-100) 56%, var(--white-100));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
     .fact-verdict-pill {
       display: inline-flex;
       align-items: center;
       padding: 2px 9px;
       border-radius: var(--radius-capsule);
       font: 600 11.5px/1.3 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
       white-space: nowrap;
       color: var(--quote-partial-ink);
       background: var(--quote-partial-bg);
@@ -2269,7 +2359,13 @@
       background: var(--quote-all-bg);
       border-color: var(--quote-all-border);
     }
-    .fact-dl {
+    .fact-verdict-pill.is-danger {
+      color: var(--pepper-700);
+      background: color-mix(in srgb, var(--pepper-500) 10%, var(--white-100));
+      border-color: color-mix(in srgb, var(--pepper-500) 24%, transparent);
+    }
+    .fact-dl,
+    .fact-grid {
       margin: 0;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
@@ -2279,17 +2375,20 @@
       background: color-mix(in srgb, var(--white-100) 58%, transparent);
       border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
     }
-    .fact-dl > div {
+    .fact-dl > div,
+    .fact-grid > div {
       min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 2px;
     }
-    .fact-dl dt {
+    .fact-dl dt,
+    .fact-grid dt {
       font: 500 11px/1.2 var(--font-sans);
       color: var(--ink-2);
     }
-    .fact-dl dd {
+    .fact-dl dd,
+    .fact-grid dd {
       margin: 0;
       font: 600 13px/1.3 var(--font-sans);
       color: var(--color-foreground);
@@ -2306,6 +2405,122 @@
     }
     .fact-verdict-line.is-pass { color: var(--quote-all-ink); }
     .fact-verdict-line.is-fail { color: var(--quote-partial-ink); }
+    .ml-importance-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 52%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .ml-importance-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(64px, 1fr) auto;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .ml-importance-name {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--color-foreground);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ml-importance-bar {
+      height: 6px;
+      border-radius: var(--radius-capsule);
+      background: color-mix(in srgb, var(--creek-700) 10%, transparent);
+      overflow: hidden;
+    }
+    .ml-importance-bar > span {
+      display: block;
+      height: 100%;
+      border-radius: var(--radius-capsule);
+      background: linear-gradient(90deg, var(--quote-dot-all), var(--quote-all-ink));
+    }
+    .ml-importance-pct {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--creek-800);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      text-align: right;
+    }
+    .lit-hyp-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .lit-hyp-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 52%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .lit-hyp-summary {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--color-foreground);
+    }
+    .lit-hyp-formula {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: var(--creek-800);
+      overflow-wrap: anywhere;
+    }
+    .eval-suite-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .eval-suite-row {
+      display: grid;
+      grid-template-columns: auto auto minmax(0, 1fr);
+      gap: 3px 8px;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 52%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .eval-case-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .eval-case-dot.is-pass { background: var(--quote-dot-all); }
+    .eval-case-dot.is-fail { background: var(--pepper-500); }
+    .eval-case-status {
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .eval-case-status.is-pass { color: var(--quote-all-ink); }
+    .eval-case-status.is-fail { color: var(--pepper-700); }
+    .eval-case-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--color-foreground);
+      min-width: 0;
+    }
+    .eval-case-detail {
+      grid-column: 2 / -1;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--color-muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
     .risk-corr-note,
     .risk-weights,
     .risk-caps {
@@ -6263,11 +6478,21 @@
       .tape-row:hover,
       .sputnik-regime-card,
       .feature-sleeve-card,
+      .lineage-runtime-strip,
       .lineage-row,
       .fact-dl,
+      .fact-grid,
       #fact-cross-sectional,
       #fact-portfolio-risk,
       #fact-research-loop,
+      #fact-rolling-ml,
+      #fact-literature,
+      #fact-agent-evals,
+      .ml-family-tag,
+      .lit-source-tag,
+      .ml-importance-list,
+      .lit-hyp-item,
+      .eval-suite-row,
       .intel-item,
       .fundamentals-honest-notice,
       .backtest-kline-tooltip {
@@ -6624,6 +6849,11 @@
       <article class="module dw-block" id="sputnik-research-lineage">
         <h2>特征覆盖与实验谱系</h2>
         <p class="dw-note">已存衍生特征覆盖与最近实验谱系（只读）</p>
+        <div class="lineage-runtime-strip" aria-label="本机科研引擎与自检状态">
+          <span class="lineage-runtime-item" id="sputnik-ml-backends">模型引擎：探测中…</span>
+          <span class="lineage-runtime-item" id="sputnik-eval-summary">尚未运行科研自检</span>
+          <button type="button" class="btn-ghost" id="sputnik-eval-run">跑科研自检</button>
+        </div>
         <section class="dw-subblock" id="sputnik-feature-coverage" aria-label="已存衍生特征覆盖">
           <h3>衍生特征覆盖</h3>
           <div class="dw-cols">
@@ -7193,6 +7423,9 @@
       explore_cross_sectional: "横截面探索",
       portfolio_risk_summary: "组合相关性与敞口",
       run_research_loop: "科研循环",
+      train_rolling_model: "滚动模型训练",
+      mine_literature_hypotheses: "文献挖掘",
+      run_agent_evals: "科研能力自检",
     };
 
     const htmlEl = document.documentElement;
@@ -10827,6 +11060,12 @@
         }).join("");
       });
     }
+    const EVAL_MODE_ZH = {
+      cross_sectional: "横截面",
+      single: "单标的",
+      ml_cross_sectional: "ML 横截面",
+      ml_single: "ML 单标的",
+    };
     function paintSputnikLineage(payload) {
       const host = document.getElementById("sputnik-lineage-list");
       if (!host) return;
@@ -10839,7 +11078,7 @@
         const expr = String(row.canonical_expr || row.expr_text || row.experiment_id || "—");
         const exprShort = expr.length > 56 ? (expr.slice(0, 55) + "…") : expr;
         const sleeveZh = sleeveLabelZh(row.sleeve_id);
-        const evalModeZh = row.eval_mode === "cross_sectional" ? "横截面" : "单标的";
+        const evalModeZh = EVAL_MODE_ZH[String(row.eval_mode || "").trim()] || "单标的";
         const vInfo = lineageVerdictInfo(row.critique_code, !!row.passed);
         const metricsObj = parseMaybeJson(row.metrics || row.metrics_json);
         const valObj = parseMaybeJson(row.validation || metricsObj.validation);
@@ -10864,17 +11103,117 @@
         </div>`;
       }).join("");
     }
+    const EVAL_CASE_NAME_ZH = {
+      crash_recovery: "断网与重启续跑韧性",
+      lookahead_traps: "五类前视防线拦截",
+      noise_rejection: "纯随机噪声零误晋升",
+      planted_alpha_and_branch: "植入信号检出与分叉改善",
+      efficiency_and_hygiene: "效率缓存与权限红线",
+    };
+    const ML_FAMILY_ZH = {
+      ridge: "线性岭回归",
+      gbdt: "梯度提升树",
+      torch_conv1d: "轻量卷积时序",
+      torch_gru: "轻量循环时序",
+    };
+    const ML_UNAVAILABLE_REASONS = new Set([
+      "torch_unavailable",
+      "insufficient_samples_for_dl",
+      "insufficient_bars",
+      "insufficient_symbols",
+      "insufficient_train_samples",
+      "train_timeout",
+    ]);
+    const ML_REASON_ZH = {
+      torch_unavailable: "本机未安装 PyTorch 深度时序可选依赖，已诚实退回，不伪造评估指标。",
+      insufficient_samples_for_dl: "有效监督样本或特征数未达到深度时序安全门槛，已诚实退回。",
+      invalid_purge_or_embargo: "标签隔离参数不合规（须满足 purge_bars ≥ label_horizon 且 embargo_bars ≥ 1），已拦截。",
+      insufficient_bars: "可用 K 线样本不足以切分严格隔离滚动折，未运行训练。",
+      insufficient_symbols: "本地可用标的不足，无法运行横截面滚动训练。",
+      insufficient_train_samples: "各滚动训练折有效监督样本不足，无法产出样本外预测。",
+      train_timeout: "滚动训练触发耗时保护上限，已安全中止。",
+      missing_feature: "请求的衍生特征缺失，绝不填 0 伪造。",
+    };
+    function paintSputnikMlBackends(payload) {
+      const el = document.getElementById("sputnik-ml-backends");
+      if (!el) return;
+      if (!payload || payload.ok === false) {
+        el.textContent = "模型引擎：状态暂不可读取";
+        el.removeAttribute("title");
+        return;
+      }
+      const list = Array.isArray(payload.backends) ? payload.backends : [];
+      const byId = {};
+      list.forEach((b) => { if (b && b.id) byId[b.id] = b; });
+      const ready = [];
+      const missing = [];
+      const ridgeAvail = byId.ridge ? !!byId.ridge.available : (!(payload.numpy && payload.numpy.available === false));
+      if (ridgeAvail) ready.push("NumPy 岭回归");
+      const lgbAvail = !!(byId.lightgbm ? byId.lightgbm.available : (payload.lightgbm && payload.lightgbm.available));
+      const gbdtAvail = byId.gbdt ? !!byId.gbdt.available : true;
+      if (gbdtAvail) ready.push(lgbAvail ? "LightGBM 梯度提升树" : "梯度提升树");
+      const torchAvail = !!(byId.torch ? byId.torch.available : (payload.torch && payload.torch.available));
+      if (torchAvail) ready.push("深度时序");
+      else missing.push("深度时序未安装（可选扩展）");
+      const parts = [];
+      if (ready.length) parts.push(ready.join(" · ") + "就绪");
+      if (missing.length) parts.push(missing.join(" · "));
+      el.textContent = "机器学习：" + (parts.length ? parts.join(" · ") : "状态暂不可读取");
+      if (list.length) {
+        const hints = list.map((b) => {
+          const minS = b.min_samples ? `（门槛 ${b.min_samples} 样本）` : "";
+          return `${b.name_zh || b.id}：${b.install_hint || (b.available ? "已就绪" : "未安装")}${minS}`;
+        });
+        el.setAttribute("title", hints.join("\n"));
+      } else {
+        el.removeAttribute("title");
+      }
+    }
+    function paintSputnikEvalSummary(payload) {
+      const el = document.getElementById("sputnik-eval-summary");
+      if (!el) return;
+      if (!payload || payload.ok === false || !payload.has_run) {
+        el.textContent = (payload && payload.ok === false && payload.detail)
+          ? String(payload.detail)
+          : "尚未运行科研自检";
+        delete el.dataset.passed;
+        el.removeAttribute("title");
+        return;
+      }
+      const cases = Array.isArray(payload.cases) ? payload.cases : [];
+      const total = payload.total_n != null ? Number(payload.total_n) : (cases.length || 5);
+      const score = payload.score_n != null ? Number(payload.score_n) : cases.filter((c) => c && c.passed).length;
+      const passed = payload.passed != null ? !!payload.passed : (total > 0 && score === total);
+      const whenTxt = payload.created_at ? fmtLastBarAt(payload.created_at) : "";
+      el.textContent = "科研自检：" + score + "/" + total + (whenTxt && whenTxt !== "—" ? (" · " + whenTxt) : "");
+      el.dataset.passed = passed ? "true" : "false";
+      if (cases.length) {
+        const tips = cases.map((c) => {
+          const nm = String((c && c.name_zh) || EVAL_CASE_NAME_ZH[c && c.id] || "自检基准");
+          const st = c && c.passed ? "通过" : "未过";
+          const dt = String((c && c.detail_zh) || "").trim();
+          return `${nm}（${st}）${dt ? "：" + dt : ""}`;
+        });
+        el.setAttribute("title", tips.join("\n"));
+      } else {
+        el.removeAttribute("title");
+      }
+    }
     let warehouseToken = 0;
     async function loadDatawarehouse() {
       const token = ++warehouseToken;
       const mainP = fetch(API + "/v1/datawarehouse?limit=8").then((r) => r.json()).catch(() => null);
       const featP = fetch(API + "/v1/datawarehouse/features").then((r) => (r.ok ? r.json() : null)).catch(() => null);
       const linP = fetch(API + "/v1/research/lineage?limit=12").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const [data, featData, linData] = await Promise.all([mainP, featP, linP]);
+      const mlP = fetch(API + "/v1/ml/backends").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const evalP = fetch(API + "/v1/evals/latest").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const [data, featData, linData, mlData, evalData] = await Promise.all([mainP, featP, linP, mlP, evalP]);
       if (token !== warehouseToken || htmlEl.dataset.view !== "datawarehouse") return;
       paintDatawarehouse(data);
       paintSputnikFeatureCoverage(featData);
       paintSputnikLineage(linData);
+      paintSputnikMlBackends(mlData);
+      paintSputnikEvalSummary(evalData);
     }
     function applyView(view, persistUrl) {
       const next = (view === "datawarehouse" || view === "sputnik") ? "datawarehouse" : "board";
@@ -11297,7 +11636,51 @@
       if (tool === "run_research_loop") {
         return researchLoopFactCard(data);
       }
+      if (tool === "train_rolling_model") {
+        return rollingMlFactCard(data);
+      }
+      if (tool === "mine_literature_hypotheses") {
+        return literatureFactCard(data);
+      }
+      if (tool === "run_agent_evals") {
+        return agentEvalFactCard(data);
+      }
       return "";
+    }
+    function stressVerdictText(v, m) {
+      const flag = v && v.stress_passed != null ? v.stress_passed : (m ? m.stress_passed : null);
+      return flag === true ? "通过" : (flag === false ? "淘汰" : "—");
+    }
+    function normalizeFeatureImportances(raw) {
+      if (!raw) return [];
+      const rows = [];
+      if (Array.isArray(raw)) {
+        raw.forEach((item) => {
+          if (Array.isArray(item) && item.length >= 2) {
+            const name = String(item[0] || "").trim();
+            const val = Number(item[1]);
+            if (name && Number.isFinite(val) && val >= 0) rows.push({ name, weight: val });
+          } else if (item && typeof item === "object") {
+            const name = String(item.name || item.feature || item.expr || item.key || "").trim();
+            const val = Number(item.importance ?? item.weight ?? item.value ?? item.pct);
+            if (name && Number.isFinite(val) && val >= 0) rows.push({ name, weight: val });
+          }
+        });
+      } else if (typeof raw === "object") {
+        Object.entries(raw).forEach(([k, v]) => {
+          const name = String(k || "").trim();
+          const val = Number(v);
+          if (name && Number.isFinite(val) && val >= 0) rows.push({ name, weight: val });
+        });
+      }
+      if (!rows.length) return [];
+      const total = rows.reduce((acc, r) => acc + r.weight, 0);
+      if (!(total > 0)) return [];
+      rows.sort((a, b) => b.weight - a.weight);
+      return rows.slice(0, 4).map((r) => ({
+        name: r.name,
+        pct: (r.weight / total) * 100,
+      }));
     }
     function crossSectionalFactCard(data) {
       const d = data && typeof data === "object" ? data : {};
@@ -11320,7 +11703,7 @@
       const icVal = m.rank_ic_oos != null ? m.rank_ic_oos : (v.rank_ic_oos != null ? v.rank_ic_oos : m.rank_ic);
       const icText = icVal != null && Number.isFinite(Number(icVal)) ? Number(icVal).toFixed(3) : "—";
       const dsrText = v.dsr != null && Number.isFinite(Number(v.dsr)) ? Number(v.dsr).toFixed(2) : "—";
-      const stressText = v.stress_passed === true ? "通过" : (v.stress_passed === false ? "淘汰" : "—");
+      const stressText = stressVerdictText(v, m);
       const critique = String(d.critique_zh || "").trim();
       const verdictLine = passed
         ? "通过全部审计，可报备待人审冻结"
@@ -11398,6 +11781,203 @@
         </dl>
         ${interrupted ? `<p class="fact-verdict-line is-fail">本轮科研循环中途中断，已完成前 ${esc(runN)} 次试错并落盘断点，可从断点续跑。</p>` : ""}
         <p class="fact-note">待人审提案须人核准后才进入后续流程 · 绝不触碰停机限额或主网</p>
+      </div>`;
+    }
+    function rollingMlFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const m = parseMaybeJson(d.metrics);
+      const v = parseMaybeJson(d.validation || m.validation);
+      const mlMeta = parseMaybeJson(d.ml_meta || m.ml_meta);
+      const sleeveRaw = d.sleeve_id || m.sleeve_id || "";
+      const sleeveZh = sleeveRaw ? sleeveLabelZh(sleeveRaw) : "";
+      const kicker = sleeveZh ? ("严格滚动模型沙箱 · " + sleeveZh) : "严格滚动模型沙箱";
+      const mtype = String(d.model_type || m.model_type || mlMeta.model_type || "").trim().toLowerCase();
+      const isOk = d.ok !== false && !d.reason;
+      const reason = String(d.reason || "").trim();
+      const familyZh = ML_FAMILY_ZH[mtype] || (mtype ? mtype : ((reason === "torch_unavailable" || reason === "insufficient_samples_for_dl") ? "轻量时序模型" : ""));
+      const passed = isOk && !!d.passed;
+      let pillClass = "";
+      let pillText = "";
+      if (!isOk) {
+        pillText = ML_UNAVAILABLE_REASONS.has(reason) ? "后端不可用" : "校验拦截";
+      } else if (passed) {
+        pillClass = " is-pass";
+        pillText = "通过";
+      } else {
+        pillClass = " is-danger";
+        pillText = "淘汰";
+      }
+      let bodyHtml = "";
+      if (!isOk) {
+        const errMsg = String(d.detail || d.hint_zh || ML_REASON_ZH[reason] || "滚动训练未满足前提，已诚实退回，绝不伪造指标。").trim();
+        bodyHtml = `<p class="fact-verdict-line is-fail">${esc(errMsg)}</p>`;
+      } else {
+        const foldsRaw = d.folds_n ?? m.folds_n ?? mlMeta.folds_n;
+        const foldsText = foldsRaw != null && Number.isFinite(Number(foldsRaw)) ? (Number(foldsRaw) + " 折") : "—";
+        const purgeRaw = d.purge_bars ?? m.purge_bars ?? mlMeta.purge_bars;
+        const embargoRaw = d.embargo_bars ?? m.embargo_bars ?? mlMeta.embargo_bars;
+        const gapText = (purgeRaw != null || embargoRaw != null)
+          ? ("隔离 " + (purgeRaw != null ? Number(purgeRaw) : "—") + "+" + (embargoRaw != null ? Number(embargoRaw) : "—") + " 根")
+          : "—";
+        const excessRaw = m.excess_sharpe ?? d.excess_sharpe;
+        const excessText = excessRaw != null && Number.isFinite(Number(excessRaw)) ? fmt(excessRaw, 3) : "—";
+        const icRaw = m.rank_ic_oos ?? v.rank_ic_oos ?? d.rank_ic_oos ?? m.rank_ic;
+        const icText = icRaw != null && Number.isFinite(Number(icRaw)) ? Number(icRaw).toFixed(3) : "—";
+        const dsrRaw = v.dsr ?? d.dsr ?? m.dsr;
+        const dsrText = dsrRaw != null && Number.isFinite(Number(dsrRaw)) ? Number(dsrRaw).toFixed(2) : "—";
+        const stressText = stressVerdictText(v, m);
+        const imps = normalizeFeatureImportances(d.feature_importances || m.feature_importances || mlMeta.feature_importances);
+        const impHtml = imps.length
+          ? `<div class="ml-importance-list" aria-label="特征重要度 Top ${imps.length}">
+              ${imps.map((row) => {
+                const w = Math.min(100, Math.max(0, row.pct));
+                const barW = w > 0 ? Math.max(3, w).toFixed(1) : "0";
+                return `<div class="ml-importance-row">
+                  <span class="ml-importance-name" title="${esc(row.name)}">${esc(row.name)}</span>
+                  <div class="ml-importance-bar" aria-hidden="true"><span style="width:${barW}%"></span></div>
+                  <span class="ml-importance-pct">${esc(w.toFixed(1))}%</span>
+                </div>`;
+              }).join("")}
+            </div>`
+          : "";
+        const critique = String(d.critique_zh || v.critique_zh || "").trim();
+        const verdictLine = passed
+          ? "通过全部审计，可报备待人审冻结"
+          : ("已自动淘汰 · 写入失败记忆" + (critique ? ("（" + critique + "）") : ""));
+        bodyHtml = `<dl class="fact-dl fact-grid">
+            <div><dt>滚动折数</dt><dd>${esc(foldsText)}</dd></div>
+            <div><dt>标签隔离</dt><dd>${esc(gapText)}</dd></div>
+            <div><dt>超额夏普</dt><dd>${esc(excessText)}</dd></div>
+            <div><dt>样本外 RankIC</dt><dd>${esc(icText)}</dd></div>
+            <div><dt>DSR</dt><dd>${esc(dsrText)}</dd></div>
+            <div><dt>2× 成本结论</dt><dd>${esc(stressText)}</dd></div>
+          </dl>
+          ${impHtml}
+          <p class="fact-verdict-line ${passed ? "is-pass" : "is-fail"}">${esc(verdictLine)}</p>`;
+      }
+      return `<div class="fact-card glass" id="fact-rolling-ml" data-kind="rolling-ml">
+        <div class="fact-head">
+          <div class="fact-head-main">
+            <div class="fact-kicker">${esc(kicker)}</div>
+            ${familyZh ? `<span class="ml-family-tag">${esc(familyZh)}</span>` : ""}
+          </div>
+          <span class="fact-verdict-pill${pillClass}">${esc(pillText)}</span>
+        </div>
+        ${bodyHtml}
+        <p class="fact-note">严格训练集内标准化 · 未下模拟成交 · 主网保持关闭</p>
+      </div>`;
+    }
+    function literatureFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const sleeveRaw = d.sleeve_id || "";
+      const sleeveZh = sleeveRaw ? sleeveLabelZh(sleeveRaw) : "";
+      const kicker = sleeveZh ? ("量化文献挖掘 · " + sleeveZh) : "量化文献挖掘";
+      const sourceTag = d.source_kind === "local_abstracts" ? "本地离线摘要" : "ArXiv 公开摘要";
+      const isOk = d.ok !== false;
+      const reason = String(d.reason || "").trim();
+      const keptN = d.kept_papers_n != null ? Number(d.kept_papers_n) : null;
+      const savedN = d.intel_saved_n != null ? Number(d.intel_saved_n) : 0;
+      let pillClass = "";
+      let pillText = "";
+      if (reason === "need_network") {
+        pillText = "需联网权限";
+      } else if (!isOk) {
+        pillClass = " is-danger";
+        pillText = "检索未成";
+      } else if (keptN === 0) {
+        pillText = "无满足时间锁文献";
+      } else if (savedN > 0) {
+        pillClass = " is-pass";
+        pillText = "已存笔记";
+      } else {
+        pillText = "已解析摘要";
+      }
+      let bodyHtml = "";
+      if (!isOk) {
+        const errMsg = String(d.detail || (reason === "need_network"
+          ? "联网检索 ArXiv 量化文献需要先准许 network 权限，或直接提供论文摘要。"
+          : "文献挖掘未能完成，未写入情报档案。")).trim();
+        bodyHtml = `<p class="fact-verdict-line is-fail">${esc(errMsg)}</p>`;
+      } else {
+        const papersText = d.papers_n != null && Number.isFinite(Number(d.papers_n)) ? (Number(d.papers_n) + " 篇") : "—";
+        const filtText = d.filtered_future_n != null && Number.isFinite(Number(d.filtered_future_n)) ? (Number(d.filtered_future_n) + " 篇") : "—";
+        const savedText = Number.isFinite(savedN) ? (savedN + " 条") : "—";
+        const hypCount = d.hypotheses_n != null ? Number(d.hypotheses_n) : (Array.isArray(d.hypotheses) ? d.hypotheses.length : 0);
+        const hypCountText = Number.isFinite(hypCount) ? (hypCount + " 条") : "—";
+        const loopCell = d.loop_ran
+          ? `<div><dt>循环通过</dt><dd>${esc(d.loop_passed_n != null ? (Number(d.loop_passed_n) + " 条") : "0 条")}</dd></div>`
+          : "";
+        const hyps = Array.isArray(d.hypotheses) ? d.hypotheses.slice(0, 3) : [];
+        const hypHtml = hyps.length
+          ? `<div class="lit-hyp-list" aria-label="转译合规假设预览">
+              ${hyps.map((item) => `<div class="lit-hyp-item">
+                <p class="lit-hyp-summary">${esc((item && item.rationale) || "—")}</p>
+                <code class="lit-hyp-formula">${esc((item && item.expr) || "—")}</code>
+              </div>`).join("")}
+            </div>`
+          : (keptN === 0
+            ? `<p class="fact-verdict-line is-fail">检索结果中无满足研究时点时间锁的文献（已拦截 ${esc(d.filtered_future_n || 0)} 篇未来或无发布时点摘要），未编造假设。</p>`
+            : "");
+        bodyHtml = `<dl class="fact-dl fact-grid">
+            <div><dt>命中论文</dt><dd>${esc(papersText)}</dd></div>
+            <div><dt>时间锁拦截</dt><dd>${esc(filtText)}</dd></div>
+            <div><dt>存入情报</dt><dd>${esc(savedText)}</dd></div>
+            <div><dt>转译假设</dt><dd>${esc(hypCountText)}</dd></div>
+            ${loopCell}
+          </dl>
+          ${hypHtml}`;
+      }
+      return `<div class="fact-card glass" id="fact-literature" data-kind="literature">
+        <div class="fact-head">
+          <div class="fact-head-main">
+            <div class="fact-kicker">${esc(kicker)}</div>
+            <span class="lit-source-tag">${esc(sourceTag)}</span>
+          </div>
+          <span class="fact-verdict-pill${pillClass}">${esc(pillText)}</span>
+        </div>
+        ${bodyHtml}
+        <p class="fact-note">文献笔记不具备直接晋升资格 · 假设须经独立审计与多重检验 · 仅作研究参考</p>
+      </div>`;
+    }
+    function agentEvalFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      if (d.ok === false) {
+        const errMsg = String(d.detail || "科研能力自检未能执行，未生成伪造得分。").trim();
+        return `<div class="fact-card glass" id="fact-agent-evals" data-kind="agent-evals">
+          <div class="fact-head">
+            <div class="fact-kicker">科研能力自检</div>
+            <span class="fact-verdict-pill is-danger">需排查</span>
+          </div>
+          <p class="fact-verdict-line is-fail">${esc(errMsg)}</p>
+          <p class="fact-note">离线独立沙箱运行 · 零下单 · 绝不触碰主网或停机限额</p>
+        </div>`;
+      }
+      const cases = Array.isArray(d.cases) ? d.cases : [];
+      const total = d.total_n != null ? Number(d.total_n) : cases.length;
+      const score = d.score_n != null ? Number(d.score_n) : cases.filter((c) => c && c.passed).length;
+      const passed = d.passed != null ? !!d.passed : (total > 0 && score === total);
+      const listHtml = cases.length
+        ? `<div class="eval-suite-list" aria-label="离线自检基准明细">
+            ${cases.map((c) => {
+              const ok = !!(c && c.passed);
+              const nameZh = String((c && c.name_zh) || EVAL_CASE_NAME_ZH[c && c.id] || "自检基准");
+              const detailZh = String((c && c.detail_zh) || "—");
+              return `<div class="eval-suite-row">
+                <span class="eval-case-dot ${ok ? "is-pass" : "is-fail"}" aria-hidden="true"></span>
+                <span class="eval-case-status ${ok ? "is-pass" : "is-fail"}">${ok ? "通过" : "未过"}</span>
+                <span class="eval-case-name">${esc(nameZh)}</span>
+                <span class="eval-case-detail">${esc(detailZh)}</span>
+              </div>`;
+            }).join("")}
+          </div>`
+        : `<p class="fact-verdict-line is-fail">暂无可展示的离线基准明细。</p>`;
+      return `<div class="fact-card glass" id="fact-agent-evals" data-kind="agent-evals">
+        <div class="fact-head">
+          <div class="fact-kicker">科研能力自检</div>
+          <span class="fact-verdict-pill${passed ? " is-pass" : " is-danger"}">${esc(score)}/${esc(total)} ${passed ? "全通过" : "需排查"}</span>
+        </div>
+        ${listHtml}
+        <p class="fact-note">离线独立沙箱运行 · 零下单 · 绝不触碰主网或停机限额</p>
       </div>`;
     }
     function dustFactCard(data) {
@@ -14099,6 +14679,47 @@
         paintSputnikIntel(sputnikIntelItems);
       });
     });
+    const sputnikEvalRunBtn = document.getElementById("sputnik-eval-run");
+    if (sputnikEvalRunBtn) {
+      sputnikEvalRunBtn.addEventListener("click", async () => {
+        if (sputnikEvalRunBtn.disabled) return;
+        sputnikEvalRunBtn.disabled = true;
+        sputnikEvalRunBtn.setAttribute("aria-busy", "true");
+        sputnikEvalRunBtn.textContent = "自检中…";
+        const summaryEl = document.getElementById("sputnik-eval-summary");
+        const srEl = document.getElementById("sr-status");
+        try {
+          const res = await fetch(API + "/v1/evals/run", { method: "POST" });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data || data.ok === false) {
+            const errText = "科研自检未完成：" + ((data && (data.detail || data.reason)) || res.status);
+            if (summaryEl) {
+              summaryEl.textContent = errText;
+              delete summaryEl.dataset.passed;
+              summaryEl.removeAttribute("title");
+            }
+            if (srEl) srEl.textContent = errText;
+            return;
+          }
+          paintSputnikEvalSummary(data);
+          if (srEl) {
+            srEl.textContent = String(data.summary_zh || ("科研自检 " + data.score_n + "/" + data.total_n));
+          }
+        } catch (err) {
+          const errText = "科研自检请求失败，请确认本地服务已运行。";
+          if (summaryEl) {
+            summaryEl.textContent = errText;
+            delete summaryEl.dataset.passed;
+            summaryEl.removeAttribute("title");
+          }
+          if (srEl) srEl.textContent = errText;
+        } finally {
+          sputnikEvalRunBtn.disabled = false;
+          sputnikEvalRunBtn.setAttribute("aria-busy", "false");
+          sputnikEvalRunBtn.textContent = "跑科研自检";
+        }
+      });
+    }
     const secBacktestEl = document.getElementById("sec-backtest");
     if (secBacktestEl) {
       secBacktestEl.addEventListener("click", (e) => {

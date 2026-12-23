@@ -5091,6 +5091,86 @@ class Runtime:
                 resume=bool(args.get("resume") or False),
                 on_progress=on_progress,
             )
+        if name == "train_rolling_model":
+            eff_as_of = clamp_as_of(
+                str(args.get("as_of") or "") or None,
+                locked_cutoff=self.locked_as_of(),
+            )
+            raw_feats = args.get("feature_exprs")
+            feats = (
+                [str(x) for x in raw_feats]
+                if isinstance(raw_feats, (list, tuple))
+                else ([str(raw_feats)] if raw_feats else [])
+            )
+            ml_kwargs: dict[str, Any] = {
+                "sleeve_id": str(args.get("sleeve_id") or ""),
+                "feature_exprs": feats,
+                "model_type": str(args.get("model_type") or "ridge"),
+                "eval_mode": str(args.get("eval_mode") or "auto"),
+                "hypothesis": str(args.get("hypothesis") or ""),
+                "symbol": str(args.get("symbol") or "") or None,
+                "as_of": eff_as_of,
+            }
+            for key, caster in (
+                ("label_horizon", int),
+                ("purge_bars", int),
+                ("embargo_bars", int),
+                ("min_train_bars", int),
+                ("test_bars", int),
+                ("rebalance_every", int),
+                ("top_q", float),
+                ("hold_q", float),
+                ("dsr_min", float),
+                ("rolling_mode", str),
+                ("weight_mode", str),
+            ):
+                if args.get(key) is not None:
+                    ml_kwargs[key] = caster(args[key])
+            return self.train_rolling_model(**ml_kwargs)
+        if name == "mine_literature_hypotheses":
+            eff_as_of = clamp_as_of(
+                str(args.get("as_of") or "") or None,
+                locked_cutoff=self.locked_as_of(),
+            )
+            lit_kwargs: dict[str, Any] = {
+                "query": str(args.get("query") or ""),
+                "sleeve_id": str(args.get("sleeve_id") or "crypto_spot"),
+                "eval_mode": str(args.get("eval_mode") or "auto"),
+                "as_of": eff_as_of,
+                "run_loop": bool(args.get("run_loop") or False),
+                "max_experiments": int(args["max_experiments"]) if args.get("max_experiments") is not None else 4,
+            }
+            if args.get("categories") is not None:
+                raw_cats = args.get("categories")
+                if isinstance(raw_cats, (list, tuple)):
+                    lit_kwargs["categories"] = tuple(str(c) for c in raw_cats if str(c).strip())
+            if args.get("limit") is not None:
+                lit_kwargs["limit"] = int(args["limit"])
+            raw_abs = args.get("local_abstracts")
+            if raw_abs is not None:
+                if isinstance(raw_abs, (list, tuple)):
+                    lit_kwargs["local_abstracts"] = list(raw_abs)
+                elif isinstance(raw_abs, dict):
+                    lit_kwargs["local_abstracts"] = [raw_abs]
+                elif isinstance(raw_abs, str):
+                    if raw_abs.strip():
+                        lit_kwargs["local_abstracts"] = [raw_abs]
+                else:
+                    return {
+                        "ok": False,
+                        "reason": "invalid_local_abstracts",
+                        "detail": "local_abstracts 必须为摘要列表、单篇摘要对象或非空文本。",
+                        "promotion_eligible": False,
+                        "placed_fills": False,
+                    }
+            if args.get("arxiv_xml") is not None:
+                lit_kwargs["arxiv_xml"] = str(args["arxiv_xml"])
+            return self.mine_literature_hypotheses(**lit_kwargs)
+        if name == "run_agent_evals":
+            return self.run_agent_evals(
+                suites=args.get("suites"),
+                persist=bool(args["persist"]) if args.get("persist") is not None else True,
+            )
         if name == "forget":
             return self.forget(args.get("memory_id"))
         if name == "propose_coaching":
@@ -5790,6 +5870,108 @@ class Runtime:
         from pulsar.services.research_loop import portfolio_risk_summary as _pm_summary
 
         return _pm_summary(self, sleeve_id, style=style, returns_by_id=returns_by_id)
+
+    def ml_backends(self) -> dict[str, Any]:
+        from pulsar.ml.models import available_ml_backends
+
+        raw = available_ml_backends()
+        th = raw.get("thresholds") or {}
+        np_info = raw.get("numpy") or {}
+        lgb_info = raw.get("lightgbm") or {}
+        torch_info = raw.get("torch") or {}
+        lgb_ok = bool(lgb_info.get("available"))
+        torch_ok = bool(torch_info.get("available"))
+        backends = [
+            {
+                "id": "ridge",
+                "name_zh": "NumPy 岭回归",
+                "available": bool(np_info.get("available", True)),
+                "install_hint": str(np_info.get("status_zh") or "内置就绪"),
+                "min_samples": 60,
+                "max_params": None,
+            },
+            {
+                "id": "gbdt",
+                "name_zh": "LightGBM 浅树" if lgb_ok else "NumPy 浅层梯度提升树",
+                "available": True,
+                "install_hint": str(lgb_info.get("status_zh") or "内置就绪"),
+                "min_samples": 60,
+                "max_params": None,
+            },
+            {
+                "id": "lightgbm",
+                "name_zh": "LightGBM（可选专业扩展）",
+                "available": lgb_ok,
+                "install_hint": (
+                    f"已就绪 ({lgb_info.get('version') or 'installed'})"
+                    if lgb_ok
+                    else "pip install -e '.[ml]'（未装时 GBDT 自动使用纯 NumPy 实现）"
+                ),
+                "min_samples": 60,
+                "max_params": None,
+            },
+            {
+                "id": "torch",
+                "name_zh": "PyTorch 轻量时序模型 (Conv1d / GRU)",
+                "available": torch_ok,
+                "install_hint": (
+                    f"已就绪 ({torch_info.get('version') or 'installed'})"
+                    if torch_ok
+                    else "pip install -e '.[dl]'（未装或样本不足时诚实降级）"
+                ),
+                "min_samples": int(th.get("min_dl_samples") or 1500),
+                "max_params": int(th.get("max_dl_params") or 32_000),
+            },
+        ]
+        return {**raw, "backends": backends}
+
+    def train_rolling_model(self, **kwargs: Any) -> dict[str, Any]:
+        from pulsar.ml.rolling_sandbox import run_rolling_ml_sandbox
+
+        return run_rolling_ml_sandbox(self, **kwargs)
+
+    def mine_literature_hypotheses(self, **kwargs: Any) -> dict[str, Any]:
+        from pulsar.services.literature_miner import mine_literature_hypotheses as _mine_lit
+
+        return _mine_lit(self, **kwargs)
+
+    def latest_agent_evals(self) -> dict[str, Any]:
+        row = self.db.latest_eval_run()
+        if row is None:
+            return {
+                "ok": True,
+                "has_run": False,
+                "score_n": 0,
+                "total_n": 5,
+                "cases": [],
+                "summary_zh": "尚未运行科研自检",
+                "placed_fills": False,
+                "live_enabled": bool(self.settings.live_enabled()),
+            }
+        return {
+            "ok": True,
+            "has_run": True,
+            "eval_id": row["eval_id"],
+            "suite": row["suite"],
+            "passed": bool(row["passed"]),
+            "score_n": int(row["score_n"]),
+            "total_n": int(row["total_n"]),
+            "summary_zh": row["summary_zh"],
+            "cases": list(row.get("cases") or []),
+            "created_at": row["created_at"],
+            "placed_fills": False,
+            "live_enabled": bool(self.settings.live_enabled()),
+        }
+
+    def run_agent_evals(
+        self,
+        *,
+        suites: Any = None,
+        persist: bool = True,
+    ) -> dict[str, Any]:
+        from pulsar.evals.research_evals import run_agent_evals as _run_evals
+
+        return _run_evals(self, suites=suites, persist=persist)
 
     def propose_horse_from_text(self, text: str) -> dict[str, Any]:
         blob = " ".join(str(text or "").split())

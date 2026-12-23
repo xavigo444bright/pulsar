@@ -396,6 +396,7 @@ def run_cross_sectional(
     expr: str | None = None,
     compiled: CompiledAlpha | None = None,
     score: np.ndarray | None = None,
+    warmup: int | None = None,
     rebalance_every: int | None = None,
     top_q: float = 0.20,
     hold_q: float = 0.35,
@@ -431,7 +432,11 @@ def run_cross_sectional(
                 raise ValueError(f"score shape {score_mat.shape} != panel shape {(t_len, n_sym)}")
         else:
             score_mat = compiled.evaluate(panel.arrays)
-        warm = compiled.warmup_bars
+        warm = (
+            max(compiled.warmup_bars, max(0, int(warmup)))
+            if warmup is not None
+            else compiled.warmup_bars
+        )
         dsl_meta = {
             "expr": compiled.expr,
             "canonical_expr": compiled.canonical_expr,
@@ -443,7 +448,7 @@ def run_cross_sectional(
         score_mat = np.asarray(score, dtype=float)
         if score_mat.shape != (t_len, n_sym):
             raise ValueError(f"score shape {score_mat.shape} != panel shape {(t_len, n_sym)}")
-        warm = 0
+        warm = max(0, int(warmup)) if warmup is not None else 0
     else:
         raise ValueError("必须提供 expr、compiled 或 score 之一。")
 

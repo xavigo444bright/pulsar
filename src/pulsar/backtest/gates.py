@@ -49,6 +49,8 @@ def evaluate_factor(
     allow_short: bool | None = None,
     n_trials: int = 1,
     score: np.ndarray | None = None,
+    signal_override: np.ndarray | None = None,
+    warmup_override: int | None = None,
     strict_dsr: bool = False,
     dsr_min: float = 0.95,
 ) -> GateReport:
@@ -57,7 +59,17 @@ def evaluate_factor(
     reasons: list[str] = []
     if len(close) < 200:
         return GateReport(False, ["insufficient_bars"], {"bars": len(close)})
-    if not is_catalog_horse(spec) and spec.kind != "noise":
+    override_sig: np.ndarray | None = None
+    if signal_override is not None:
+        override_sig = np.asarray(signal_override, dtype=float).ravel()
+        if len(override_sig) != len(close):
+            raise ValueError(f"signal_override 长度 {len(override_sig)} 与 K 线长度 {len(close)} 不一致。")
+    ml_override_allowed = (
+        override_sig is not None
+        and bool(np.all(np.isfinite(override_sig)))
+        and (spec.kind == "ml_rolling" or spec.family == "dsl")
+    )
+    if not is_catalog_horse(spec) and spec.kind != "noise" and not ml_override_allowed:
         reasons.append("not_catalog_horse")
 
     resolved_allow_short = sleeve_allows_short(sleeve_id) if allow_short is None else bool(allow_short)
@@ -65,7 +77,12 @@ def evaluate_factor(
         float(periods_per_year) if periods_per_year is not None else periods_for_sleeve(sleeve_id)
     )
 
-    signal = signal_from_spec(spec)(arrays)
+    if override_sig is not None:
+        signal = np.where(np.isfinite(override_sig), override_sig, 0.0)
+    elif spec.kind == "ml_rolling":
+        return GateReport(False, ["not_catalog_horse"], {"bars": len(close), "factor_id": spec.id})
+    else:
+        signal = signal_from_spec(spec)(arrays)
     base_signal = signal_from_spec(baseline_spec)(arrays)
     result = run_signal(
         close,
@@ -82,6 +99,8 @@ def evaluate_factor(
         allow_short=resolved_allow_short,
     )
     warm = max(warmup_bars(spec), warmup_bars(baseline_spec))
+    if warmup_override is not None:
+        warm = max(warm, max(0, int(warmup_override)))
     folds = walk_forward(
         close,
         signal,

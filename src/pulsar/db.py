@@ -477,6 +477,21 @@ CREATE INDEX IF NOT EXISTS idx_lineage_parent
   ON experiment_lineage(parent_experiment_id);
 """
 
+PHASE3_SCHEMA = """
+CREATE TABLE IF NOT EXISTS eval_runs (
+  eval_id TEXT PRIMARY KEY,
+  suite TEXT NOT NULL,
+  passed INTEGER NOT NULL,
+  score_n INTEGER NOT NULL,
+  total_n INTEGER NOT NULL,
+  summary_zh TEXT NOT NULL,
+  cases_json TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_eval_runs_suite
+  ON eval_runs(suite, created_at);
+"""
+
 
 def _grant_public(row: dict[str, Any] | None) -> dict[str, Any] | None:
     if row is None:
@@ -719,6 +734,7 @@ class Database:
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._conn.executescript(PHASE2_SCHEMA)
+        self._conn.executescript(PHASE3_SCHEMA)
         self._migrate()
         self._conn.commit()
 
@@ -1157,6 +1173,7 @@ class Database:
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._conn.executescript(PHASE2_SCHEMA)
+        self._conn.executescript(PHASE3_SCHEMA)
         self._conn.commit()
 
     def audit(self, actor: str, action: str, payload: dict[str, Any]) -> None:
@@ -3192,3 +3209,80 @@ class Database:
         with self._lock:
             row = self._conn.execute(sql, params).fetchone()
             return dict(row) if row else None
+
+    @staticmethod
+    def _parse_eval_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        raw = out.get("cases_json")
+        try:
+            loaded = json.loads(raw) if isinstance(raw, str) and raw else []
+            out["cases"] = loaded if isinstance(loaded, list) else []
+        except json.JSONDecodeError:
+            out["cases"] = []
+        out["passed"] = bool(int(out.get("passed") or 0))
+        out["score_n"] = int(out.get("score_n") or 0)
+        out["total_n"] = int(out.get("total_n") or 0)
+        return out
+
+    def add_eval_run(
+        self,
+        *,
+        eval_id: str,
+        suite: str,
+        passed: bool,
+        score_n: int,
+        total_n: int,
+        summary_zh: str,
+        cases: list[dict[str, Any]] | None = None,
+        created_at: str | None = None,
+    ) -> dict[str, Any]:
+        ts = str(created_at or "").strip() or utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT OR REPLACE INTO eval_runs (
+                     eval_id, suite, passed, score_n, total_n, summary_zh, cases_json, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    str(eval_id),
+                    str(suite or "all"),
+                    1 if passed else 0,
+                    int(score_n),
+                    int(total_n),
+                    str(summary_zh or ""),
+                    json.dumps(cases or [], ensure_ascii=False, default=str),
+                    ts,
+                ),
+            )
+            self._conn.commit()
+            row = self.fetchone("SELECT * FROM eval_runs WHERE eval_id = ?", (str(eval_id),))
+            return self._parse_eval_row(row) or {}
+
+    def latest_eval_run(self, suite: str | None = None) -> dict[str, Any] | None:
+        with self._lock:
+            if suite:
+                row = self.fetchone(
+                    "SELECT * FROM eval_runs WHERE suite = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+                    (str(suite),),
+                )
+            else:
+                row = self.fetchone(
+                    "SELECT * FROM eval_runs ORDER BY created_at DESC, rowid DESC LIMIT 1"
+                )
+            return self._parse_eval_row(row)
+
+    def list_eval_runs(self, limit: int = 20, *, suite: str | None = None) -> list[dict[str, Any]]:
+        cap = max(1, int(limit or 20))
+        with self._lock:
+            if suite:
+                rows = self.fetchall(
+                    "SELECT * FROM eval_runs WHERE suite = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                    (str(suite), cap),
+                )
+            else:
+                rows = self.fetchall(
+                    "SELECT * FROM eval_runs ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                    (cap,),
+                )
+            return [parsed for r in rows if (parsed := self._parse_eval_row(r)) is not None]

@@ -504,6 +504,18 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         by_sleeve = {sid: rt.db.feature_coverage(sid) for sid in SLEEVE_BY_ID}
         return {"ok": True, "by_sleeve": by_sleeve}
 
+    @app.get("/v1/ml/backends")
+    def ml_backends() -> dict[str, Any]:
+        return get_runtime().ml_backends()
+
+    @app.get("/v1/evals/latest")
+    def evals_latest() -> dict[str, Any]:
+        return get_runtime().latest_agent_evals()
+
+    @app.post("/v1/evals/run")
+    def evals_run(suite: str | None = None) -> dict[str, Any]:
+        return get_runtime().run_agent_evals(suites=suite, persist=True)
+
     @app.post("/v1/dust/compose")
     def dust_compose(payload: Annotated[DustComposeIn, Body()]) -> dict[str, Any]:
         return get_runtime().compose_dust(payload.text, payload.sleeve_id)
