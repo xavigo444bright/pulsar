@@ -445,8 +445,8 @@ def test_delete_llm_profile_cleans_routing_and_falls_back(tmp_path: Path):
 
 
 def test_task_routing_summarizer_workers_judge_and_single_model_fallback(tmp_path: Path, monkeypatch):
-    # 校验工具数量仍为 101 且 spawn_worker 带 tier 枚举、progressive 已包含提示
-    assert len(TOOLS) == 101
+    # 校验工具数量为 104 且 spawn_worker 带 tier 枚举、progressive 已包含提示
+    assert len(TOOLS) == 104
     spawn_schema = next(t for t in TOOLS if t["function"]["name"] == "spawn_worker")
     assert spawn_schema["function"]["parameters"]["properties"]["tier"]["enum"] == [
         "auto",

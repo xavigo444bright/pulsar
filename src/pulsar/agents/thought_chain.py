@@ -24,6 +24,7 @@ EXEC_TOOLS = frozenset(
         "extend_us_equity_daily",
         "extend_mes_daily",
         "extend_btcusdt_hourly",
+        "maintain_warehouse",
         "advance_second_sandbox",
         "replay_frozen_execution",
         "confirm_asteroids",
@@ -44,6 +45,7 @@ AGENDA_STATE_TOOLS = frozenset(
         "extend_us_equity_daily",
         "extend_mes_daily",
         "extend_btcusdt_hourly",
+        "maintain_warehouse",
         "advance_second_sandbox",
         "replay_frozen_execution",
         "write_workspace",
@@ -71,6 +73,18 @@ ACTION_WORDS: dict[str, tuple[str, ...]] = {
     "extend_us_equity_daily": ("续美股", "续行情", "续日线", "美股日线", "追加日线"),
     "extend_mes_daily": ("续MES", "续期货", "MES日线"),
     "extend_btcusdt_hourly": ("续小时", "续比特币", "比特币小时"),
+    "maintain_warehouse": (
+        "维护数据",
+        "维护数据后台",
+        "刷新数据",
+        "回补VWAP",
+        "回补vwap",
+        "纠偏数据",
+        "纠偏overlay",
+        "核销缺口",
+        "整理数仓",
+        "同步数仓",
+    ),
     "advance_second_sandbox": ("第二沙箱", "买卖实测", "推进第二"),
     "replay_frozen_execution": ("从冻结时点重跑", "重放分钟", "第二沙箱重跑"),
     "write_workspace": ("写工作区", "写笔记"),
@@ -92,6 +106,7 @@ TOOL_ZH = {
     "extend_us_equity_daily": "续行情",
     "extend_mes_daily": "续期货日线",
     "extend_btcusdt_hourly": "续小时线",
+    "maintain_warehouse": "维护数据后台",
     "advance_second_sandbox": "推进第二沙箱",
     "replay_frozen_execution": "从冻结时点重放",
     "write_workspace": "写",
@@ -121,10 +136,21 @@ _REMOVED = ("已经删", "已删除", "已经退役", "已退役", "删掉了", 
 _FAIL_WORDS = ("没做成", "没跑", "没有跑", "没执行", "被拒", "没续", "没有续", "未做", "没做", "不能")
 
 
+_INVISIBLE_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202f\ufeff]")
+
+
 def strip_reply_markup(text: str) -> str:
     """显示层拿掉星号和反引号。负号和小数留着。"""
 
     return str(text or "").replace("`", "").replace("*", "")
+
+
+def sanitize_reply_markdown(text: str) -> str:
+    """保留安全 Markdown 排版，仅清理不可见控制字符与多余首尾空白。"""
+
+    normalized = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    cleaned = _INVISIBLE_CTRL.sub("", normalized)
+    return cleaned.strip()
 
 
 def round_yuan(value: float) -> int:

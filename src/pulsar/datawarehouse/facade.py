@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from pulsar.datawarehouse.side import is_deprecated_archive, is_research_primary, side_summary
+from pulsar.markets.synthetic import positive_finite_float, vwap_source_for_counts
 from pulsar.markets.tapes import RESEARCH_TAPES, STORED_TAPES
 from pulsar.research.universe.store import parse_as_of, resolve_data_dir
 from pulsar.sleeves import SLEEVES, SLEEVE_BY_ID, quote_timeframe
@@ -287,6 +288,113 @@ def _scan_primary_tapes(
     return names, sym_days, sleeve_latest
 
 
+def _primary_tape_entries(
+    sleeve_id: str,
+    data_dir: Path | None = None,
+) -> list[tuple[str, Path]]:
+    sleeve = _sleeve(sleeve_id)
+    if sleeve is None:
+        return []
+    timeframe = quote_timeframe(sleeve.id)
+    root = _data_root(data_dir)
+    folder = (root / "tapes" / sleeve.market_id) if root is not None else None
+    if folder is None or not folder.is_dir() or is_deprecated_archive(folder):
+        return []
+    suffix = f"_{timeframe}.json"
+    entries: list[tuple[str, Path]] = []
+    seen: set[str] = set()
+    for path in sorted(folder.glob(f"*{suffix}")):
+        if is_deprecated_archive(path) or not path.name.endswith(suffix):
+            continue
+        header = _peek_header(path)
+        if not _research_header(header):
+            continue
+        symbol = str(header.get("symbol") or path.name[: -len(suffix)]).strip().upper()
+        if not symbol or symbol in seen or not is_research_primary(sleeve.id, symbol, timeframe):
+            continue
+        seen.add(symbol)
+        entries.append((symbol, path))
+    return entries
+
+
+def _sample_tape_entries(
+    entries: list[tuple[str, Path]],
+    primary_symbol: str,
+    sample_limit: int,
+) -> list[tuple[str, Path]]:
+    cap = max(1, int(sample_limit))
+    if len(entries) <= cap:
+        return entries
+    chosen: list[tuple[str, Path]] = []
+    rest: list[tuple[str, Path]] = []
+    primary = str(primary_symbol or "").strip().upper()
+    for item in entries:
+        if item[0] == primary and not chosen:
+            chosen.append(item)
+        else:
+            rest.append(item)
+    need = cap - len(chosen)
+    if need <= 0:
+        return chosen[:cap]
+    if need >= len(rest):
+        return chosen + rest
+    step = len(rest) / float(need)
+    for idx in range(need):
+        chosen.append(rest[int(idx * step)])
+    return chosen
+
+
+def sleeve_vwap_coverage(
+    data_dir: Path | None,
+    sleeve_id: str,
+    sample_limit: int = 60,
+) -> dict[str, Any]:
+    """只读统计单条资产线本地研究档的原生 VWAP 覆盖率（支持抽样以控 IO）。"""
+
+    sleeve = _sleeve(sleeve_id)
+    sid = sleeve.id if sleeve is not None else str(sleeve_id or "").strip()
+    if sleeve is None:
+        return {
+            "sleeve_id": sid,
+            "inspected_symbols": 0,
+            "total_bars": 0,
+            "native_bars": 0,
+            "vwap_native_ratio": 0.0,
+            "vwap_source": "typical_price_fallback",
+        }
+    entries = _primary_tape_entries(sleeve.id, data_dir)
+    sampled = _sample_tape_entries(entries, sleeve.symbol, sample_limit)
+    inspected = 0
+    total_bars = 0
+    native_bars = 0
+    for _sym, path in sampled:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        raw_bars = payload.get("bars")
+        if not isinstance(raw_bars, list):
+            continue
+        inspected += 1
+        for row in raw_bars:
+            if not isinstance(row, dict):
+                continue
+            total_bars += 1
+            if positive_finite_float(row.get("vwap")) is not None:
+                native_bars += 1
+    ratio, source = vwap_source_for_counts(total_bars, native_bars)
+    return {
+        "sleeve_id": sleeve.id,
+        "inspected_symbols": inspected,
+        "total_bars": total_bars,
+        "native_bars": native_bars,
+        "vwap_native_ratio": ratio,
+        "vwap_source": source,
+    }
+
+
 def _symbol_latest_days(
     sleeve_id: str,
     data_dir: Path | None = None,
@@ -314,6 +422,7 @@ def tape_coverage(
         return refused
     timeframe = quote_timeframe(sleeve.id)
     names, _, last = _scan_primary_tapes(sleeve.id, data_dir)
+    vwap_cov = sleeve_vwap_coverage(data_dir, sleeve.id)
     covered = len(names)
     last_txt = last or "—"
     reply = f"{sleeve.label_zh} 本机研究档已有 {covered} 只有真 K 线，覆盖到 {last_txt}。"
@@ -330,6 +439,7 @@ def tape_coverage(
         last_as_of=last_txt,
         names=names,
         timeframe=timeframe,
+        vwap_coverage=vwap_cov,
     )
 
 
@@ -577,6 +687,7 @@ def warehouse_page(
                     "covered_n": coverage.get("covered_n"),
                     "last_as_of": coverage.get("last_as_of") or "—",
                 },
+                "vwap_coverage": coverage.get("vwap_coverage"),
                 "gaps": {
                     "rows": gaps.get("rows") or [],
                     "overlay": gaps.get("overlay") or [],

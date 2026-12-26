@@ -17,6 +17,8 @@ class Bar(BaseModel):
     low: float
     close: float
     volume: float = 0.0
+    vwap: float | None = None
+    turnover: float | None = None
 
 
 class Order(BaseModel):

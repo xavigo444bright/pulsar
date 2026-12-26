@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import math
 import zlib
+from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 import numpy as np
 
@@ -85,13 +88,68 @@ def generate_bars(symbol: str, n: int = 800, timeframe: str = "1h") -> list[Bar]
     return bars
 
 
-def bars_to_arrays(bars: list[Bar]) -> dict[str, np.ndarray]:
+def positive_finite_float(value: Any) -> float | None:
+    """严格校验有限正浮点数，排除 bool、None、非有限值及 <= 0。"""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(num) or num <= 0.0:
+        return None
+    return num
+
+
+def vwap_source_for_counts(total_bars: int, native_bars: int) -> tuple[float, str]:
+    """根据有效根数与原生 VWAP 根数计算覆盖率与口径标签。"""
+    total = max(0, int(total_bars))
+    native = max(0, min(total, int(native_bars)))
+    if total == 0:
+        return 0.0, "typical_price_fallback"
+    ratio = round(native / float(total), 4)
+    if native == 0:
+        source = "typical_price_fallback"
+    elif native == total:
+        source = "native"
+    else:
+        source = "mixed"
+    return ratio, source
+
+
+def vwap_coverage_summary(bars: Sequence[Bar]) -> dict[str, Any]:
+    """统计一组 K 线的原生 VWAP 覆盖率与来源口径。"""
+    total = len(bars)
+    native = sum(1 for bar in bars if positive_finite_float(getattr(bar, "vwap", None)) is not None)
+    ratio, source = vwap_source_for_counts(total, native)
     return {
-        "open": np.array([b.open for b in bars], dtype=float),
-        "high": np.array([b.high for b in bars], dtype=float),
-        "low": np.array([b.low for b in bars], dtype=float),
-        "close": np.array([b.close for b in bars], dtype=float),
-        "volume": np.array([b.volume for b in bars], dtype=float),
+        "total_bars": total,
+        "native_bars": native,
+        "vwap_native_ratio": ratio,
+        "vwap_source": source,
+    }
+
+
+def bars_to_arrays(bars: Sequence[Bar]) -> dict[str, np.ndarray]:
+    open_arr = np.array([b.open for b in bars], dtype=float)
+    high_arr = np.array([b.high for b in bars], dtype=float)
+    low_arr = np.array([b.low for b in bars], dtype=float)
+    close_arr = np.array([b.close for b in bars], dtype=float)
+    vol_arr = np.array([b.volume for b in bars], dtype=float)
+    vwap_vals: list[float] = []
+    for b in bars:
+        native = positive_finite_float(getattr(b, "vwap", None))
+        if native is not None:
+            vwap_vals.append(native)
+        else:
+            vwap_vals.append((float(b.high) + float(b.low) + float(b.close)) / 3.0)
+    return {
+        "open": open_arr,
+        "high": high_arr,
+        "low": low_arr,
+        "close": close_arr,
+        "volume": vol_arr,
+        "vwap": np.array(vwap_vals, dtype=float),
     }
 
 

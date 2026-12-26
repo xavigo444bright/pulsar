@@ -5449,6 +5449,28 @@ class Runtime:
                 symbol=str(args.get("symbol") or "") or None,
                 sleeve_id=str(args.get("sleeve_id") or "") or None,
             )
+        if name == "warehouse_audit":
+            return self.warehouse_audit(
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
+            )
+        if name == "maintain_warehouse":
+            raw_syms = args.get("symbols")
+            syms_m: list[str] | None = None
+            if isinstance(raw_syms, (list, tuple)):
+                syms_m = [str(s).strip().upper() for s in raw_syms if str(s).strip()]
+            elif isinstance(raw_syms, str) and raw_syms.strip():
+                syms_m = [s.strip().upper() for s in raw_syms.split(",") if s.strip()]
+            limit_raw = args.get("limit_symbols")
+            try:
+                limit_val = int(limit_raw) if limit_raw is not None and str(limit_raw) != "" else 20
+            except (TypeError, ValueError):
+                limit_val = 20
+            return self.maintain_warehouse(
+                action=str(args.get("action") or ""),
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
+                symbols=syms_m,
+                limit_symbols=limit_val,
+            )
         if name == "extend_us_equity_daily":
             limit_raw = args.get("limit")
             try:
@@ -5622,6 +5644,32 @@ class Runtime:
                 as_of=eff_as_of,
                 dsr_min=float(args["dsr_min"]) if args.get("dsr_min") is not None else 0.95,
             )
+        if name == "screen_universe_alpha":
+            eff_as_of = clamp_as_of(
+                str(args.get("as_of") or "") or None,
+                locked_cutoff=self.locked_as_of(),
+            )
+            raw_syms = args.get("symbols")
+            syms_s: list[str] | None = None
+            if isinstance(raw_syms, (list, tuple)):
+                syms_s = [str(s).strip().upper() for s in raw_syms if str(s).strip()]
+            elif isinstance(raw_syms, str) and raw_syms.strip():
+                syms_s = [s.strip().upper() for s in raw_syms.split(",") if s.strip()]
+            return self.screen_universe_alpha(
+                sleeve_id=str(args.get("sleeve_id") or ""),
+                expr=str(args.get("expr") or ""),
+                hypothesis=str(args.get("hypothesis") or ""),
+                sample_size=int(args["sample_size"]) if args.get("sample_size") is not None else 15,
+                mode=str(args.get("mode") or "stratified"),
+                symbols=syms_s,
+                exclude_watchlist=bool(args.get("exclude_watchlist") or False),
+                entry=float(args["entry"]) if args.get("entry") is not None else 0.5,
+                exit=float(args["exit"]) if args.get("exit") is not None else 0.0,
+                zscore_window=int(args["zscore_window"]) if args.get("zscore_window") is not None else 60,
+                hold=bool(args["hold"]) if args.get("hold") is not None else True,
+                as_of=eff_as_of,
+                dsr_min=float(args["dsr_min"]) if args.get("dsr_min") is not None else 0.95,
+            )
         if name == "propose_dsl_freeze":
             return self.propose_dsl_freeze(
                 experiment_id=str(args.get("experiment_id") or ""),
@@ -5696,14 +5744,27 @@ class Runtime:
                 ("min_train_bars", int),
                 ("test_bars", int),
                 ("rebalance_every", int),
+                ("sample_size", int),
                 ("top_q", float),
                 ("hold_q", float),
                 ("dsr_min", float),
                 ("rolling_mode", str),
                 ("weight_mode", str),
+                ("sample_mode", str),
             ):
                 if args.get(key) is not None:
                     ml_kwargs[key] = caster(args[key])
+            raw_ml_syms = args.get("symbols")
+            if isinstance(raw_ml_syms, (list, tuple)):
+                cleaned_ml_syms = [str(s).strip().upper() for s in raw_ml_syms if str(s).strip()]
+                if cleaned_ml_syms:
+                    ml_kwargs["symbols"] = cleaned_ml_syms
+            elif isinstance(raw_ml_syms, str) and raw_ml_syms.strip():
+                cleaned_ml_syms = [s.strip().upper() for s in raw_ml_syms.split(",") if s.strip()]
+                if cleaned_ml_syms:
+                    ml_kwargs["symbols"] = cleaned_ml_syms
+            if args.get("exclude_watchlist") is not None:
+                ml_kwargs["exclude_watchlist"] = bool(args["exclude_watchlist"])
             return self.train_rolling_model(**ml_kwargs)
         if name == "mine_literature_hypotheses":
             eff_as_of = clamp_as_of(
@@ -6448,6 +6509,273 @@ class Runtime:
             bars=bars,
             tape=tape,
         )
+
+    def screen_universe_alpha(
+        self,
+        *,
+        sleeve_id: str,
+        expr: str,
+        hypothesis: str = "",
+        sample_size: int = 15,
+        mode: str = "stratified",
+        symbols: list[str] | tuple[str, ...] | None = None,
+        exclude_watchlist: bool = False,
+        entry: float = 0.5,
+        exit: float = 0.0,
+        zscore_window: int = 60,
+        hold: bool = True,
+        as_of: str | None = None,
+        dsr_min: float = 0.95,
+        bars_by_symbol: dict[str, list[Any]] | None = None,
+    ) -> dict[str, Any]:
+        """纯本地离线沙箱全池单标的 Alpha DSL 批量初筛，绝不下单、绝不开主网。"""
+
+        from pulsar.services.universe_screen import screen_universe_alpha as _screen
+
+        eff_as_of = clamp_as_of(as_of, locked_cutoff=self.locked_as_of())
+        return _screen(
+            self,
+            sleeve_id=sleeve_id,
+            expr=expr,
+            hypothesis=hypothesis,
+            sample_size=sample_size,
+            mode=mode,
+            symbols=symbols,
+            exclude_watchlist=exclude_watchlist,
+            entry=entry,
+            exit=exit,
+            zscore_window=zscore_window,
+            hold=hold,
+            as_of=eff_as_of,
+            dsr_min=dsr_min,
+            bars_by_symbol=bars_by_symbol,
+        )
+
+    def warehouse_audit(self, sleeve_id: str | None = None) -> dict[str, Any]:
+        """只读数仓健康度自检：各资产线最新日期、原生 VWAP 覆盖率、过期 overlay 计数与最近缺口。"""
+
+        from pulsar.datawarehouse.maintenance import audit_warehouse as _audit
+
+        sid = str(sleeve_id or "").strip() or None
+        if sid is not None and sid not in SLEEVE_BY_ID:
+            return {
+                "ok": False,
+                "kind": "warehouse_audit",
+                "reason": "unknown_sleeve",
+                "detail": f"未知资产线：{sleeve_id}",
+                "sleeve_id": sid,
+                "live_enabled": False,
+                "placed_fills": False,
+            }
+        raw = _audit(self.settings.pulsar_data_dir, reconcile_overlay=False)
+        enriched: list[dict[str, Any]] = []
+        for row in raw.get("sleeves") or []:
+            row_sid = str(row.get("sleeve_id") or "")
+            if sid is not None and row_sid != sid:
+                continue
+            gaps = self.gaps_tail(row_sid, limit=6)
+            overlay_counts = dict(row.get("overlay_counts") or {})
+            item = {
+                **row,
+                "stale_overlay_gap_n": int(overlay_counts.get("gap") or 0),
+                "recent_gaps": list(gaps.get("rows") or []),
+            }
+            enriched.append(item)
+        needs_backfill = [
+            row["sleeve_id"] for row in enriched if bool(row.get("vwap_needs_backfill"))
+        ]
+        parts = [
+            f"{row['label']} {row['covered_n']} 只（最新 {row['data_latest_as_of'] or '—'}，"
+            f"原生 VWAP 覆盖 {float((row.get('vwap_coverage') or {}).get('vwap_native_ratio') or 0.0):.0%}）"
+            for row in enriched
+        ]
+        out: dict[str, Any] = {
+            **raw,
+            "sleeve_id": sid,
+            "sleeves": enriched,
+            "vwap_needs_backfill_sleeves": needs_backfill,
+            "stale_overlay_gap_total": sum(int(r.get("stale_overlay_gap_n") or 0) for r in enriched),
+            "placed_fills": False,
+            "live_enabled": False,
+            "reply": "数仓自检：" + "；".join(parts) + "。",
+        }
+        if sid is not None:
+            out["sleeve"] = enriched[0] if enriched else None
+        return out
+
+    def maintain_warehouse(
+        self,
+        action: str,
+        sleeve_id: str | None = None,
+        symbols: list[str] | tuple[str, ...] | str | None = None,
+        limit_symbols: int = 20,
+        *,
+        fetch_bars: Any | None = None,
+    ) -> dict[str, Any]:
+        """纯行情通道数仓刷新与纠偏：绝不下单、绝不开主网、绝不编造 K 线，每次记录审计。"""
+
+        from pulsar.datawarehouse.maintenance import (
+            audit_warehouse as _audit,
+            backfill_vwap as _backfill_vwap,
+            sync_warehouse as _sync_warehouse,
+        )
+        from pulsar.sleeves import SLEEVES
+
+        act = str(action or "").strip().lower()
+        sid_raw = str(sleeve_id or "").strip()
+        sid = None if (not sid_raw or sid_raw.lower() == "all") else sid_raw
+        norm_symbols: list[str] = []
+        if isinstance(symbols, str):
+            norm_symbols = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+        elif isinstance(symbols, (list, tuple)):
+            norm_symbols = [str(s).strip().upper() for s in symbols if str(s).strip()]
+        try:
+            limit_cap = max(1, int(limit_symbols))
+        except (TypeError, ValueError):
+            limit_cap = 20
+
+        if act not in {"sync", "backfill_vwap", "reconcile_overlay"}:
+            res: dict[str, Any] = {
+                "ok": False,
+                "action": act,
+                "reason": "unknown_action",
+                "detail": f"不支持的维护动作：{action}（可选 sync / backfill_vwap / reconcile_overlay）。",
+                "live_enabled": False,
+                "placed_fills": False,
+            }
+            self.db.audit(
+                "pulse",
+                "maintain_warehouse",
+                {
+                    "action": act,
+                    "sleeve_id": sid,
+                    "symbols": norm_symbols,
+                    "limit_symbols": limit_cap,
+                    "ok": False,
+                    "reason": "unknown_action",
+                },
+            )
+            return res
+
+        if sid is not None and sid not in SLEEVE_BY_ID:
+            res = {
+                "ok": False,
+                "action": act,
+                "sleeve_id": sid,
+                "reason": "unknown_sleeve",
+                "detail": f"未知资产线：{sleeve_id}",
+                "live_enabled": False,
+                "placed_fills": False,
+            }
+            self.db.audit(
+                "pulse",
+                "maintain_warehouse",
+                {
+                    "action": act,
+                    "sleeve_id": sid,
+                    "symbols": norm_symbols,
+                    "limit_symbols": limit_cap,
+                    "ok": False,
+                    "reason": "unknown_sleeve",
+                },
+            )
+            return res
+
+        if act == "sync":
+            raw = _sync_warehouse(
+                self.settings,
+                sleeve=(sid or "all"),
+                limit=limit_cap,
+                reconcile_overlay=True,
+            )
+            result = {
+                **raw,
+                "action": act,
+                "sleeve_id": sid,
+                "placed_fills": False,
+                "live_enabled": False,
+            }
+        elif act == "backfill_vwap":
+            if sid is not None:
+                raw = _backfill_vwap(
+                    self.settings.pulsar_data_dir,
+                    self.settings,
+                    sleeve_id=sid,
+                    symbols=norm_symbols or None,
+                    limit_symbols=limit_cap,
+                    fetch_bars=fetch_bars,
+                )
+                result = {
+                    **raw,
+                    "action": act,
+                    "placed_fills": False,
+                    "live_enabled": False,
+                }
+            else:
+                per_sleeve: dict[str, dict[str, Any]] = {}
+                for slv in SLEEVES:
+                    per_sleeve[slv.id] = _backfill_vwap(
+                        self.settings.pulsar_data_dir,
+                        self.settings,
+                        sleeve_id=slv.id,
+                        symbols=norm_symbols or None,
+                        limit_symbols=limit_cap,
+                        fetch_bars=fetch_bars,
+                    )
+                updated_total = sum(int(v.get("updated_n") or 0) for v in per_sleeve.values())
+                error_total = sum(int(v.get("error_n") or 0) for v in per_sleeve.values())
+                result = {
+                    "ok": all(bool(v.get("ok")) for v in per_sleeve.values()),
+                    "kind": "vwap_backfill",
+                    "action": act,
+                    "sleeve_id": None,
+                    "data_dir": str(self.settings.pulsar_data_dir),
+                    "live_enabled": False,
+                    "promoted": False,
+                    "paper_fills": [],
+                    "placed_fills": False,
+                    "updated_n": updated_total,
+                    "error_n": error_total,
+                    "results": per_sleeve,
+                    "reply": "；".join(str(v.get("reply") or "") for v in per_sleeve.values() if v.get("reply")),
+                }
+        else:
+            raw = _audit(self.settings.pulsar_data_dir, reconcile_overlay=True)
+            sleeves_filtered = (
+                [row for row in (raw.get("sleeves") or []) if row.get("sleeve_id") == sid]
+                if sid is not None
+                else list(raw.get("sleeves") or [])
+            )
+            rec = dict(raw.get("reconcile") or {})
+            result = {
+                **raw,
+                "action": act,
+                "sleeve_id": sid,
+                "sleeves": sleeves_filtered,
+                "promoted": False,
+                "paper_fills": [],
+                "placed_fills": False,
+                "live_enabled": False,
+                "reply": (
+                    f"overlay 纠偏完成：更新 {int(rec.get('updated_n') or 0)} 条，"
+                    f"清理已收口记录 {int(rec.get('settled_dropped') or 0)} 条。"
+                ),
+            }
+
+        self.db.audit(
+            "pulse",
+            "maintain_warehouse",
+            {
+                "action": act,
+                "sleeve_id": sid,
+                "symbols": norm_symbols,
+                "limit_symbols": limit_cap,
+                "ok": bool(result.get("ok")),
+                "placed_fills": False,
+                "live_enabled": False,
+            },
+        )
+        return result
 
     def propose_dsl_freeze(
         self,

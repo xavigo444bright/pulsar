@@ -32,7 +32,7 @@ Master: `design-system/pulsar/MASTER.md`. This file wins on the Pulse surface.
 
 ## Accessibility
 
-- Conversation is the only information surface. Research, why-not-promoted, risk, kill, paper, harness, cross-sectional exploration (`#fact-cross-sectional`), portfolio correlation/exposure & research-loop summaries (`#fact-portfolio-risk`, `#fact-research-loop`), Phase 3 Batch 3C rolling ML / literature mining / agent evals summaries (`#fact-rolling-ml`, `#fact-literature`, `#fact-agent-evals`), and Phase 4 Batch 4C paper OMS reconciliation / canary readiness / dual-layer agent evals summaries (`#fact-oms-reconcile`, `#fact-canary-readiness`, `#fact-agent-evals` supporting `kernel` / `behavior` / `all`) arrive as replies or compact **in-thread** L3 light-glass fact cards (strictly read-only; never fabricate metrics when degraded, never alter ledgers, never place orders, never touch kill limits or live).
+- Conversation is the only information surface. Research, why-not-promoted, risk, kill, paper, harness, cross-sectional exploration (`#fact-cross-sectional`), universe single-asset batch screening (`#fact-universe-screen`), read-only portfolio correlation/exposure & research-loop summaries (`#fact-portfolio-risk`, `#fact-research-loop`), Phase 3 Batch 3C rolling ML / literature mining / agent evals summaries (`#fact-rolling-ml`, `#fact-literature`, `#fact-agent-evals`), and Phase 4 Batch 4C paper OMS reconciliation / canary readiness / dual-layer agent evals summaries (`#fact-oms-reconcile`, `#fact-canary-readiness`, `#fact-agent-evals` supporting `kernel` / `behavior` / `all`) arrive as replies (rendered inside safe Markdown `.bot-md`) or compact **in-thread** L3 light-glass fact cards (strictly read-only; never fabricate metrics when degraded, never alter ledgers, never place orders, never touch kill limits or live).
 - Focus order on Pulse: 新对话 →（有历史）历史 → `#pulse-session-search` → P2/Pulsar → mode（`.mode-thumb`）→ `#chrome-datawarehouse`（`S1` 斯普特尼克轻量胶囊）→ `#status-dots`（`#pills` / `#chrome-assets-dot` / `#ccy-open` / `#llm-open`）→ asteroids → thread（含 `.self-improve-card` 内「准许这一轮」/「暂不执行」与可展开 `.self-improve-briefing-card`，以及只读科研与执行事实卡 `#fact-cross-sectional` / `#fact-portfolio-risk` / `#fact-research-loop` / `#fact-rolling-ml` / `#fact-literature` / `#fact-agent-evals` / `#fact-oms-reconcile` / `#fact-canary-readiness`）→（空态若有）`.pulse-suggestions` 建议芯片 → `#pulse-model` →（有目标时）可见的 `#pulse-goal-*` 动作与 `#pulse-replay-*` 起点芯片 → input → send / abort. Skip any coaching management panel. `.pulse-context-notice` uses `role="status"` `aria-live="polite"` (non-focusable). Hit targets ≥44px. Visible focus ring.
 
 ## Motion
@@ -196,4 +196,41 @@ Asteroid 复盘与自转冻住小面板同一套字与控件（详见 `docs/desi
      - 底行 `#llm-route-auto` 默认开启开关（命中 `≥44px`）：「脉冲按任务难易自动分配子代理模型」
   4. **Token 用量明细（`#llm-usage-section`）**：弹窗底部只读玻璃块，头部左侧「Token 用量」，右侧静默分段切换「近 7 天」（默认 `aria-pressed="true"`）/「累计」（`aria-pressed="false"`）。有数据时展示紧凑汇总条（调用次数、总 Token、输入/输出）与按模型三列明细（模型名、调用次数、总 Token，数字 `tabular-nums; white-space: nowrap`）；无数据时展示空态短句「还没有模型调用记录。」。
 - **边界与回退**：在弹窗内切换底座、勾选模型、配置分流或清除钥匙均只影响本机模型配置，不打开主网、不下单、不改变停机限额与三条资产线分账。`prefers-reduced-transparency: reduce` 下所有内嵌玻璃分区与胶囊回退 `--color-surface` + `--color-border`。
+
+### 脉冲回复安全 Markdown 渲染（`.bot` 气泡升级 · 2026-12-26 模块 A）
+
+脉冲回复气泡 `.bot` 从纯 `<pre>` 升级为轻透、清爽、高可读的安全 Markdown 容器 `.bot-md`；用户输入气泡 `.user` 严格保留纯文本 `<pre>`，不解析 Markdown。仅采用白名单安全解析，转义全部原始 HTML 并屏蔽非 `http://` / `https://` 协议链接。
+
+- **首行模型标签抽离（`.bot-model-tag`）**：当回复携带模型标识（如 `Gemini · gemini-4-hydrogen` 或 `Grok · grok-4`）时，独立渲染为 `.bot-model-tag` 置于 `.tool` 下方、`.bot-md` 上方（无模型标识时不输出该节点）。样式为 `12px / 500`、`line-height: 1.3`、柔和次色 `var(--color-muted-foreground)`（对比度保持 `≥4.5:1`）、单行省略、`margin: 0 0 6px`。
+- **正文与标题层级（`.bot-md`）**：
+  - 正文 `15px / 1.55`，`color: var(--color-foreground)`，段落间距 `8px`（首尾元素去除多余外边距）。
+  - 标题 `h1`–`h4` 克制收敛、不夸张留白：`h1`/`h2` `16px / 700`（`--ink`）、`h3` `15px / 600`（`--ink`）、`h4` `14px / 600`（`--creek-800`），上距 `8–12px`、下距 `4–6px`。
+- **内嵌 L2 轻玻璃 GFM 表格（`.bot-table-wrap > table.bot-table`）**：
+  - 外壳 `.bot-table-wrap`：`border-radius: 14px`，淡溪水轻透底 `color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-50) 24%, transparent))` + `0.5px` 发丝边 `color-mix(in srgb, var(--creek-700) 16%, transparent)` + 顶缘微高光，绝无暗黑块、绝无实心白砖。
+  - 表头 `thead th`：轻透溪水洗底 + `color: var(--creek-800)` + `12px / 600`，`white-space: nowrap`。
+  - 单元格 `tbody td`：`13px / 1.45`、`font-variant-numeric: tabular-nums`，支持 GFM 左/中/右对齐（`.is-left` / `.is-center` / `.is-right`），数值与百分比单元格（`.is-num`）强制 `white-space: nowrap; word-break: keep-all;` 防止负号或百分号折行。
+  - 窄屏平滑横向滚动（`overflow-x: auto; -webkit-overflow-scrolling: touch;`），复用方案甲 #9 贴缘 `2px` 细滑条（hover `≤3px`）。
+- **列表、分割线、强调与公式代码**：
+  - 无序/有序列表 `ul`/`ol` 左缩进 `1.35em`，项间距 `3px`；分割线 `hr` 为 `0.5px` 淡发丝；行内加粗 `strong` 为 `600` 字重 `--ink`。
+  - 行内代码 `code`（非围栏块）：淡溪水微胶囊（`12.5px`、`var(--font-mono)`、`--creek-800`、圆角 `6px`、内边距 `1px 5px`、`0.5px` 溪水发丝边），适合短公式与指标名（如 `RSI(14)`）。
+  - 围栏代码块 `<pre class="bot-code"><code>`：轻透溪水玻璃槽（圆角 `12px`、内边距 `10px 12px`、`0.5px` 发丝边、`12.5px / 1.5 var(--font-mono)`、`--abyss-950`，支持横向细滑条滚动），适合多行 Alpha DSL 公式，绝不用黑底代码块。
+- **无障碍与回退**：`@media (prefers-reduced-transparency: reduce)` 下 `.bot-table-wrap`、`table.bot-table thead th`、`pre.bot-code`、`.bot-md code` 退回 `--color-surface` + `--color-border` 实色边框（无模糊、无阴影）；`@media (prefers-reduced-motion: reduce)` 下关闭过渡与平滑滚动。
+
+### 全池单标的批量初筛结构化结果卡（`#fact-universe-screen` · 2026-12-26 模块 B）
+
+复用现有 `#fact-cross-sectional` / `#fact-rolling-ml` 的 L3 轻玻璃只读事实卡规格（`.fact-card.glass`、`width: min(100%, 560px)`、`border-radius: 20px`、`padding: 16px 18px`、`prefers-reduced-transparency` 回退 `--color-surface` + `--color-border`、`prefers-reduced-motion` 瞬时出现）：
+
+- **卡头 `.fact-head`**：
+  - `.fact-head-main`：眉题 `.fact-kicker`「**全池单标的初筛**」+ 资产线/抽样口径徽标 `.screen-scope-tag`（如 `美股 · 分层抽样 15 只` / `美股 · 全池 525 只`）+ VWAP 口径标签 `.screen-vwap-tag`（颜色与文字双写：`原生 VWAP` `.is-native` 溪水青绿 `--quote-all-*` / `部分原生 VWAP` `.is-mixed` 温和琥珀 `--quote-partial-*` / `典型价近似` `.is-approx` 淡灰中性）。
+  - 右侧 `.fact-verdict-pill`：颜色与文字双写（如 `胜过现任 {pct}%` `.is-pass` / `整体偏弱` 温和琥珀 / `初筛未成` `.is-danger`）。
+- **4 项紧凑 KPI（`.fact-dl.fact-grid.screen-kpi-grid`）**：桌面 4 列、`≤520px` 2×2 排列，全部 `tabular-nums; white-space: nowrap;`，缺省写 `—`：
+  1. **测试标的数**（如 `15 只`）
+  2. **正夏普占比**（如 `66.7%`）
+  3. **夏普中位数**（如 `+0.84`）
+  4. **胜过现任占比**（如 `46.7%`）
+- **紧凑代表标的预览表（`.screen-top-wrap > table.screen-top-table`）**：
+  - 内嵌轻透圆角框，表头 4 列：`标的`（左对齐）、`夏普`、`净回报`、`最大回撤`（均右对齐、`tabular-nums` 不换行）。
+  - 标的单元格 `.screen-sym-cell` 展示完整代码 + 来源轻标注 `.screen-origin-tag`：关注股标「**关注**」（`.is-watch`，极淡溪水青）、非关注全池股标「**全池**」（`.is-pool`，淡灰青）。
+  - 无有效代表标的时显示 `.fact-verdict-line.is-fail` 诚实提示，绝不编造假行或填 0。
+- **固定边界提示 `.fact-note`**：**「仅离线沙箱验证，不下单、不开主网。」**
 

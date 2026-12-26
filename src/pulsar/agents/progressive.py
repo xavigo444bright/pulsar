@@ -81,6 +81,7 @@ GROUP_TOOLS: dict[str, frozenset[str]] = {
             "grant_assembly_limit",
             "reject_assembly_limit",
             "explore_alpha_dsl",
+            "screen_universe_alpha",
             "propose_dsl_freeze",
             "explore_cross_sectional",
             "portfolio_risk_summary",
@@ -102,6 +103,8 @@ GROUP_TOOLS: dict[str, frozenset[str]] = {
             "tape_coverage",
             "gaps_tail",
             "snapshot_get",
+            "warehouse_audit",
+            "maintain_warehouse",
         }
     ),
     "self_improve": frozenset(
@@ -160,13 +163,15 @@ _GROUP_PATTERNS: dict[str, re.Pattern[str]] = {
         r"凯尔特纳|资金流量|ADX|能量潮|趋势|量能|动量|赛马|赛季|优胜劣汰|目录|登记新马|新马|"
         r"尘埃云|升为小行星|小行星|回测|走步|组合|行星|晋升|没晋升|退役|删掉|删除|改名|改假设|"
         r"钉住|摘钉|待确认|确认这几|确认小行星|上限|配额|开始研究|挖掘|链接|摘要|表达式|DSL|alpha_dsl|横截面|组合经理|波动率定仓|相关性|"
+        r"全池|全市场|分层抽样|批量初筛|初筛|单标的|不拘泥关注|screen_universe|"
         r"机器学习|岭回归|梯度提升|rolling_ml|Conv1d|GRU|深度学习|特征表达式|ast_[A-Za-z0-9_]+|"
         r"(?<![A-Za-z0-9_])(?:GBDT|LightGBM|PyTorch|Ridge)(?![A-Za-z0-9_]))",
         re.IGNORECASE,
     ),
     "sputnik_data": re.compile(
-        r"(斯普特尼克|数据后台|历史成员|成员表|档案覆盖|覆盖|缺口|缺盘|盘口|真\s*K\s*线|K线|"
+        r"(斯普特尼克|数据后台|数仓|历史成员|成员表|档案覆盖|覆盖|缺口|缺盘|盘口|真\s*K\s*线|K线|"
         r"补K线|补\s*K\s*线|续行情|续日线|续小时|续美股|续期货|扩展数据|关注名单|加关注|删关注|"
+        r"VWAP|回补|纠偏|核销缺口|自检|巡检|刷新数据|维护数据|整理数仓|同步数仓|overlay|warehouse_audit|maintain_warehouse|"
         r"实时行情|实时订阅|开始订阅|停止订阅|订阅|投研情报|情报|研报|舆情|预测|快照|币安|盈透|TWS)",
         re.IGNORECASE,
     ),
@@ -354,6 +359,7 @@ def group_rules_block(
             f"{assembly_block}"
             "用户要优胜劣汰、赛马、不断生成、开赛：调用 run_family_season，不要只讲解冻结，失败后也不要问再说。"
             "RSI(14) 是种子冠军，会被同目录马打败。表达式、横截面与滚动模型新提案仍须通过 DSR 与双倍成本等独立检验，且目录外公式须报备并等人准许。\n"
+            "用户要求单标的且不拘泥关注股或做全市场检验时，优先调用 screen_universe_alpha，或给 train_rolling_model 传 sample_size / symbols，不要只跑关注列表里两三只股票。\n"
             "开赛或回测前后调用 audit_honesty。清单过不去就写缺口，不编 K 线。\n"
         )
 
@@ -361,6 +367,7 @@ def group_rules_block(
         chunks.append(
             "盘口 / 档案合格 / 缺盘 / 为何没续上用 diagnose_tape。只用返回里的中文 reply，不要念 missing、unqualified 这类键名。缺盘不是不合格。\n"
             "历史成员表、本地真K线覆盖、缺口日志与投研情报用 sputnik_context / membership_as_of / tape_coverage / gaps_tail；只读不拉全量，不进晋升。\n"
+            "怀疑数仓缺口、原生 VWAP 缺失或需要纠偏时，先用 warehouse_audit 核对，经核对解释后再用 maintain_warehouse 刷新、回补 VWAP 或纠偏过期 overlay，只走行情通道、不编 K 线、不开主网。\n"
             "实时行情长连接须用户显式 start_quote_stream / stop_quote_stream。估计、报备、晋级、增量加载、第二沙箱推进都不得自己打开订阅，也不得往短缓存写。\n"
         )
 

@@ -725,8 +725,8 @@ def test_model_connection_query_covers_gemini_and_openrouter():
     assert is_model_connection_query("没连上 openrouter") is True
 
 
-def test_tools_count_101_progressive_and_agenda_wiring():
-    assert len(TOOLS) == 101
+def test_tools_count_104_progressive_and_agenda_wiring():
+    assert len(TOOLS) == 104
     declared = {item["function"]["name"] for item in TOOLS}
     grouped = set(CORE_TOOLS)
     for grp in ALL_GROUPS:

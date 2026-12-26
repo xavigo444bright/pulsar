@@ -54,6 +54,7 @@ WORKER_DENY = frozenset(
         "place_live_order",
         "start_quote_stream",
         "stop_quote_stream",
+        "maintain_warehouse",
     }
 )
 WORKER_ALLOW = {
@@ -67,6 +68,7 @@ WORKER_ALLOW = {
         "tape_coverage",
         "gaps_tail",
         "snapshot_get",
+        "warehouse_audit",
         "read_knowledge",
         "audit_honesty",
         "backtest_asteroid",
@@ -81,6 +83,7 @@ WORKER_ALLOW = {
         "grep_workspace",
         "search_archive",
         "diagnose_tape",
+        "warehouse_audit",
         "audit_honesty",
         "read_knowledge",
     },

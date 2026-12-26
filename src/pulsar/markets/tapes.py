@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from pulsar.markets.synthetic import positive_finite_float
 from pulsar.ports.market import Bar
 
 LIVE_TAPES = frozenset({"binance_public", "ibkr"})
@@ -99,7 +100,7 @@ class TapeStore:
             "as_of": _iso(merged[-1].ts),
             "first_ts": _iso(merged[0].ts),
             "n": len(merged),
-            "bars": [row.model_dump(mode="json") for row in merged],
+            "bars": [row.model_dump(mode="json", exclude_none=True) for row in merged],
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
@@ -159,7 +160,7 @@ class TapeStore:
 
 
 def merge_bars(existing: list[Bar], incoming: list[Bar]) -> list[Bar]:
-    """Keep the longer archive. Same timestamp keeps the bar already on disk."""
+    """保留更长档案。同时间戳保留盘上已有 OHLCV，只补齐缺失的原生 vwap 与成交额。"""
 
     by_ts: dict[str, Bar] = {}
     for bar in existing or []:
@@ -168,6 +169,19 @@ def merge_bars(existing: list[Bar], incoming: list[Bar]) -> list[Bar]:
         key = _iso(bar.ts)
         if key not in by_ts:
             by_ts[key] = bar
+            continue
+        cur = by_ts[key]
+        updates: dict[str, float] = {}
+        if positive_finite_float(cur.vwap) is None:
+            inc_vwap = positive_finite_float(bar.vwap)
+            if inc_vwap is not None:
+                updates["vwap"] = inc_vwap
+        if positive_finite_float(cur.turnover) is None:
+            inc_turnover = positive_finite_float(bar.turnover)
+            if inc_turnover is not None:
+                updates["turnover"] = inc_turnover
+        if updates:
+            by_ts[key] = cur.model_copy(update=updates)
     return [by_ts[key] for key in sorted(by_ts)]
 
 

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import typer
 import uvicorn
 
 from pulsar.config import get_settings
-from pulsar.datawarehouse.maintenance import audit_warehouse, sync_warehouse
+from pulsar.datawarehouse.maintenance import audit_warehouse, backfill_vwap, sync_warehouse
 from pulsar.dev.reflux import (
     assert_reviewed_for_commit,
     high_weight_failures,
@@ -56,6 +57,21 @@ def mcp_manifest() -> None:
     from pulsar.mcp_server import mcp_manifest as manifest
 
     typer.echo(json.dumps(manifest(), indent=2))
+
+
+@app.command(name="mcp-stdio")
+def mcp_stdio_cmd(
+    data_dir: Path | None = typer.Option(None, "--data-dir", help="覆盖 PULSAR_DATA_DIR"),
+    db_path: Path | None = typer.Option(None, "--db-path", help="覆盖 PULSAR_DB_PATH"),
+) -> None:
+    """运行标准 JSON-RPC 2.0 MCP stdio 服务（纯纸面/只读/离线研究）。"""
+    from pulsar.mcp_stdio import serve_stdio
+
+    if data_dir is not None:
+        os.environ["PULSAR_DATA_DIR"] = str(data_dir)
+    if db_path is not None:
+        os.environ["PULSAR_DB_PATH"] = str(db_path)
+    serve_stdio(data_dir=data_dir, db_path=db_path)
 
 
 @app.command()
@@ -280,6 +296,38 @@ def warehouse_sync(
         sleeve=sleeve,
         limit=None if limit <= 0 else limit,
         reconcile_overlay=reconcile_overlay,
+    )
+    typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
+    if res.get("reason") == "unknown_sleeve":
+        raise typer.Exit(code=1)
+
+
+@warehouse_app.command("backfill-vwap")
+def warehouse_backfill_vwap(
+    sleeve: str = typer.Option(
+        ...,
+        "--sleeve",
+        help="指定资产线：crypto_spot | us_equity | us_future",
+    ),
+    symbols: str | None = typer.Option(
+        None,
+        "--symbols",
+        help="逗号分隔标的名单（如 SPY,QQQ）；不传则自动扫描本地研究档。",
+    ),
+    limit: int = typer.Option(
+        20,
+        "--limit",
+        help="单次最多回补标的数。",
+    ),
+) -> None:
+    """按本地研究档时间跨度走纯行情通道回补缺失原生 VWAP 与成交额。不开主网、不下单。"""
+    settings = get_settings()
+    res = backfill_vwap(
+        settings.pulsar_data_dir,
+        settings,
+        sleeve_id=sleeve,
+        symbols=symbols,
+        limit_symbols=limit,
     )
     typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
     if res.get("reason") == "unknown_sleeve":

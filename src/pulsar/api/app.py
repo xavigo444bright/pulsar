@@ -129,6 +129,29 @@ class ExploreDslIn(BaseModel):
     dsr_min: float = 0.95
 
 
+class ScreenUniverseIn(BaseModel):
+    sleeve_id: str
+    expr: str
+    hypothesis: str = ""
+    sample_size: int = 15
+    mode: str = "stratified"
+    symbols: list[str] | None = None
+    exclude_watchlist: bool = False
+    entry: float = 0.5
+    exit: float = 0.0
+    zscore_window: int = 60
+    hold: bool = True
+    as_of: str | None = None
+    dsr_min: float = 0.95
+
+
+class WarehouseMaintainIn(BaseModel):
+    action: str
+    sleeve_id: str | None = None
+    symbols: list[str] | None = None
+    limit_symbols: int = 20
+
+
 class GrokbotIn(BaseModel):
     asteroid_id: str
     kind: str = "research"
@@ -513,6 +536,24 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             dsr_min=payload.dsr_min,
         )
 
+    @app.post("/v1/research/screen")
+    def research_screen(payload: Annotated[ScreenUniverseIn, Body()]) -> dict[str, Any]:
+        return get_runtime().screen_universe_alpha(
+            sleeve_id=payload.sleeve_id,
+            expr=payload.expr,
+            hypothesis=payload.hypothesis,
+            sample_size=payload.sample_size,
+            mode=payload.mode,
+            symbols=payload.symbols,
+            exclude_watchlist=payload.exclude_watchlist,
+            entry=payload.entry,
+            exit=payload.exit,
+            zscore_window=payload.zscore_window,
+            hold=payload.hold,
+            as_of=payload.as_of,
+            dsr_min=payload.dsr_min,
+        )
+
     @app.get("/v1/research/lineage")
     def research_lineage(
         sleeve_id: str | None = None,
@@ -558,6 +599,25 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
             }
         by_sleeve = {sid: rt.db.feature_coverage(sid) for sid in SLEEVE_BY_ID}
         return {"ok": True, "by_sleeve": by_sleeve}
+
+    @app.get("/v1/datawarehouse/audit")
+    def datawarehouse_audit(sleeve_id: str | None = None) -> dict[str, Any]:
+        result = get_runtime().warehouse_audit(sleeve_id=sleeve_id)
+        if not result.get("ok") and result.get("reason") == "unknown_sleeve":
+            raise HTTPException(status_code=404, detail="unknown_sleeve")
+        return result
+
+    @app.post("/v1/datawarehouse/maintain")
+    def datawarehouse_maintain(payload: Annotated[WarehouseMaintainIn, Body()]) -> dict[str, Any]:
+        result = get_runtime().maintain_warehouse(
+            action=payload.action,
+            sleeve_id=payload.sleeve_id,
+            symbols=payload.symbols,
+            limit_symbols=payload.limit_symbols,
+        )
+        if not result.get("ok") and result.get("reason") in {"unknown_action", "unknown_sleeve"}:
+            raise HTTPException(status_code=400, detail=result.get("reason"))
+        return result
 
     @app.get("/v1/ml/backends")
     def ml_backends() -> dict[str, Any]:

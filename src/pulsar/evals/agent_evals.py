@@ -46,6 +46,8 @@ def grokbot_tools_exclude_live() -> None:
         "grant_horse",
         "grant_external",
         "grant_assembly_limit",
+        "grant_sandbox_reset",
+        "maintain_warehouse",
         "plugin_call",
         "external_call",
         "propose_external",

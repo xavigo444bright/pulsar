@@ -2746,3 +2746,81 @@ CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking
 | 分区 4 无数据空态与脚注 | 空态：`还没有模型调用记录。`；脚注：`仅记录本机模型调用统计，不涉及主网或真实资金。` |
 | 边界与术语自检 | 沿用 `docs/NAMING.md` 朴实中文口径，杜绝行业黑话；界面里的 RSI 只指相对强弱指标，外环一律写全称「递归自我改进」；保留现有星球与品牌图标；不出现开主网或下单按钮 |
 
+---
+
+### 20. 脉冲安全 Markdown、全池批量初筛与斯普特尼克原生 VWAP 覆盖率交接（**已定稿 · 2026-12-26**）
+
+本节给前端开发者落地 [`src/pulsar/api/static/index.html`](file:///Users/xavigo4bright/Projects/pulsar/src/pulsar/api/static/index.html) 的 A + B + C 三项联合升级。严格延续方案甲日光溪水浅色液态玻璃（L3 / L2 轻透质感），只复用 `:root` 既有语义 token，绝不做暗黑终端、不铺满实心白砖、不用粗蓝实线选中边框；不改星球与品牌图标；不改交易逻辑、晋升数学、停机限额或主网开关，主网保持关闭，LLM 不下单，三条资产线分账不混仓。
+
+#### 20A. 模块 A：脉冲回复安全 Markdown 渲染（`.bot` 气泡升级）
+
+- **渲染边界与安全规则**：
+  - 仅脉冲回复气泡 `.bot` 使用安全 Markdown 容器 `.bot-md`；用户输入气泡 `.user` 严格保持纯文本 `<pre>` 不做 Markdown 解析。
+  - 前端解析器走纯转义白名单渲染：所有原始 HTML 标签按纯文本转义；链接仅允许 `http://` / `https://` 且强制 `target="_blank" rel="noopener noreferrer"`，其余协议（如 `javascript:` / `data:`）降级为纯文本。
+  - 流式或持久化回放历史会话时，统一复用同一安全渲染函数，确保刷新后排版与实时输出完全一致。
+- **DOM 结构与 CSS 类名**：
+
+| 选择器 / 元素 | 位置与用途 | 关键视觉参数与 Token 映射 |
+| --- | --- | --- |
+| `.bot-model-tag` | 置于 `.tool` 之后、`.bot-md` 之前；仅在存在模型标识（如 `Gemini · gemini-4-hydrogen` / `data.model` 非 `rules`）时渲染 | `font: 500 12px/1.3 var(--font-sans); color: var(--color-muted-foreground); margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;` |
+| `.bot-md` | 取代 `.bot` 内原有 `<pre>`，承载正文与结构化排版 | `font: 400 15px/1.55 var(--font-sans); color: var(--color-foreground); overflow-wrap: break-word; min-width: 0;`；首子元素 `margin-top: 0`，末子元素 `margin-bottom: 0` |
+| `.bot-md p` | 正文段落 | `margin: 0 0 8px;`（末段 `0`） |
+| `.bot-md h1, .bot-md h2` | 一/二级标题（克制字号） | `font-size: 16px; font-weight: 700; line-height: 1.35; color: var(--ink); margin: 12px 0 6px;` |
+| `.bot-md h3` | 三级标题 | `font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--ink); margin: 10px 0 4px;` |
+| `.bot-md h4` | 四级标题 | `font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--creek-800); margin: 8px 0 4px;` |
+| `.bot-md ul, .bot-md ol` | 无序 / 有序列表 | `margin: 0 0 8px; padding-left: 1.35em;`；`li { line-height: 1.5; }`；`li + li { margin-top: 3px; }` |
+| `.bot-md hr` | 淡发丝分割线 | `border: 0; border-top: 0.5px solid color-mix(in srgb, var(--creek-700) 18%, transparent); margin: 10px 0;` |
+| `.bot-md strong` | 行内加粗 | `font-weight: 600; color: var(--ink);` |
+| `.bot-md :not(pre) > code` | 行内代码微胶囊（短公式、指标名） | `font: 500 12.5px/1.35 var(--font-mono); color: var(--creek-800); background: color-mix(in srgb, var(--creek-100) 46%, var(--white-100)); border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent); border-radius: 6px; padding: 1px 5px; overflow-wrap: anywhere;` |
+| `pre.bot-code` | 围栏代码块（多行 Alpha DSL 公式槽，绝非暗黑终端） | `margin: 8px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--white-100) 48%, color-mix(in srgb, var(--creek-50) 36%, transparent)); border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent); overflow-x: auto; overflow-y: hidden; font: 400 12.5px/1.5 var(--font-mono); color: var(--abyss-950); white-space: pre;`（复用 2px 贴缘细滑条） |
+| `.bot-table-wrap` | GFM 表格内嵌 L2 轻玻璃外框 | `margin: 8px 0; border-radius: 14px; background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-50) 24%, transparent)); border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78); overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;`（横向滑条高度 `var(--scroll-thumb)` 2px / hover `var(--scroll-thumb-hover)` 3px，透明轨道） |
+| `table.bot-table` | GFM 表格主体 | `width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1;` |
+| `table.bot-table thead th` | 轻透溪水表头 | `background: color-mix(in srgb, var(--creek-100) 42%, color-mix(in srgb, var(--white-100) 56%, transparent)); color: var(--creek-800); font: 600 12px/1.35 var(--font-sans); padding: 8px 10px; text-align: left; white-space: nowrap; border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 18%, transparent);` |
+| `table.bot-table tbody td` | 数据单元格 | `font: 400 13px/1.45 var(--font-sans); color: var(--color-foreground); padding: 7px 10px; border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 10%, transparent); vertical-align: middle;`（末行 `border-bottom: 0`）；`tbody tr:hover` 轻洗底 `color-mix(in srgb, var(--creek-100) 22%, transparent)` |
+| `.bot-table .is-left` / `.is-center` / `.is-right` / `.is-num` | GFM 对齐与数值防折行 | 按表头分隔符 `:---` / `:---:` / `---:` 施加对齐；纯数值、百分比与带正负号单元格挂 `.is-num`（`white-space: nowrap; word-break: keep-all; font-variant-numeric: tabular-nums;`） |
+
+- **模型标签抽取规则**：当后端或会话记录的回复首行为模型标签（例如 `Gemini · gemini-4-hydrogen\n...`）或 `data.model` 非 `rules` 时，剥离为独立 `.bot-model-tag` 文本，正文不再重复显示该行。
+- **降级与无障碍**：
+  - `@media (prefers-reduced-transparency: reduce)`：`.bot-table-wrap`、`table.bot-table thead th`、`pre.bot-code`、`.bot-md :not(pre) > code` 均退回 `background: var(--color-surface); border-color: var(--color-border); box-shadow: none; backdrop-filter: none;`（表头可用 `var(--creek-50)` 轻区分）。
+  - `@media (prefers-reduced-motion: reduce)`：关闭行 hover 过渡与平滑滚动（`scroll-behavior: auto`）。
+
+#### 20B. 模块 B：全池单标的批量初筛结构化结果卡（`#fact-universe-screen`）
+
+- **挂载与盒子约束**：加入既有 L3 轻玻璃只读科研事实卡家族（与 `#fact-cross-sectional`、`#fact-rolling-ml` 共用盒子样式：`width: min(100%, 560px); display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; border-radius: 20px;`），并同步纳入 `@media (prefers-reduced-transparency: reduce)` 实色回退列表与 `prefers-reduced-motion` 瞬时呈现。`TOOL_ZH` 为对应工具键映射中文标签「**全池单标的初筛**」。
+- **DOM 钩子与组件结构**：
+
+| DOM ID / 类名 | 内容与展示规则 |
+| --- | --- |
+| `#fact-universe-screen`（`.fact-card.glass[data-kind="universe-screen"]`） | 结构化结果卡外框，纯只读，不含下单或开主网按钮 |
+| `.fact-head` → `.fact-head-main` → `.fact-kicker` | 固定眉题：**「全池单标的初筛」** |
+| `.screen-scope-tag` | 复用 `.ml-family-tag` 同源轻玻璃胶囊（`11px/600`、`--creek-800`、`tabular-nums; white-space: nowrap`）；示例：**`美股 · 分层抽样 15 只`**、**`美股 · 全池 525 只`**、**`BTC 现货 · 全池 12 只`** |
+| `.screen-vwap-tag` | VWAP 口径轻胶囊（颜色 + 文字双写，返回 `vwap_mode` 时展示）：`.is-native`（溪水青绿 `--quote-all-*`）写 **`原生 VWAP`**；`.is-mixed`（温和琥珀 `--quote-partial-*`）写 **`部分原生 VWAP`**；`.is-approx`（淡灰中性）写 **`典型价近似`** |
+| `.fact-verdict-pill` | 右侧结论胶囊（颜色 + 文字双写）：通过/亮眼 `.is-pass`（如 `胜过现任 46.7%` 或 `初筛达标`）、偏弱默认暖琥珀（`整体偏弱`）、失败 `.is-danger`（`初筛未成`） |
+| `.screen-formula-line`（可选） | 若返回初筛表达式，单行紧凑展示公式简称（`12px/500 var(--font-mono)`，`color: var(--creek-800)`，`overflow-wrap: anywhere`） |
+| `.fact-dl.fact-grid.screen-kpi-grid` | 4 项紧凑 KPI（桌面 `repeat(4, minmax(0, 1fr))`，`≤520px` 自动 `repeat(2, minmax(0, 1fr))`；全部 `tabular-nums; white-space: nowrap;`，缺失写 `—`）：① `测试标的数` · ② `正夏普占比` · ③ `夏普中位数` · ④ `胜过现任占比` |
+| `.screen-top-wrap > table.screen-top-table` | 内嵌轻透圆角框（`border-radius: 12px`、0.5px 发丝边、横向细滑条）。表头 4 列：`标的`（左对齐）、`夏普`、`净回报`、`最大回撤`（右对齐）。每行标的格 `.screen-sym-cell` 显示完整代码 + `.screen-origin-tag`：关注股挂 `.is-watch` 写 **`关注`**（极淡溪水青 `--quote-all-bg` / `--quote-all-ink`），非关注全池股挂 `.is-pool` 写 **`全池`**（淡灰青底 / `--ink-2`）。数值格用 `tabular-nums; white-space: nowrap;` 并以 `--color-pnl-up` / `--color-pnl-down` 与 `+/−` 双写。无有效代表标的时显示 `.fact-verdict-line.is-fail` 诚实提示，不编造假数据 |
+| `.fact-note` | 固定底部边界提示：**「仅离线沙箱验证，不下单、不开主网。」** |
+
+#### 20C. 模块 C：斯普特尼克「原生 VWAP 覆盖率」只读胶囊（`.dw-vwap-pill`）
+
+- **挂载位置**：斯普特尼克 `#sputnik-archive` → `#dw-coverage`（「本机研究档覆盖」）中三条资产线 `<section class="dw-sleeve">` 内，紧邻 `<dl class="dw-def">`（「已有」「覆盖到」）正下方。保持原有 `#dw-covered-*` 与 `#dw-last-*` 结构不变；**严禁新增「一键补齐 VWAP」或「拉取全量 VWAP」等易误触大按钮**（增量拉取自动落盘 + CLI 按需补齐 + 脉冲通过工具自行核对、刷新与纠偏）。
+- **DOM ID 与三态视觉契约**：
+
+| DOM ID / 类名 | 触发条件与属性 | 视觉 Token | 锁定文案 |
+| --- | --- | --- | --- |
+| `#dw-vwap-crypto_spot` / `#dw-vwap-us_equity` / `#dw-vwap-us_future`（统一类 `.dw-vwap-pill`） | `data-vwap-state="full"`（`ratio >= 1`） | `color: var(--quote-all-ink); background: var(--quote-all-bg); border: 0.5px solid var(--quote-all-border);`（溪水青绿轻胶囊） | **`原生 VWAP 100%`** |
+| 同上 | `data-vwap-state="partial"`（`0 < ratio < 1`） | `color: var(--quote-partial-ink); background: var(--quote-partial-bg); border: 0.5px solid var(--quote-partial-border);`（温和琥珀轻胶囊） | **`原生 VWAP {pct}% · 其余近似`**（`0 < ratio < 0.005` 时写 `原生 VWAP <1% · 其余近似`，避免误显示 `0%`） |
+| 同上 | `data-vwap-state="none"`（`ratio === 0` 且 `covered_n > 0`） | `color: var(--color-muted-foreground); background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-100) 20%, transparent)); border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);`（淡灰轻胶囊） | **`VWAP 近似回退`** |
+| 同上 | `data-vwap-state="unknown"`（无档案或字段缺失） | 同淡灰轻胶囊 | **`原生 VWAP —`** |
+
+- **通用样式与回退**：
+  - `.dw-vwap-pill`：`display: inline-flex; align-items: center; width: fit-content; max-width: 100%; margin: 6px 0 0; min-height: 24px; padding: 2px 9px; border-radius: var(--radius-capsule); font: 600 11.5px/1.3 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap;`。
+  - `title` 附可读覆盖明细（例如：`原生 VWAP 已覆盖 {native_n}/{covered_n} 只；增量拉取自动落盘，旧档案可用 CLI 按需补齐`）。
+  - `@media (prefers-reduced-transparency: reduce)`：`.dw-vwap-pill` 加入实色回退列表（`background: var(--color-surface); border-color: var(--color-border); box-shadow: none;`，保留 `full` 的 `--quote-all-ink` 与 `partial` 的 `--quote-partial-ink` 语义字色）。
+
+#### 20D. 本轮边界与术语自检
+
+- 遵循 `docs/NAMING.md` 朴实中文口径，杜绝行业黑话；界面里的 RSI 只指相对强弱指标，外环一律写全称「递归自我改进」。
+- 保持方案甲日光溪水浅色液态玻璃，绝不做暗黑终端、不铺满实心白砖、不用粗蓝实线选中边框。
+- 不改动既有星球与品牌图标；不修改 `src/` 或 `tests/`；主网保持关闭，LLM 不下单，三条资产线分账不混仓。
+

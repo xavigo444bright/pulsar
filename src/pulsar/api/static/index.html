@@ -1139,6 +1139,33 @@
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
+    .dw-vwap-pill {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      max-width: 100%;
+      margin: 6px 0 0;
+      min-height: 24px;
+      padding: 2px 9px;
+      border-radius: var(--radius-capsule);
+      font: 600 11.5px/1.3 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-100) 20%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
+    .dw-vwap-pill[data-vwap-state="full"] {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+    }
+    .dw-vwap-pill[data-vwap-state="partial"] {
+      color: var(--quote-partial-ink);
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+    }
     .dw-gaps-list, .dw-overlay { list-style: none; margin: 8px 0 0; padding: 0; }
     .dw-overlay { display: flex; flex-wrap: wrap; gap: 6px; }
     .dw-gap-latest {
@@ -2334,6 +2361,186 @@
       background: var(--color-surface);
       border: 1px solid var(--color-border);
       border-bottom-left-radius: 6px;
+      min-width: 0;
+    }
+    .bot-model-tag {
+      font: 500 12px/1.3 var(--font-sans);
+      color: var(--color-muted-foreground);
+      margin: 0 0 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bot-md {
+      font: 400 15px/1.55 var(--font-sans);
+      color: var(--color-foreground);
+      overflow-wrap: break-word;
+      min-width: 0;
+    }
+    .bot-md > :first-child { margin-top: 0; }
+    .bot-md > :last-child { margin-bottom: 0; }
+    .bot-md p { margin: 0 0 8px; }
+    .bot-md p:last-child { margin-bottom: 0; }
+    .bot-md h1,
+    .bot-md h2 {
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--ink);
+      margin: 12px 0 6px;
+    }
+    .bot-md h3 {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--ink);
+      margin: 10px 0 4px;
+    }
+    .bot-md h4 {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--creek-800);
+      margin: 8px 0 4px;
+    }
+    .bot-md ul,
+    .bot-md ol {
+      margin: 0 0 8px;
+      padding-left: 1.35em;
+    }
+    .bot-md li { line-height: 1.5; }
+    .bot-md li + li { margin-top: 3px; }
+    .bot-md blockquote {
+      margin: 8px 0;
+      padding: 6px 10px;
+      border-left: 2px solid color-mix(in srgb, var(--creek-500) 54%, transparent);
+      border-radius: 0 10px 10px 0;
+      background: color-mix(in srgb, var(--creek-100) 26%, color-mix(in srgb, var(--white-100) 52%, transparent));
+      color: var(--ink-2);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .bot-md hr {
+      border: 0;
+      border-top: 0.5px solid color-mix(in srgb, var(--creek-700) 18%, transparent);
+      margin: 10px 0;
+    }
+    .bot-md strong {
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .bot-md a {
+      color: var(--creek-700);
+      text-decoration: underline;
+      text-decoration-thickness: 1px;
+      text-underline-offset: 2px;
+      overflow-wrap: anywhere;
+    }
+    .bot-md a:hover { color: var(--creek-800); }
+    .bot-md :not(pre) > code {
+      font: 500 12.5px/1.35 var(--font-mono);
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-100) 46%, var(--white-100));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      border-radius: 6px;
+      padding: 1px 5px;
+      overflow-wrap: anywhere;
+    }
+    pre.bot-code {
+      margin: 8px 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 48%, color-mix(in srgb, var(--creek-50) 36%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      overflow-x: auto;
+      overflow-y: hidden;
+      font: 400 12.5px/1.5 var(--font-mono);
+      color: var(--abyss-950);
+      white-space: pre;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    pre.bot-code code {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+    }
+    .bot-table-wrap {
+      margin: 8px 0;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-50) 24%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    .bot-table-wrap::-webkit-scrollbar,
+    pre.bot-code::-webkit-scrollbar,
+    .screen-top-wrap::-webkit-scrollbar {
+      height: var(--scroll-thumb-hover);
+    }
+    .bot-table-wrap::-webkit-scrollbar-track,
+    pre.bot-code::-webkit-scrollbar-track,
+    .screen-top-wrap::-webkit-scrollbar-track {
+      background: transparent;
+      margin-inline: var(--scroll-track-inset-y);
+    }
+    .bot-table-wrap::-webkit-scrollbar-thumb,
+    pre.bot-code::-webkit-scrollbar-thumb,
+    .screen-top-wrap::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--abyss-950) 26%, transparent);
+      border-radius: var(--radius-capsule);
+      border-block: 0.5px solid transparent;
+      background-clip: padding-box;
+    }
+    .bot-table-wrap::-webkit-scrollbar-thumb:hover,
+    pre.bot-code::-webkit-scrollbar-thumb:hover,
+    .screen-top-wrap::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--abyss-950) 42%, transparent);
+    }
+    table.bot-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    table.bot-table thead th {
+      background: color-mix(in srgb, var(--creek-100) 42%, color-mix(in srgb, var(--white-100) 56%, transparent));
+      color: var(--creek-800);
+      font: 600 12px/1.35 var(--font-sans);
+      padding: 8px 10px;
+      text-align: left;
+      white-space: nowrap;
+      border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 18%, transparent);
+    }
+    table.bot-table tbody td {
+      font: 400 13px/1.45 var(--font-sans);
+      color: var(--color-foreground);
+      padding: 7px 10px;
+      border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 10%, transparent);
+      vertical-align: middle;
+    }
+    table.bot-table tbody tr:last-child td { border-bottom: 0; }
+    table.bot-table tbody tr:hover {
+      background: color-mix(in srgb, var(--creek-100) 22%, transparent);
+    }
+    .bot-table .is-left,
+    .screen-top-table .is-left { text-align: left; }
+    .bot-table .is-center,
+    .screen-top-table .is-center { text-align: center; }
+    .bot-table .is-right,
+    .screen-top-table .is-right { text-align: right; }
+    .bot-table .is-num,
+    .screen-top-table .is-num {
+      white-space: nowrap;
+      word-break: keep-all;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
     }
     .tool {
       color: var(--creek-700);
@@ -2371,7 +2578,8 @@
     #fact-literature,
     #fact-agent-evals,
     #fact-oms-reconcile,
-    #fact-canary-readiness {
+    #fact-canary-readiness,
+    #fact-universe-screen {
       width: min(100%, 560px);
       display: flex;
       flex-direction: column;
@@ -2396,16 +2604,121 @@
     .fact-head .fact-kicker { margin-bottom: 0; }
     .ml-family-tag,
     .lit-source-tag,
-    .eval-layer-tag {
+    .eval-layer-tag,
+    .screen-scope-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-capsule);
+      font: 600 11px/1.25 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+      white-space: nowrap;
+      color: var(--creek-800);
+      background: color-mix(in srgb, var(--creek-100) 56%, var(--white-100));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
+    .screen-vwap-tag {
       display: inline-flex;
       align-items: center;
       padding: 2px 8px;
       border-radius: var(--radius-capsule);
       font: 600 11px/1.25 var(--font-sans);
       white-space: nowrap;
-      color: var(--creek-800);
-      background: color-mix(in srgb, var(--creek-100) 56%, var(--white-100));
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-100) 20%, transparent));
       border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
+    .screen-vwap-tag.is-native {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border-color: var(--quote-all-border);
+    }
+    .screen-vwap-tag.is-mixed {
+      color: var(--quote-partial-ink);
+      background: var(--quote-partial-bg);
+      border-color: var(--quote-partial-border);
+    }
+    .screen-vwap-tag.is-approx {
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-100) 20%, transparent));
+      border-color: color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
+    .screen-formula-line {
+      font: 500 12px/1.35 var(--font-mono);
+      color: var(--creek-800);
+      overflow-wrap: anywhere;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--white-100) 48%, color-mix(in srgb, var(--creek-50) 32%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .fact-dl.fact-grid.screen-kpi-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .screen-top-wrap {
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--white-100) 54%, color-mix(in srgb, var(--creek-50) 24%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    table.screen-top-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+    table.screen-top-table thead th {
+      background: color-mix(in srgb, var(--creek-100) 40%, color-mix(in srgb, var(--white-100) 56%, transparent));
+      color: var(--creek-800);
+      font: 600 11.5px/1.3 var(--font-sans);
+      padding: 7px 9px;
+      text-align: left;
+      white-space: nowrap;
+      border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
+    table.screen-top-table tbody td {
+      font: 500 12.5px/1.4 var(--font-sans);
+      color: var(--color-foreground);
+      padding: 6px 9px;
+      border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 10%, transparent);
+      vertical-align: middle;
+    }
+    table.screen-top-table tbody tr:last-child td { border-bottom: 0; }
+    .screen-sym-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-weight: 600;
+      color: var(--color-foreground);
+    }
+    .screen-origin-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: var(--radius-capsule);
+      font: 600 10.5px/1.25 var(--font-sans);
+      white-space: nowrap;
+    }
+    .screen-origin-tag.is-watch {
+      color: var(--quote-all-ink);
+      background: var(--quote-all-bg);
+      border: 0.5px solid var(--quote-all-border);
+    }
+    .screen-origin-tag.is-pool {
+      color: var(--ink-2);
+      background: color-mix(in srgb, var(--creek-100) 36%, var(--white-100));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    @media (max-width: 520px) {
+      .fact-dl.fact-grid.screen-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
     .fact-verdict-pill {
       display: inline-flex;
@@ -7015,6 +7328,11 @@
       .llm-dialog-body {
         scroll-behavior: auto;
       }
+      .bot-table-wrap,
+      pre.bot-code,
+      .screen-top-wrap {
+        scroll-behavior: auto;
+      }
       .aura, .pulse-orb, .pulse-orb-p2 .pulsar-p2-rings, .pulse-orb-p2 .pulsar-p2-beam { animation: none; }
       .planet--hero { transform: none; }
       .sheet-dialog.asteroid-expanded { animation: none; }
@@ -7173,9 +7491,15 @@
       #fact-agent-evals,
       #fact-oms-reconcile,
       #fact-canary-readiness,
+      #fact-universe-screen,
       .ml-family-tag,
       .lit-source-tag,
       .eval-layer-tag,
+      .screen-scope-tag,
+      .screen-vwap-tag,
+      .screen-formula-line,
+      .screen-top-wrap,
+      .screen-origin-tag,
       .ml-importance-list,
       .lit-hyp-item,
       .eval-suite-row,
@@ -7187,6 +7511,12 @@
       #sputnik-eval-run,
       #sputnik-eval-behavior-run,
       .dw-gap-latest,
+      .dw-vwap-pill,
+      .dw-vwap-pill[data-vwap-state],
+      .bot-table-wrap,
+      pre.bot-code,
+      .bot-md :not(pre) > code,
+      .bot-md blockquote,
       .intel-item,
       .fundamentals-honest-notice,
       .backtest-kline-tooltip,
@@ -7202,6 +7532,18 @@
         backdrop-filter: none;
         border-color: var(--color-border);
         box-shadow: none;
+      }
+      table.bot-table thead th,
+      table.screen-top-table thead th {
+        background: var(--creek-50);
+        border-color: var(--color-border);
+        box-shadow: none;
+      }
+      .dw-vwap-pill[data-vwap-state="full"] {
+        color: var(--quote-all-ink);
+      }
+      .dw-vwap-pill[data-vwap-state="partial"] {
+        color: var(--quote-partial-ink);
       }
       .llm-profile-chip[aria-pressed="true"] {
         background: var(--creek-100);
@@ -7428,6 +7770,7 @@
                 <dt>已有</dt><dd id="dw-covered-crypto_spot">—</dd>
                 <dt>覆盖到</dt><dd id="dw-last-crypto_spot">—</dd>
               </dl>
+              <p class="dw-vwap-pill" id="dw-vwap-crypto_spot" data-vwap-state="unknown">原生 VWAP —</p>
             </section>
             <section class="dw-sleeve">
               <h3>美股</h3>
@@ -7435,6 +7778,7 @@
                 <dt>已有</dt><dd id="dw-covered-us_equity">—</dd>
                 <dt>覆盖到</dt><dd id="dw-last-us_equity">—</dd>
               </dl>
+              <p class="dw-vwap-pill" id="dw-vwap-us_equity" data-vwap-state="unknown">原生 VWAP —</p>
             </section>
             <section class="dw-sleeve">
               <h3>美股期货</h3>
@@ -7442,6 +7786,7 @@
                 <dt>已有</dt><dd id="dw-covered-us_future">—</dd>
                 <dt>覆盖到</dt><dd id="dw-last-us_future">—</dd>
               </dl>
+              <p class="dw-vwap-pill" id="dw-vwap-us_future" data-vwap-state="unknown">原生 VWAP —</p>
             </section>
           </div>
           <p class="dw-foot">没有日线的名字不能挑来买卖。对照价只读研究档；不把短缓存当成研究档。</p>
@@ -8222,6 +8567,9 @@
       canary_readiness_check: "灰度准入体检",
       propose_sandbox_reset: "报备重置模拟账",
       grant_sandbox_reset: "准许重置模拟账",
+      screen_universe_alpha: "全池单标的初筛",
+      warehouse_audit: "数仓自检",
+      maintain_warehouse: "维护数据后台",
     };
 
     const htmlEl = document.documentElement;
@@ -11787,6 +12135,49 @@
         if (body && Array.isArray(body.items)) paintSputnikIntel(body.items);
       } catch (_) {}
     }
+    function paintVwapCoverage(sleeveId, vwapCoverage, coverage) {
+      const el = document.getElementById("dw-vwap-" + sleeveId);
+      if (!el) return;
+      const cov = coverage && typeof coverage === "object" ? coverage : {};
+      const vc = vwapCoverage && typeof vwapCoverage === "object" ? vwapCoverage : null;
+      const coveredN = cov.covered_n != null && Number.isFinite(Number(cov.covered_n)) ? Number(cov.covered_n) : null;
+      const totalBars = vc && vc.total_bars != null && Number.isFinite(Number(vc.total_bars)) ? Number(vc.total_bars) : 0;
+      const nativeBars = vc && vc.native_bars != null && Number.isFinite(Number(vc.native_bars)) ? Number(vc.native_bars) : 0;
+      const inspectedN = vc && vc.inspected_symbols != null && Number.isFinite(Number(vc.inspected_symbols)) ? Number(vc.inspected_symbols) : 0;
+      const rawRatio = vc && vc.vwap_native_ratio != null && Number.isFinite(Number(vc.vwap_native_ratio))
+        ? Math.min(1, Math.max(0, Number(vc.vwap_native_ratio)))
+        : null;
+      const src = vc ? String(vc.vwap_source || "").trim().toLowerCase() : "";
+      const hasArchive = (coveredN != null && coveredN > 0) || totalBars > 0 || inspectedN > 0;
+      let state = "unknown";
+      let label = "原生 VWAP —";
+      let tip = "尚无本机研究档或缺少原生 VWAP 统计；增量拉取自动落盘，旧档案可用 CLI 按需补齐";
+      if (vc && rawRatio != null && hasArchive && (totalBars > 0 || inspectedN > 0 || coveredN > 0)) {
+        if (rawRatio >= 1 - 1e-9 || (src === "native" && rawRatio > 0)) {
+          state = "full";
+          label = "原生 VWAP 100%";
+        } else if (rawRatio > 1e-9) {
+          state = "partial";
+          if (rawRatio < 0.005) {
+            label = "原生 VWAP <1% · 其余近似";
+          } else {
+            const pct = Math.min(99, Math.max(1, Math.round(rawRatio * 100)));
+            label = "原生 VWAP " + pct + "% · 其余近似";
+          }
+        } else {
+          state = "none";
+          label = "VWAP 近似回退";
+        }
+        if (totalBars > 0) {
+          tip = `原生 VWAP 已覆盖 ${nativeBars}/${totalBars} 根（抽检 ${inspectedN} 只）；增量拉取自动落盘，旧档案可用 CLI 按需补齐`;
+        } else if (coveredN != null && coveredN > 0) {
+          tip = `本机研究档已有 ${coveredN} 只；增量拉取自动落盘，旧档案可用 CLI 按需补齐`;
+        }
+      }
+      el.dataset.vwapState = state;
+      el.textContent = label;
+      el.setAttribute("title", tip);
+    }
     function paintDatawarehouse(data) {
       const sleeves = (data && data.sleeves) || [];
       sleeves.forEach((row) => {
@@ -11809,6 +12200,7 @@
         }
         if (covered) covered.textContent = dashText(coverage.covered_n);
         if (last) last.textContent = dashText(coverage.last_as_of);
+        paintVwapCoverage(id, row.vwap_coverage, coverage);
         paintGapList(id, row.gaps || {}, coverage.last_as_of);
       });
       const side = document.getElementById("dw-side-summary");
@@ -12364,7 +12756,7 @@
       logEl.innerHTML = "";
       (messages || []).forEach((row) => {
         if (row.role === "user") add("user", row.content || "", null, null, { skipPersist: true });
-        else if (row.role === "assistant") add("bot", row.content || "", row.tool, row.data, { skipPersist: true });
+        else if (row.role === "assistant") add("bot", row.content || "", row.tool, row.data, { skipPersist: true, model: row.model });
       });
       updateEmpty();
       syncReplayedSelfImproveCards();
@@ -12774,6 +13166,9 @@
       }
       if (tool === "canary_readiness_check") {
         return canaryReadinessFactCard(data);
+      }
+      if (tool === "screen_universe_alpha") {
+        return universeScreenFactCard(data);
       }
       return "";
     }
@@ -13367,6 +13762,151 @@
         </div>
         ${listHtml}
         <p class="fact-note">只读准入体检 · 初始灰度建议 1%–5% · 主网双开关仍须线下人工开启</p>
+      </div>`;
+    }
+    function universeScreenFactCard(data) {
+      const d = data && typeof data === "object" ? data : {};
+      const sleeveRaw = String(d.sleeve_id || "").trim();
+      const sleeveZh = sleeveRaw ? sleeveLabelZh(sleeveRaw) : "";
+      const modeRaw = String(d.mode || "stratified").trim().toLowerCase();
+      const testedN = d.tested_n != null && Number.isFinite(Number(d.tested_n)) ? Number(d.tested_n) : null;
+      const totalN = d.universe_total_n != null && Number.isFinite(Number(d.universe_total_n)) ? Number(d.universe_total_n) : null;
+      let scopePart = "";
+      if (modeRaw === "all") {
+        const countN = testedN != null && testedN > 0 ? testedN : totalN;
+        scopePart = countN != null ? ("全池 " + countN + " 只") : "全池";
+      } else if (modeRaw === "symbols") {
+        scopePart = testedN != null ? ("指定标的 " + testedN + " 只") : "指定标的";
+      } else {
+        scopePart = testedN != null ? ("分层抽样 " + testedN + " 只") : "分层抽样";
+      }
+      const scopeTag = [sleeveZh && sleeveZh !== "—" ? sleeveZh : "", scopePart].filter(Boolean).join(" · ");
+
+      const vwapRaw = String(d.vwap_source || d.vwap_mode || "").trim().toLowerCase();
+      const vwapRatio = d.vwap_native_ratio != null && Number.isFinite(Number(d.vwap_native_ratio))
+        ? Number(d.vwap_native_ratio)
+        : null;
+      let vwapClass = "";
+      let vwapLabel = "";
+      if (vwapRaw === "native" || (!vwapRaw && vwapRatio != null && vwapRatio >= 1 - 1e-9)) {
+        vwapClass = "is-native";
+        vwapLabel = "原生 VWAP";
+      } else if (vwapRaw === "mixed" || vwapRaw === "partial" || (!vwapRaw && vwapRatio != null && vwapRatio > 1e-9)) {
+        vwapClass = "is-mixed";
+        vwapLabel = "部分原生 VWAP";
+      } else if (vwapRaw === "typical_price_fallback" || vwapRaw === "approx" || (!vwapRaw && vwapRatio != null)) {
+        vwapClass = "is-approx";
+        vwapLabel = "典型价近似";
+      }
+      const vwapTagHtml = vwapLabel
+        ? `<span class="screen-vwap-tag ${vwapClass}">${esc(vwapLabel)}</span>`
+        : "";
+
+      const summary = parseMaybeJson(d.summary);
+      const posRatio = summary.positive_sharpe_ratio != null && Number.isFinite(Number(summary.positive_sharpe_ratio))
+        ? Number(summary.positive_sharpe_ratio)
+        : null;
+      const medSharpe = summary.median_sharpe != null && Number.isFinite(Number(summary.median_sharpe))
+        ? Number(summary.median_sharpe)
+        : null;
+      const beatRatio = summary.beat_incumbent_ratio != null && Number.isFinite(Number(summary.beat_incumbent_ratio))
+        ? Number(summary.beat_incumbent_ratio)
+        : null;
+
+      const failed = d.ok === false || !(testedN != null && testedN > 0);
+      let pillClass = "";
+      let pillText = "整体偏弱";
+      if (failed) {
+        pillClass = " is-danger";
+        pillText = "初筛未成";
+      } else if (beatRatio != null && (beatRatio >= 0.4 || (beatRatio >= 0.3 && (medSharpe || 0) > 0 && (posRatio || 0) >= 0.5))) {
+        pillClass = " is-pass";
+        pillText = "胜过现任 " + (beatRatio * 100).toFixed(1) + "%";
+      }
+
+      const exprText = String(d.canonical_expr || d.expr || "").trim();
+      const formulaHtml = exprText
+        ? `<div class="screen-formula-line" title="${esc(exprText)}">${esc(exprText)}</div>`
+        : "";
+
+      const fmtSignedNum = (val, digits) => {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return "—";
+        const s = n.toFixed(digits);
+        return n > 0 ? ("+" + s) : s;
+      };
+      const fmtSignedPct = (val) => {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return "—";
+        const pct = (n * 100).toFixed(1) + "%";
+        return n > 0 ? ("+" + pct) : pct;
+      };
+      const fmtDdPct = (val) => {
+        const n = Number(val);
+        if (!Number.isFinite(n)) return "—";
+        if (Math.abs(n) < 1e-12) return "0.0%";
+        return "-" + (Math.abs(n) * 100).toFixed(1) + "%";
+      };
+
+      const kpiHtml = failed
+        ? `<p class="fact-verdict-line is-fail">${esc(String(d.detail || d.reason || "本轮没有满足有效样本门槛的代表标的。").trim())}</p>`
+        : `<dl class="fact-dl fact-grid screen-kpi-grid">
+            <div><dt>测试标的数</dt><dd>${esc(testedN != null ? (testedN + " 只") : "—")}</dd></div>
+            <div><dt>正夏普占比</dt><dd>${esc(posRatio != null ? ((posRatio * 100).toFixed(1) + "%") : "—")}</dd></div>
+            <div><dt>夏普中位数</dt><dd>${esc(medSharpe != null ? fmtSignedNum(medSharpe, 2) : "—")}</dd></div>
+            <div><dt>胜过现任占比</dt><dd>${esc(beatRatio != null ? ((beatRatio * 100).toFixed(1) + "%") : "—")}</dd></div>
+          </dl>`;
+
+      const topRows = Array.isArray(d.top_symbols) ? d.top_symbols.filter((row) => row && row.symbol) : [];
+      let topHtml = "";
+      if (!failed) {
+        if (topRows.length) {
+          topHtml = `<div class="screen-top-wrap"><table class="screen-top-table">
+            <thead>
+              <tr>
+                <th class="is-left">标的</th>
+                <th class="is-right">夏普</th>
+                <th class="is-right">净回报</th>
+                <th class="is-right">最大回撤</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${topRows.map((row) => {
+                const sym = String(row.symbol || "—");
+                const inWatch = !!row.in_watchlist;
+                const sh = Number(row.sharpe);
+                const shCls = Number.isFinite(sh) ? (sh > 0 ? "pnl-up" : (sh < 0 ? "pnl-down" : "muted")) : "muted";
+                const ret = Number(row.net_return);
+                const retCls = Number.isFinite(ret) ? (ret > 0 ? "pnl-up" : (ret < 0 ? "pnl-down" : "muted")) : "muted";
+                const dd = Number(row.max_drawdown);
+                const ddCls = Number.isFinite(dd) && Math.abs(dd) >= 1e-12 ? "pnl-down" : "muted";
+                return `<tr>
+                  <td><div class="screen-sym-cell"><span>${esc(sym)}</span><span class="screen-origin-tag ${inWatch ? "is-watch" : "is-pool"}">${inWatch ? "关注" : "全池"}</span></div></td>
+                  <td class="is-right is-num ${shCls}">${esc(fmtSignedNum(row.sharpe, 2))}</td>
+                  <td class="is-right is-num ${retCls}">${esc(fmtSignedPct(row.net_return))}</td>
+                  <td class="is-right is-num ${ddCls}">${esc(fmtDdPct(row.max_drawdown))}</td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table></div>`;
+        } else {
+          topHtml = `<p class="fact-verdict-line is-fail">本轮没有满足有效样本门槛的代表标的。</p>`;
+        }
+      }
+
+      return `<div class="fact-card glass" id="fact-universe-screen" data-kind="universe-screen">
+        <div class="fact-head">
+          <div class="fact-head-main">
+            <div class="fact-kicker">全池单标的初筛</div>
+            ${scopeTag ? `<span class="screen-scope-tag">${esc(scopeTag)}</span>` : ""}
+            ${vwapTagHtml}
+          </div>
+          <span class="fact-verdict-pill${pillClass}">${esc(pillText)}</span>
+        </div>
+        ${formulaHtml}
+        ${kpiHtml}
+        ${topHtml}
+        <p class="fact-note">仅离线沙箱验证，不下单、不开主网。</p>
       </div>`;
     }
     function dustFactCard(data) {
@@ -14035,6 +14575,212 @@
       paintSelfImproveSteps(payload, false);
       syncSelfImproveGrant(facts.stage);
     }
+    const BOT_MODEL_TAG_RE = /^(?:Gemini|Grok|DeepSeek|OpenRouter|兼容接口)\s*·\s*\S[^\n]{0,120}$/;
+    function splitBotModelTag(rawText, explicitModel) {
+      const normalized = String(rawText ?? "").replace(/\r\n?/g, "\n");
+      const explicit = explicitModel && String(explicitModel).trim() && String(explicitModel).trim().toLowerCase() !== "rules"
+        ? String(explicitModel).trim()
+        : "";
+      const nl = normalized.indexOf("\n");
+      if (nl > 0) {
+        const firstLine = normalized.slice(0, nl).trim();
+        const rest = normalized.slice(nl + 1);
+        if (rest.trim() && (BOT_MODEL_TAG_RE.test(firstLine) || (explicit && firstLine === explicit))) {
+          return { modelTag: firstLine, body: rest.replace(/^\n+/, "") };
+        }
+      }
+      return { modelTag: explicit, body: normalized };
+    }
+    function renderInlineMarkdown(rawLine) {
+      const cleanLine = String(rawLine ?? "").replace(/\u0000/g, "");
+      const codeTokens = [];
+      const linkTokens = [];
+      const stashCode = (html) => {
+        const idx = codeTokens.length;
+        codeTokens.push(html);
+        return "\u0000C" + idx + "\u0000";
+      };
+      const stashLink = (html) => {
+        const idx = linkTokens.length;
+        linkTokens.push(html);
+        return "\u0000L" + idx + "\u0000";
+      };
+      const restoreCodes = (s) => s.replace(/\u0000C(\d+)\u0000/g, (_, idx) => codeTokens[Number(idx)] ?? "");
+      const withCode = cleanLine.replace(/`([^`\n]+)`/g, (_, code) => {
+        return stashCode(`<code>${esc(code)}</code>`);
+      });
+      const escaped = esc(withCode);
+      const applyBold = (s) => s.replace(/\*\*([^*\n]+?)\*\*/g, "<strong>$1</strong>");
+      const withLinks = escaped.replace(/\[([^\[\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/g, (_, label, rawHref) => {
+        if (rawHref.includes("\u0000") || /(?:&lt;|&gt;|&quot;|&#39;)/.test(rawHref)) {
+          return applyBold(label);
+        }
+        const decodedHref = rawHref.replace(/&amp;/g, "&");
+        if (/^https?:\/\/[^\s<>"'`\u0000]+$/i.test(decodedHref)) {
+          const safeLabel = restoreCodes(applyBold(label));
+          return stashLink(`<a href="${esc(decodedHref)}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`);
+        }
+        return applyBold(label);
+      });
+      const out = restoreCodes(applyBold(withLinks));
+      return out.replace(/\u0000L(\d+)\u0000/g, (_, idx) => linkTokens[Number(idx)] ?? "");
+    }
+    function splitMdTableRow(line) {
+      let s = String(line ?? "").trim();
+      if (s.startsWith("|")) s = s.slice(1);
+      if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+      return s.replace(/\\\|/g, "\u0001").split("|").map((cell) => cell.replace(/\u0001/g, "|").trim());
+    }
+    function isMdTableDivider(line) {
+      const trimmed = String(line ?? "").trim();
+      if (!trimmed.includes("|")) return false;
+      const cells = splitMdTableRow(trimmed);
+      if (!cells.length) return false;
+      return cells.every((c) => /^:?-{1,}:?$/.test(c)) && cells.some((c) => /-/.test(c));
+    }
+    function mdTableAlignClass(cell) {
+      const c = String(cell || "").trim();
+      if (/^:-+:$/.test(c)) return "is-center";
+      if (/^-+:$/.test(c)) return "is-right";
+      if (/^:-+$/.test(c)) return "is-left";
+      return "";
+    }
+    function isMdNumericCell(cell) {
+      const stripped = String(cell ?? "")
+        .trim()
+        .replace(/^\*\*|\*\*$/g, "")
+        .replace(/^`|`$/g, "")
+        .trim();
+      if (!stripped) return false;
+      if (stripped === "—" || stripped === "-") return true;
+      return /^[+\-−]?\(?[$¥€£]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|bps|bp|x|×|只|天|根|笔|次|股|倍))?\)?(?:\s*\/\s*[+\-−]?\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|bps|bp|x|×))?)?$/i.test(stripped);
+    }
+    function renderPulseMarkdown(rawText) {
+      const text = String(rawText ?? "").replace(/\r\n?/g, "\n");
+      if (!text.trim()) return "";
+      const lines = text.split("\n");
+      const blocks = [];
+      let i = 0;
+
+      const isHr = (ln) => /^\s*(?:---+|\*\*\*+|___+)\s*$/.test(ln);
+      const isFence = (ln) => /^\s*```([a-zA-Z0-9_+-]*)\s*$/.test(ln);
+      const isHeading = (ln) => /^(#{1,4})\s+(.+?)\s*#*$/.test(ln);
+      const isQuote = (ln) => /^\s*>\s?(.*)$/.test(ln);
+      const isUl = (ln) => /^\s*[-*]\s+(.+)$/.test(ln);
+      const isOl = (ln) => /^\s*\d+\.\s+(.+)$/.test(ln);
+      const isTableAt = (idx) => idx + 1 < lines.length && lines[idx].includes("|") && isMdTableDivider(lines[idx + 1]);
+
+      while (i < lines.length) {
+        const line = lines[i];
+        if (!line.trim()) {
+          i++;
+          continue;
+        }
+        const fenceMatch = line.match(/^\s*```([a-zA-Z0-9_+-]*)\s*$/);
+        if (fenceMatch) {
+          const lang = fenceMatch[1] || "";
+          const codeLines = [];
+          i++;
+          while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) {
+            codeLines.push(lines[i]);
+            i++;
+          }
+          if (i < lines.length && /^\s*```\s*$/.test(lines[i])) i++;
+          const langAttr = lang ? ` data-lang="${esc(lang)}"` : "";
+          blocks.push(`<pre class="bot-code"${langAttr}><code>${esc(codeLines.join("\n"))}</code></pre>`);
+          continue;
+        }
+        if (isTableAt(i)) {
+          const headers = splitMdTableRow(lines[i]);
+          const divider = splitMdTableRow(lines[i + 1]);
+          const aligns = headers.map((_, idx) => mdTableAlignClass(divider[idx] || ""));
+          const colCount = headers.length;
+          i += 2;
+          const bodyRows = [];
+          while (i < lines.length && lines[i].trim() && lines[i].includes("|") && !isFence(lines[i])) {
+            bodyRows.push(splitMdTableRow(lines[i]));
+            i++;
+          }
+          const headHtml = headers.map((h, idx) => {
+            const cls = aligns[idx] ? ` class="${aligns[idx]}"` : "";
+            return `<th${cls}>${renderInlineMarkdown(h)}</th>`;
+          }).join("");
+          const bodyHtml = bodyRows.map((row) => {
+            const cells = [];
+            for (let c = 0; c < colCount; c++) {
+              const rawCell = row[c] != null ? row[c] : "";
+              const clsList = [];
+              if (aligns[c]) clsList.push(aligns[c]);
+              if (isMdNumericCell(rawCell)) clsList.push("is-num");
+              const cls = clsList.length ? ` class="${clsList.join(" ")}"` : "";
+              cells.push(`<td${cls}>${renderInlineMarkdown(rawCell)}</td>`);
+            }
+            return `<tr>${cells.join("")}</tr>`;
+          }).join("");
+          blocks.push(`<div class="bot-table-wrap"><table class="bot-table"><thead><tr>${headHtml}</tr></thead><tbody>${bodyHtml}</tbody></table></div>`);
+          continue;
+        }
+        if (isHr(line)) {
+          blocks.push("<hr>");
+          i++;
+          continue;
+        }
+        const headMatch = line.match(/^(#{1,4})\s+(.+?)\s*#*$/);
+        if (headMatch) {
+          const level = headMatch[1].length;
+          blocks.push(`<h${level}>${renderInlineMarkdown(headMatch[2])}</h${level}>`);
+          i++;
+          continue;
+        }
+        if (isQuote(line)) {
+          const qLines = [];
+          while (i < lines.length && isQuote(lines[i])) {
+            const m = lines[i].match(/^\s*>\s?(.*)$/);
+            qLines.push(renderInlineMarkdown(m ? m[1] : ""));
+            i++;
+          }
+          blocks.push(`<blockquote>${qLines.join("<br>")}</blockquote>`);
+          continue;
+        }
+        if (isUl(line)) {
+          const items = [];
+          while (i < lines.length && isUl(lines[i])) {
+            const m = lines[i].match(/^\s*[-*]\s+(.+)$/);
+            items.push(`<li>${renderInlineMarkdown(m ? m[1] : "")}</li>`);
+            i++;
+          }
+          blocks.push(`<ul>${items.join("")}</ul>`);
+          continue;
+        }
+        if (isOl(line)) {
+          const items = [];
+          while (i < lines.length && isOl(lines[i])) {
+            const m = lines[i].match(/^\s*\d+\.\s+(.+)$/);
+            items.push(`<li>${renderInlineMarkdown(m ? m[1] : "")}</li>`);
+            i++;
+          }
+          blocks.push(`<ol>${items.join("")}</ol>`);
+          continue;
+        }
+        const pLines = [];
+        while (
+          i < lines.length
+          && lines[i].trim()
+          && !isFence(lines[i])
+          && !isHr(lines[i])
+          && !isHeading(lines[i])
+          && !isQuote(lines[i])
+          && !isUl(lines[i])
+          && !isOl(lines[i])
+          && !isTableAt(i)
+        ) {
+          pLines.push(renderInlineMarkdown(lines[i]));
+          i++;
+        }
+        if (pLines.length) blocks.push(`<p>${pLines.join("<br>")}</p>`);
+      }
+      return blocks.join("");
+    }
     function add(role, text, tool, data, extra) {
       const el = document.createElement("div");
       el.className = role;
@@ -14043,10 +14789,11 @@
         el.innerHTML = "<pre></pre><button type=\"button\" class=\"btn-ghost msg-edit\">改</button>";
         el.querySelector("pre").textContent = text;
       } else {
+        const split = splitBotModelTag(text, extra && extra.model);
         el.innerHTML = (tool ? `<div class="tool">${esc(TOOL_ZH[tool] || tool)}</div>` : "")
-          + "<pre></pre>"
+          + (split.modelTag ? `<div class="bot-model-tag">${esc(split.modelTag)}</div>` : "")
+          + `<div class="bot-md">${renderPulseMarkdown(split.body)}</div>`
           + factCard(tool, data);
-        el.querySelector("pre").textContent = text;
         if (extra && extra.thinking) el.insertBefore(extra.thinking, el.firstChild);
       }
       logEl.appendChild(el);
@@ -15734,7 +16481,7 @@
             : (data._streamContextNotice && data._streamContextNotice.compacted === true ? data._streamContextNotice : null);
           if (compactedCtx) appendContextNotice(compactedCtx);
           const who = data.model && data.model !== "rules" ? data.model + "\n" : "";
-          add("bot", who + (data.reply || JSON.stringify(data)), data.tool, data.data, { thinking });
+          add("bot", who + (data.reply || JSON.stringify(data)), data.tool, data.data, { thinking, model: data.model });
           if (data.context) paintPulseContext(data.context);
           if (data.goal || data.session_goal) setPulseGoal(data.goal || data.session_goal);
           setThinking(false);

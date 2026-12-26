@@ -17,6 +17,8 @@ from urllib.parse import quote as urlquote
 
 from pulsar.config import Settings
 from pulsar.markets.realtime_cache import RealtimeCache
+from pulsar.markets.remote import ibkr_bar_vwap_turnover
+from pulsar.markets.synthetic import positive_finite_float
 from pulsar.ports.market import Bar
 from pulsar.research.second_sandbox import bar_ts
 from pulsar.sleeves import SLEEVES, stream_timeframe, watchlist_for
@@ -558,13 +560,18 @@ def parse_binance_kline_event(payload: dict[str, Any]) -> tuple[str, Bar] | None
     symbol = str(kline.get("s") or "").upper()
     if not symbol:
         return None
+    vol = float(kline.get("v") or 0)
+    turnover = positive_finite_float(kline.get("q"))
+    vwap = positive_finite_float(turnover / vol) if turnover is not None and vol > 0.0 else None
     return symbol, Bar(
         ts=datetime.fromtimestamp(int(kline["t"]) / 1000, tz=timezone.utc),
         open=float(kline["o"]),
         high=float(kline["h"]),
         low=float(kline["l"]),
         close=float(kline["c"]),
-        volume=float(kline.get("v") or 0),
+        volume=vol,
+        vwap=vwap,
+        turnover=turnover,
     )
 
 
@@ -693,13 +700,17 @@ def _qualify_stream_contract(
 
 
 def _ibkr_bar(item: Any, util: Any, parse_ts_fn: Callable[..., datetime]) -> Bar:
+    vol = float(item.volume or 0)
+    vwap, turnover = ibkr_bar_vwap_turnover(item, vol)
     return Bar(
         ts=parse_ts_fn(item.date, util),
         open=float(item.open),
         high=float(item.high),
         low=float(item.low),
         close=float(item.close),
-        volume=float(item.volume or 0),
+        volume=vol,
+        vwap=vwap,
+        turnover=turnover,
     )
 
 

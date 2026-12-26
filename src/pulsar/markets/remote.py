@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import queue
 import shutil
 import subprocess
@@ -20,6 +21,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from typing import Any
 
+from pulsar.markets.synthetic import positive_finite_float
 from pulsar.ports.market import Bar
 
 BINANCE_INTERVAL = {
@@ -40,9 +42,26 @@ BINANCE_KLINE_URL = BINANCE_KLINE_URLS[0]
 BINANCE_TESTNET_REST = "https://testnet.binance.vision"
 
 
+def ibkr_bar_vwap_turnover(item: Any, volume: float) -> tuple[float | None, float | None]:
+    """从盈透历史 K 线对象安全提取原生均价（average）与成交额，无有效值留空不编价。"""
+    vwap = positive_finite_float(getattr(item, "average", None))
+    if vwap is None:
+        return None, None
+    vol = positive_finite_float(volume)
+    if vol is None:
+        return vwap, None
+    turnover = positive_finite_float(vwap * vol)
+    return vwap, turnover
+
+
 def parse_binance_klines(rows: list) -> list[Bar]:
     bars: list[Bar] = []
     for row in rows:
+        vol = float(row[5])
+        turnover = positive_finite_float(row[7]) if len(row) > 7 else None
+        vwap: float | None = None
+        if turnover is not None and math.isfinite(vol) and vol > 0.0:
+            vwap = positive_finite_float(turnover / vol)
         bars.append(
             Bar(
                 ts=datetime.fromtimestamp(int(row[0]) / 1000, tz=timezone.utc),
@@ -50,7 +69,9 @@ def parse_binance_klines(rows: list) -> list[Bar]:
                 high=float(row[2]),
                 low=float(row[3]),
                 close=float(row[4]),
-                volume=float(row[5]),
+                volume=vol,
+                vwap=vwap,
+                turnover=turnover,
             )
         )
     return bars
@@ -1008,6 +1029,7 @@ def _ibkr_history_on(
 ) -> list[Bar]:
     """已打开的 IB 连接上拉一段历史。调用方负责连接生命周期。"""
 
+    _ensure_asyncio_loop()
     from ib_insync import ContFuture, Future, Stock, util
 
     from pulsar.research.universe.tws_status import reject_qualified_contract, tws_qualify_blocked
@@ -1079,6 +1101,8 @@ def _ibkr_history_on(
     bars: list[Bar] = []
     for item in raw:
         ts = _parse_ibkr_ts(item.date, util)
+        vol = float(item.volume or 0)
+        vwap, turnover = ibkr_bar_vwap_turnover(item, vol)
         bars.append(
             Bar(
                 ts=ts,
@@ -1086,7 +1110,9 @@ def _ibkr_history_on(
                 high=float(item.high),
                 low=float(item.low),
                 close=float(item.close),
-                volume=float(item.volume or 0),
+                volume=vol,
+                vwap=vwap,
+                turnover=turnover,
             )
         )
     if not bars:

@@ -48,11 +48,17 @@ from pulsar.services.dsl_explore import (
     load_sleeve_panel,
 )
 from pulsar.services.research_loop import _collect_active_returns
+from pulsar.services.universe_screen import (
+    _vwap_stats_from_bars,
+    _vwap_stats_from_panel,
+    sample_sleeve_symbols,
+)
 from pulsar.sleeves import SLEEVE_BY_ID, quote_timeframe, symbol_fits_sleeve
 
 SUPPORTED_MODELS = frozenset({"ridge", "gbdt", "torch_conv1d", "torch_gru"})
 DL_MODELS = frozenset({"torch_conv1d", "torch_gru"})
 MAX_ML_FEATURES = 12
+MAX_SINGLE_BATCH_SYMBOLS = 12
 
 
 def _fail(reason: str, detail: str, **extra: Any) -> dict[str, Any]:
@@ -316,6 +322,7 @@ def _resolve_data_context(
             "rebal": 1,
             "horizon": h,
             "target_fp": target_fp,
+            "vwap_stats": _vwap_stats_from_bars(bar_list),
         }
 
     if active_panel is None:
@@ -374,6 +381,11 @@ def _resolve_data_context(
         "rebal": rebal,
         "horizon": h,
         "target_fp": target_fp,
+        "vwap_stats": _vwap_stats_from_panel(
+            active_panel,
+            source_panel=panel,
+            bars_by_symbol=bars_by_symbol,
+        ),
     }
 
 
@@ -548,6 +560,7 @@ def _cache_hit_response(
     h: int,
     mode_clean: str,
     hypothesis: str,
+    vwap_stats: dict[str, Any],
 ) -> dict[str, Any]:
     metrics = dict(cached.get("metrics") or {})
     validation = dict(cached.get("validation") or {})
@@ -557,6 +570,12 @@ def _cache_hit_response(
     crit_code = str(cached.get("critique_code") or validation.get("critique_code") or "")
     crit_zh = str(validation.get("critique_zh") or "")
     rec_branch = str(ml_meta.get("recommended_branch") or "")
+    vwap_src = str(metrics.get("vwap_source") or vwap_stats["vwap_source"])
+    vwap_ratio = float(
+        metrics["vwap_native_ratio"]
+        if metrics.get("vwap_native_ratio") is not None
+        else vwap_stats["vwap_native_ratio"]
+    )
     return {
         "ok": True,
         "cache_hit": True,
@@ -573,6 +592,8 @@ def _cache_hit_response(
         "ast_hash": cached.get("ast_hash") or "",
         "hypothesis": cached.get("hypothesis") or hypothesis,
         "as_of": cached.get("as_of"),
+        "vwap_source": vwap_src,
+        "vwap_native_ratio": vwap_ratio,
         "folds_n": int(ml_meta.get("folds_n") or metrics.get("folds_n") or 0),
         "oos_bars": int(ml_meta.get("oos_bars") or validation.get("oos_bars") or 0),
         "first_oos_idx": int(ml_meta.get("first_oos_idx") or 0),
@@ -633,6 +654,283 @@ def _build_ml_spec(
     )
 
 
+def _run_single_batch_ml_sandbox(
+    runtime: Any,
+    *,
+    sid: str,
+    mtype: str,
+    compiled_features: list[CompiledAlpha],
+    feature_exprs: Sequence[str],
+    hypothesis: str,
+    eff_as_of: str | None,
+    label_horizon: int | None,
+    purge_bars: int | None,
+    embargo_bars: int,
+    min_train_bars: int | None,
+    test_bars: int | None,
+    rolling_mode: str,
+    max_train_bars: int | None,
+    entry: float,
+    exit_thr: float,
+    zscore_window: int,
+    dsr_min: float,
+    max_train_seconds: float,
+    seed: int,
+    bars_by_symbol: dict[str, list[Bar]] | None,
+    symbols: list[str],
+    sample_size: int | None,
+    sample_mode: str,
+    exclude_watchlist: bool,
+) -> dict[str, Any]:
+    """在单标的模式下批量抽取多只代表标的，逐只跑严格 walk-forward purged/embargoed 滚动 ML。"""
+    for comp in compiled_features:
+        if comp.uses_cross_section:
+            return _fail(
+                "cs_requires_panel",
+                f"单标的批量模式不支持横截面算子 cs_*：{comp.expr}",
+                sleeve_id=sid,
+                model_type=mtype,
+                eval_mode="single_batch",
+            )
+
+    h = 1 if label_horizon is None else int(label_horizon)
+    if h < 1:
+        return _fail(
+            "invalid_purge_or_embargo",
+            f"label_horizon ({h}) 必须为 >= 1 的正整数。",
+            sleeve_id=sid,
+            model_type=mtype,
+            eval_mode="single_batch",
+        )
+    eff_purge = max(1, h) if purge_bars is None else int(purge_bars)
+    eff_embargo = 1 if embargo_bars is None else int(embargo_bars)
+    if eff_purge < h or eff_purge < 1 or eff_embargo < 1:
+        return _fail(
+            "invalid_purge_or_embargo",
+            f"标签隔离违规：必须满足 purge_bars ({eff_purge}) >= label_horizon ({h}) 且 embargo_bars ({eff_embargo}) >= 1。",
+            sleeve_id=sid,
+            model_type=mtype,
+            eval_mode="single_batch",
+        )
+    mode_clean = str(rolling_mode or "expanding").strip().lower()
+    if mode_clean not in {"expanding", "rolling"}:
+        return _fail(
+            "invalid_rolling_mode",
+            f"不支持的 rolling_mode：{rolling_mode}（仅支持 expanding / rolling）。",
+            sleeve_id=sid,
+            model_type=mtype,
+            eval_mode="single_batch",
+        )
+
+    if len(symbols) >= 2:
+        cap = (
+            min(MAX_SINGLE_BATCH_SYMBOLS, max(2, int(sample_size)))
+            if (sample_size is not None and int(sample_size) >= 2)
+            else MAX_SINGLE_BATCH_SYMBOLS
+        )
+        chosen_syms = symbols[:cap]
+        sampled = sample_sleeve_symbols(
+            runtime,
+            sid,
+            as_of=eff_as_of,
+            sample_size=len(chosen_syms),
+            mode="symbols",
+            symbols=chosen_syms,
+            exclude_watchlist=exclude_watchlist,
+            min_bars=200,
+            bars_by_symbol=bars_by_symbol,
+        )
+    else:
+        cap = (
+            min(MAX_SINGLE_BATCH_SYMBOLS, max(2, int(sample_size)))
+            if (sample_size is not None and int(sample_size) >= 2)
+            else 6
+        )
+        eff_sample_mode = str(sample_mode or "stratified").strip().lower()
+        if eff_sample_mode not in {"stratified", "all"}:
+            eff_sample_mode = "stratified"
+        sampled = sample_sleeve_symbols(
+            runtime,
+            sid,
+            as_of=eff_as_of,
+            sample_size=cap,
+            mode=eff_sample_mode,
+            exclude_watchlist=exclude_watchlist,
+            min_bars=200,
+            bars_by_symbol=bars_by_symbol,
+            max_all=cap,
+        )
+
+    if not sampled.get("ok"):
+        return _fail(
+            str(sampled.get("reason") or "no_eligible_symbols"),
+            str(sampled.get("detail") or f"{sid} 无可用标的运行批量单标的滚动 ML。"),
+            sleeve_id=sid,
+            model_type=mtype,
+            eval_mode="single_batch",
+        )
+
+    started_batch = time.monotonic()
+    total_cap = max(1.0, float(max_train_seconds))
+    per_symbol: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    tested_bars: list[Bar] = []
+    backend_used = _resolve_backend_key(mtype)
+    feat_canon = [c.canonical_expr for c in compiled_features]
+
+    for item in sampled["items"]:
+        elapsed = time.monotonic() - started_batch
+        remaining = total_cap - elapsed
+        sym = str(item["symbol"])
+        if remaining <= 0.0:
+            errors.append(
+                {
+                    "symbol": sym,
+                    "reason": "train_timeout",
+                    "detail": f"批量滚动 ML 总耗时已达上限 {total_cap:.1f} 秒。",
+                }
+            )
+            continue
+        sym_bars = list(sampled["bars_by_symbol"][sym])
+        single_res = run_rolling_ml_sandbox(
+            runtime,
+            sid,
+            feature_exprs=feature_exprs,
+            model_type=mtype,
+            eval_mode="single",
+            hypothesis=hypothesis,
+            symbol=sym,
+            as_of=eff_as_of,
+            label_horizon=h,
+            purge_bars=eff_purge,
+            embargo_bars=eff_embargo,
+            min_train_bars=min_train_bars,
+            test_bars=test_bars,
+            rolling_mode=mode_clean,
+            max_train_bars=max_train_bars,
+            entry=entry,
+            exit_thr=exit_thr,
+            zscore_window=zscore_window,
+            dsr_min=dsr_min,
+            max_train_seconds=max(1.0, remaining),
+            seed=seed,
+            bars=sym_bars,
+            tape=str(item.get("tape") or ""),
+        )
+        if not single_res.get("ok"):
+            errors.append(
+                {
+                    "symbol": sym,
+                    "reason": str(single_res.get("reason") or "single_failed"),
+                    "detail": str(single_res.get("detail") or f"{sym} 滚动 ML 失败。"),
+                }
+            )
+            continue
+
+        metrics = dict(single_res.get("metrics") or {})
+        validation = dict(single_res.get("validation") or {})
+        backend_used = str(single_res.get("backend") or backend_used)
+        tested_bars.extend(sym_bars)
+        per_symbol.append(
+            {
+                "symbol": sym,
+                "ok": True,
+                "experiment_id": str(single_res.get("experiment_id") or ""),
+                "sharpe": round(float(metrics.get("sharpe") or 0.0), 4),
+                "net_return": round(float(metrics.get("total_return") or 0.0), 6),
+                "max_drawdown": round(float(metrics.get("max_drawdown") or 0.0), 6),
+                "rank_ic_oos": round(float(single_res.get("rank_ic_oos") or validation.get("rank_ic_oos") or 0.0), 4),
+                "dsr": round(float(single_res.get("dsr") or validation.get("dsr") or 0.0), 4),
+                "stress_2x_sharpe": round(
+                    float(single_res.get("stress_2x_sharpe") or validation.get("stress_2x_sharpe") or 0.0),
+                    4,
+                ),
+                "stress_passed": bool(validation.get("stress_passed")),
+                "passed": bool(single_res.get("passed")),
+                "folds_n": int(single_res.get("folds_n") or 0),
+                "oos_bars": int(single_res.get("oos_bars") or 0),
+                "critique_code": str(single_res.get("critique_code") or ""),
+                "in_watchlist": bool(item["in_watchlist"]),
+                "vol_bucket": str(item["vol_bucket"]),
+                "liq_bucket": str(item["liq_bucket"]),
+                "vwap_source": str(single_res.get("vwap_source") or "typical_price_fallback"),
+                "vwap_native_ratio": float(single_res.get("vwap_native_ratio") or 0.0),
+            }
+        )
+
+    tested_n = len(per_symbol)
+    failed_n = len(errors)
+    if tested_n == 0:
+        return _fail(
+            "all_symbols_failed",
+            f"{sid} 批量单标的滚动 ML 全部 {failed_n} 只标的均未能完成评估。",
+            sleeve_id=sid,
+            model_type=mtype,
+            eval_mode="single_batch",
+            errors=errors,
+        )
+
+    sharpes = np.asarray([row["sharpe"] for row in per_symbol], dtype=float)
+    net_returns = np.asarray([row["net_return"] for row in per_symbol], dtype=float)
+    drawdowns = np.asarray([row["max_drawdown"] for row in per_symbol], dtype=float)
+    rank_ics = np.asarray([row["rank_ic_oos"] for row in per_symbol], dtype=float)
+    dsrs = np.asarray([row["dsr"] for row in per_symbol], dtype=float)
+    pos_sharpe_n = sum(1 for row in per_symbol if row["sharpe"] > 0.0)
+    stress_2x_passed_n = sum(1 for row in per_symbol if row["stress_passed"])
+    passed_n = sum(1 for row in per_symbol if row["passed"])
+
+    summary = {
+        "median_sharpe": round(float(np.median(sharpes)), 4),
+        "p25_sharpe": round(float(np.percentile(sharpes, 25)), 4),
+        "p75_sharpe": round(float(np.percentile(sharpes, 75)), 4),
+        "positive_sharpe_n": pos_sharpe_n,
+        "positive_sharpe_ratio": round(pos_sharpe_n / float(tested_n), 4),
+        "median_net_return": round(float(np.median(net_returns)), 6),
+        "median_max_drawdown": round(float(np.median(drawdowns)), 6),
+        "median_rank_ic_oos": round(float(np.median(rank_ics)), 4),
+        "median_dsr": round(float(np.median(dsrs)), 4),
+        "stress_2x_passed_n": stress_2x_passed_n,
+        "stress_2x_passed_ratio": round(stress_2x_passed_n / float(tested_n), 4),
+        "passed_n": passed_n,
+        "passed_ratio": round(passed_n / float(tested_n), 4),
+    }
+
+    ranked = sorted(per_symbol, key=lambda row: (-row["sharpe"], row["symbol"]))
+    vwap_stats = _vwap_stats_from_bars(tested_bars)
+    return {
+        "ok": True,
+        "eval_mode": "single_batch",
+        "sleeve_id": sid,
+        "model_type": mtype,
+        "backend": backend_used,
+        "feature_exprs": feat_canon,
+        "hypothesis": hypothesis.strip(),
+        "as_of": eff_as_of,
+        "sample_mode": str(sampled["mode"]),
+        "exclude_watchlist": bool(exclude_watchlist),
+        "watchlist_fallback": bool(sampled["watchlist_fallback"]),
+        "universe_total_n": int(sampled["universe_total_n"]),
+        "tested_n": tested_n,
+        "failed_n": failed_n,
+        "watchlist_n": sum(1 for row in per_symbol if row["in_watchlist"]),
+        "non_watchlist_n": sum(1 for row in per_symbol if not row["in_watchlist"]),
+        "vwap_source": vwap_stats["vwap_source"],
+        "vwap_native_ratio": vwap_stats["vwap_native_ratio"],
+        "purge_bars": eff_purge,
+        "embargo_bars": eff_embargo,
+        "label_horizon": h,
+        "rolling_mode": mode_clean,
+        "train_seconds": round(time.monotonic() - started_batch, 4),
+        "summary": summary,
+        "per_symbol": ranked,
+        "top_symbols": ranked[:5],
+        "errors": errors,
+        "placed_fills": False,
+        "live_opened_by_loop": False,
+        "live_enabled": bool(runtime.settings.live_enabled()),
+    }
+
+
 def run_rolling_ml_sandbox(
     runtime: Any,
     sleeve_id: str,
@@ -664,6 +962,9 @@ def run_rolling_ml_sandbox(
     bars_by_symbol: dict[str, list[Bar]] | None = None,
     symbols: Sequence[str] | None = None,
     tape: str | None = None,
+    sample_size: int | None = None,
+    sample_mode: str = "stratified",
+    exclude_watchlist: bool = False,
 ) -> dict[str, Any]:
     """在严格时间滚动隔离沙箱中训练并验证 ML/DL 模型，绝不泄露未来且绝不下单。"""
     spec_res = _validate_ml_spec(sleeve_id, feature_exprs, model_type)
@@ -674,6 +975,42 @@ def run_rolling_ml_sandbox(
 
     locked_cutoff = runtime.locked_as_of() if hasattr(runtime, "locked_as_of") else None
     eff_as_of = clamp_as_of(as_of, locked_cutoff=locked_cutoff)
+
+    mode_req = str(eval_mode or "auto").strip().lower()
+    sym_list = [str(s).strip().upper() for s in (symbols or ()) if str(s).strip()]
+    sym_lower = str(symbol or "").strip().lower()
+    if mode_req in {"single", "ml_single"} and (
+        len(sym_list) >= 2
+        or (sample_size is not None and int(sample_size) >= 2)
+        or sym_lower == "auto_sample"
+    ):
+        return _run_single_batch_ml_sandbox(
+            runtime,
+            sid=sid,
+            mtype=mtype,
+            compiled_features=compiled_features,
+            feature_exprs=feature_exprs,
+            hypothesis=hypothesis,
+            eff_as_of=eff_as_of,
+            label_horizon=label_horizon,
+            purge_bars=purge_bars,
+            embargo_bars=embargo_bars,
+            min_train_bars=min_train_bars,
+            test_bars=test_bars,
+            rolling_mode=rolling_mode,
+            max_train_bars=max_train_bars,
+            entry=entry,
+            exit_thr=exit_thr,
+            zscore_window=zscore_window,
+            dsr_min=dsr_min,
+            max_train_seconds=max_train_seconds,
+            seed=seed,
+            bars_by_symbol=bars_by_symbol,
+            symbols=sym_list,
+            sample_size=sample_size,
+            sample_mode=sample_mode,
+            exclude_watchlist=exclude_watchlist,
+        )
 
     ctx = _resolve_data_context(
         runtime,
@@ -775,6 +1112,7 @@ def run_rolling_ml_sandbox(
         dsr_min=dsr_min,
         seed=seed,
     )
+    vwap_stats = dict(ctx.get("vwap_stats") or {"vwap_source": "typical_price_fallback", "vwap_native_ratio": 0.0})
     cached = runtime.db.get_experiment_cache(cache_key)
     if cached is not None:
         return _cache_hit_response(
@@ -792,6 +1130,7 @@ def run_rolling_ml_sandbox(
             h=h,
             mode_clean=mode_clean,
             hypothesis=hypothesis,
+            vwap_stats=vwap_stats,
         )
 
     feat_res = _evaluate_features_and_targets(ctx, compiled_features)
@@ -968,6 +1307,8 @@ def run_rolling_ml_sandbox(
             "complexity": ml_complexity,
             "ast_hash": ml_spec_hash,
             "tape": ctx["tape_name"],
+            "vwap_source": vwap_stats["vwap_source"],
+            "vwap_native_ratio": vwap_stats["vwap_native_ratio"],
             "sleeve_id": sid,
             "symbols_n": symbols_n,
             "as_of": eff_as_of,
@@ -1122,6 +1463,8 @@ def run_rolling_ml_sandbox(
         "ast_hash": ml_spec_hash,
         "hypothesis": hypothesis.strip(),
         "as_of": eff_as_of,
+        "vwap_source": vwap_stats["vwap_source"],
+        "vwap_native_ratio": vwap_stats["vwap_native_ratio"],
         "folds_n": len(folds_meta),
         "oos_bars": oos_valid_bars,
         "first_oos_idx": first_oos_idx,

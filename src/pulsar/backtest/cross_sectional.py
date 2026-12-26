@@ -27,6 +27,7 @@ from pulsar.backtest.engine import (
     sleeve_allows_short,
 )
 from pulsar.datawarehouse.features import build_pit_membership_map
+from pulsar.markets.synthetic import positive_finite_float, vwap_source_for_counts
 from pulsar.ports.market import Bar
 from pulsar.research.alpha_dsl import CompiledAlpha, compile_alpha_dsl
 from pulsar.research.second_sandbox import as_of_upper_bound, bar_ts
@@ -52,6 +53,8 @@ class MarketPanel:
     timeframe: str
     periods_per_year: float
     as_of: str | None = None
+    vwap_native_ratio: float = 0.0
+    vwap_source: str = "typical_price_fallback"
 
 
 @dataclass
@@ -107,6 +110,8 @@ def build_panel(
     low_m = np.full((t_len, n_sym), np.nan, dtype=float)
     close_m = np.full((t_len, n_sym), np.nan, dtype=float)
     vol_m = np.full((t_len, n_sym), np.nan, dtype=float)
+    vwap_m = np.full((t_len, n_sym), np.nan, dtype=float)
+    native_vwap_mask = np.zeros((t_len, n_sym), dtype=bool)
 
     ts_idx = {dt: i for i, dt in enumerate(timestamps)}
     for j, sym in enumerate(symbols):
@@ -117,8 +122,14 @@ def build_panel(
             low_m[i, j] = float(b.low)
             close_m[i, j] = float(b.close)
             vol_m[i, j] = float(b.volume)
+            native_vwap = positive_finite_float(getattr(b, "vwap", None))
+            if native_vwap is not None:
+                vwap_m[i, j] = native_vwap
+                native_vwap_mask[i, j] = True
+            else:
+                vwap_m[i, j] = (float(b.high) + float(b.low) + float(b.close)) / 3.0
+                native_vwap_mask[i, j] = False
 
-    vwap_m = (high_m + low_m + close_m) / 3.0
     tradable_mask = np.isfinite(close_m) & (close_m > 0.0)
 
     if tradable_symbols_by_ts is not None:
@@ -161,6 +172,11 @@ def build_panel(
             if arr.shape == (t_len, n_sym) and np.any(np.isfinite(arr)):
                 arrays[str(fname)] = arr
 
+    valid_mask = tradable_mask & np.isfinite(close_m) & (close_m > 0.0)
+    total_valid = int(np.sum(valid_mask))
+    native_valid = int(np.sum(valid_mask & native_vwap_mask))
+    vwap_native_ratio, vwap_source = vwap_source_for_counts(total_valid, native_valid)
+
     return MarketPanel(
         timestamps=timestamps,
         symbols=symbols,
@@ -170,6 +186,8 @@ def build_panel(
         timeframe=tf,
         periods_per_year=ppy,
         as_of=str(as_of) if as_of else None,
+        vwap_native_ratio=vwap_native_ratio,
+        vwap_source=vwap_source,
     )
 
 
@@ -618,6 +636,8 @@ def run_cross_sectional(
         "as_of": panel.as_of,
         "allow_short": allow_short,
         "periods_per_year": ppy,
+        "vwap_native_ratio": float(panel.vwap_native_ratio),
+        "vwap_source": str(panel.vwap_source),
         "rebalance_every": rebal,
         "top_q": float(top_q),
         "hold_q": float(hold_q),

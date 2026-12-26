@@ -13,6 +13,7 @@ from pulsar.agents.thought_chain import (
     close_enough,
     money_numbers,
     round_yuan,
+    sanitize_reply_markdown,
     strip_reply_markup,
     user_wants_retire,
 )
@@ -40,6 +41,7 @@ def test_yuan_rounding_and_markup():
     book.observe("get_asteroid", {"ledger": {"net_pnl": 2180.95}}, execution=False)
     assert book.reject_reply(sentence) is None
     assert strip_reply_markup("**净盈亏** `-1115.4`") == "净盈亏 -1115.4"
+    assert sanitize_reply_markdown("  **净盈亏** `-1115.4`\x00\u200b ") == "**净盈亏** `-1115.4`"
 
 
 def test_chat_replies_without_the_chain(monkeypatch, tmp_path: Path):
@@ -76,10 +78,10 @@ def test_paper_loss_uses_the_book_not_an_invented_number(monkeypatch, tmp_path: 
     _install(monkeypatch, script, seen)
     events = list(PulseAgent(rt, _endpoint()).converse_events("为什么模拟盘里美股亏了这么多"))
     reply = events[-1]["result"]["reply"]
-    assert reply == strip_reply_markup(raw).strip()
+    assert reply == sanitize_reply_markdown(raw)
     assert "263078" not in reply
-    assert "*" not in reply
-    assert "`" not in reply
+    assert "**净盈亏**" in reply
+    assert "`2181`" in reply
     assert "2181" in reply
     assert "现金" in reply
     assert searched["n"] == 0

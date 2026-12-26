@@ -25,7 +25,7 @@ from pulsar.agents.thought_chain import (
     AGENDA_STATE_TOOLS,
     CHAIN_TOOLS,
     ThoughtChain,
-    strip_reply_markup,
+    sanitize_reply_markdown,
 )
 from pulsar.agents.assembly import system_prompt_block as assembly_prompt_block
 from pulsar.agents.coaching import prompt_lines
@@ -62,9 +62,11 @@ LONG_TOOLS = frozenset(
         "extend_us_equity_daily",
         "extend_mes_daily",
         "extend_btcusdt_hourly",
+        "maintain_warehouse",
         "propose_self_improve",
         "grant_self_improve",
         "start_improve",
+        "screen_universe_alpha",
         "train_rolling_model",
         "mine_literature_hypotheses",
         "run_agent_evals",
@@ -861,6 +863,56 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "warehouse_audit",
+            "description": "Read-only datawarehouse health audit: inspects local latest bar dates, native VWAP coverage ratio, stale reconcilable overlay gap counts, and recent gap logs across all sleeves or one specified sleeve. Never pulls remote data, never places orders, never opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {
+                        "type": "string",
+                        "enum": ["crypto_spot", "us_equity", "us_future"],
+                        "description": "Optional sleeve filter; omit to inspect all three sleeves.",
+                    },
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "maintain_warehouse",
+            "description": "Refresh and heal the local datawarehouse via market-data channels only: action='sync' extends local tapes and reconciles overlay; action='backfill_vwap' fills missing native VWAP/turnover without altering existing OHLCV; action='reconcile_overlay' settles stale gap flags against verified local daily bars without modifying append-only gap logs. Never places orders, never opens mainnet, never fabricates bars.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["sync", "backfill_vwap", "reconcile_overlay"],
+                        "description": "Warehouse maintenance action to run.",
+                    },
+                    "sleeve_id": {
+                        "type": "string",
+                        "enum": ["crypto_spot", "us_equity", "us_future"],
+                        "description": "Optional target sleeve.",
+                    },
+                    "symbols": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional explicit ticker list (used by backfill_vwap).",
+                    },
+                    "limit_symbols": {
+                        "type": "integer",
+                        "description": "Max number of symbols to process (default 20).",
+                    },
+                },
+                "required": ["action"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "forget",
             "description": "Delete one long-term pulse memory by id.",
             "parameters": {
@@ -1374,6 +1426,32 @@ TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "screen_universe_alpha",
+            "description": "Pure local offline-sandbox batch screening of a single-symbol causal Alpha DSL expression across a sleeve universe (stratified 3x3 liquidity x volatility sample, full local pool, or explicit symbols) with PIT membership filtering. Never places fills, never opens mainnet.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "expr": {"type": "string", "description": "Single-symbol causal Alpha DSL expression (time-series ts_* operators only; no cs_*)."},
+                    "hypothesis": {"type": "string"},
+                    "sample_size": {"type": "integer", "description": "Representative sample size for stratified screening (default 15)."},
+                    "mode": {"type": "string", "enum": ["stratified", "all", "symbols"]},
+                    "symbols": {"type": "array", "items": {"type": "string"}},
+                    "exclude_watchlist": {"type": "boolean"},
+                    "entry": {"type": "number"},
+                    "exit": {"type": "number"},
+                    "zscore_window": {"type": "integer"},
+                    "hold": {"type": "boolean"},
+                    "as_of": {"type": "string", "description": "Optional YYYY-MM-DD or ISO cutoff; clamped by any locked session cutoff."},
+                    "dsr_min": {"type": "number"},
+                },
+                "required": ["sleeve_id", "expr"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "propose_dsl_freeze",
             "description": "Propose a passed Alpha DSL sandbox experiment for human review into catalog_horses (status=proposed). Rejects any experiment that did not pass strict validation. Never auto-grants or places fills.",
             "parameters": {
@@ -1465,6 +1543,15 @@ TOOLS: list[dict[str, Any]] = [
                     "eval_mode": {"type": "string", "enum": ["auto", "single", "cross_sectional"]},
                     "hypothesis": {"type": "string"},
                     "symbol": {"type": "string"},
+                    "symbols": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Optional explicit symbol list for multi-symbol single-batch (up to 12) or cross-sectional training.",
+                    },
+                    "sample_size": {
+                        "type": "integer",
+                        "description": "Optional stratified sample size for single-symbol batch rolling ML (up to 12 symbols).",
+                    },
                     "as_of": {"type": "string"},
                     "label_horizon": {"type": "integer"},
                     "purge_bars": {"type": "integer"},
@@ -1957,7 +2044,7 @@ class PulseAgent:
                         trace.append({"kind": "thought", "text": held})
                         yield {"type": "thought", "text": held + "\n"}
                         continue
-                    reply = strip_reply_markup(scratch).strip()
+                    reply = sanitize_reply_markdown(scratch)
                     if not reply:
                         raise RuntimeError("empty_model_reply")
                     rejected = chain.reject_reply(reply)
@@ -2025,6 +2112,7 @@ class PulseAgent:
                         "sputnik_context",
                         "membership_as_of",
                         "explore_alpha_dsl",
+                        "screen_universe_alpha",
                         "explore_cross_sectional",
                         "run_research_loop",
                         "train_rolling_model",
@@ -2123,7 +2211,7 @@ class PulseAgent:
                     ctx = _measure_context()
                     if isinstance(step_data, dict) and step_data.get("ask_user"):
                         ambiguous = str(step_data.get("reason") or "") == "ambiguous"
-                        question = strip_reply_markup(str(step_data.get("question") or "")).strip()
+                        question = sanitize_reply_markdown(str(step_data.get("question") or ""))
                         if ambiguous:
                             asked = True
                             break
@@ -2144,7 +2232,7 @@ class PulseAgent:
                     continue
                 if asked:
                     raw_question = str((last_data or {}).get("question") or "")
-                    question = strip_reply_markup(raw_question).strip() or "需要你补一句约束。"
+                    question = sanitize_reply_markdown(raw_question) or "需要你补一句约束。"
                     self.runtime.db.audit(
                         "pulse",
                         last_tool,

@@ -29,6 +29,7 @@ from pulsar.research.picking import list_local_research_symbols
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
 from pulsar.research.rsi.miner import spec_by_id
 from pulsar.research.second_sandbox import as_of_upper_bound, bar_ts
+from pulsar.services.universe_screen import _vwap_stats_from_bars, _vwap_stats_from_panel
 from pulsar.sleeves import SCREEN, SLEEVE_BY_ID, quote_timeframe, symbol_fits_sleeve
 
 COST_MODEL_VERSION = "v1"
@@ -195,6 +196,7 @@ def explore_alpha_dsl(
     zw = max(0, int(zscore_window))
     hold_flag = bool(hold)
     dsr_floor = float(dsr_min)
+    vwap_stats = _vwap_stats_from_bars(bar_list)
 
     cache_key = _make_cache_key(
         ast_hash=compiled.ast_hash,
@@ -214,6 +216,12 @@ def explore_alpha_dsl(
         validation = dict(cached.get("validation") or {})
         passed = bool(cached.get("passed"))
         honesty = audit_metrics(metrics, sleeve_id=sid, symbol=sym)
+        vwap_src = str(metrics.get("vwap_source") or vwap_stats["vwap_source"])
+        vwap_ratio = float(
+            metrics["vwap_native_ratio"]
+            if metrics.get("vwap_native_ratio") is not None
+            else vwap_stats["vwap_native_ratio"]
+        )
         return {
             "ok": True,
             "cache_hit": True,
@@ -229,6 +237,8 @@ def explore_alpha_dsl(
             "can_propose_freeze": passed,
             "critique_code": cached.get("critique_code") or validation.get("critique_code"),
             "critique_zh": validation.get("critique_zh") or "",
+            "vwap_source": vwap_src,
+            "vwap_native_ratio": vwap_ratio,
             "metrics": metrics,
             "validation": validation,
             "honesty": honesty,
@@ -286,6 +296,8 @@ def explore_alpha_dsl(
     }
     metrics["as_of"] = eff_as_of
     metrics["n_trials"] = n_trials
+    metrics["vwap_source"] = vwap_stats["vwap_source"]
+    metrics["vwap_native_ratio"] = vwap_stats["vwap_native_ratio"]
 
     honesty = audit_metrics(metrics, sleeve_id=sid, symbol=sym)
     reasons = list(report.reasons)
@@ -374,6 +386,8 @@ def explore_alpha_dsl(
         "reasons": reasons,
         "critique_code": critique_code,
         "critique_zh": critique_zh,
+        "vwap_source": vwap_stats["vwap_source"],
+        "vwap_native_ratio": vwap_stats["vwap_native_ratio"],
         "metrics": metrics,
         "validation": validation,
         "honesty": honesty,
@@ -476,6 +490,8 @@ def _slice_panel_as_of(panel: MarketPanel, as_of: str | None) -> MarketPanel:
         timeframe=panel.timeframe,
         periods_per_year=panel.periods_per_year,
         as_of=str(as_of),
+        vwap_native_ratio=panel.vwap_native_ratio,
+        vwap_source=panel.vwap_source,
     )
 
 
@@ -559,6 +575,8 @@ def load_sleeve_panel(
             timeframe=base_panel.timeframe,
             periods_per_year=base_panel.periods_per_year,
             as_of=base_panel.as_of,
+            vwap_native_ratio=base_panel.vwap_native_ratio,
+            vwap_source=base_panel.vwap_source,
         )
     else:
         panel = base_panel
@@ -630,6 +648,11 @@ def explore_cross_sectional_dsl(
             "tape": tape_name,
         }
 
+    vwap_stats = _vwap_stats_from_panel(
+        active_panel,
+        source_panel=panel,
+        bars_by_symbol=bars_by_symbol,
+    )
     rebal = (
         max(1, int(rebalance_every))
         if rebalance_every is not None
@@ -662,6 +685,12 @@ def explore_cross_sectional_dsl(
         validation = dict(cached.get("validation") or {})
         passed = bool(cached.get("passed"))
         honesty = audit_metrics(metrics, sleeve_id=sid)
+        vwap_src = str(metrics.get("vwap_source") or vwap_stats["vwap_source"])
+        vwap_ratio = float(
+            metrics["vwap_native_ratio"]
+            if metrics.get("vwap_native_ratio") is not None
+            else vwap_stats["vwap_native_ratio"]
+        )
         return {
             "ok": True,
             "cache_hit": True,
@@ -678,6 +707,8 @@ def explore_cross_sectional_dsl(
             "can_propose_freeze": passed,
             "critique_code": cached.get("critique_code") or validation.get("critique_code"),
             "critique_zh": validation.get("critique_zh") or "",
+            "vwap_source": vwap_src,
+            "vwap_native_ratio": vwap_ratio,
             "metrics": metrics,
             "validation": validation,
             "honesty": honesty,
@@ -710,6 +741,8 @@ def explore_cross_sectional_dsl(
     metrics["tape"] = tape_name
     metrics["as_of"] = eff_as_of
     metrics["n_trials"] = n_trials
+    metrics["vwap_source"] = vwap_stats["vwap_source"]
+    metrics["vwap_native_ratio"] = vwap_stats["vwap_native_ratio"]
     # 保存净收益序列供组合经理相关性测算（最多保留 600 期以控表体积）
     ret_list = [float(x) for x in report.returns[-600:]]
     metrics["returns_tail"] = ret_list
@@ -818,6 +851,8 @@ def explore_cross_sectional_dsl(
         "reasons": reasons,
         "critique_code": critique_code,
         "critique_zh": critique_zh,
+        "vwap_source": vwap_stats["vwap_source"],
+        "vwap_native_ratio": vwap_stats["vwap_native_ratio"],
         "metrics": metrics,
         "validation": validation,
         "honesty": honesty,
