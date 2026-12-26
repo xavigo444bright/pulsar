@@ -649,6 +649,8 @@ def test_pulse_agent_tracks_llm_usage_and_sanitized_audit(tmp_path: Path, monkey
         "prompt_tokens": 320,
         "completion_tokens": 75,
         "total_tokens": 395,
+        "role": "pulse",
+        "tier": "default",
     }
 
     # 2) 非流式回退 _complete_once 解析 usage

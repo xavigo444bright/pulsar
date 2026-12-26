@@ -391,7 +391,8 @@ def group_rules_block(
             "写工作区、终端、联网、改仓库先 propose_capabilities，等人准许。装本地 .py 插件 propose_plugin，人准许 grant_plugin 后再 plugin_call。"
             "出站外部 skill / MCP 用 propose_external → 人准许 grant_external → external_call（或直接调已注入的远端工具名）。"
             "不要把本地插件当成 MCP 协议，也不要把入站 Pulsar MCP 当成出站。\n"
-            "页面用 verify_page（httpx，不是 Playwright）。图像 read_image，可附到下一轮。子代理 spawn_worker，不能准许/停机/开赛/改仓库。Grok Bot 不能替人准许。\n"
+            "页面用 verify_page（httpx，不是 Playwright）。图像 read_image，可附到下一轮。"
+            "子代理 spawn_worker 可按任务难易传 tier（简单核验/抓取用 fast，深度投研/审阅审计用 reasoning，不传按 auto 自动分流），不能准许/停机/开赛/改仓库。Grok Bot 不能替人准许。\n"
         )
 
     return "".join(chunks)

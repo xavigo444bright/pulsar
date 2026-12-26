@@ -24,7 +24,7 @@ from pulsar.agents.coaching import (
     public_row as coaching_public,
     same_lesson,
 )
-from pulsar.llm import LlmEndpoint, chat_completions_url
+from pulsar.llm import LlmEndpoint, chat_completions_url, parse_llm_usage
 from pulsar.research.archive import REASON_ZH
 from pulsar.sleeves import CRYPTO_QUOTES, FUTURE_ROOTS, SCREEN, SLEEVE_BY_ID, WATCHLISTS
 
@@ -620,6 +620,7 @@ def make_llm_summarizer(
     endpoint: LlmEndpoint,
     *,
     timeout: float = 20.0,
+    on_usage: Callable[[dict[str, int]], None] | None = None,
 ) -> Callable[[str, list[dict[str, Any]]], str | None]:
     """构造用当前模型把较早对话语义压缩进五栏锚定结构的回调；失败返回 None。"""
 
@@ -669,6 +670,13 @@ def make_llm_summarizer(
                 )
                 resp.raise_for_status()
                 data = resp.json()
+                if callable(on_usage) and isinstance(data, dict):
+                    try:
+                        usage = parse_llm_usage(data.get("usage"))
+                        if usage["total_tokens"] > 0:
+                            on_usage(usage)
+                    except Exception:  # noqa: BLE001
+                        pass
                 content = str(((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
                 return content or None
         except Exception:  # noqa: BLE001

@@ -45,7 +45,7 @@ from pulsar.agents.progressive import (
 from pulsar.research.dust import BOARD_EMPTY_ZH, board_packs, spinning_brief
 from pulsar.research.hybrid_memory import clamp_as_of, extract_goal_cutoff
 from pulsar.research.knowledge import knowledge_catalog, render_catalog
-from pulsar.llm import LlmEndpoint, chat_completions_url, chat_ready
+from pulsar.llm import LlmEndpoint, chat_completions_url, chat_ready, extract_http_error_detail, parse_llm_usage
 
 # 长工具：执行期间用线程心跳冒 progress，安静超过阈值冒 stall。
 STALL_AFTER_SECONDS = 12.0
@@ -1214,6 +1214,11 @@ TOOLS: list[dict[str, Any]] = [
                 "properties": {
                     "kind": {"type": "string", "enum": ["research", "verify", "fetch", "review"]},
                     "goal": {"type": "string"},
+                    "tier": {
+                        "type": "string",
+                        "enum": ["auto", "fast", "default", "reasoning"],
+                        "description": "模型档位：auto 按难易自动分流；轻量抓取核验用 fast，复杂投研审计用 reasoning",
+                    },
                 },
                 "required": ["goal"],
             },
@@ -1631,12 +1636,16 @@ class PulseAgent:
         tools: list[dict[str, Any]] | None = None,
         max_rounds: int | None = None,
         worker: bool = False,
+        usage_role: str = "pulse",
+        usage_tier: str = "default",
     ) -> None:
         self.runtime = runtime
         self.endpoint = endpoint
         self.tools = tools if tools is not None else TOOLS
         self.max_rounds_override = max_rounds
         self.worker = worker
+        self.usage_role = str(usage_role or "pulse")
+        self.usage_tier = str(usage_tier or "default")
         self._images: list[str] = []
         self._current_groups: set[str] | None = None
         self._last_complete_usage: dict[str, int] | None = None
@@ -1824,6 +1833,8 @@ class PulseAgent:
                     "prompt_tokens": usage_total["prompt_tokens"],
                     "completion_tokens": usage_total["completion_tokens"],
                     "total_tokens": usage_total["total_tokens"],
+                    "role": self.usage_role,
+                    "tier": self.usage_tier,
                 },
             )
 
@@ -1857,7 +1868,14 @@ class PulseAgent:
             last_data: Any = None
             seen_business_tool = False
             trace: list[dict[str, Any]] = []
-            chain = ThoughtChain(text)
+            chain = ThoughtChain(
+                text,
+                history_user_texts=[
+                    str(item.get("content") or "")
+                    for item in recent
+                    if item.get("role") == "user"
+                ],
+            )
 
             def _measure_context() -> dict[str, Any]:
                 snap = manage_context(
@@ -1901,7 +1919,7 @@ class PulseAgent:
                             yield event
                     elif event.get("type") == "message":
                         message = event.get("message") or {}
-                        step_usage = _parse_usage(
+                        step_usage = parse_llm_usage(
                             event.get("usage")
                             if event.get("usage") is not None
                             else (message.get("usage") if isinstance(message, dict) else None)
@@ -1974,16 +1992,23 @@ class PulseAgent:
                     }
                     return
                 idle_empty_streak = 0
-                messages.append(
-                    {
-                        "role": "assistant",
-                        "content": message.get("content") or "",
-                        "tool_calls": calls,
-                    }
-                )
+                normalized_calls = _normalize_tool_calls(calls, round_idx=rounds)
+                assistant_msg: dict[str, Any] = {
+                    "role": "assistant",
+                    "content": message.get("content") or "",
+                    "tool_calls": normalized_calls,
+                }
+                msg_extra = message.get("extra_content")
+                if isinstance(msg_extra, dict) and msg_extra:
+                    assistant_msg["extra_content"] = msg_extra
+                if self.endpoint.provider == "deepseek":
+                    reasoning_text = message.get("reasoning_content")
+                    if isinstance(reasoning_text, str) and reasoning_text:
+                        assistant_msg["reasoning_content"] = reasoning_text
+                messages.append(assistant_msg)
                 asked = False
                 bounced = ""
-                for call in calls:
+                for call in normalized_calls:
                     name, args, call_id = _parse_call(call)
                     if name:
                         called_tools.add(name)
@@ -2087,13 +2112,14 @@ class PulseAgent:
                     if name == "read_image" and isinstance(step_data, dict) and step_data.get("data_url"):
                         self._images.append(str(step_data["data_url"]))
                         self._images = self._images[-2:]
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": call_id,
-                            "content": _compact(step_data, budget),
-                        }
-                    )
+                    tool_msg: dict[str, Any] = {
+                        "role": "tool",
+                        "tool_call_id": call_id,
+                        "content": _compact(step_data, budget),
+                    }
+                    if name:
+                        tool_msg["name"] = name
+                    messages.append(tool_msg)
                     ctx = _measure_context()
                     if isinstance(step_data, dict) and step_data.get("ask_user"):
                         ambiguous = str(step_data.get("reason") or "") == "ambiguous"
@@ -2326,7 +2352,7 @@ class PulseAgent:
             )
             resp.raise_for_status()
             body = resp.json()
-            self._last_complete_usage = _parse_usage(body.get("usage") if isinstance(body, dict) else None)
+            self._last_complete_usage = parse_llm_usage(body.get("usage") if isinstance(body, dict) else None)
             return body["choices"][0]["message"]
 
     def _complete(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
@@ -2367,6 +2393,7 @@ class PulseAgent:
             tool_calls: dict[int, dict[str, Any]] = {}
             content: list[str] = []
             reasoning: list[str] = []
+            message_extra_content: Any = None
             stream_usage: dict[str, int] = {
                 "prompt_tokens": 0,
                 "completion_tokens": 0,
@@ -2385,6 +2412,14 @@ class PulseAgent:
                         json=self._complete_body(messages, True),
                     ) as resp:
                         if resp.status_code >= 400:
+                            raw_err = b""
+                            try:
+                                raw_err = resp.read()[:4096]
+                            except Exception:  # noqa: BLE001
+                                raw_err = b""
+                            detail = extract_http_error_detail(raw_err, self.endpoint.api_key)
+                            if detail:
+                                raise RuntimeError(f"stream_{resp.status_code}: {detail}")
                             raise RuntimeError(f"stream_{resp.status_code}")
                         for raw in resp.iter_lines():
                             line = raw.decode() if isinstance(raw, bytes) else str(raw)
@@ -2397,11 +2432,15 @@ class PulseAgent:
                                 chunk = json.loads(data)
                             except json.JSONDecodeError:
                                 continue
-                            parsed_usage = _parse_usage(chunk.get("usage") if isinstance(chunk, dict) else None)
+                            parsed_usage = parse_llm_usage(chunk.get("usage") if isinstance(chunk, dict) else None)
                             if parsed_usage["total_tokens"] > 0:
                                 stream_usage = parsed_usage
                             choice = (chunk.get("choices") or [{}])[0]
                             delta = choice.get("delta") or choice.get("message") or {}
+                            if isinstance(delta, dict) and delta.get("extra_content") is not None:
+                                message_extra_content = _merge_extra_content(
+                                    message_extra_content, delta.get("extra_content")
+                                )
                             thought = _delta_thought(delta)
                             if thought:
                                 emitted_model_output = True
@@ -2411,20 +2450,31 @@ class PulseAgent:
                             if isinstance(piece, str) and piece:
                                 emitted_model_output = True
                                 content.append(piece)
-                            for call in delta.get("tool_calls") or []:
+                            for pos, call in enumerate(delta.get("tool_calls") or []):
+                                if not isinstance(call, dict):
+                                    continue
                                 emitted_model_output = True
-                                idx = int(call.get("index") or 0)
+                                idx = _resolve_stream_tool_index(tool_calls, call, pos)
                                 slot = tool_calls.setdefault(
                                     idx,
                                     {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
                                 )
                                 if call.get("id"):
-                                    slot["id"] = call["id"]
+                                    slot["id"] = str(call["id"])
+                                if call.get("type"):
+                                    slot["type"] = str(call["type"])
+                                if call.get("extra_content") is not None:
+                                    slot["extra_content"] = _merge_extra_content(
+                                        slot.get("extra_content"), call.get("extra_content")
+                                    )
+                                if call.get("thought_signature"):
+                                    slot["thought_signature"] = call["thought_signature"]
                                 fn = call.get("function") or {}
-                                if fn.get("name"):
-                                    slot["function"]["name"] += str(fn["name"])
-                                if fn.get("arguments"):
-                                    slot["function"]["arguments"] += str(fn["arguments"])
+                                if isinstance(fn, dict):
+                                    if fn.get("name"):
+                                        slot["function"]["name"] += str(fn["name"])
+                                    if fn.get("arguments"):
+                                        slot["function"]["arguments"] += str(fn["arguments"])
                 break
             except Exception as exc:
                 transient, code = is_transient_error(exc)
@@ -2441,6 +2491,8 @@ class PulseAgent:
             "content": "".join(content),
             "reasoning_content": "".join(reasoning),
         }
+        if isinstance(message_extra_content, dict) and message_extra_content:
+            message["extra_content"] = message_extra_content
         if tool_calls:
             message["tool_calls"] = [tool_calls[idx] for idx in sorted(tool_calls)]
         ev: dict[str, Any] = {"type": "message", "message": message}
@@ -2497,6 +2549,82 @@ def _goal_prompt(goal: dict[str, Any] | None) -> str:
         if bits:
             lines.append("检查点：" + " · ".join(bits))
     return "\n".join(lines) + "\n"
+
+
+def _merge_extra_content(dst: Any, src: Any) -> Any:
+    """合并上游返回的 extra_content（如 Gemini 的 google.thought_signature）。"""
+    if src is None or src == "" or src == {}:
+        return dst
+    if isinstance(dst, dict) and isinstance(src, dict):
+        merged = dict(dst)
+        for key, val in src.items():
+            if key in merged:
+                merged[key] = _merge_extra_content(merged[key], val)
+            else:
+                merged[key] = val
+        return merged
+    return src
+
+
+def _resolve_stream_tool_index(
+    tool_calls: dict[int, dict[str, Any]],
+    call: dict[str, Any],
+    pos: int,
+) -> int:
+    """为流式 delta.tool_calls 选择槽位：缺省 index 时按新 id / 新函数名 / 并行位置分槽，续片复用末尾槽。"""
+    raw_idx = call.get("index")
+    if raw_idx is not None and not isinstance(raw_idx, bool):
+        try:
+            return int(raw_idx)
+        except (TypeError, ValueError):
+            pass
+    call_id = str(call.get("id") or "").strip()
+    fn = call.get("function")
+    fn_name = str(fn.get("name") or "").strip() if isinstance(fn, dict) else ""
+    if call_id:
+        for existing_idx, slot in tool_calls.items():
+            if str(slot.get("id") or "").strip() == call_id:
+                return existing_idx
+        return max(tool_calls, default=-1) + 1
+    if fn_name or pos > 0:
+        return max(tool_calls, default=-1) + 1
+    return max(tool_calls) if tool_calls else 0
+
+
+def _normalize_tool_calls(calls: list[Any], round_idx: int = 1) -> list[dict[str, Any]]:
+    """归一化工具调用列表，确保每条都有跨轮次唯一的稳定非空 id 且原样保留扩展字段。"""
+    normalized: list[dict[str, Any]] = []
+    used_ids: set[str] = {
+        str(raw.get("id") or "").strip()
+        for raw in (calls or [])
+        if isinstance(raw, dict) and str(raw.get("id") or "").strip()
+    }
+    for idx, raw in enumerate(calls or []):
+        if not isinstance(raw, dict):
+            continue
+        item = dict(raw)
+        fn = item.get("function")
+        if isinstance(fn, dict):
+            item["function"] = dict(fn)
+            fn_name = str(fn.get("name") or "").strip()
+        else:
+            fn_name = ""
+        if not str(item.get("type") or "").strip():
+            item["type"] = "function"
+        existing_id = str(item.get("id") or "").strip()
+        if existing_id:
+            item["id"] = existing_id
+        else:
+            base = f"call_r{round_idx}_{idx}_{fn_name or 'fn'}"
+            candidate = base
+            seq = 1
+            while candidate in used_ids:
+                candidate = f"{base}_{seq}"
+                seq += 1
+            item["id"] = candidate
+            used_ids.add(candidate)
+        normalized.append(item)
+    return normalized
 
 
 def _parse_call(call: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
@@ -2592,35 +2720,9 @@ def _public_args(args: dict[str, Any]) -> dict[str, Any]:
         "canary_alloc_pct",
         "use_user_preferences",
         "proposal_id",
+        "tier",
     )
     return {key: args[key] for key in keep if key in args}
-
-
-def _parse_usage(raw: Any) -> dict[str, int]:
-    out = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
-    if not isinstance(raw, dict):
-        return out
-    prompt_raw = raw.get("prompt_tokens") if raw.get("prompt_tokens") is not None else raw.get("input_tokens")
-    comp_raw = (
-        raw.get("completion_tokens") if raw.get("completion_tokens") is not None else raw.get("output_tokens")
-    )
-    total_raw = raw.get("total_tokens")
-    for key, val in (
-        ("prompt_tokens", prompt_raw),
-        ("completion_tokens", comp_raw),
-        ("total_tokens", total_raw),
-    ):
-        if val is None or isinstance(val, bool):
-            continue
-        try:
-            num = int(val)
-        except (TypeError, ValueError):
-            continue
-        if num > 0:
-            out[key] = num
-    if out["total_tokens"] == 0 and (out["prompt_tokens"] + out["completion_tokens"]) > 0:
-        out["total_tokens"] = out["prompt_tokens"] + out["completion_tokens"]
-    return out
 
 
 def _merge_usage(acc: dict[str, int], delta: dict[str, int]) -> None:

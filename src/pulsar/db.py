@@ -1274,6 +1274,33 @@ class Database:
         )
         self._conn.commit()
 
+    def list_llm_usage(self, since_ts: str | None = None) -> list[dict[str, Any]]:
+        """只读查询审计日志中的大模型用量记录。"""
+        if since_ts:
+            rows = self.fetchall(
+                "SELECT ts, payload FROM audit_log WHERE actor = 'llm' AND action = 'usage' AND ts >= ? ORDER BY id ASC",
+                (since_ts,),
+            )
+        else:
+            rows = self.fetchall(
+                "SELECT ts, payload FROM audit_log WHERE actor = 'llm' AND action = 'usage' ORDER BY id ASC"
+            )
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            raw = row.get("payload")
+            detail: dict[str, Any] = {}
+            if isinstance(raw, str) and raw:
+                try:
+                    loaded = json.loads(raw)
+                    if isinstance(loaded, dict):
+                        detail = loaded
+                except json.JSONDecodeError:
+                    detail = {}
+            elif isinstance(raw, dict):
+                detail = dict(raw)
+            out.append({"ts": str(row.get("ts") or ""), "detail": detail})
+        return out
+
     def log_decision(self, backend: str, request: dict[str, Any], response: dict[str, Any]) -> None:
         self._conn.execute(
             "INSERT INTO decisions (ts, backend, request, response) VALUES (?, ?, ?, ?)",

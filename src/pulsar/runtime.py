@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -149,11 +149,23 @@ from pulsar.decision.rules import is_model_connection_query
 from pulsar.backtest.engine import downsample_equity
 from pulsar.backtest.planet import attach_packet, evaluate_planet, universe_row
 from pulsar.backtest.window import public_window, resolve_window, window_choices
-from pulsar.llm import chat_ready, resolve_llm, with_model
+from pulsar.llm import (
+    chat_ready,
+    extract_http_error_detail,
+    format_model_ref,
+    parse_llm_usage,
+    resolve_llm,
+    sanitize_error_text,
+)
+from pulsar.llm_config import LABELS as LLM_LABELS
 from pulsar.llm_config import apply_llm_file
+from pulsar.llm_config import delete_llm_profile as delete_llm_profile_file
 from pulsar.llm_config import list_models as list_llm_models
 from pulsar.llm_config import llm_form as llm_form_view
+from pulsar.llm_config import resolve_llm_ref, resolve_tier_endpoint
 from pulsar.llm_config import save_llm as save_llm_file
+from pulsar.llm_config import save_llm_routing as save_llm_routing_file
+from pulsar.llm_config import switch_active_llm as switch_active_llm_file
 from pulsar.markets.fx import fetch_usd_cny
 from pulsar.markets.sentiment import compact_notes, fetch_sentiment
 from pulsar.markets.registry import MarketRegistry
@@ -2399,6 +2411,9 @@ class Runtime:
             "provider": form["provider"],
             "model": form["model"],
             "label": form["label"],
+            "active_ref": form.get("active_ref") or "rules",
+            "catalog": form.get("catalog") or [],
+            "routing": form.get("routing") or {"fast": "", "reasoning": "", "auto_subagent": True},
         }
 
     def llm_form(self) -> dict[str, Any]:
@@ -2419,6 +2434,152 @@ class Runtime:
                 {"provider": shown.get("provider"), "model": shown.get("model"), "configured": shown.get("configured")},
             )
         return saved
+
+    def switch_active_llm(self, ref: str, session_id: str | None = None) -> dict[str, Any]:
+        switched = switch_active_llm_file(self.settings, ref)
+        if not switched.get("ok"):
+            return switched
+        active_ref = str(switched.get("active_ref") or "rules")
+        patched_session = None
+        if session_id:
+            if self.db.get_chat_session(session_id) is not None:
+                patched_session = self.db.patch_chat_session(session_id, model=active_ref)
+        self.db.audit(
+            "user",
+            "llm_switch",
+            {"active_ref": active_ref, "session_id": session_id if patched_session else None},
+        )
+        if patched_session is not None:
+            switched["session"] = patched_session
+        return switched
+
+    def save_llm_routing(self, fields: dict[str, Any]) -> dict[str, Any]:
+        saved = save_llm_routing_file(self.settings, fields)
+        if saved.get("ok"):
+            self.db.audit("user", "llm_routing", dict(saved.get("routing") or {}))
+        return saved
+
+    def delete_llm_profile(self, provider: str) -> dict[str, Any]:
+        deleted = delete_llm_profile_file(self.settings, provider)
+        if deleted.get("ok"):
+            self.db.audit(
+                "user",
+                "llm_profile_delete",
+                {"provider": provider, "active_ref": deleted.get("active_ref")},
+            )
+        return deleted
+
+    def llm_usage(self, days: int = 7) -> dict[str, Any]:
+        span = max(1, min(365, int(days or 7)))
+        cutoff_dt = datetime.now(timezone.utc) - timedelta(days=span)
+        since_ts = cutoff_dt.isoformat()
+        rows = self.db.list_llm_usage()
+        form = llm_form_view(self.settings)
+        catalog_labels = {
+            str(item.get("ref") or ""): str(item.get("label") or "")
+            for item in (form.get("catalog") or [])
+            if isinstance(item, dict) and item.get("ref")
+        }
+
+        def _row_in_window(ts_raw: str) -> bool:
+            text = str(ts_raw or "").strip()
+            if not text:
+                return False
+            try:
+                norm = text[:-1] + "+00:00" if text.endswith("Z") else text
+                parsed = datetime.fromisoformat(norm)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return parsed >= cutoff_dt
+            except ValueError:
+                return text >= since_ts
+
+        def _aggregate(items: list[dict[str, Any]]) -> dict[str, Any]:
+            calls = 0
+            prompt_sum = 0
+            comp_sum = 0
+            total_sum = 0
+            models_acc: dict[str, dict[str, Any]] = {}
+            tiers_acc: dict[str, dict[str, int]] = {}
+            for row in items:
+                detail = row.get("detail") if isinstance(row.get("detail"), dict) else {}
+                usage = parse_llm_usage(detail)
+                p_tok = usage["prompt_tokens"]
+                c_tok = usage["completion_tokens"]
+                t_tok = usage["total_tokens"]
+                calls += 1
+                prompt_sum += p_tok
+                comp_sum += c_tok
+                total_sum += t_tok
+
+                prov = str(detail.get("provider") or "").strip().lower()
+                model = str(detail.get("model") or "").strip()
+                ref = format_model_ref(prov, model) if (prov and model) else (model or prov or "unknown")
+                prov_label = LLM_LABELS.get(prov, prov) if prov else ""
+                fallback_label = f"{prov_label} · {model}" if (prov_label and model) else (model or prov_label or ref)
+                label = catalog_labels.get(ref) or fallback_label
+                entry = models_acc.get(ref)
+                if entry is None:
+                    entry = {
+                        "ref": ref,
+                        "provider": prov,
+                        "model": model,
+                        "label": label,
+                        "calls": 0,
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "total_tokens": 0,
+                    }
+                    models_acc[ref] = entry
+                entry["calls"] += 1
+                entry["prompt_tokens"] += p_tok
+                entry["completion_tokens"] += c_tok
+                entry["total_tokens"] += t_tok
+
+                tier = str(detail.get("tier") or "default").strip().lower() or "default"
+                t_entry = tiers_acc.get(tier)
+                if t_entry is None:
+                    t_entry = {
+                        "calls": 0,
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "total_tokens": 0,
+                    }
+                    tiers_acc[tier] = t_entry
+                t_entry["calls"] += 1
+                t_entry["prompt_tokens"] += p_tok
+                t_entry["completion_tokens"] += c_tok
+                t_entry["total_tokens"] += t_tok
+
+            by_model = sorted(
+                models_acc.values(),
+                key=lambda item: (-item["total_tokens"], -item["calls"], item["ref"]),
+            )
+            return {
+                "calls": calls,
+                "prompt_tokens": prompt_sum,
+                "completion_tokens": comp_sum,
+                "total_tokens": total_sum,
+                "by_model": by_model,
+                "by_tier": tiers_acc,
+            }
+
+        recent_rows = [row for row in rows if _row_in_window(str(row.get("ts") or ""))]
+        recent_agg = _aggregate(recent_rows)
+        all_agg = _aggregate(rows)
+        return {
+            "ok": True,
+            "days": span,
+            "since_ts": since_ts,
+            "calls": recent_agg["calls"],
+            "prompt_tokens": recent_agg["prompt_tokens"],
+            "completion_tokens": recent_agg["completion_tokens"],
+            "total_tokens": recent_agg["total_tokens"],
+            "by_model": recent_agg["by_model"],
+            "by_tier": recent_agg["by_tier"],
+            "recent": recent_agg,
+            "all_time": all_agg,
+        }
 
     def _last_local_bar(self, sleeve_id: str, symbol: str) -> Any | None:
         """研究档案最后一根。没有就返回空。"""
@@ -4947,178 +5108,211 @@ class Runtime:
             and self._goal_work_tool(session_goal)
         ):
             use_rules = True
-        endpoint = None if use_rules else with_model(resolve_llm(self.settings), chosen or None)
-        active_model = endpoint.model if endpoint is not None else (chosen or "rules")
+        endpoint = None if use_rules else resolve_llm_ref(self.settings, chosen or None)
+        active_ref = (
+            format_model_ref(endpoint.provider, endpoint.model)
+            if endpoint is not None
+            else (chosen or "rules")
+        )
+        active_model = active_ref
         budget_info = model_context_budget(active_model, self.settings)
         budget = int(budget_info["budget_chars"])
         budget_tokens = int(budget_info["budget_tokens"])
         budget_model = str(budget_info["model"])
-        summarizer = (
-            make_llm_summarizer(endpoint)
-            if (endpoint is not None and chat_ready(endpoint.base_url))
-            else None
-        )
-        prior = str(session.get("summary") or "")
-        prior_until = int(session.get("summary_until") or 0)
-        pending = self.db.list_messages_after(sid, prior_until)
-        fold_tracker = FoldTracker(
-            self.db,
-            session_id=sid,
-            asteroid_id=asteroid_id,
+        sum_ep, sum_tier = (
+            resolve_tier_endpoint(self.settings, "fast", fallback_ref=active_ref)
+            if (not use_rules and endpoint is not None and chat_ready(endpoint.base_url))
+            else (None, "default")
         )
 
-        summary, until, history = fold_history(
-            pending,
-            prior,
-            prior_until,
-            budget_chars=budget,
-            summarizer=summarizer,
-            on_fold=fold_tracker.on_fold,
-        )
-        if summary != prior or until != prior_until:
-            self.db.set_chat_summary(sid, summary, until)
-            self._write_session_diary(
-                sid,
-                kind="context_fold",
-                title=str(session.get("title") or "会话要点"),
-                summary=summary,
+        def _record_summarizer_usage(usage: dict[str, int]) -> None:
+            if sum_ep is None or int(usage.get("total_tokens") or 0) <= 0:
+                return
+            self.db.audit(
+                "llm",
+                "usage",
+                {
+                    "provider": sum_ep.provider,
+                    "model": sum_ep.model,
+                    "prompt_tokens": int(usage.get("prompt_tokens") or 0),
+                    "completion_tokens": int(usage.get("completion_tokens") or 0),
+                    "total_tokens": int(usage.get("total_tokens") or 0),
+                    "role": "summarizer",
+                    "tier": sum_tier,
+                },
             )
-        memories = self.db.list_pulse_memories(12)
-        self._chat_session_id = sid
-        prior_assistant = ""
-        for item in reversed(pending):
-            if item.get("role") == "assistant":
-                prior_assistant = str(item.get("content") or "")
-                break
-        self.harvest_coaching(text, prior_assistant)
-        self.db.add_chat_message(sid, "user", text)
-        if (session.get("title") or "新对话") == "新对话":
-            title = " ".join(text.strip().split())[:24] or "新对话"
-            self.db.patch_chat_session(sid, title=title)
-        locked_cutoff = self.locked_as_of(session_id=sid, goal=session_goal)
-        recalled_memories = recall_cross_session(
-            self.memory_index,
-            query=text,
-            current_session_id=sid,
-            sleeve_id=sleeve_from_asteroid_id(asteroid_id),
-            as_of=locked_cutoff,
-            regime_fn=self._current_regime_tag,
-            champion_fn=self._current_champion_id,
-            limit=4,
+
+        summarizer = (
+            make_llm_summarizer(sum_ep, on_usage=_record_summarizer_usage)
+            if (sum_ep is not None and chat_ready(sum_ep.base_url))
+            else None
         )
-        def _persist(event: dict[str, Any]) -> dict[str, Any]:
-            if event.get("type") != "done":
-                return event
-            result = dict(event.get("result") or {})
-            result["session_id"] = sid
-            tightened = result.pop("context_summary", None)
-            tightened_until = int(result.pop("context_until", until) or 0)
-            if isinstance(tightened, str) and (tightened != summary or tightened_until != until):
-                self.db.set_chat_summary(sid, tightened, tightened_until)
-            self.db.add_chat_message(
-                sid,
-                "assistant",
-                str(result.get("reply") or ""),
-                tool=result.get("tool"),
-                data=self._persist_assistant_message_data(result.get("tool"), result),
+        prev_active_ref = getattr(self, "_chat_active_model_ref", None)
+        self._chat_active_model_ref = active_ref if endpoint is not None else None
+        try:
+            prior = str(session.get("summary") or "")
+            prior_until = int(session.get("summary_until") or 0)
+            pending = self.db.list_messages_after(sid, prior_until)
+            fold_tracker = FoldTracker(
+                self.db,
+                session_id=sid,
+                asteroid_id=asteroid_id,
             )
-            extra = dict(result.get("context")) if isinstance(result.get("context"), dict) else {}
-            extra.setdefault("model", budget_model)
-            extra.setdefault("budget_tokens", budget_tokens)
-            extra.setdefault("recalled_n", len(recalled_memories))
-            merged_compacted = bool(extra.get("compacted") or fold_tracker.compacted)
-            merged_flushed = max(int(extra.get("flushed_n") or 0), fold_tracker.flushed_n)
-            extra["compacted"] = merged_compacted
-            extra["flushed_n"] = merged_flushed
-            if merged_compacted and not extra.get("notice_zh"):
-                extra["notice_zh"] = compaction_notice(True, merged_flushed)
-            result["context"] = self._context_meter(sid, extra)
-            result.setdefault("recalled_n", int(extra.get("recalled_n") or 0))
-            result["goal"] = self.goal_public(sid)
-            result["session_goal"] = result["goal"]
-            if str(result["context"].get("pressure") or "") in {"tight", "full"}:
+
+            summary, until, history = fold_history(
+                pending,
+                prior,
+                prior_until,
+                budget_chars=budget,
+                summarizer=summarizer,
+                on_fold=fold_tracker.on_fold,
+            )
+            if summary != prior or until != prior_until:
+                self.db.set_chat_summary(sid, summary, until)
                 self._write_session_diary(
                     sid,
-                    kind="context_pressure",
+                    kind="context_fold",
                     title=str(session.get("title") or "会话要点"),
-                    summary=summary or str(result.get("reply") or ""),
-                )
-            event = dict(event)
-            event["result"] = result
-            return event
-        if endpoint is not None and not chat_ready(endpoint.base_url):
-            note = (
-                f"{endpoint.model or '这个模型'} 已记下，但 Cursor 官方没有脉冲要用的对话接口。"
-                "先用本地规则。要开口请换成 DeepSeek，或 xAI 控制台那把 xai- 钥匙。"
-            )
-            yield {"type": "thought", "text": note + "\n"}
-            for event in self._rule_chat_events(text, asteroid_id):
-                if event.get("type") == "done":
-                    routed = event["result"]
-                    routed["reply"] = note + "\n" + routed["reply"]
-                    routed["model"] = "rules"
-                    routed["trace"] = [{"kind": "thought", "text": note}] + list(routed.get("trace") or [])
-                yield _persist(event)
-            return
-        if endpoint is not None:
-            try:
-                saw_done = False
-                for event in PulseAgent(self, endpoint).converse_events(
-                    text,
-                    asteroid_id,
-                    history=history,
-                    memories=memories,
-                    coaching=self.db.list_coaching(status="pinned", limit=PINNED_CAP),
                     summary=summary,
-                    summary_until=until,
-                    unfinished=unfinished,
-                    goal=session_goal,
-                    session_id=sid,
-                    pre_compacted=fold_tracker.compacted,
-                    pre_flushed_n=fold_tracker.flushed_n,
-                    summarizer=summarizer,
-                    recalled_memories=recalled_memories,
-                    locked_as_of=locked_cutoff,
-                ):
-                    persisted = _persist(event)
-                    if persisted.get("type") == "done":
-                        saw_done = True
-                    yield persisted
-                if saw_done and unfinished:
-                    self.db.set_chat_pending(sid, None)
-                snap = self.goal_public(sid)
-                if snap is not None:
-                    yield {"type": "goal", **snap}
+                )
+            memories = self.db.list_pulse_memories(12)
+            self._chat_session_id = sid
+            prior_assistant = ""
+            for item in reversed(pending):
+                if item.get("role") == "assistant":
+                    prior_assistant = str(item.get("content") or "")
+                    break
+            self.harvest_coaching(text, prior_assistant)
+            self.db.add_chat_message(sid, "user", text)
+            if (session.get("title") or "新对话") == "新对话":
+                title = " ".join(text.strip().split())[:24] or "新对话"
+                self.db.patch_chat_session(sid, title=title)
+            locked_cutoff = self.locked_as_of(session_id=sid, goal=session_goal)
+            recalled_memories = recall_cross_session(
+                self.memory_index,
+                query=text,
+                current_session_id=sid,
+                sleeve_id=sleeve_from_asteroid_id(asteroid_id),
+                as_of=locked_cutoff,
+                regime_fn=self._current_regime_tag,
+                champion_fn=self._current_champion_id,
+                limit=4,
+            )
+            def _persist(event: dict[str, Any]) -> dict[str, Any]:
+                if event.get("type") != "done":
+                    return event
+                result = dict(event.get("result") or {})
+                result["session_id"] = sid
+                tightened = result.pop("context_summary", None)
+                tightened_until = int(result.pop("context_until", until) or 0)
+                if isinstance(tightened, str) and (tightened != summary or tightened_until != until):
+                    self.db.set_chat_summary(sid, tightened, tightened_until)
+                self.db.add_chat_message(
+                    sid,
+                    "assistant",
+                    str(result.get("reply") or ""),
+                    tool=result.get("tool"),
+                    data=self._persist_assistant_message_data(result.get("tool"), result),
+                )
+                extra = dict(result.get("context")) if isinstance(result.get("context"), dict) else {}
+                extra.setdefault("model", budget_model)
+                extra.setdefault("budget_tokens", budget_tokens)
+                extra.setdefault("recalled_n", len(recalled_memories))
+                merged_compacted = bool(extra.get("compacted") or fold_tracker.compacted)
+                merged_flushed = max(int(extra.get("flushed_n") or 0), fold_tracker.flushed_n)
+                extra["compacted"] = merged_compacted
+                extra["flushed_n"] = merged_flushed
+                if merged_compacted and not extra.get("notice_zh"):
+                    extra["notice_zh"] = compaction_notice(True, merged_flushed)
+                result["context"] = self._context_meter(sid, extra)
+                result.setdefault("recalled_n", int(extra.get("recalled_n") or 0))
+                result["goal"] = self.goal_public(sid)
+                result["session_goal"] = result["goal"]
+                if str(result["context"].get("pressure") or "") in {"tight", "full"}:
+                    self._write_session_diary(
+                        sid,
+                        kind="context_pressure",
+                        title=str(session.get("title") or "会话要点"),
+                        summary=summary or str(result.get("reply") or ""),
+                    )
+                event = dict(event)
+                event["result"] = result
+                return event
+            if endpoint is not None and not chat_ready(endpoint.base_url):
+                note = (
+                    f"{endpoint.model or '这个模型'} 已记下，但 Cursor 官方没有脉冲要用的对话接口。"
+                    "先用本地规则。要开口请换成 DeepSeek，或 xAI 控制台那把 xai- 钥匙。"
+                )
+                yield {"type": "thought", "text": note + "\n"}
+                for event in self._rule_chat_events(text, asteroid_id):
+                    if event.get("type") == "done":
+                        routed = event["result"]
+                        routed["reply"] = note + "\n" + routed["reply"]
+                        routed["model"] = "rules"
+                        routed["trace"] = [{"kind": "thought", "text": note}] + list(routed.get("trace") or [])
+                    yield _persist(event)
                 return
-            except Exception as exc:  # noqa: BLE001
-                # LLM 路径已起：连不上或跑不动都停住，不回退本地规则。
-                self._keep_unfinished(sid, text)
-                note = _pulse_failure(exc, str(endpoint.base_url or ""))
-                paused = self._pause_running_goal_on_stall(sid, exc)
-                if paused and paused.get("ok"):
-                    note = f"{note}\n目标已暂停，点继续或说继续"
+            if endpoint is not None:
+                try:
+                    saw_done = False
+                    for event in PulseAgent(self, endpoint, usage_role="pulse", usage_tier="default").converse_events(
+                        text,
+                        asteroid_id,
+                        history=history,
+                        memories=memories,
+                        coaching=self.db.list_coaching(status="pinned", limit=PINNED_CAP),
+                        summary=summary,
+                        summary_until=until,
+                        unfinished=unfinished,
+                        goal=session_goal,
+                        session_id=sid,
+                        pre_compacted=fold_tracker.compacted,
+                        pre_flushed_n=fold_tracker.flushed_n,
+                        summarizer=summarizer,
+                        recalled_memories=recalled_memories,
+                        locked_as_of=locked_cutoff,
+                    ):
+                        persisted = _persist(event)
+                        if persisted.get("type") == "done":
+                            saw_done = True
+                        yield persisted
+                    if saw_done and unfinished:
+                        self.db.set_chat_pending(sid, None)
                     snap = self.goal_public(sid)
                     if snap is not None:
                         yield {"type": "goal", **snap}
-                yield {"type": "fail", "text": note}
-                yield _persist(
-                    {
-                        "type": "done",
-                        "result": {
-                            "tool": "",
-                            "reply": note,
-                            "data": paused if paused and paused.get("ok") else None,
-                            "model": endpoint.label,
-                            "trace": [{"kind": "thought", "text": note}],
-                        },
-                    }
-                )
-                return
-        for event in self._rule_chat_events(text, asteroid_id):
-            yield _persist(event)
-        snap = self.goal_public(sid)
-        if snap is not None:
-            yield {"type": "goal", **snap}
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    # LLM 路径已起：连不上或跑不动都停住，不回退本地规则。
+                    self._keep_unfinished(sid, text)
+                    note = _pulse_failure(exc, str(endpoint.base_url or ""), api_key=str(endpoint.api_key or ""))
+                    paused = self._pause_running_goal_on_stall(sid, exc)
+                    if paused and paused.get("ok"):
+                        note = f"{note}\n目标已暂停，点继续或说继续"
+                        snap = self.goal_public(sid)
+                        if snap is not None:
+                            yield {"type": "goal", **snap}
+                    yield {"type": "fail", "text": note}
+                    yield _persist(
+                        {
+                            "type": "done",
+                            "result": {
+                                "tool": "",
+                                "reply": note,
+                                "data": paused if paused and paused.get("ok") else None,
+                                "model": endpoint.label,
+                                "trace": [{"kind": "thought", "text": note}],
+                            },
+                        }
+                    )
+                    return
+            for event in self._rule_chat_events(text, asteroid_id):
+                yield _persist(event)
+            snap = self.goal_public(sid)
+            if snap is not None:
+                yield {"type": "goal", **snap}
+        finally:
+            self._chat_active_model_ref = prev_active_ref
 
     def pulse_dispatch(
         self,
@@ -5692,6 +5886,8 @@ class Runtime:
                 str(args.get("kind") or "verify"),
                 str(args.get("goal") or args.get("task") or user_text),
                 target or None,
+                tier=str(args.get("tier") or "auto"),
+                parent_model=getattr(self, "_chat_active_model_ref", None),
             )
         if name == "verify_page":
             return verify_page(
@@ -5868,7 +6064,7 @@ class Runtime:
     def create_session(self, title: str | None = None, model: str | None = None) -> dict[str, Any]:
         prev_rows = self.db.list_chat_sessions(limit=1)
         form = self._llm_public()
-        chosen = (model or form.get("model") or "rules").strip() or "rules"
+        chosen = (model or form.get("active_ref") or form.get("model") or "rules").strip() or "rules"
         row = self.db.create_chat_session("ses_" + uuid.uuid4().hex[:12], title or "新对话", chosen)
         if prev_rows:
             prev_id = str(prev_rows[0].get("id") or "")
@@ -12431,7 +12627,51 @@ def _model_unreachable(exc: BaseException) -> bool:
     return False
 
 
-def _pulse_failure(exc: Exception, base_url: str = "") -> str:
+def _http_error_detail(exc: BaseException, api_key: str = "") -> str:
+    try:
+        chain = list(_exception_chain(exc))
+    except Exception:  # noqa: BLE001
+        return ""
+    for item in chain:
+        response = getattr(item, "response", None)
+        if response is not None:
+            raw_body: bytes | str = b""
+            try:
+                content = response.content
+                if isinstance(content, (bytes, bytearray, memoryview)) and content:
+                    raw_body = bytes(content[:16384])
+                elif isinstance(content, str) and content:
+                    raw_body = content[:16384]
+            except Exception:  # noqa: BLE001
+                raw_body = b""
+            if not raw_body:
+                try:
+                    text = response.text
+                    if isinstance(text, str) and text:
+                        raw_body = text[:16384]
+                except Exception:  # noqa: BLE001
+                    raw_body = b""
+            try:
+                detail = extract_http_error_detail(raw_body, api_key)
+            except Exception:  # noqa: BLE001
+                detail = ""
+            if detail:
+                return detail
+        try:
+            matched = re.search(r"stream_\d{3}:\s*(.+)", str(item))
+        except Exception:  # noqa: BLE001
+            matched = None
+        if matched:
+            try:
+                detail = sanitize_error_text(matched.group(1), api_key)
+            except Exception:  # noqa: BLE001
+                detail = ""
+            if detail:
+                return detail
+    return ""
+
+
+def _pulse_failure(exc: Exception, base_url: str = "", api_key: str = "") -> str:
     """LLM 路径失败文案：连不上 vs 跑不动。不拼「先用本地规则」。"""
 
     if _model_unreachable(exc):
@@ -12441,6 +12681,9 @@ def _pulse_failure(exc: Exception, base_url: str = "") -> str:
         if status == 404:
             return "这个地址没有对话接口。这句话没有执行。"
         if status:
+            detail = _http_error_detail(exc, api_key=api_key)
+            if detail:
+                return f"对话接口返回 HTTP {status}（{detail}）。这句话没有执行。"
             return f"对话接口返回 HTTP {status}。这句话没有执行。"
         host = _endpoint_host(base_url)
         if _is_name_failure(exc):

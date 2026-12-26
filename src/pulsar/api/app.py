@@ -193,6 +193,21 @@ class LlmIn(BaseModel):
     api_key: str | None = None
     base_url: str | None = None
     model: str | None = None
+    models: list[Any] | None = None
+    activate: bool = True
+    routing: dict[str, Any] | None = None
+
+
+class LlmActiveIn(BaseModel):
+    ref: str | None = None
+    model: str | None = None
+    session_id: str | None = None
+
+
+class LlmRoutingIn(BaseModel):
+    fast: str | None = None
+    reasoning: str | None = None
+    auto_subagent: bool | None = None
 
 
 class RollbackIn(BaseModel):
@@ -295,6 +310,34 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         if not saved.get("ok"):
             raise HTTPException(status_code=400, detail=saved.get("reason") or "invalid_llm")
         return saved
+
+    @app.put("/v1/llm/active")
+    def switch_llm_active(payload: Annotated[LlmActiveIn, Body()]) -> dict[str, Any]:
+        target_ref = payload.ref if payload.ref is not None else (payload.model or "")
+        switched = get_runtime().switch_active_llm(target_ref, session_id=payload.session_id)
+        if not switched.get("ok"):
+            raise HTTPException(status_code=400, detail=switched.get("reason") or "switch_failed")
+        return switched
+
+    @app.put("/v1/llm/routing")
+    def save_llm_routing(payload: Annotated[LlmRoutingIn, Body()]) -> dict[str, Any]:
+        saved = get_runtime().save_llm_routing(payload.model_dump(exclude_none=True))
+        if not saved.get("ok"):
+            raise HTTPException(status_code=400, detail=saved.get("reason") or "invalid_routing_ref")
+        return saved
+
+    @app.delete("/v1/llm/profiles/{provider}")
+    def delete_llm_profile(provider: str) -> dict[str, Any]:
+        deleted = get_runtime().delete_llm_profile(provider)
+        if not deleted.get("ok"):
+            reason = str(deleted.get("reason") or "delete_failed")
+            status = 404 if reason == "profile_not_found" else 400
+            raise HTTPException(status_code=status, detail=reason)
+        return deleted
+
+    @app.get("/v1/llm/usage")
+    def llm_usage(days: int = 7) -> dict[str, Any]:
+        return get_runtime().llm_usage(days=days)
 
     @app.get("/v1/ui")
     def ui() -> dict[str, Any]:

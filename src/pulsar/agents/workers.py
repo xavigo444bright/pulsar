@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from pulsar.agents.browse import extract_url, verify_page
@@ -9,6 +10,12 @@ from pulsar.agents.workspace import grep_paths, web_fetch, web_search
 
 KINDS = ("research", "verify", "fetch", "review")
 MAX_ROUNDS = 4
+_COMPLEX_RE = re.compile(
+    r"深度|多因子|归因|前视|偏差|审计|推导|假设|复核|对比多个|排查根因|回测诊断|策略设计|交叉验证|过拟合|诚实"
+)
+_SIMPLE_RE = re.compile(r"查一下|列出|确认状态|看看状态|抓取|打开网页|核验页面")
+_VALID_TIERS = frozenset({"auto", "fast", "default", "reasoning"})
+
 WORKER_DENY = frozenset(
     {
         "grant_capabilities",
@@ -80,6 +87,21 @@ WORKER_ALLOW = {
 }
 
 
+def infer_worker_tier(kind: str, goal: str) -> str:
+    """按子代理类型与目标难易确定模型档位。"""
+    name = kind if kind in KINDS else "verify"
+    text = " ".join(str(goal or "").split())
+    if _COMPLEX_RE.search(text):
+        return "reasoning" if name in {"research", "review"} else "default"
+    if _SIMPLE_RE.search(text):
+        if name in {"verify", "fetch"}:
+            return "fast"
+        return "fast" if len(text) <= 40 else "reasoning"
+    if name in {"verify", "fetch"}:
+        return "fast"
+    return "reasoning"
+
+
 def tools_for(kind: str, catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:
     allow = WORKER_ALLOW.get(kind if kind in KINDS else "verify", WORKER_ALLOW["verify"])
     picked: list[dict[str, Any]] = []
@@ -96,15 +118,21 @@ def run_worker(
     kind: str,
     goal: str,
     asteroid_id: str | None = None,
+    tier: str = "auto",
+    parent_model: str | None = None,
 ) -> dict[str, Any]:
     name = kind if kind in KINDS else "verify"
     text = " ".join(str(goal or "").split())
+    requested_tier = str(tier or "auto").strip().lower()
+    if requested_tier not in _VALID_TIERS:
+        requested_tier = "auto"
     if getattr(runtime, "_worker_depth", 0) >= 1:
         return {"ok": False, "reason": "nested_worker"}
     runtime._worker_depth = getattr(runtime, "_worker_depth", 0) + 1
     runtime._in_worker = True
     try:
-        endpoint = _ready_endpoint(runtime)
+        chosen_tier = _choose_tier(runtime, name, text, requested_tier)
+        endpoint, effective_tier = _ready_tier_endpoint(runtime, chosen_tier, parent_model)
         if endpoint is not None:
             try:
                 from pulsar.agents.pulse import PulseAgent, TOOLS
@@ -115,6 +143,8 @@ def run_worker(
                     tools=tools_for(name, TOOLS),
                     max_rounds=MAX_ROUNDS,
                     worker=True,
+                    usage_role=f"worker:{name}",
+                    usage_tier=effective_tier,
                 )
                 result = agent.converse(text or name, asteroid_id)
                 return {
@@ -124,12 +154,19 @@ def run_worker(
                     "reply": result.get("reply"),
                     "data": result.get("data"),
                     "model": result.get("model"),
+                    "tier": effective_tier,
+                    "requested_tier": requested_tier,
                 }
             except Exception as exc:  # noqa: BLE001
                 fallback = scripted_worker(runtime, name, text, asteroid_id)
+                fallback["tier"] = effective_tier
+                fallback["requested_tier"] = requested_tier
                 fallback["fallback"] = str(exc)[:180]
                 return fallback
-        return scripted_worker(runtime, name, text, asteroid_id)
+        scripted = scripted_worker(runtime, name, text, asteroid_id)
+        scripted["tier"] = effective_tier
+        scripted["requested_tier"] = requested_tier
+        return scripted
     finally:
         runtime._worker_depth = max(0, getattr(runtime, "_worker_depth", 1) - 1)
         runtime._in_worker = False
@@ -160,17 +197,38 @@ def scripted_worker(
     return {"ok": bool(data.get("ok")), "kind": kind, "worker": True, "data": data, "model": "script"}
 
 
-def _ready_endpoint(runtime: Any) -> Any | None:
+def _choose_tier(runtime: Any, kind: str, goal: str, requested_tier: str) -> str:
     settings = getattr(runtime, "settings", None)
+    auto_subagent = True
+    if settings is not None:
+        try:
+            from pulsar.llm_config import get_llm_routing
+
+            routing = get_llm_routing(settings)
+            auto_subagent = bool(routing.get("auto_subagent", True))
+        except Exception:  # noqa: BLE001
+            auto_subagent = True
+    if not auto_subagent:
+        return "default"
+    if requested_tier in {"fast", "default", "reasoning"}:
+        return requested_tier
+    return infer_worker_tier(kind, goal)
+
+
+def _ready_tier_endpoint(
+    runtime: Any,
+    tier: str,
+    parent_model: str | None = None,
+) -> tuple[Any | None, str]:
+    settings = getattr(runtime, "settings", None)
+    if settings is None:
+        return (None, "default")
     backend = str(getattr(settings, "pulsar_chat_backend", "") or "").strip().lower()
     if backend == "rules":
-        return None
+        return (None, "default")
     try:
-        from pulsar.llm import chat_ready, resolve_llm
+        from pulsar.llm_config import resolve_tier_endpoint
 
-        endpoint = resolve_llm(settings)
-        if endpoint and chat_ready(endpoint.base_url):
-            return endpoint
+        return resolve_tier_endpoint(settings, tier, fallback_ref=parent_model)
     except Exception:  # noqa: BLE001
-        return None
-    return None
+        return (None, "default")

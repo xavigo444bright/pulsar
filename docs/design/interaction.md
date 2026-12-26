@@ -2637,3 +2637,112 @@ CSS 钩子（实现必须保留）：`html.is-thinking`、`#composer.is-thinking
 - `grant_sandbox_reset`: `"准许重置模拟账"`
 
 **交互与边界：** 重置模拟账必须走对话内「先报备 → 人明确确认 → 再准许执行」两段流程；只重置本机模拟账，三条资产线继续分账不混仓；绝不打开主网、绝不下单、绝不改动停机与限额。不在顶栏或脉冲输入栏新增破坏性一键清空按钮。
+
+---
+
+### 19. 多模型选择、任务分流与 Token 用量展示交接（**已定稿 · 2026-12-26**）
+
+本节给前端开发者落地 [`src/pulsar/api/static/index.html`](file:///Users/xavigo4bright/Projects/pulsar/src/pulsar/api/static/index.html) 中 `#pulse-model` 多底座分组切换与 `#llm-dialog` 多模型管理、任务分流及 Token 用量展示。视觉严格沿用方案甲日光溪水浅色液态玻璃（L3 控制玻璃 + L2 内嵌轻玻璃）与苹果清亮质感，绝不做暗黑终端、不铺满实心白砖、不用粗蓝实线选中边框，不改星球与品牌图标；不改交易逻辑、晋升数学、停机限额或主网开关，主网保持关闭，LLM 不下单，三条资产线不混仓。
+
+#### 19A. 脉冲输入框模型选择器（`#pulse-model`）
+
+- **顶排单控件约束**：`.composer-chrome` 顶排严格保持 **仅有 `#pulse-model` 一个控件**，不在顶排新增设置按钮、分流胶囊或用量徽标。完整保留 `#pulse-model`、`#pulse-model:hover, #pulse-model:focus-visible`、`#pulse-model::picker-icon { display: none; }`、`#pulse-model::-ms-expand { display: none; }` 与 `@media (prefers-reduced-transparency: reduce)` 实色回退。
+- **视觉微调**：保留 `height: var(--hit)`（44px）、`min-width: 132px`（`≤900px` 保持 `120px`），桌面 `max-width` 从 `200px` 放宽至 `240px`（`text-overflow: ellipsis`），便于清晰呈现分组模型名。
+- **分组下拉结构（`<optgroup>`）**：
+  - 按已配置且有可用模型的底座输出 `<optgroup>`，固定排序：`Grok`、`DeepSeek`、`Gemini`、`OpenRouter`、`兼容接口`（未配置或无可选模型的底座不占空组）。
+  - 保留 `<option value="rules">本地规则</option>`（位于远端底座分组之后，可用独立 `<optgroup label="本机">` 或直接平级分隔，确保随时可达）。
+  - 底部追加管理动作项 `<option value="__manage__">管理模型与钥匙…</option>`（可置于末尾 `<optgroup label="更多">` 或列表末行）。
+  - **动作项拦截规则**：`change` 监听捕获 `value === "__manage__"` 时，立即把 `sel.value` 还原为切换前的模型值并调用 `openLlm()` 打开 `#llm-dialog`，绝不写入当前会话、全局默认模型或 `POST /v1/chat`。
+- **模型切换状态流转**：
+  1. 切换为任意真实模型（含 `rules`）：同时更新 **当前对话模型**（无会话则创建会话或记录待建会话模型；已有会话则 `PATCH /v1/sessions/{id}`）与 **后续新对话默认模型**（持久化/更新默认模型）。
+  2. 点击「新对话」：默认采用最新的默认模型。
+  3. 切回老对话：恢复该老对话各自记录的 `session.model`；若该模型已从常用清单移除，临时注入只读兜底 `<option>` 以保持真实显示，不静默篡改历史会话模型。
+- **悬停 `title` 格式（简洁明确）**：
+  - 存在自定义轻量或深度推理分流模型时：`当前 {底座 · 模型名}｜分流：{轻量 xxx · 推理 yyy}｜上下文容量 {pct}% · {宽裕/偏紧/已满}；换模型不会打开主网`（仅配其一时只写已配项）。
+  - 均跟随当前模型或当前为本地规则时：`当前 {底座 · 模型名 / 本地规则}｜上下文容量 {pct}% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，换模型不会打开主网`。
+  - 保留 `data-context-pressure` 与 `data-context-pct` 属性；切换失败时恢复原值并在 `title` 提示「没换成功。换模型不会打开主网。」。
+
+#### 19B. `#llm-dialog` DOM 结构与钩子清单
+
+**必须完整保留的既有 DOM ID（不可重命名或删除）：**
+`#llm-dialog` · `#llm-title` · `#llm-provider`（6 个 `<option>` 顺序与文案保持不变：`grok` Grok、`deepseek` DeepSeek、`gemini` Gemini、`openrouter` OpenRouter、`compatible` 兼容接口、`rules` 本地规则）· `#llm-base` · `#llm-model` · `#llm-key` · `#llm-fetch` · `#llm-note` · `#llm-cancel` · `#llm-save`。
+
+**弹窗外壳与 4 个紧凑玻璃分区新增 DOM ID / 类名：**
+
+| 区域 | DOM ID / 选择器 | 语义标签与结构说明 |
+| --- | --- | --- |
+| 弹窗外壳 | `#llm-dialog .dialog.glass` | 宽 `min(544px, calc(100vw - 24px))`（桌面 520px–560px，手机自适应满宽），限高 `min(88dvh, calc(100dvh - 24px))`，`display: flex; flex-direction: column; overflow: hidden; padding: 0;` |
+| 固定头部 | `.llm-dialog-head` / `.llm-dialog-sub` | 包含 `#llm-title`（「模型接口」）与一句克制副标题 |
+| 平滑滚动体 | `.llm-dialog-body` | `flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth;`，贴缘 2px 细滑条，纵向容纳 4 个 `.llm-section` 分区 |
+| 固定底部 | `.llm-dialog-foot` | 顶发丝分隔，承载 `#llm-note`（`role="status"` `aria-live="polite"`，`data-tone="ok\|warn\|error"`）与 `.dialog-actions`（`#llm-cancel` + `#llm-save`） |
+| 分区 1：已保存底座切换条 | `#llm-profiles-bar` · `.llm-profiles-section` · `.llm-profiles-head` · `.llm-profile-chip` · `.llm-profile-dot` · `#llm-profile-clear` | 5 枚轻透胶囊（`data-provider="grok\|deepseek\|gemini\|openrouter\|compatible"`，`aria-pressed`、`data-configured="true\|false"`），`flex-wrap: wrap` 避免横向滚动；`#llm-profile-clear` 仅当前底座已保存钥匙时可见（未保存 `hidden`） |
+| 分区 2：接口配置与常用模型勾选 | `#llm-config-section` · `.llm-config-grid` · `.llm-model-fetch-row` · `#llm-models-picker` · `.llm-models-picker-head` · `#llm-model-search` · `#llm-models-count`（`.llm-models-count`）· `#llm-models-list`（`.llm-models-list`）· `.llm-model-option` · `.llm-models-empty` | 上半保留 `#llm-provider` / `#llm-base` / `#llm-key` / `#llm-model` / `#llm-fetch`；点「读取模型」后或已有已选模型时，在 `#llm-model` 下方揭开 `#llm-models-picker`，含搜索框 `#llm-model-search`、徽标「已加入脉冲 N 个」与 `max-height: 180px` 可滚动多选清单 |
+| 分区 3：任务分流与子代理模型分配 | `#llm-routing-section`（`<details class="llm-section llm-routing">`）· `.llm-section-summary` · `.llm-routing-state` · `.llm-routing-body` · `.llm-routing-grid` · `#llm-route-fast` · `#llm-route-reasoning` · `.llm-field-hint` · `.llm-toggle-row` · `#llm-route-auto` | 默认收起；展开后双列（`≤600px` 单列）呈现轻量/后台模型下拉、深度推理模型下拉与默认开启的自动分配开关 |
+| 分区 4：Token 用量明细 | `#llm-usage-section` · `.llm-usage-head` · `.llm-usage-range` · `#llm-usage-7d` · `#llm-usage-all` · `.llm-range-btn` · `#llm-usage-summary`（`.llm-usage-summary`）· `#llm-usage-list`（`.llm-usage-list`）· `.llm-usage-row` · `#llm-usage-empty`（`.llm-usage-empty`）· `.llm-usage-foot` | 底部只读玻璃块；头部提供「近 7 天」（默认 `aria-pressed="true"`）/「累计」静默分段切换；有数据时显示紧凑汇总与按模型三列明细（模型名、调用次数、总 Token），无数据显示空态句 |
+
+#### 19C. 视觉 Token 与 CSS 规范（严格复用既有日光溪水变量）
+
+所有样式仅使用 `index.html` `:root` 既有变量，禁止硬编码突兀新色，禁止暗黑终端与实心白砖，禁止选中态粗蓝实线边框（方案甲 #7）：
+
+| 部件 | 关键视觉参数与 Token 映射 |
+| --- | --- |
+| `#llm-dialog .dialog` | `max-width: 544px; width: min(544px, calc(100vw - 24px)); max-height: min(88dvh, calc(100dvh - 24px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; border-radius: var(--radius-sheet);`（继承 `.dialog.glass` 的 `--glass-l3-bg` / `--glass-l3-blur` / `--glass-l3-border`） |
+| `.llm-dialog-body` 滚动条 | 复用方案甲 #9 细滑条：`padding: 14px var(--scroll-content-gutter) 14px 22px; overflow-y: auto; overflow-x: hidden; scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;`；WebKit `width: var(--scroll-thumb-hover)`（3px）、thumb `var(--scroll-thumb)`（2px）、track `margin-block: var(--scroll-track-inset-y)`（8–12px）；`.llm-models-list` 与 `.llm-usage-list` 复用同一贴缘细滑条规则 |
+| 内嵌玻璃分区 `.llm-section` | `background: color-mix(in srgb, var(--white-100) 50%, color-mix(in srgb, var(--creek-100) 16%, transparent)); border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white-100) 84%, transparent); border-radius: 18px; padding: 12px 14px;` |
+| 底座切换胶囊 `.llm-profile-chip` | `position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border-radius: var(--radius-capsule); font: 500 12.5px/1 var(--font-sans); color: var(--ink-2); background: color-mix(in srgb, var(--white-100) 54%, transparent); border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);`；`::after { content: ""; position: absolute; inset: -5px -2px; }` 确保触控热区 `≥44px` |
+| 底座状态点 `.llm-profile-dot` | `width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;`；已保存可对话（`data-configured="true"`）：`background: var(--creek-500); box-shadow: 0 0 0 2px color-mix(in srgb, var(--quote-dot-all) 28%, transparent);`；未配置（`data-configured="false"`）：`background: color-mix(in srgb, var(--ink-3) 52%, transparent);` |
+| 底座选中态 `.llm-profile-chip[aria-pressed="true"]` | **方案甲 #7 无粗蓝实线**：`color: var(--creek-800); font-weight: 600; background: color-mix(in srgb, var(--white-100) 76%, color-mix(in srgb, var(--creek-100) 24%, transparent)); border-color: color-mix(in srgb, var(--white-100) 82%, transparent); box-shadow: inset 0 0 12px color-mix(in srgb, var(--creek-400) 18%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 0 0 0.5px color-mix(in srgb, var(--white-100) 78%, transparent), 0 0 12px 1px color-mix(in srgb, var(--creek-500) 14%, transparent);` |
+| 清除钥匙 `#llm-profile-clear` | 轻幽灵红彩椒字色：`color: var(--pepper-700); background: transparent; border: 0.5px solid color-mix(in srgb, var(--pepper-500) 24%, transparent); min-height: 30px; padding: 0 10px; font-size: 12px;` + 透明外扩热区 `≥44px`；hover 洗底 `color-mix(in srgb, var(--pepper-500) 10%, transparent)`；确认态（`data-confirm="true"`）洗底 `color-mix(in srgb, var(--pepper-500) 14%, var(--white-100))` 且字重 `600`（仍非实心重砖） |
+| 常用模型选框 `#llm-models-picker` | `margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--white-100) 44%, color-mix(in srgb, var(--creek-50) 28%, transparent)); border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);`；搜索框 `#llm-model-search` 单层发丝槽（`appearance: none; min-height: 36px; border: 0.5px solid var(--tape-search-hairline); border-radius: var(--radius-capsule);`，focus 只提亮发丝至 `--tape-search-hairline-focus`，禁叠双蓝框）；`.llm-models-count` 用 `--quote-all-bg` / `--quote-all-border` / `--quote-all-ink`（`#0E7490`）`tabular-nums`；`.llm-models-list` 锁 **`max-height: 180px; overflow-y: auto; overflow-x: hidden;`** |
+| 分流区 `#llm-routing-section` | `<summary class="llm-section-summary">` `min-height: var(--hit);`（44px）去掉原生三角标记并配 180ms 旋转 `.llm-chevron`；双列 `.llm-routing-grid` `grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;`；`.llm-field-hint` `font-size: 11.5px; line-height: 1.35; color: var(--color-muted-foreground);`；`#llm-route-auto` 行 `.llm-toggle-row` `min-height: var(--hit);`，关闭态 `#llm-routing-section[data-auto="false"] .llm-routing-grid { opacity: 0.68; }` |
+| Token 用量区 `#llm-usage-section` | 分段切换 `.llm-usage-range` 沿用静默胶囊语法（不加滑动拇指，选中 `background: color-mix(in srgb, var(--creek-100) 78%, var(--white-100)); color: var(--creek-800); font-weight: 600;`）；`.llm-usage-row` 三列 `grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 12px;`；全部调用次数与 Token 数锁 `font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0;` |
+| 响应式与无障碍回退 | `≤900px`：`#llm-dialog .dialog { max-width: 100%; }`；`≤600px`：`.dialog-root { padding: 12px; }`、`.llm-config-grid` 与 `.llm-routing-grid` 均切单列、`.llm-model-option` 与 `.llm-profile-chip` 高度 `≥44px`；`@media (prefers-reduced-transparency: reduce)`：`.llm-section`、`#llm-models-picker`、`.llm-profile-chip`、`.llm-usage-summary`、`.llm-usage-range` 回退 `background: var(--color-surface); border-color: var(--color-border); box-shadow: none; backdrop-filter: none;`；`@media (prefers-reduced-motion: reduce)`：`.llm-dialog-body { scroll-behavior: auto; }`，所有折叠与选中瞬时完成 |
+
+#### 19D. 交互状态流转
+
+1. **打开弹窗（`openLlm()`）**：
+   - 从顶栏钥匙点 `#llm-open` 或 `#pulse-model` 底部「管理模型与钥匙…」进入，同步拉取本机已保存底座配置、各底座已选常用模型、分流配置与 Token 用量统计。
+   - `#llm-profiles-bar` 按各底座已保存且可对话状态点亮溪水蓝点或灰点，高亮当前激活底座；若当前为本地规则，5 枚远端胶囊均保持未选中且 `#llm-provider` 显示 `rules`。
+   - `#llm-routing-section` 默认收起（`<details>` 无 `open`），摘要标签直观反映当前分流状态。
+   - `#llm-usage-section` 默认选中「近 7 天」并渲染汇总与按模型明细；无记录时隐藏汇总条与列表，只显示空态句。
+2. **点击 `#llm-profiles-bar` 底座胶囊**：
+   - 同步更新 `#llm-provider` 值，自动回填该底座已保存的 `#llm-base`（未存则用预设默认地址）、`#llm-key` 占位尾号提示（清空明文输入值）、`#llm-model` 已存默认模型与 `#llm-models-picker` 已勾选清单。
+   - 若该底座已保存钥匙，显示 `#llm-profile-clear` 并复位其二次确认态；未保存则隐藏 `#llm-profile-clear`。
+   - 若用户手动改 `#llm-provider` 下拉，反向同步 `#llm-profiles-bar` 高亮态与 `#llm-profile-clear` 显隐。
+3. **点击「清除钥匙」（`#llm-profile-clear`）**：
+   - 两步轻确认（不叠二层弹窗）：首次点击变为「确认清除？」并置 `data-confirm="true"`（4 秒无操作或切换底座自动复位）；再次点击即清除当前底座已保存的钥匙与常用模型，将该底座胶囊点回落为浅灰点，隐藏 `#llm-profile-clear`，在 `#llm-note` 提示已清除，并同步刷新 `#pulse-model` 分组选项与分流下拉。
+4. **点击「读取模型」（`#llm-fetch`）与常用模型勾选（`#llm-models-picker`）**：
+   - 沿用 §18A 的 HTTP 状态码大白话提示（`401`/`403`、`402`、`404`、网络不可达）。
+   - 读取成功后揭开 `#llm-models-picker`，渲染全部候选模型列表，回显已勾选常用模型并默认勾选当前 `#llm-model`。
+   - 在 `#llm-model-search` 输入关键词实时按模型名/ID 大小写不敏感过滤（不影响已勾选状态）；无匹配项显示 `.llm-models-empty`。
+   - 勾选/取消复选框立即更新 `#llm-models-count`（「已加入脉冲 N 个」），并同步更新 `#llm-route-fast` / `#llm-route-reasoning` 可选列表；保存后写入并立即刷新 `#pulse-model` 的 `<optgroup>` 分组。
+5. **任务分流（`#llm-routing-section`）**：
+   - `#llm-route-fast` 与 `#llm-route-reasoning` 均以「跟随当前模型」（`value=""`）打头，其后按底座 `<optgroup>` 列出已加入脉冲的常用模型；若某底座被清除钥匙导致原选分流模型失效，自动回落为「跟随当前模型」并在 `#llm-note` 轻声说明。
+   - `#llm-route-auto` 默认勾选；取消勾选后子代理统一跟随当前对话模型。
+6. **Token 用量切换（`#llm-usage-section`）**：
+   - 点击「近 7 天」/「累计」切换按钮更新 `aria-pressed` 并原地重绘汇总条与按模型明细；当前周期无记录时隐藏汇总和列表，显示「还没有模型调用记录。」。
+7. **保存与关闭（`#llm-save` / `#llm-cancel` / `Escape` / 遮罩）**：
+   - 点击「保存」提交当前底座配置、常用模型勾选集合与任务分流配置，刷新 `#pulse-model` 分组下拉、悬停 `title` 与顶栏钥匙状态点；保存成功后 `#llm-key` 清空明文。
+   - 所有操作均只读写本机模型配置，绝不打开主网、绝不下单、绝不改动停机与限额。
+
+#### 19E. 简体中文文案清单（简单朴实、肯定句）
+
+| 位置 | 锁定文案 |
+| --- | --- |
+| `#pulse-model` 管理项 | `管理模型与钥匙…` |
+| `#pulse-model` 本地项 | `本地规则` |
+| `#pulse-model` 悬停 `title`（含分流） | `当前 {底座 · 模型名}｜分流：{轻量 xxx · 推理 yyy}｜上下文容量 {n}% · {宽裕/偏紧/已满}；换模型不会打开主网` |
+| `#pulse-model` 悬停 `title`（无自定义分流） | `当前 {底座 · 模型名 / 本地规则}｜上下文容量 {n}% · {宽裕/偏紧/已满}；偏紧时自动整理较早细节，换模型不会打开主网` |
+| `#llm-dialog` 标题与副标题 | 标题：`模型接口`；副标题：`管理多底座钥匙、任务分流与本机调用量；钥匙只留在本机，不会打开主网。` |
+| 分区 1 标题与清除钮 | 标题：`已保存底座`；按钮：`清除钥匙`（确认态：`确认清除？`）；已清除提示：`已清除 {底座名} 的本机钥匙。` |
+| 底座胶囊读屏状态 | `{底座名} · 已配置` / `{底座名} · 未配置` |
+| `#llm-key` 占位提示 | 已存钥匙：`已保存尾号 {尾号}，留空沿用`；未存钥匙：`填入 API Key，仅留在本机` |
+| 分区 2 搜索与徽标 | 搜索占位：`搜索模型名…`；徽标：`已加入脉冲 {n} 个`；默认标签：`当前默认`；空筛：`没有找到匹配的模型。` |
+| 分区 3 标题与摘要标签 | 标题：`任务分流与子代理模型`；摘要：`自动分流` / `已指定分流` / `已关闭自动分流` |
+| `#llm-route-fast` 标签与说明 | 标签：`轻量 / 后台模型`；首项：`跟随当前模型`；说明：`上下文整理、网页抓取与页面核验` |
+| `#llm-route-reasoning` 标签与说明 | 标签：`深度推理模型`；首项：`跟随当前模型`；说明：`深度投研核查与审阅审计` |
+| `#llm-route-auto` 开关文案 | `脉冲按任务难易自动分配子代理模型` |
+| 分区 4 标题、切换与列头 | 标题：`Token 用量`；切换：`近 7 天` / `累计`；汇总标签：`调用次数` / `总 Token` / `输入 / 输出`；列头：`模型` / `调用` / `总 Token` |
+| 分区 4 无数据空态与脚注 | 空态：`还没有模型调用记录。`；脚注：`仅记录本机模型调用统计，不涉及主网或真实资金。` |
+| 边界与术语自检 | 沿用 `docs/NAMING.md` 朴实中文口径，杜绝行业黑话；界面里的 RSI 只指相对强弱指标，外环一律写全称「递归自我改进」；保留现有星球与品牌图标；不出现开主网或下单按钮 |
+

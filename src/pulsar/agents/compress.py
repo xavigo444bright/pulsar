@@ -11,6 +11,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from pulsar.llm import parse_model_ref
 from pulsar.research.archive import PACKET_KEYS, walk_card
 
 # 单次调用兜底字符上限；环境变量 PULSAR_CONTEXT_CHARS 可显式覆盖。
@@ -25,9 +26,16 @@ _CJK_RE = re.compile(r"[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff
 MODEL_BUDGET_TOKENS: tuple[tuple[str, int], ...] = (
     ("grok-4", 180_000),
     ("grok-3", 96_000),
+    ("grok", 96_000),
     ("deepseek", 48_000),
+    ("claude-", 140_000),
     ("claude", 140_000),
+    ("gemini-2.5", 240_000),
+    ("gemini-2.0", 240_000),
+    ("gemini-1.5", 240_000),
     ("gemini", 240_000),
+    ("gpt-5", 160_000),
+    ("gpt-4o", 92_000),
     ("gpt-4", 92_000),
     ("o1", 92_000),
     ("o3", 92_000),
@@ -73,6 +81,15 @@ def _canonical_model(model: str | None) -> str:
     raw = str(model or "").strip()
     if " · " in raw:
         raw = raw.split(" · ", 1)[1].strip()
+    prov, parsed = parse_model_ref(raw)
+    if prov == "rules":
+        return "rules"
+    if prov:
+        raw = parsed
+    if "/" in raw:
+        vendor, _, tail = raw.partition("/")
+        if vendor.strip() and tail.strip():
+            raw = tail.strip()
     return raw.lower() or "rules"
 
 

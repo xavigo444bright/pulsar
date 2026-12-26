@@ -284,9 +284,16 @@ def _reading_says_profit(text: str) -> bool:
 
 
 class ThoughtChain:
-    def __init__(self, user_text: str) -> None:
+    def __init__(
+        self,
+        user_text: str,
+        *,
+        history_user_texts: list[str] | None = None,
+    ) -> None:
         self.user_text = str(user_text or "")
         self.user_numbers: list[float] = money_numbers(self.user_text)
+        for prev in history_user_texts or ():
+            self.user_numbers.extend(money_numbers(str(prev or "")))
         self.items: list[dict[str, Any]] = []
         self.readings: list[str] = []
         self.evidence: list[str] = []

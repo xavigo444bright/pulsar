@@ -2878,7 +2878,7 @@
       flex: 0 1 auto;
       width: auto;
       min-width: 132px;
-      max-width: 200px;
+      max-width: 240px;
       height: var(--hit);
       min-height: var(--hit);
       margin: 0;
@@ -2888,6 +2888,9 @@
       color: var(--color-muted-foreground);
       font: 600 13px/1 var(--font-sans);
       line-height: calc(var(--hit) - 2px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       -webkit-appearance: none;
       appearance: none;
       cursor: pointer;
@@ -5918,6 +5921,574 @@
     .dialog h3 { margin: 0 0 10px; font-size: 18px; font-weight: 700; font-family: var(--font-display); }
     .dialog p { margin: 0 0 20px; color: var(--color-muted-foreground); font-size: 14px; line-height: 1.45; }
     .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    #llm-dialog .dialog {
+      max-width: 544px;
+      width: min(544px, calc(100vw - 24px));
+      max-height: min(88dvh, calc(100dvh - 24px));
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0;
+      border-radius: var(--radius-sheet);
+    }
+    .llm-dialog-head {
+      flex: 0 0 auto;
+      padding: 20px 22px 12px;
+      border-bottom: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    .llm-dialog-head h3 {
+      margin: 0 0 4px;
+    }
+    #llm-dialog .dialog .llm-dialog-sub {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--color-muted-foreground);
+    }
+    .llm-dialog-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scroll-behavior: smooth;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px var(--scroll-content-gutter) 14px 22px;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    .llm-dialog-body::-webkit-scrollbar,
+    .llm-models-list::-webkit-scrollbar,
+    .llm-usage-list::-webkit-scrollbar {
+      width: var(--scroll-thumb-hover);
+    }
+    .llm-dialog-body::-webkit-scrollbar-track,
+    .llm-models-list::-webkit-scrollbar-track,
+    .llm-usage-list::-webkit-scrollbar-track {
+      background: transparent;
+      margin-block: var(--scroll-track-inset-y);
+    }
+    .llm-dialog-body::-webkit-scrollbar-thumb,
+    .llm-models-list::-webkit-scrollbar-thumb,
+    .llm-usage-list::-webkit-scrollbar-thumb {
+      width: var(--scroll-thumb);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--abyss-950) 28%, transparent);
+      border: 0.5px solid transparent;
+      background-clip: padding-box;
+    }
+    .llm-dialog-body::-webkit-scrollbar-thumb:hover,
+    .llm-models-list::-webkit-scrollbar-thumb:hover,
+    .llm-usage-list::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--abyss-950) 42%, transparent);
+      background-clip: padding-box;
+    }
+    .llm-dialog-foot {
+      flex: 0 0 auto;
+      padding: 10px 22px 16px;
+      border-top: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #llm-dialog .dialog #llm-note {
+      margin: 0;
+      min-height: 18px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--color-muted-foreground);
+    }
+    #llm-dialog .dialog #llm-note[data-tone="ok"] {
+      color: var(--quote-all-ink);
+    }
+    #llm-dialog .dialog #llm-note[data-tone="warn"] {
+      color: var(--quote-partial-ink);
+    }
+    #llm-dialog .dialog #llm-note[data-tone="error"] {
+      color: var(--pepper-700);
+    }
+    .llm-section {
+      background: color-mix(in srgb, var(--white-100) 50%, color-mix(in srgb, var(--creek-100) 16%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--white-100) 84%, transparent);
+      border-radius: 18px;
+      padding: 12px 14px;
+    }
+    .llm-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .llm-section-title {
+      margin: 0;
+      font: 600 13px/1.25 var(--font-display);
+      color: var(--creek-800);
+      letter-spacing: 0.01em;
+    }
+    .llm-profiles-head {
+      min-height: 30px;
+    }
+    #llm-profiles-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .llm-profile-chip {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 11px;
+      border-radius: var(--radius-capsule);
+      font: 500 12.5px/1 var(--font-sans);
+      color: var(--ink-2);
+      background: color-mix(in srgb, var(--white-100) 54%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      cursor: pointer;
+      transition:
+        color var(--duration-fast) var(--ease-out),
+        background var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out);
+    }
+    .llm-profile-chip::after {
+      content: "";
+      position: absolute;
+      inset: -5px -2px;
+    }
+    .llm-profile-chip:hover,
+    .llm-profile-chip:focus-visible {
+      color: var(--color-foreground);
+      background: color-mix(in srgb, var(--white-100) 74%, color-mix(in srgb, var(--creek-100) 18%, transparent));
+      border-color: color-mix(in srgb, var(--creek-500) 40%, transparent);
+    }
+    .llm-profile-chip[aria-pressed="true"] {
+      color: var(--creek-800);
+      font-weight: 600;
+      background: color-mix(in srgb, var(--white-100) 76%, color-mix(in srgb, var(--creek-100) 24%, transparent));
+      border-color: color-mix(in srgb, var(--white-100) 82%, transparent);
+      box-shadow:
+        inset 0 0 12px color-mix(in srgb, var(--creek-400) 18%, transparent),
+        inset 0 1px 0 rgba(255, 255, 255, 0.82),
+        0 0 0 0.5px color-mix(in srgb, var(--white-100) 78%, transparent),
+        0 0 12px 1px color-mix(in srgb, var(--creek-500) 14%, transparent);
+    }
+    .llm-profile-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: color-mix(in srgb, var(--ink-3) 52%, transparent);
+    }
+    .llm-profile-chip[data-configured="true"] .llm-profile-dot {
+      background: var(--creek-500);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--quote-dot-all) 28%, transparent);
+    }
+    #llm-profile-clear {
+      position: relative;
+      color: var(--pepper-700);
+      background: transparent;
+      border: 0.5px solid color-mix(in srgb, var(--pepper-500) 24%, transparent);
+      min-height: 30px;
+      padding: 0 10px;
+      font-size: 12px;
+      border-radius: var(--radius-capsule);
+    }
+    #llm-profile-clear::after {
+      content: "";
+      position: absolute;
+      inset: -7px -4px;
+    }
+    #llm-profile-clear[hidden] {
+      display: none;
+    }
+    #llm-profile-clear:hover,
+    #llm-profile-clear:focus-visible {
+      color: var(--pepper-700);
+      border-color: color-mix(in srgb, var(--pepper-500) 42%, transparent);
+      background: color-mix(in srgb, var(--pepper-500) 10%, transparent);
+    }
+    #llm-profile-clear[data-confirm="true"] {
+      color: var(--pepper-700);
+      font-weight: 600;
+      border-color: color-mix(in srgb, var(--pepper-500) 48%, transparent);
+      background: color-mix(in srgb, var(--pepper-500) 14%, var(--white-100));
+    }
+    .llm-config-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .llm-config-grid .sheet-field {
+      margin: 0;
+      min-width: 0;
+    }
+    .llm-field-span {
+      grid-column: 1 / -1;
+    }
+    .llm-model-fetch-row {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+    }
+    .llm-model-fetch-row .sheet-field {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    #llm-fetch {
+      flex: 0 0 auto;
+      min-height: var(--hit);
+      white-space: nowrap;
+    }
+    #llm-models-picker {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--white-100) 44%, color-mix(in srgb, var(--creek-50) 28%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 14%, transparent);
+    }
+    #llm-models-picker[hidden] {
+      display: none;
+    }
+    .llm-models-picker-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    #llm-model-search {
+      flex: 1 1 180px;
+      min-width: 0;
+      -webkit-appearance: none;
+      appearance: none;
+      min-height: 36px;
+      padding: 0 12px;
+      border-radius: var(--radius-capsule);
+      border: 0.5px solid var(--tape-search-hairline);
+      background: var(--tape-search-fill);
+      color: var(--color-foreground);
+      font: 400 12.5px/1.2 var(--font-sans);
+      outline: none;
+      box-shadow: none;
+      transition: border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
+    }
+    #llm-model-search::-webkit-search-decoration,
+    #llm-model-search::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    #llm-model-search:focus {
+      border-color: var(--tape-search-hairline-focus);
+      background: var(--tape-search-fill-focus);
+      box-shadow: none;
+    }
+    .llm-models-count {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: var(--radius-capsule);
+      font: 600 11.5px/1.2 var(--font-sans);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      background: var(--quote-all-bg);
+      border: 0.5px solid var(--quote-all-border);
+      color: var(--quote-all-ink);
+    }
+    .llm-models-list {
+      max-height: 180px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    .llm-model-option {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      cursor: pointer;
+      font: 400 13px/1.3 var(--font-sans);
+      color: var(--color-foreground);
+      transition: background var(--duration-fast) var(--ease-out);
+    }
+    .llm-model-option:hover {
+      background: color-mix(in srgb, var(--white-100) 64%, color-mix(in srgb, var(--creek-100) 20%, transparent));
+    }
+    .llm-model-option input[type="checkbox"] {
+      flex: 0 0 auto;
+      width: 16px;
+      height: 16px;
+      min-height: 16px;
+      margin: 0;
+      accent-color: var(--creek-700);
+    }
+    .llm-model-option-main {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .llm-model-option-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .llm-model-option-id {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: 400 11px/1.2 var(--font-mono);
+      color: var(--ink-3);
+    }
+    .llm-model-default-tag {
+      flex: 0 0 auto;
+      padding: 2px 7px;
+      border-radius: var(--radius-capsule);
+      font: 600 11px/1.2 var(--font-sans);
+      background: color-mix(in srgb, var(--creek-100) 70%, var(--white-100));
+      color: var(--creek-800);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 18%, transparent);
+      white-space: nowrap;
+    }
+    #llm-dialog .dialog .llm-models-empty {
+      margin: 6px 0 2px;
+      font-size: 12.5px;
+      text-align: center;
+      color: var(--color-muted-foreground);
+    }
+    .llm-models-empty[hidden] {
+      display: none;
+    }
+    .llm-section-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: var(--hit);
+      margin: -6px 0;
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+    .llm-section-summary::-webkit-details-marker {
+      display: none;
+    }
+    .llm-summary-meta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .llm-routing-state {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: var(--radius-capsule);
+      font: 500 11.5px/1.2 var(--font-sans);
+      background: color-mix(in srgb, var(--creek-100) 56%, var(--white-100));
+      color: var(--creek-800);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+      white-space: nowrap;
+    }
+    .llm-chevron {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 14px;
+      height: 14px;
+      color: var(--ink-2);
+      font-size: 12px;
+      transition: transform 180ms var(--ease-out);
+    }
+    #llm-routing-section[open] .llm-chevron {
+      transform: rotate(90deg);
+    }
+    .llm-routing-body {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .llm-routing-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      transition: opacity var(--duration-fast) var(--ease-out);
+    }
+    .llm-routing-grid .sheet-field {
+      margin: 0;
+      min-width: 0;
+    }
+    #llm-routing-section[data-auto="false"] .llm-routing-grid {
+      opacity: 0.68;
+    }
+    .llm-field-hint {
+      font-size: 11.5px;
+      line-height: 1.35;
+      color: var(--color-muted-foreground);
+      margin-top: 2px;
+    }
+    .llm-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: var(--hit);
+      font-size: 13px;
+      color: var(--color-foreground);
+      cursor: pointer;
+    }
+    .llm-toggle-row input[type="checkbox"] {
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      min-height: 18px;
+      margin: 0;
+      accent-color: var(--creek-700);
+    }
+    .llm-usage-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .llm-usage-range {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--radius-capsule);
+      background: color-mix(in srgb, var(--white-100) 56%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
+    .llm-range-btn {
+      position: relative;
+      min-height: 28px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: var(--radius-capsule);
+      background: transparent;
+      color: var(--ink-2);
+      font: 500 12px/1 var(--font-sans);
+      cursor: pointer;
+      transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+    }
+    .llm-range-btn::after {
+      content: "";
+      position: absolute;
+      inset: -8px -2px;
+    }
+    .llm-range-btn[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--creek-100) 78%, var(--white-100));
+      color: var(--creek-800);
+      font-weight: 600;
+    }
+    .llm-usage-summary {
+      margin: 0 0 10px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--white-100) 56%, transparent);
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 12%, transparent);
+    }
+    .llm-usage-summary[hidden] {
+      display: none;
+    }
+    .llm-usage-stat {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .llm-usage-stat dt {
+      font: 500 11px/1.2 var(--font-sans);
+      color: var(--color-muted-foreground);
+    }
+    .llm-usage-stat dd {
+      margin: 0;
+      font: 600 13px/1.3 var(--font-sans);
+      color: var(--color-foreground);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .llm-usage-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 168px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding-right: 4px;
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in srgb, var(--abyss-950) 28%, transparent) transparent;
+    }
+    .llm-usage-list[hidden] {
+      display: none;
+    }
+    .llm-usage-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      gap: 6px 12px;
+      align-items: center;
+      padding: 6px 8px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      color: var(--color-foreground);
+      background: color-mix(in srgb, var(--white-100) 42%, transparent);
+    }
+    .llm-usage-row.is-head {
+      background: transparent;
+      padding-block: 2px 4px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--color-muted-foreground);
+    }
+    .llm-usage-model {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .llm-usage-num {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-align: right;
+    }
+    #llm-dialog .dialog .llm-usage-empty {
+      margin: 4px 0 6px;
+      font-size: 12.5px;
+      color: var(--color-muted-foreground);
+    }
+    .llm-usage-empty[hidden] {
+      display: none;
+    }
+    #llm-dialog .dialog .llm-usage-foot {
+      margin: 8px 0 0;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--ink-3);
+    }
     #self-improve-dialog .dialog {
       display: flex;
       flex-direction: column;
@@ -6406,6 +6977,7 @@
       :is(#backtest-stats, .dust-backtest .backtest-stats) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .composer-chrome { gap: 6px; flex-wrap: wrap; }
       #pulse-model { min-width: 120px; }
+      #llm-dialog .dialog,
       #self-improve-dialog .dialog { max-width: 100%; }
       .self-improve-dl > div { grid-template-columns: 4.8em minmax(0, 1fr); }
       .lineage-runtime-strip {
@@ -6416,11 +6988,32 @@
         flex: 1 1 100%;
       }
     }
+    @media (max-width: 600px) {
+      .dialog-root { padding: 12px; }
+      .llm-config-grid,
+      .llm-routing-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .llm-model-fetch-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .llm-usage-summary {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .llm-profile-chip,
+      .llm-model-option {
+        min-height: var(--hit);
+      }
+    }
 
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         animation: none !important;
         transition: none !important;
+      }
+      .llm-dialog-body {
+        scroll-behavior: auto;
       }
       .aura, .pulse-orb, .pulse-orb-p2 .pulsar-p2-rings, .pulse-orb-p2 .pulsar-p2-beam { animation: none; }
       .planet--hero { transform: none; }
@@ -6596,11 +7189,24 @@
       .dw-gap-latest,
       .intel-item,
       .fundamentals-honest-notice,
-      .backtest-kline-tooltip {
+      .backtest-kline-tooltip,
+      .llm-section,
+      #llm-models-picker,
+      .llm-profile-chip,
+      #llm-model-search,
+      .llm-usage-summary,
+      .llm-usage-range,
+      .llm-routing-state {
         background: var(--color-surface);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
         border-color: var(--color-border);
+        box-shadow: none;
+      }
+      .llm-profile-chip[aria-pressed="true"] {
+        background: var(--creek-100);
+        border-color: var(--creek-700);
+        box-shadow: none;
       }
     }
   </style>
@@ -7278,37 +7884,114 @@
 
   <div class="dialog-root" id="llm-dialog" hidden aria-hidden="true">
     <div class="dialog glass" role="dialog" aria-modal="true" aria-labelledby="llm-title">
-      <h3 id="llm-title">模型接口</h3>
-      <p>先填钥匙和地址，再读取这份钥匙真正能用的模型。换底座不用改代码。钥匙只留在这台电脑。</p>
-      <label class="sheet-field">底座
-        <select id="llm-provider">
-          <option value="grok">Grok</option>
-          <option value="deepseek">DeepSeek</option>
-          <option value="gemini">Gemini</option>
-          <option value="openrouter">OpenRouter</option>
-          <option value="compatible">兼容接口</option>
-          <option value="rules">本地规则</option>
-        </select>
-      </label>
-      <label class="sheet-field">接口地址
-        <input id="llm-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.x.ai/v1" />
-      </label>
-      <label class="sheet-field">模型
-        <select id="llm-model">
-          <option value="">先读取模型</option>
-        </select>
-      </label>
-      <label class="sheet-field">API Key
-        <input id="llm-key" type="password" autocomplete="off" spellcheck="false" placeholder="留空表示沿用已保存的钥匙" />
-      </label>
-      <div class="dialog-actions">
-        <button type="button" class="btn-ghost" id="llm-fetch">读取模型</button>
+      <header class="llm-dialog-head">
+        <h3 id="llm-title">模型接口</h3>
+        <p class="llm-dialog-sub">管理多底座钥匙、任务分流与本机调用量；钥匙只留在本机，不会打开主网。</p>
+      </header>
+      <div class="llm-dialog-body">
+        <section class="llm-section llm-profiles-section" aria-label="已保存底座">
+          <div class="llm-section-head llm-profiles-head">
+            <h4 class="llm-section-title">已保存底座</h4>
+            <button type="button" class="btn-ghost" id="llm-profile-clear" hidden data-confirm="false">清除钥匙</button>
+          </div>
+          <div id="llm-profiles-bar" role="group" aria-label="选择已保存的模型底座">
+            <button type="button" class="llm-profile-chip" data-provider="grok" data-configured="false" aria-pressed="false" aria-label="Grok · 未配置"><span class="llm-profile-dot" aria-hidden="true"></span><span>Grok</span></button>
+            <button type="button" class="llm-profile-chip" data-provider="deepseek" data-configured="false" aria-pressed="false" aria-label="DeepSeek · 未配置"><span class="llm-profile-dot" aria-hidden="true"></span><span>DeepSeek</span></button>
+            <button type="button" class="llm-profile-chip" data-provider="gemini" data-configured="false" aria-pressed="false" aria-label="Gemini · 未配置"><span class="llm-profile-dot" aria-hidden="true"></span><span>Gemini</span></button>
+            <button type="button" class="llm-profile-chip" data-provider="openrouter" data-configured="false" aria-pressed="false" aria-label="OpenRouter · 未配置"><span class="llm-profile-dot" aria-hidden="true"></span><span>OpenRouter</span></button>
+            <button type="button" class="llm-profile-chip" data-provider="compatible" data-configured="false" aria-pressed="false" aria-label="兼容接口 · 未配置"><span class="llm-profile-dot" aria-hidden="true"></span><span>兼容接口</span></button>
+          </div>
+        </section>
+
+        <section class="llm-section" id="llm-config-section" aria-label="接口配置与常用模型">
+          <div class="llm-config-grid">
+            <label class="sheet-field">底座
+              <select id="llm-provider">
+                <option value="grok">Grok</option>
+                <option value="deepseek">DeepSeek</option>
+                <option value="gemini">Gemini</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="compatible">兼容接口</option>
+                <option value="rules">本地规则</option>
+              </select>
+            </label>
+            <label class="sheet-field">API Key
+              <input id="llm-key" type="password" autocomplete="off" spellcheck="false" placeholder="填入 API Key，仅留在本机" />
+            </label>
+            <label class="sheet-field llm-field-span">接口地址
+              <input id="llm-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.x.ai/v1" />
+            </label>
+            <div class="llm-model-fetch-row">
+              <label class="sheet-field">模型
+                <select id="llm-model">
+                  <option value="">先读取模型</option>
+                </select>
+              </label>
+              <button type="button" class="btn-ghost" id="llm-fetch">读取模型</button>
+            </div>
+          </div>
+          <div id="llm-models-picker" hidden>
+            <div class="llm-models-picker-head">
+              <label class="sr-only" for="llm-model-search">搜索模型名</label>
+              <input id="llm-model-search" type="search" autocomplete="off" spellcheck="false" placeholder="搜索模型名…" />
+              <span id="llm-models-count" class="llm-models-count">已加入脉冲 0 个</span>
+            </div>
+            <div id="llm-models-list" class="llm-models-list" role="group" aria-label="常用模型多选清单"></div>
+            <p class="llm-models-empty" id="llm-models-empty" hidden>没有找到匹配的模型。</p>
+          </div>
+        </section>
+
+        <details class="llm-section llm-routing" id="llm-routing-section" data-auto="true">
+          <summary class="llm-section-summary">
+            <span class="llm-section-title">任务分流与子代理模型</span>
+            <span class="llm-summary-meta">
+              <span class="llm-routing-state" id="llm-routing-state">自动分流</span>
+              <span class="llm-chevron" aria-hidden="true">▸</span>
+            </span>
+          </summary>
+          <div class="llm-routing-body">
+            <div class="llm-routing-grid">
+              <label class="sheet-field">轻量 / 后台模型
+                <select id="llm-route-fast">
+                  <option value="">跟随当前模型</option>
+                </select>
+                <span class="llm-field-hint">上下文整理、网页抓取与页面核验</span>
+              </label>
+              <label class="sheet-field">深度推理模型
+                <select id="llm-route-reasoning">
+                  <option value="">跟随当前模型</option>
+                </select>
+                <span class="llm-field-hint">深度投研核查与审阅审计</span>
+              </label>
+            </div>
+            <label class="llm-toggle-row" for="llm-route-auto">
+              <input type="checkbox" id="llm-route-auto" checked />
+              <span>脉冲按任务难易自动分配子代理模型</span>
+            </label>
+          </div>
+        </details>
+
+        <section class="llm-section" id="llm-usage-section" aria-label="Token 用量">
+          <div class="llm-usage-head">
+            <h4 class="llm-section-title">Token 用量</h4>
+            <div class="llm-usage-range" role="group" aria-label="用量统计范围">
+              <button type="button" class="llm-range-btn" id="llm-usage-7d" data-range="7d" aria-pressed="true">近 7 天</button>
+              <button type="button" class="llm-range-btn" id="llm-usage-all" data-range="all" aria-pressed="false">累计</button>
+            </div>
+          </div>
+          <dl id="llm-usage-summary" class="llm-usage-summary" hidden></dl>
+          <div id="llm-usage-list" class="llm-usage-list" hidden></div>
+          <p id="llm-usage-empty" class="llm-usage-empty">还没有模型调用记录。</p>
+          <p class="llm-usage-foot">仅记录本机模型调用统计，不涉及主网或真实资金。</p>
+        </section>
       </div>
-      <p id="llm-note" role="status" aria-live="polite"></p>
-      <div class="dialog-actions">
-        <button type="button" class="btn-ghost" id="llm-cancel">取消</button>
-        <button type="button" class="go-pulse" id="llm-save">保存</button>
-      </div>
+      <footer class="llm-dialog-foot">
+        <p id="llm-note" role="status" aria-live="polite"></p>
+        <div class="dialog-actions">
+          <button type="button" class="btn-ghost" id="llm-cancel">取消</button>
+          <button type="button" class="go-pulse" id="llm-save">保存</button>
+        </div>
+      </footer>
     </div>
   </div>
 
@@ -7601,7 +8284,17 @@
     let pulseSessions = [];
     let pulseMemories = [];
     let pulseSessionQuery = "";
-    let pulseModels = [];
+    const LLM_PROVIDER_ORDER = ["grok", "deepseek", "gemini", "openrouter", "compatible"];
+    const LLM_PROVIDER_LABELS = {
+      grok: "Grok",
+      deepseek: "DeepSeek",
+      gemini: "Gemini",
+      openrouter: "OpenRouter",
+      compatible: "兼容接口",
+      rules: "本地规则",
+    };
+    const LLM_MANAGE_VALUE = "__manage__";
+    let lastPulseModelVal = "rules";
 
     function esc(s) {
       return String(s ?? "").replace(/[&<>"']/g, (c) => ({
@@ -11686,16 +12379,114 @@
         pulseSessions = [];
       }
     }
+    function parseModelRefFront(ref) {
+      const raw = String(ref || "").trim();
+      if (!raw) return { provider: "", model: "" };
+      if (raw.toLowerCase() === "rules") return { provider: "rules", model: "" };
+      const idx = raw.indexOf(":");
+      if (idx > 0) {
+        const prefix = raw.slice(0, idx).trim().toLowerCase();
+        if (LLM_PROVIDER_ORDER.includes(prefix)) {
+          return { provider: prefix, model: raw.slice(idx + 1).trim() };
+        }
+      }
+      return { provider: "", model: raw };
+    }
+    function llmModelDisplay(ref, catalog) {
+      const raw = String(ref || "").trim();
+      if (!raw || raw.toLowerCase() === "rules") return "本地规则";
+      const list = Array.isArray(catalog) ? catalog : [];
+      const hit = list.find((item) => item && item.ref === raw);
+      if (hit) {
+        const pLabel = hit.provider_label || LLM_PROVIDER_LABELS[hit.provider] || hit.provider || "";
+        const mLabel = hit.label || hit.model || raw;
+        return pLabel ? (pLabel + " · " + mLabel) : mLabel;
+      }
+      const parsed = parseModelRefFront(raw);
+      if (parsed.provider === "rules") return "本地规则";
+      if (parsed.provider && parsed.model) {
+        return (LLM_PROVIDER_LABELS[parsed.provider] || parsed.provider) + " · " + parsed.model;
+      }
+      return raw;
+    }
+    function llmShortModelName(ref, catalog) {
+      const raw = String(ref || "").trim();
+      if (!raw || raw.toLowerCase() === "rules") return "本地规则";
+      const list = Array.isArray(catalog) ? catalog : [];
+      const hit = list.find((item) => item && item.ref === raw);
+      if (hit) return hit.label || hit.model || raw;
+      const parsed = parseModelRefFront(raw);
+      return parsed.model || raw;
+    }
+    function llmGroupCatalog(catalog) {
+      const list = Array.isArray(catalog) ? catalog : [];
+      const groups = [];
+      const byProvider = new Map();
+      const seenRefs = new Set();
+      list.forEach((item) => {
+        if (!item || !item.ref || seenRefs.has(item.ref)) return;
+        const prov = String(item.provider || "").trim().toLowerCase();
+        if (!prov || prov === "rules") return;
+        seenRefs.add(item.ref);
+        let group = byProvider.get(prov);
+        if (!group) {
+          group = {
+            provider: prov,
+            label: item.provider_label || LLM_PROVIDER_LABELS[prov] || prov,
+            items: [],
+          };
+          byProvider.set(prov, group);
+          groups.push(group);
+        }
+        group.items.push(item);
+      });
+      return groups;
+    }
+    function pulseSelectedModelValue() {
+      const sel = document.getElementById("pulse-model");
+      const raw = (sel && sel.value) || "";
+      if (!raw || raw === LLM_MANAGE_VALUE) {
+        return lastPulseModelVal && lastPulseModelVal !== LLM_MANAGE_VALUE ? lastPulseModelVal : undefined;
+      }
+      return raw;
+    }
+    function resolveSessionModelValue(sessionModel, catalog, activeRef) {
+      const raw = String(sessionModel || "").trim();
+      if (!raw) return activeRef || "rules";
+      if (raw.toLowerCase() === "rules") return "rules";
+      const list = Array.isArray(catalog) ? catalog : [];
+      if (list.some((item) => item && item.ref === raw)) return raw;
+      const parsed = parseModelRefFront(raw);
+      if (!parsed.provider && parsed.model) {
+        const activeParsed = parseModelRefFront(activeRef);
+        const matches = list.filter((item) => item && item.model === parsed.model);
+        if (matches.length === 1) return matches[0].ref;
+        if (matches.length > 1) {
+          const sameProv = matches.find((item) => item.provider === activeParsed.provider);
+          return (sameProv || matches[0]).ref;
+        }
+      }
+      return raw;
+    }
+    function syncSessionRow(sessionObj) {
+      if (!sessionObj || !sessionObj.id) return;
+      const idx = pulseSessions.findIndex((row) => row && row.id === sessionObj.id);
+      if (idx >= 0) pulseSessions[idx] = Object.assign({}, pulseSessions[idx], sessionObj);
+      else pulseSessions.unshift(sessionObj);
+    }
     async function newPulseSession() {
       const seq = ++sessionSwitchSeq;
       stopAllSelfImproveCardPolls();
+      const ovRef = (lastOverview && lastOverview.llm && lastOverview.llm.active_ref) || "";
+      const nextModel = (ovRef && ovRef !== LLM_MANAGE_VALUE) ? ovRef : pulseSelectedModelValue();
       try {
         const data = await (await fetch(API + "/v1/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ model: (document.getElementById("pulse-model") || {}).value || undefined }),
+          body: JSON.stringify({ model: nextModel || undefined }),
         })).json();
         if (seq !== sessionSwitchSeq) return;
+        if (data.session) syncSessionRow(data.session);
         currentSessionId = (data.session && data.session.id) || "";
         setPulseGoal({ status: "cleared" });
       } catch (err) {
@@ -11711,6 +12502,7 @@
       updateEmpty();
       setSessionsOpen(false);
       await loadSessions();
+      paintPulseModel(lastOverview);
       draftEl.focus();
     }
     async function openPulseSession(id, forceReload) {
@@ -11724,6 +12516,7 @@
       try {
         const data = await (await fetch(API + "/v1/sessions/" + encodeURIComponent(id))).json();
         if (!data.ok || seq !== sessionSwitchSeq) return;
+        if (data.session) syncSessionRow(data.session);
         currentSessionId = id;
         localStorage.setItem(SESSION_CUR, id);
         replayMessages(data.messages || []);
@@ -11755,9 +12548,11 @@
         try {
           const data = await (await fetch(API + "/v1/sessions/" + encodeURIComponent(id))).json();
           if (data.ok) {
+            if (data.session) syncSessionRow(data.session);
             replayMessages(data.messages || []);
             attachActiveTurnForSession(id);
             pulseMemories = data.memories || pulseMemories;
+            paintPulseModel(lastOverview);
             paintPulseContext(data.context);
             if (data.session_goal) setPulseGoal(data.session_goal);
             else setPulseGoal({ status: "cleared" });
@@ -11805,9 +12600,21 @@
       const sel = document.getElementById("pulse-model");
       if (!sel) return;
       const llm = (ov && ov.llm) || (lastOverview && lastOverview.llm) || {};
+      const catalog = Array.isArray(llm.catalog) ? llm.catalog : [];
+      const routing = (llm.routing && typeof llm.routing === "object") ? llm.routing : {};
       const info = formatPulseContextNote(ctx || lastPulseContext);
-      const prefix = llm.label ? ("当前 " + llm.label + " · ") : "";
-      sel.title = prefix + info.text;
+      const curVal = pulseSelectedModelValue() || llm.active_ref || "rules";
+      const curLabel = llmModelDisplay(curVal, catalog);
+      const routeParts = [];
+      if (curVal !== "rules" && routing.auto_subagent !== false) {
+        if (routing.fast) routeParts.push("轻量 " + llmShortModelName(routing.fast, catalog));
+        if (routing.reasoning) routeParts.push("推理 " + llmShortModelName(routing.reasoning, catalog));
+      }
+      if (routeParts.length > 0) {
+        sel.title = "当前 " + curLabel + "｜分流：" + routeParts.join(" · ") + "｜上下文容量 " + info.pct + "% · " + info.zh + "；换模型不会打开主网";
+      } else {
+        sel.title = "当前 " + curLabel + "｜上下文容量 " + info.pct + "% · " + info.zh + "；偏紧时自动整理较早细节，换模型不会打开主网";
+      }
       sel.setAttribute("data-context-pressure", info.pressure);
       sel.setAttribute("data-context-pct", String(info.pct));
     }
@@ -11815,19 +12622,48 @@
       const sel = document.getElementById("pulse-model");
       if (!sel) return;
       const llm = (ov && ov.llm) || {};
-      const session = pulseSessions.find((row) => row.id === currentSessionId) || {};
-      const current = session.model || llm.model || "rules";
-      const options = [{ id: "rules", label: "本地规则" }];
-      if (llm.model) options.push({ id: llm.model, label: llm.label || llm.model });
-      pulseModels.forEach((row) => {
-        if (row && row.id && !options.some((opt) => opt.id === row.id)) options.push(row);
+      const catalog = Array.isArray(llm.catalog) ? llm.catalog.slice() : [];
+      const activeRef = String(
+        llm.active_ref || (llm.chat && llm.provider && llm.provider !== "rules" && llm.model ? (llm.provider + ":" + llm.model) : "rules")
+      ).trim() || "rules";
+      if (llm.chat && llm.provider && llm.provider !== "rules" && llm.model) {
+        const fallbackRef = llm.provider + ":" + llm.model;
+        if (!catalog.some((item) => item && item.ref === fallbackRef)) {
+          catalog.push({
+            ref: fallbackRef,
+            provider: llm.provider,
+            provider_label: LLM_PROVIDER_LABELS[llm.provider] || llm.provider,
+            model: llm.model,
+            label: llm.model,
+          });
+        }
+      }
+      const groups = llmGroupCatalog(catalog);
+      const optionValues = new Set(["rules"]);
+      const parts = [];
+      groups.forEach((group) => {
+        const opts = group.items.map((item) => {
+          optionValues.add(item.ref);
+          return `<option value="${esc(item.ref)}">${esc(item.label || item.model)}</option>`;
+        }).join("");
+        if (opts) {
+          parts.push(`<optgroup label="${esc(group.label)}">${opts}</optgroup>`);
+        }
       });
-      if (current && !options.some((opt) => opt.id === current)) options.push({ id: current, label: current });
-      const keep = sel.value;
-      sel.innerHTML = options.map((row) => `<option value="${esc(row.id)}">${esc(row.label || row.id)}</option>`).join("");
-      sel.value = [...sel.options].some((opt) => opt.value === current)
-        ? current
-        : ([...sel.options].some((opt) => opt.value === keep) ? keep : options[0].id);
+      parts.push('<option value="rules">本地规则</option>');
+      const session = pulseSessions.find((row) => row && row.id === currentSessionId) || {};
+      let target = session.model
+        ? resolveSessionModelValue(session.model, catalog, activeRef)
+        : (optionValues.has(activeRef) ? activeRef : "rules");
+      if (!target || target === LLM_MANAGE_VALUE) target = "rules";
+      if (target !== "rules" && !optionValues.has(target)) {
+        optionValues.add(target);
+        parts.push(`<optgroup label="当前会话"><option value="${esc(target)}">${esc(llmModelDisplay(target, catalog))}</option></optgroup>`);
+      }
+      parts.push(`<optgroup label="管理"><option value="${LLM_MANAGE_VALUE}">管理模型与钥匙…</option></optgroup>`);
+      sel.innerHTML = parts.join("");
+      sel.value = optionValues.has(target) ? target : "rules";
+      lastPulseModelVal = sel.value === LLM_MANAGE_VALUE ? "rules" : sel.value;
       syncPulseModelTitle(ov, lastPulseContext);
     }
     function paintPulseContext(ctx) {
@@ -14801,7 +15637,7 @@
     }
     async function postChat(text) {
       if (currentSessionId && activeChatTurns.has(currentSessionId)) return;
-      const modelSel = document.getElementById("pulse-model");
+      const chosenModel = pulseSelectedModelValue();
       const startSeq = sessionSwitchSeq;
       let needCreateSession = false;
       let turnSessionId = currentSessionId;
@@ -14834,7 +15670,7 @@
             const created = await (await fetch(API + "/v1/sessions", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ model: (modelSel && modelSel.value) || undefined }),
+              body: JSON.stringify({ model: chosenModel || undefined }),
               signal: controller.signal,
             })).json();
             const createdId = (created && created.session && created.session.id) || "";
@@ -14858,7 +15694,7 @@
         const payload = { message: text };
         if (ast) payload.asteroid_id = ast.id;
         if (turn.sessionId && !turn.sessionId.startsWith("__pending_")) payload.session_id = turn.sessionId;
-        if (modelSel && modelSel.value) payload.model = modelSel.value;
+        if (chosenModel) payload.model = chosenModel;
         const res = await fetch(API + "/v1/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
@@ -14983,42 +15819,43 @@
       openPulseSession(btn.getAttribute("data-session"));
     });
     document.getElementById("pulse-model").addEventListener("change", async (e) => {
-      const model = e.target.value;
       const sel = e.target;
-      sel.title = "正在切换模型。不会打开主网。";
-      if (!currentSessionId) {
-        try {
-          const created = await (await fetch(API + "/v1/sessions", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model }),
-          })).json();
-          currentSessionId = (created.session && created.session.id) || "";
-          if (currentSessionId) localStorage.setItem(SESSION_CUR, currentSessionId);
-        } catch (err) {
-          sel.title = "没换成功。换模型不会打开主网。";
-          return;
-        }
-      } else {
-        try {
-          const res = await fetch(API + "/v1/sessions/" + encodeURIComponent(currentSessionId), {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ model }),
-          });
-          if (!res.ok) {
-            sel.title = "没换成功。换模型不会打开主网。";
-            paintPulseModel(lastOverview);
-            return;
-          }
-        } catch (err) {
-          sel.title = "没换成功。换模型不会打开主网。";
-          paintPulseModel(lastOverview);
-          return;
-        }
+      const model = sel.value;
+      if (model === LLM_MANAGE_VALUE) {
+        sel.value = lastPulseModelVal || "rules";
+        openLlm();
+        return;
       }
-      sel.title = "已记下 " + model + "。换模型不会打开主网。";
-      await loadSessions();
+      const prev = lastPulseModelVal || "rules";
+      sel.title = "正在切换模型。换模型不会打开主网。";
+      const body = { ref: model };
+      if (currentSessionId && !currentSessionId.startsWith("__pending_")) {
+        body.session_id = currentSessionId;
+      }
+      try {
+        const res = await fetch(API + "/v1/llm/active", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          sel.value = prev;
+          sel.title = "没换成功。换模型不会打开主网。";
+          return;
+        }
+        const nextRef = data.active_ref || model;
+        lastPulseModelVal = nextRef;
+        if (data.session) syncSessionRow(data.session);
+        if (lastOverview && data.llm) {
+          lastOverview.llm = Object.assign({}, lastOverview.llm || {}, data.llm);
+        }
+        await loadSessions();
+        await refresh();
+      } catch (err) {
+        sel.value = prev;
+        sel.title = "没换成功。换模型不会打开主网。";
+      }
     });
     const sessionSearch = document.getElementById("pulse-session-search");
     if (sessionSearch) {
@@ -15866,13 +16703,134 @@
     const llmModel = document.getElementById("llm-model");
     const llmKey = document.getElementById("llm-key");
     const llmNote = document.getElementById("llm-note");
+    const llmProfilesBar = document.getElementById("llm-profiles-bar");
+    const llmProfileClear = document.getElementById("llm-profile-clear");
+    const llmModelsPicker = document.getElementById("llm-models-picker");
+    const llmModelSearch = document.getElementById("llm-model-search");
+    const llmModelsCount = document.getElementById("llm-models-count");
+    const llmModelsList = document.getElementById("llm-models-list");
+    const llmModelsEmpty = document.getElementById("llm-models-empty");
+    const llmRoutingSection = document.getElementById("llm-routing-section");
+    const llmRoutingState = document.getElementById("llm-routing-state");
+    const llmRouteFast = document.getElementById("llm-route-fast");
+    const llmRouteReasoning = document.getElementById("llm-route-reasoning");
+    const llmRouteAuto = document.getElementById("llm-route-auto");
+    const llmUsage7d = document.getElementById("llm-usage-7d");
+    const llmUsageAll = document.getElementById("llm-usage-all");
+    const llmUsageSummary = document.getElementById("llm-usage-summary");
+    const llmUsageList = document.getElementById("llm-usage-list");
+    const llmUsageEmpty = document.getElementById("llm-usage-empty");
+
+    let llmState = null;
     let llmPresets = [];
+    let llmUsageData = null;
+    let llmUsageRange = "7d";
+    let llmFetchedByProvider = {};
+    let llmSelectedByProvider = {};
+    let llmClearConfirmTimer = 0;
+    let llmOpenSeq = 0;
+    let llmFetchSeq = 0;
+    let llmSaving = false;
+    let llmClearing = false;
+    let llmUserTouchedProvider = false;
+    let llmUserTouchedKey = false;
+    const llmSaveBtn = document.getElementById("llm-save");
+
+    function setLlmNote(text, tone) {
+      llmNote.textContent = text || "";
+      if (tone) llmNote.setAttribute("data-tone", tone);
+      else llmNote.removeAttribute("data-tone");
+    }
+    function resetLlmClearConfirm() {
+      if (llmClearConfirmTimer) {
+        clearTimeout(llmClearConfirmTimer);
+        llmClearConfirmTimer = 0;
+      }
+      if (llmProfileClear) {
+        llmProfileClear.setAttribute("data-confirm", "false");
+        llmProfileClear.textContent = "清除钥匙";
+      }
+    }
+    function llmKeyPlaceholder(profile) {
+      const hint = String((profile && profile.key_hint) || "").trim();
+      if (!hint) return "填入 API Key，仅留在本机";
+      const tail = hint.replace(/^已保存\s*[·:：]?\s*/, "").trim() || hint;
+      return "已保存尾号 " + tail + "，留空沿用";
+    }
     function llmFieldsFor(provider) {
       const local = provider === "rules";
       llmBase.disabled = local;
       llmModel.disabled = local;
       llmKey.disabled = local;
       document.getElementById("llm-fetch").disabled = local;
+    }
+    function syncSelectedMapFromState(data) {
+      const next = {};
+      const profiles = (data && data.profiles) || {};
+      LLM_PROVIDER_ORDER.forEach((prov) => {
+        const map = new Map();
+        const prof = profiles[prov] || {};
+        (prof.models || []).forEach((row) => {
+          if (row && row.id) map.set(row.id, row.label || row.id);
+        });
+        if (prof.model && !map.has(prof.model)) {
+          map.set(prof.model, prof.model);
+        }
+        next[prov] = map;
+      });
+      llmSelectedByProvider = next;
+    }
+    function ensureModelSelected(provider, modelId, candidates) {
+      if (!provider || provider === "rules" || !modelId) return;
+      if (!llmSelectedByProvider[provider]) llmSelectedByProvider[provider] = new Map();
+      if (!llmSelectedByProvider[provider].has(modelId)) {
+        const hit = (candidates || []).find((row) => row && row.id === modelId);
+        llmSelectedByProvider[provider].set(modelId, (hit && hit.label) || modelId);
+      }
+    }
+    function mergedModelsForProvider(provider) {
+      if (!provider || provider === "rules") return [];
+      const out = [];
+      const seen = new Set();
+      const pushRow = (id, label) => {
+        const cleanId = String(id || "").trim();
+        if (!cleanId || seen.has(cleanId)) return;
+        seen.add(cleanId);
+        out.push({ id: cleanId, label: String(label || cleanId).trim() || cleanId });
+      };
+      (llmFetchedByProvider[provider] || []).forEach((row) => {
+        if (row && row.id) pushRow(row.id, row.label || row.id);
+      });
+      const prof = (llmState && llmState.profiles && llmState.profiles[provider]) || null;
+      if (prof && Array.isArray(prof.models)) {
+        prof.models.forEach((row) => {
+          if (row && row.id) pushRow(row.id, row.label || row.id);
+        });
+      }
+      const selMap = llmSelectedByProvider[provider];
+      if (selMap) {
+        selMap.forEach((label, id) => pushRow(id, label));
+      }
+      if (prof && prof.model) pushRow(prof.model, prof.model);
+      if (llmProvider.value === provider && llmModel.value) pushRow(llmModel.value, llmModel.value);
+      return out;
+    }
+    function selectedModelsPayload(provider, currentModel) {
+      const candidates = mergedModelsForProvider(provider);
+      const labelById = new Map(candidates.map((row) => [row.id, row.label || row.id]));
+      const selMap = llmSelectedByProvider[provider] || new Map();
+      const rows = [];
+      const seen = new Set();
+      selMap.forEach((label, id) => {
+        if (!id || seen.has(id)) return;
+        seen.add(id);
+        rows.push({ id, label: labelById.get(id) || label || id });
+      });
+      const cur = String(currentModel || "").trim();
+      if (cur && !seen.has(cur)) {
+        rows.push({ id: cur, label: labelById.get(cur) || cur });
+      }
+      return rows;
     }
     function fillModels(models, selected) {
       const rows = models || [];
@@ -15891,34 +16849,314 @@
       llmModel.innerHTML = options.join("");
       llmModel.value = current && [...llmModel.options].some((opt) => opt.value === current) ? current : "";
     }
+    function paintLlmProfilesBar() {
+      if (!llmProfilesBar) return;
+      const profiles = (llmState && llmState.profiles) || {};
+      const activeProv = llmProvider.value;
+      llmProfilesBar.querySelectorAll(".llm-profile-chip").forEach((btn) => {
+        const prov = btn.getAttribute("data-provider") || "";
+        const prof = profiles[prov] || {};
+        const configured = Boolean(prof.configured && prof.chat !== false);
+        const pressed = activeProv === prov;
+        const label = LLM_PROVIDER_LABELS[prov] || prov;
+        btn.setAttribute("data-configured", configured ? "true" : "false");
+        btn.setAttribute("aria-pressed", pressed ? "true" : "false");
+        btn.setAttribute("aria-label", label + " · " + (configured ? "已配置" : "未配置"));
+      });
+      if (llmProfileClear) {
+        const curProf = profiles[activeProv] || null;
+        const hasSavedKey = Boolean(
+          LLM_PROVIDER_ORDER.includes(activeProv) && curProf && (curProf.key_hint || curProf.configured)
+        );
+        llmProfileClear.hidden = !hasSavedKey;
+        if (!hasSavedKey) resetLlmClearConfirm();
+      }
+    }
+    function paintLlmModelsPicker(provider, forceOpen) {
+      if (!llmModelsPicker || !llmModelsList) return;
+      if (!provider || provider === "rules") {
+        llmModelsPicker.hidden = true;
+        return;
+      }
+      const candidates = mergedModelsForProvider(provider);
+      if (!llmSelectedByProvider[provider]) llmSelectedByProvider[provider] = new Map();
+      const selMap = llmSelectedByProvider[provider];
+      const defaultId = llmProvider.value === provider ? (llmModel.value || "") : "";
+      if (defaultId) ensureModelSelected(provider, defaultId, candidates);
+
+      const hasFetched = Array.isArray(llmFetchedByProvider[provider]) && llmFetchedByProvider[provider].length > 0;
+      const shouldShow = Boolean(forceOpen || hasFetched || selMap.size > 0 || candidates.length > 0);
+      llmModelsPicker.hidden = !shouldShow;
+      if (llmModelsCount) {
+        llmModelsCount.textContent = "已加入脉冲 " + selMap.size + " 个";
+      }
+      if (!shouldShow) return;
+
+      const query = String((llmModelSearch && llmModelSearch.value) || "").trim().toLowerCase();
+      const filtered = query
+        ? candidates.filter((row) => (
+          row.id.toLowerCase().includes(query) || String(row.label || "").toLowerCase().includes(query)
+        ))
+        : candidates;
+
+      if (!filtered.length) {
+        llmModelsList.innerHTML = "";
+        if (llmModelsEmpty) llmModelsEmpty.hidden = false;
+        return;
+      }
+      if (llmModelsEmpty) llmModelsEmpty.hidden = true;
+      llmModelsList.innerHTML = filtered.map((row) => {
+        const checked = selMap.has(row.id);
+        const isDefault = Boolean(defaultId && row.id === defaultId);
+        const showId = row.label && row.label !== row.id;
+        return `<label class="llm-model-option">
+          <input type="checkbox" data-model-id="${esc(row.id)}" data-model-label="${esc(row.label || row.id)}" ${checked ? "checked" : ""} />
+          <span class="llm-model-option-main">
+            <span class="llm-model-option-name">${esc(row.label || row.id)}</span>
+            ${showId ? `<span class="llm-model-option-id">${esc(row.id)}</span>` : ""}
+          </span>
+          ${isDefault ? '<span class="llm-model-default-tag">当前默认</span>' : ""}
+        </label>`;
+      }).join("");
+    }
+    function dialogRoutingCatalog(data) {
+      const source = data || llmState || {};
+      const profiles = source.profiles || {};
+      const items = [];
+      const seen = new Set();
+      const pushItem = (item) => {
+        if (!item || !item.ref || seen.has(item.ref)) return;
+        seen.add(item.ref);
+        items.push(item);
+      };
+      LLM_PROVIDER_ORDER.forEach((prov) => {
+        const prof = profiles[prov];
+        if (!prof || !prof.configured || prof.chat === false) return;
+        const hasLocalMap =
+          Object.prototype.hasOwnProperty.call(llmSelectedByProvider, prov) &&
+          llmSelectedByProvider[prov] instanceof Map;
+        if (hasLocalMap) {
+          llmSelectedByProvider[prov].forEach((label, id) => {
+            pushItem({
+              ref: prov + ":" + id,
+              provider: prov,
+              provider_label: LLM_PROVIDER_LABELS[prov] || prov,
+              model: id,
+              label: label || id,
+            });
+          });
+        } else {
+          (source.catalog || []).forEach((item) => {
+            if (item && item.provider === prov) pushItem(item);
+          });
+        }
+      });
+      return items;
+    }
+    function syncLlmRoutingBadge() {
+      if (!llmRoutingSection || !llmRoutingState) return;
+      const autoOn = llmRouteAuto ? Boolean(llmRouteAuto.checked) : true;
+      const fastVal = llmRouteFast ? String(llmRouteFast.value || "").trim() : "";
+      const reasonVal = llmRouteReasoning ? String(llmRouteReasoning.value || "").trim() : "";
+      llmRoutingSection.setAttribute("data-auto", autoOn ? "true" : "false");
+      if (!autoOn) {
+        llmRoutingState.textContent = "已关闭自动分流";
+      } else if (fastVal || reasonVal) {
+        llmRoutingState.textContent = "已指定分流";
+      } else {
+        llmRoutingState.textContent = "自动分流";
+      }
+    }
+    function fillRoutingSelect(selectEl, groups, selectedRef) {
+      if (!selectEl) return;
+      const valid = new Set([""]);
+      const html = ['<option value="">跟随当前模型</option>'];
+      groups.forEach((group) => {
+        const opts = group.items.map((item) => {
+          valid.add(item.ref);
+          return `<option value="${esc(item.ref)}">${esc(item.label || item.model)}</option>`;
+        }).join("");
+        if (opts) html.push(`<optgroup label="${esc(group.label)}">${opts}</optgroup>`);
+      });
+      const trimmed = String(selectedRef || "").trim();
+      if (trimmed && !valid.has(trimmed)) {
+        valid.add(trimmed);
+        const fallbackLabel = llmModelDisplay(trimmed, (llmState && llmState.catalog) || []);
+        html.push(`<optgroup label="当前分流"><option value="${esc(trimmed)}">${esc(fallbackLabel)}</option></optgroup>`);
+      }
+      selectEl.innerHTML = html.join("");
+      selectEl.value = trimmed && valid.has(trimmed) ? trimmed : "";
+    }
+    function paintLlmRouting(data) {
+      const source = data || llmState || {};
+      const routing = (source.routing && typeof source.routing === "object")
+        ? source.routing
+        : { fast: "", reasoning: "", auto_subagent: true };
+      const groups = llmGroupCatalog(dialogRoutingCatalog(source));
+      fillRoutingSelect(llmRouteFast, groups, String(routing.fast || "").trim());
+      fillRoutingSelect(llmRouteReasoning, groups, String(routing.reasoning || "").trim());
+      if (llmRouteAuto) llmRouteAuto.checked = routing.auto_subagent !== false;
+      syncLlmRoutingBadge();
+    }
+    async function saveLlmRoutingNow() {
+      syncLlmRoutingBadge();
+      const payload = {
+        fast: llmRouteFast ? (llmRouteFast.value || "") : "",
+        reasoning: llmRouteReasoning ? (llmRouteReasoning.value || "") : "",
+        auto_subagent: llmRouteAuto ? Boolean(llmRouteAuto.checked) : true,
+      };
+      try {
+        const res = await fetch(API + "/v1/llm/routing", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          paintLlmRouting(llmState);
+          setLlmNote("分流设置没保存成，请确认目标模型已配置且支持对话。", "error");
+          return;
+        }
+        if (data.llm) llmState = data.llm;
+        else if (llmState && data.routing) llmState.routing = data.routing;
+        paintLlmRouting(llmState);
+        setLlmNote("已更新任务分流设置。", "ok");
+        refresh();
+      } catch (err) {
+        paintLlmRouting(llmState);
+        setLlmNote("分流设置没保存成，请检查本机服务连接。", "error");
+      }
+    }
+    function fmtTokenNum(n) {
+      const val = Number(n);
+      return Number.isFinite(val) ? Math.max(0, Math.round(val)).toLocaleString("en-US") : "0";
+    }
+    function paintLlmUsage() {
+      if (llmUsage7d) llmUsage7d.setAttribute("aria-pressed", llmUsageRange === "7d" ? "true" : "false");
+      if (llmUsageAll) llmUsageAll.setAttribute("aria-pressed", llmUsageRange === "all" ? "true" : "false");
+      const bucket = llmUsageRange === "all"
+        ? (llmUsageData && llmUsageData.all_time)
+        : (llmUsageData && (llmUsageData.recent || llmUsageData));
+      const calls = Number((bucket && bucket.calls) || 0);
+      if (!bucket || calls <= 0) {
+        if (llmUsageSummary) llmUsageSummary.hidden = true;
+        if (llmUsageList) llmUsageList.hidden = true;
+        if (llmUsageEmpty) llmUsageEmpty.hidden = false;
+        return;
+      }
+      if (llmUsageEmpty) llmUsageEmpty.hidden = true;
+      if (llmUsageSummary) {
+        llmUsageSummary.innerHTML =
+          `<div class="llm-usage-stat"><dt>调用次数</dt><dd>${esc(fmtTokenNum(calls))}</dd></div>` +
+          `<div class="llm-usage-stat"><dt>总 Token</dt><dd>${esc(fmtTokenNum(bucket.total_tokens))}</dd></div>` +
+          `<div class="llm-usage-stat"><dt>输入 / 输出</dt><dd>${esc(fmtTokenNum(bucket.prompt_tokens))} / ${esc(fmtTokenNum(bucket.completion_tokens))}</dd></div>`;
+        llmUsageSummary.hidden = false;
+      }
+      if (llmUsageList) {
+        const rows = Array.isArray(bucket.by_model) ? bucket.by_model : [];
+        const head = '<div class="llm-usage-row is-head"><span>模型</span><span class="llm-usage-num">调用</span><span class="llm-usage-num">总 Token</span></div>';
+        const body = rows.map((row) => {
+          const title = row.label || row.model || row.ref || "未知模型";
+          return `<div class="llm-usage-row">` +
+            `<span class="llm-usage-model" title="${esc(title)}">${esc(title)}</span>` +
+            `<span class="llm-usage-num">${esc(fmtTokenNum(row.calls))}</span>` +
+            `<span class="llm-usage-num">${esc(fmtTokenNum(row.total_tokens))}</span>` +
+          `</div>`;
+        }).join("");
+        llmUsageList.innerHTML = head + body;
+        llmUsageList.hidden = false;
+      }
+    }
+    async function loadLlmUsage() {
+      try {
+        const res = await fetch(API + "/v1/llm/usage?days=7");
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) {
+          llmUsageData = data;
+        }
+      } catch (err) {}
+      paintLlmUsage();
+    }
+    function applyLlmProviderSelection(provider, opts) {
+      const preserveKey = Boolean(opts && opts.preserveKey);
+      resetLlmClearConfirm();
+      llmProvider.value = provider;
+      const preset = llmPresets.find((row) => row.id === provider) || {};
+      const prof = (llmState && llmState.profiles && llmState.profiles[provider]) || null;
+      llmFieldsFor(provider);
+      if (!preserveKey) {
+        llmKey.value = "";
+        llmUserTouchedKey = false;
+      }
+      if (llmModelSearch) llmModelSearch.value = "";
+      if (provider === "rules") {
+        fillModels([], "");
+        llmBase.value = "";
+        llmKey.placeholder = "填入 API Key，仅留在本机";
+        paintLlmModelsPicker(provider, false);
+        paintLlmProfilesBar();
+        return;
+      }
+      if (prof && prof.base_url) {
+        llmBase.value = prof.base_url;
+      } else {
+        llmBase.value = preset.base_url ? preset.base_url : "";
+      }
+      llmKey.placeholder = llmKeyPlaceholder(prof);
+      const merged = mergedModelsForProvider(provider);
+      fillModels(merged, (prof && prof.model) || "");
+      paintLlmModelsPicker(provider, false);
+      paintLlmProfilesBar();
+    }
     function closeLlm() {
+      llmOpenSeq += 1;
+      llmFetchSeq += 1;
+      llmUserTouchedProvider = false;
+      llmUserTouchedKey = false;
+      resetLlmClearConfirm();
       llmDialog.hidden = true;
       llmDialog.setAttribute("aria-hidden", "true");
       llmKey.value = "";
+      if (llmModelSearch) llmModelSearch.value = "";
     }
-    async function openLlm() {
+    async function openLlm(opts) {
+      const keepNote = Boolean(opts && opts.keepNote);
+      const seq = ++llmOpenSeq;
+      llmUserTouchedProvider = false;
+      llmUserTouchedKey = false;
+      resetLlmClearConfirm();
       llmDialog.hidden = false;
       llmDialog.setAttribute("aria-hidden", "false");
-      llmNote.textContent = "正在读取这台电脑上的配置。";
+      if (llmRoutingSection && !keepNote) llmRoutingSection.open = false;
+      if (!keepNote) setLlmNote("正在读取这台电脑上的配置。", "");
       llmKey.value = "";
+      if (llmModelSearch) llmModelSearch.value = "";
+      loadLlmUsage();
       try {
         const data = await (await fetch(API + "/v1/llm")).json();
+        if (seq !== llmOpenSeq || llmDialog.hidden) return;
+        llmState = data;
         llmPresets = data.providers || [];
-        llmProvider.value = data.provider && llmProvider.querySelector(`option[value="${data.provider}"]`)
-          ? data.provider
-          : "grok";
-        llmBase.value = data.base_url || "";
-        fillModels([], data.model || "");
-        llmFieldsFor(llmProvider.value);
-        llmNote.textContent = data.chat
-          ? ("对话已接上 " + (data.label || "") + (data.key_hint ? "。" + data.key_hint : ""))
-          : data.configured
-            ? ((data.model || data.label || "模型") + " 已记下。" + (data.key_hint ? data.key_hint + "。" : "") + "Cursor 官方没有脉冲对话接口，换 DeepSeek 或 xAI 才能开口。")
-            : (data.key_hint
-              ? (data.key_hint + "。钥匙已在这台电脑。填接口地址，点「读取模型」，选好后再保存，对话才会用它。")
-              : "还没填钥匙。脉冲会先用本地规则。");
+        syncSelectedMapFromState(data);
+        const hasOption = Boolean(data.provider) && [...llmProvider.options].some((o) => o.value === data.provider);
+        const initProv = llmUserTouchedProvider
+          ? llmProvider.value
+          : (hasOption ? data.provider : "grok");
+        applyLlmProviderSelection(initProv, { preserveKey: llmUserTouchedKey });
+        paintLlmRouting(data);
+        if (!keepNote) {
+          const msg = data.chat
+            ? ("对话已接上 " + (data.label || "") + (data.key_hint ? "。" + data.key_hint : ""))
+            : data.configured
+              ? ((data.model || data.label || "模型") + " 已记下。" + (data.key_hint ? data.key_hint + "。" : "") + "Cursor 官方没有脉冲对话接口，换 DeepSeek 或 xAI 才能开口。")
+              : (data.key_hint
+                ? (data.key_hint + "。钥匙已在这台电脑。填接口地址，点「读取模型」，选好后再保存，对话才会用它。")
+                : "还没填钥匙。脉冲会先用本地规则。");
+          setLlmNote(msg, data.chat ? "ok" : "");
+        }
       } catch (err) {
-        llmNote.textContent = "没读到配置。";
+        if (seq !== llmOpenSeq || llmDialog.hidden) return;
+        if (!keepNote) setLlmNote("没读到配置。", "error");
       }
     }
     document.getElementById("llm-open").addEventListener("click", () => {
@@ -15926,89 +17164,270 @@
       openLlm();
     });
     document.getElementById("llm-cancel").addEventListener("click", closeLlm);
-    llmProvider.addEventListener("change", () => {
-      const preset = llmPresets.find((row) => row.id === llmProvider.value) || {};
-      fillModels([], "");
-      llmBase.value = preset.base_url ? preset.base_url : "";
-      llmFieldsFor(llmProvider.value);
+    llmKey.addEventListener("input", () => {
+      llmUserTouchedKey = true;
     });
+    if (llmProfilesBar) {
+      llmProfilesBar.addEventListener("click", (e) => {
+        const chip = e.target.closest(".llm-profile-chip");
+        if (!chip) return;
+        const prov = chip.getAttribute("data-provider");
+        if (!prov) return;
+        llmUserTouchedProvider = true;
+        llmFetchSeq += 1;
+        applyLlmProviderSelection(prov);
+      });
+    }
+    if (llmProfileClear) {
+      llmProfileClear.addEventListener("click", async () => {
+        if (llmClearing) return;
+        const provider = llmProvider.value;
+        if (!LLM_PROVIDER_ORDER.includes(provider)) return;
+        if (llmProfileClear.getAttribute("data-confirm") !== "true") {
+          llmProfileClear.setAttribute("data-confirm", "true");
+          llmProfileClear.textContent = "确认清除？";
+          llmClearConfirmTimer = setTimeout(() => resetLlmClearConfirm(), 4000);
+          return;
+        }
+        resetLlmClearConfirm();
+        const providerLabel = LLM_PROVIDER_LABELS[provider] || provider;
+        const prevRouting = Object.assign({}, (llmState && llmState.routing) || {});
+        llmClearing = true;
+        llmProfileClear.disabled = true;
+        setLlmNote("正在清除 " + providerLabel + " 的本机钥匙。", "");
+        try {
+          const res = await fetch(API + "/v1/llm/profiles/" + encodeURIComponent(provider), {
+            method: "DELETE",
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) {
+            if (!llmDialog.hidden) setLlmNote("没清除成功，请稍后再试。", "error");
+            return;
+          }
+          delete llmFetchedByProvider[provider];
+          delete llmSelectedByProvider[provider];
+          if (data.llm) {
+            llmState = data.llm;
+            syncSelectedMapFromState(llmState);
+          }
+          loadLlmUsage();
+          loadSessions();
+          refresh();
+          if (llmDialog.hidden) return;
+          if (data.llm) {
+            if (llmProvider.value === provider) {
+              applyLlmProviderSelection(provider);
+            } else {
+              paintLlmProfilesBar();
+            }
+            paintLlmRouting(llmState);
+          } else {
+            await openLlm({ keepNote: true });
+          }
+          const routeCleared =
+            String(prevRouting.fast || "").startsWith(provider + ":") ||
+            String(prevRouting.reasoning || "").startsWith(provider + ":");
+          const msg = "已清除 " + providerLabel + " 的本机钥匙。" + (routeCleared ? "原指向该底座的分流已改回跟随当前模型。" : "");
+          setLlmNote(msg, "ok");
+        } catch (err) {
+          if (!llmDialog.hidden) setLlmNote("没清除成功，请检查本机服务连接。", "error");
+        } finally {
+          llmClearing = false;
+          llmProfileClear.disabled = false;
+        }
+      });
+    }
+    llmProvider.addEventListener("change", () => {
+      llmUserTouchedProvider = true;
+      llmFetchSeq += 1;
+      applyLlmProviderSelection(llmProvider.value);
+    });
+    llmModel.addEventListener("change", () => {
+      const prov = llmProvider.value;
+      if (prov && prov !== "rules" && llmModel.value) {
+        ensureModelSelected(prov, llmModel.value, mergedModelsForProvider(prov));
+        paintLlmModelsPicker(prov, false);
+        paintLlmRouting(llmState);
+      }
+    });
+    if (llmModelSearch) {
+      llmModelSearch.addEventListener("input", () => {
+        paintLlmModelsPicker(llmProvider.value, true);
+      });
+    }
+    if (llmModelsList) {
+      llmModelsList.addEventListener("change", (e) => {
+        const box = e.target.closest('input[type="checkbox"][data-model-id]');
+        if (!box) return;
+        const prov = llmProvider.value;
+        if (!prov || prov === "rules") return;
+        const id = box.getAttribute("data-model-id") || "";
+        const label = box.getAttribute("data-model-label") || id;
+        if (!llmSelectedByProvider[prov]) llmSelectedByProvider[prov] = new Map();
+        const selMap = llmSelectedByProvider[prov];
+        if (box.checked) {
+          selMap.set(id, label);
+          if (!llmModel.value) {
+            fillModels(mergedModelsForProvider(prov), id);
+          }
+        } else {
+          selMap.delete(id);
+          if (llmModel.value === id) {
+            const firstRemaining = selMap.keys().next().value || "";
+            fillModels(mergedModelsForProvider(prov), firstRemaining);
+          }
+        }
+        paintLlmModelsPicker(prov, true);
+        paintLlmRouting(llmState);
+      });
+    }
+    if (llmRouteFast) llmRouteFast.addEventListener("change", () => saveLlmRoutingNow());
+    if (llmRouteReasoning) llmRouteReasoning.addEventListener("change", () => saveLlmRoutingNow());
+    if (llmRouteAuto) llmRouteAuto.addEventListener("change", () => saveLlmRoutingNow());
+    if (llmUsage7d) {
+      llmUsage7d.addEventListener("click", () => {
+        llmUsageRange = "7d";
+        paintLlmUsage();
+      });
+    }
+    if (llmUsageAll) {
+      llmUsageAll.addEventListener("click", () => {
+        llmUsageRange = "all";
+        paintLlmUsage();
+      });
+    }
     document.getElementById("llm-fetch").addEventListener("click", async () => {
-      llmNote.textContent = "正在向这个地址要模型列表。";
+      const provider = llmProvider.value;
+      const seq = ++llmFetchSeq;
+      setLlmNote("正在向这个地址要模型列表。", "");
       try {
         const res = await fetch(API + "/v1/llm/models", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            provider: llmProvider.value,
+            provider,
             api_key: llmKey.value,
             base_url: llmBase.value,
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (!data.ok) {
+          if (seq !== llmFetchSeq || llmDialog.hidden || llmProvider.value !== provider) return;
           const reason = data.reason || "";
           const code = Number(data.status || (!res.ok ? res.status : 0) || 0);
           if (reason === "missing_key") {
-            llmNote.textContent = "先填一把钥匙。";
+            setLlmNote("先填一把钥匙。", "warn");
           } else if (reason === "missing_base") {
-            llmNote.textContent = "先填接口地址。";
+            setLlmNote("先填接口地址。", "warn");
           } else if (reason === "unreachable") {
-            llmNote.textContent = "网络不可达，请检查网络或代理设置。";
+            setLlmNote("网络不可达，请检查网络或代理设置。", "error");
           } else if (code === 401 || code === 403) {
-            llmNote.textContent = "钥匙无效或权限不足（HTTP " + code + "），请检查 API Key。";
+            setLlmNote("钥匙无效或权限不足（HTTP " + code + "），请检查 API Key。", "error");
           } else if (code === 402) {
-            llmNote.textContent = "该接口余额或额度不足（HTTP 402），请充值或换一把钥匙。";
+            setLlmNote("该接口余额或额度不足（HTTP 402），请充值或换一把钥匙。", "error");
           } else if (code === 404) {
-            llmNote.textContent = "接口地址缺少路径后缀（HTTP 404），例如 Gemini 填 https://generativelanguage.googleapis.com/v1beta/openai，Grok 填 https://api.x.ai/v1。";
+            setLlmNote("接口地址缺少路径后缀（HTTP 404），例如 Gemini 填 https://generativelanguage.googleapis.com/v1beta/openai，Grok 填 https://api.x.ai/v1。", "error");
           } else if (code > 0) {
-            llmNote.textContent = "接口拒绝了读取模型请求（HTTP " + code + "），请核对接口地址或稍后再试。";
+            setLlmNote("接口拒绝了读取模型请求（HTTP " + code + "），请核对接口地址或稍后再试。", "error");
           } else {
-            llmNote.textContent = "没有读到可选模型。";
+            setLlmNote("没有读到可选模型。", "warn");
           }
           return;
         }
+        const remoteModels = Array.isArray(data.models) ? data.models : [];
+        llmFetchedByProvider[provider] = remoteModels;
+        if (seq !== llmFetchSeq || llmDialog.hidden || llmProvider.value !== provider) return;
         if (data.base_url) llmBase.value = data.base_url;
-        fillModels(data.models, "");
-        if (data.models.length === 1) llmModel.value = data.models[0].id;
-        llmNote.textContent = data.chat === false
-          ? ("读到 " + data.models.length + " 个 Cursor 云端模型。脉冲对话要 chat/completions，官方 Cursor 没有这个接口。选好后可先存着。")
-          : ("读到 " + data.models.length + " 个模型。选一个再保存。");
+        const prevModel = llmModel.value || ((llmState && llmState.profiles && llmState.profiles[provider] && llmState.profiles[provider].model) || "");
+        const merged = mergedModelsForProvider(provider);
+        fillModels(merged, prevModel);
+        if (!llmModel.value && remoteModels.length === 1) {
+          llmModel.value = remoteModels[0].id;
+        } else if (!llmModel.value && remoteModels.length > 0 && !(llmSelectedByProvider[provider] && llmSelectedByProvider[provider].size > 0)) {
+          llmModel.value = remoteModels[0].id;
+        }
+        if (llmModel.value) {
+          ensureModelSelected(provider, llmModel.value, merged);
+        }
+        paintLlmModelsPicker(provider, true);
+        setLlmNote(
+          data.chat === false
+            ? ("读到 " + remoteModels.length + " 个 Cursor 云端模型。脉冲对话要 chat/completions，官方 Cursor 没有这个接口。选好后可先存着。")
+            : ("读到 " + remoteModels.length + " 个模型。勾选要加入脉冲的常用模型，选好默认模型后保存。"),
+          data.chat === false ? "warn" : "ok"
+        );
       } catch (err) {
-        llmNote.textContent = "网络不可达，请检查网络或代理设置。";
+        if (seq !== llmFetchSeq || llmDialog.hidden || llmProvider.value !== provider) return;
+        setLlmNote("网络不可达，请检查网络或代理设置。", "error");
       }
     });
     document.getElementById("llm-save").addEventListener("click", async () => {
-      llmNote.textContent = "正在保存。";
-      const res = await fetch(API + "/v1/llm", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: llmProvider.value,
-          api_key: llmKey.value,
-          base_url: llmBase.value,
-          model: llmModel.value,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        llmNote.textContent = (data && data.detail) === "missing_key" ? "先填一把钥匙。" : "没保存成。";
-        return;
+      if (llmSaving) return;
+      const savingProvider = llmProvider.value;
+      setLlmNote("正在保存。", "");
+      const body = {
+        provider: savingProvider,
+        api_key: llmKey.value,
+        base_url: llmBase.value,
+        model: llmModel.value,
+        routing: {
+          fast: llmRouteFast ? (llmRouteFast.value || "") : "",
+          reasoning: llmRouteReasoning ? (llmRouteReasoning.value || "") : "",
+          auto_subagent: llmRouteAuto ? Boolean(llmRouteAuto.checked) : true,
+        },
+      };
+      if (savingProvider !== "rules") {
+        body.models = selectedModelsPayload(savingProvider, llmModel.value);
       }
-      llmKey.value = "";
-      const shown = data.llm || {};
-      const reason = data.reason || "";
-      if (shown.chat) {
-        llmNote.textContent = "对话已接上 " + (shown.label || shown.model || "") + "。钥匙已写入 .env。下一句对话就会用它。";
-      } else if (shown.configured) {
-        llmNote.textContent = (shown.model || shown.label || "模型") + " 已记下。Cursor 官方没有脉冲对话接口，下一句仍走本地规则。";
-      } else if (reason === "missing_base") {
-        llmNote.textContent = (shown.key_hint || "钥匙已保存") + "。已写入 .env。兼容接口还要填地址，再读取模型。";
-      } else if (reason === "missing_model") {
-        llmNote.textContent = (shown.key_hint || "钥匙已保存") + "。已写入 .env。点「读取模型」，选一个再保存，对话才会用它。";
-      } else {
-        llmNote.textContent = shown.provider === "rules" ? "已改成本地规则。钥匙仍留在 .env。" : (shown.key_hint || "已保存。");
+      llmSaving = true;
+      if (llmSaveBtn) llmSaveBtn.disabled = true;
+      try {
+        const res = await fetch(API + "/v1/llm", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (!llmDialog.hidden) {
+            setLlmNote((data && data.detail) === "missing_key" ? "先填一把钥匙。" : "没保存成。", "error");
+          }
+          return;
+        }
+        const shown = data.llm || {};
+        const reason = data.reason || "";
+        llmState = shown;
+        llmPresets = shown.providers || llmPresets;
+        syncSelectedMapFromState(shown);
+        loadLlmUsage();
+        loadSessions();
+        refresh();
+        if (llmDialog.hidden) return;
+        if (llmProvider.value === savingProvider) {
+          llmKey.value = "";
+          llmUserTouchedKey = false;
+          applyLlmProviderSelection(savingProvider);
+        } else {
+          paintLlmProfilesBar();
+        }
+        paintLlmRouting(shown);
+        if (shown.chat) {
+          setLlmNote("对话已接上 " + (shown.label || shown.model || "") + "。钥匙已留在本机。下一句对话就会用它。", "ok");
+        } else if (shown.configured) {
+          setLlmNote((shown.model || shown.label || "模型") + " 已记下。Cursor 官方没有脉冲对话接口，下一句仍走本地规则。", "warn");
+        } else if (reason === "missing_base") {
+          setLlmNote((shown.key_hint || "钥匙已保存") + "。兼容接口还要填地址，再读取模型。", "warn");
+        } else if (reason === "missing_model") {
+          setLlmNote((shown.key_hint || "钥匙已保存") + "。点「读取模型」，选一个再保存，对话才会用它。", "warn");
+        } else {
+          setLlmNote(shown.provider === "rules" ? "已改成本地规则。其他底座钥匙仍留在本机。" : (shown.key_hint || "已保存。"), "ok");
+        }
+      } catch (err) {
+        if (!llmDialog.hidden) setLlmNote("没保存成，请检查本机服务连接。", "error");
+      } finally {
+        llmSaving = false;
+        if (llmSaveBtn) llmSaveBtn.disabled = false;
       }
-      refresh();
     });
     llmDialog.addEventListener("click", (e) => { if (e.target === llmDialog) closeLlm(); });
     const selfImproveDialog = document.getElementById("self-improve-dialog");

@@ -423,3 +423,28 @@ Oscillator 0–100 per 资产线. Labels 超卖 / 中性 / 超买 required. Recu
 - [ ] Chinese copy; 模拟实盘 not 纸交易; 资产线 not “sleeve”
 - [ ] Contrast ≥ 4.5:1; focus visible; hit targets ≥ 44px
 - [ ] Creek-blue, not teal; desktop spacious Pulse; ~900px stacks Spinning
+- [ ] 多模型选择、任务分流与 Token 用量（2026-12-26）：`.composer-chrome` 顶排仅留 `#pulse-model`（保留 `#pulse-model::picker-icon` / `#pulse-model::-ms-expand`），按已配置底座 `<optgroup>` 分组 +「本地规则」+ 底部「管理模型与钥匙…」直唤 `#llm-dialog`，悬停 `title` 含当前模型、分流摘要、上下文容量百分比与「换模型不会打开主网」；`#llm-dialog` 升级为 520px–560px 限高平滑滚动 L3 轻玻璃弹窗，完整保留所有既有 DOM ID，内置 `#llm-profiles-bar`（含亮溪水蓝点/浅灰点与 `#llm-profile-clear`）、`#llm-models-picker`（含 `#llm-model-search`、最多 180px 列表与「已加入脉冲 N 个」徽标）、`#llm-routing-section`（`#llm-route-fast` / `#llm-route-reasoning` / `#llm-route-auto`）与只读 `#llm-usage-section`（近 7 天 / 累计切换，空态「还没有模型调用记录。」）；遵循方案甲日光溪水浅色液态玻璃与 `prefers-reduced-transparency` / `prefers-reduced-motion` 回退，绝不做暗黑终端、不铺实心白砖、不用粗蓝实线选中边框
+
+---
+
+## 多模型选择、任务分流与 Token 用量（2026-12-26 增量定稿）
+
+面向 Pulsar 脉冲模式与 `#llm-dialog` 的轻量化增量规范，严格延续方案甲日光溪水浅色液态玻璃（L3 控制玻璃 + L2 内嵌轻玻璃）与苹果清亮质感，不改既有星球与品牌图标，不造突兀新色，不改交易逻辑、晋升数学、停机限额或主网开关。详规见 `pages/pulse.md` 与 `docs/design/interaction.md` §19。
+
+### 脉冲模型选择器（`#pulse-model`）
+
+- `.composer-chrome` 顶排严格保持 **仅有 `#pulse-model` 一个控件**，不在顶排新增齿轮、分流或用量按钮；保留 `#pulse-model`、`#pulse-model::picker-icon`、`#pulse-model::-ms-expand` 选择器与既有轻玻璃胶囊样式（桌面 `max-width` 放宽至 `240px`，命中高 `var(--hit)` 44px）。
+- 下拉选项按已配置底座 `<optgroup>` 分组（`Grok` / `DeepSeek` / `Gemini` / `OpenRouter` / `兼容接口`），保留「本地规则」，底部提供「管理模型与钥匙…」直接打开 `#llm-dialog` 并还原下拉选中值。
+- 切换模型同时更新当前对话与后续新对话默认模型；切回老对话时保留该老对话各自记录的模型。
+- 悬停 `title` 简明呈现当前模型、已配置分流摘要（轻量/推理）与上下文容量百分比，并写明「换模型不会打开主网」。
+
+### 模型接口与多模型管理弹窗（`#llm-dialog`）
+
+- **保留全部既有 DOM ID**：`#llm-dialog`、`#llm-title`、`#llm-provider`（6 个 `<option>` 顺序与文案不变）、`#llm-base`、`#llm-model`、`#llm-key`、`#llm-fetch`、`#llm-note`、`#llm-cancel`、`#llm-save`。
+- **L3 轻玻璃限高滚动框架**：宽 `min(544px, calc(100vw - 24px))`（桌面 520px–560px，手机自适应满宽），最大高 `min(88dvh, calc(100dvh - 24px))`；固定头尾 + 中部平滑滚动体 `.llm-dialog-body`（贴缘 2px 细滑条，遵循方案甲 #8 / #9），内部垂直排布 4 个紧凑 L2 轻玻璃分区（`.llm-section`）：
+  1. **已保存底座切换条（`#llm-profiles-bar`）**：一行轻透胶囊（Grok / DeepSeek / Gemini / OpenRouter / 兼容接口），已保存且可对话亮溪水蓝点（`--creek-500` 配 `--quote-dot-all` `#2BB8C4` 轻晕），未配置浅灰点（`--ink-3`）；选中态走方案甲 #7 透+虚光+发亮发丝，绝不用粗蓝实线边框；已保存底座时显示轻量「清除钥匙」（`#llm-profile-clear`，`--pepper-700` 幽灵字色）。
+  2. **接口配置与常用模型勾选（`#llm-models-picker`）**：点「读取模型」后在 `#llm-model` 下方展开紧凑玻璃选框，内置单层发丝搜索框 `#llm-model-search`、已选数量徽标（`已加入脉冲 N 个`，`--quote-all-ink` `#0E7490`）与 `max-height: 180px` 可滚动多选清单，勾选即同步加入 `#pulse-model` 下拉分组。
+  3. **任务分流与子代理模型分配（`#llm-routing-section`）**：默认收起的紧凑 `<details>` 玻璃卡，展开双列（窄屏单列）包含 `#llm-route-fast`（轻量 / 后台模型，说明「上下文整理、网页抓取与页面核验」）、`#llm-route-reasoning`（深度推理模型，说明「深度投研核查与审阅审计」）与默认开启的 `#llm-route-auto`（「脉冲按任务难易自动分配子代理模型」）。
+  4. **Token 用量明细（`#llm-usage-section`）**：底部紧凑只读玻璃明细块，默认展示近 7 天汇总与按模型明细（模型名、调用次数、总 Token，`tabular-nums; white-space: nowrap`），支持「近 7 天 / 累计」静默分段切换；无数据时展示「还没有模型调用记录。」。
+- **视觉与无障碍回退**：全部新分区沿用既有 `--glass-l3-*` / `--glass-l2-*` / `--ink` / `--ink-2` / `--ink-3` / `--creek-*` / `--quote-*` / `--pepper-*` token；`prefers-reduced-transparency: reduce` 回退实色 `--color-surface` + `--color-border`；`prefers-reduced-motion: reduce` 关闭平滑滚动与弹性过渡；交互控件热区保持 ≥44px。
+
