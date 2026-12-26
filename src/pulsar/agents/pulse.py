@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import queue
 import threading
 import time
@@ -1586,6 +1587,36 @@ TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "propose_sandbox_reset",
+            "description": "只读预览并报备重置第二沙箱模拟账：列出将被归档并清空的冻结策略、模拟单笔数与当前盈亏/现金，绝不删除任何数据，等待用户明确准许。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sleeve_id": {"type": "string", "enum": ["crypto_spot", "us_equity", "us_future"]},
+                    "asteroid_id": {"type": "string"},
+                    "reason": {"type": "string"},
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "grant_sandbox_reset",
+            "description": "仅在用户明确说准许重置或确认重置后执行：先将目标第二沙箱模拟单与摘要归档留证并写 SHA-256 与不可变审计，再清空对应第二沙箱模拟单并重算账本。外环与子代理无权调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "proposal_id": {"type": "string"},
+                },
+                "required": [],
+            },
+        },
+    },
 ]
 
 
@@ -1608,6 +1639,7 @@ class PulseAgent:
         self.worker = worker
         self._images: list[str] = []
         self._current_groups: set[str] | None = None
+        self._last_complete_usage: dict[str, int] | None = None
 
     def converse(self, text: str, asteroid_id: str | None = None) -> dict[str, Any]:
         result: dict[str, Any] | None = None
@@ -1771,6 +1803,30 @@ class PulseAgent:
                 recalled_memories=recalled_list,
             )
 
+        usage_total: dict[str, int] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+        }
+        usage_audited = False
+
+        def _record_usage_audit() -> None:
+            nonlocal usage_audited
+            if usage_audited or usage_total["total_tokens"] <= 0:
+                return
+            usage_audited = True
+            self.runtime.db.audit(
+                "llm",
+                "usage",
+                {
+                    "provider": self.endpoint.provider,
+                    "model": self.endpoint.model,
+                    "prompt_tokens": usage_total["prompt_tokens"],
+                    "completion_tokens": usage_total["completion_tokens"],
+                    "total_tokens": usage_total["total_tokens"],
+                },
+            )
+
         try:
             system = rebuild_system()
             overhead = len(system) + len(text) + 2000
@@ -1845,6 +1901,12 @@ class PulseAgent:
                             yield event
                     elif event.get("type") == "message":
                         message = event.get("message") or {}
+                        step_usage = _parse_usage(
+                            event.get("usage")
+                            if event.get("usage") is not None
+                            else (message.get("usage") if isinstance(message, dict) else None)
+                        )
+                        _merge_usage(usage_total, step_usage)
                 if message is None:
                     raise RuntimeError("empty_model_reply")
                 thought = _thought(message)
@@ -1892,6 +1954,7 @@ class PulseAgent:
                         last_tool,
                         {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
                     )
+                    _record_usage_audit()
                     yield {
                         "type": "done",
                         "result": {
@@ -1906,6 +1969,7 @@ class PulseAgent:
                             "context": ctx,
                             "recalled_n": len(recalled_list),
                             "active_groups": sorted(active_groups),
+                            "usage": dict(usage_total),
                         },
                     }
                     return
@@ -2060,6 +2124,7 @@ class PulseAgent:
                         last_tool,
                         {"text": text, "asteroid_id": asteroid_id, "model": self.endpoint.label},
                     )
+                    _record_usage_audit()
                     yield {
                         "type": "done",
                         "result": {
@@ -2074,11 +2139,13 @@ class PulseAgent:
                             "context": ctx,
                             "recalled_n": len(recalled_list),
                             "active_groups": sorted(active_groups),
+                            "usage": dict(usage_total),
                         },
                     }
                     return
             raise RuntimeError("tool_loop_exceeded")
         finally:
+            _record_usage_audit()
             self._current_groups = None
 
     def _system(
@@ -2206,10 +2273,22 @@ class PulseAgent:
         )
         return merge_tools(base, granted)
 
+    def _chat_temperature(self) -> float:
+        """读取并钳位对话温度，默认 0.3。"""
+        settings = getattr(self.runtime, "settings", None)
+        raw = getattr(settings, "pulsar_chat_temperature", 0.3)
+        try:
+            temp = 0.3 if raw is None else float(raw)
+        except (TypeError, ValueError):
+            temp = 0.3
+        if math.isnan(temp):
+            temp = 0.3
+        return max(0.0, min(1.0, temp))
+
     def _complete_body(self, messages: list[dict[str, Any]], stream: bool) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": self.endpoint.model,
-            "temperature": 0.2,
+            "temperature": self._chat_temperature(),
             "messages": self._with_images(messages),
             "tools": self._active_tools(),
             "stream": stream,
@@ -2246,7 +2325,9 @@ class PulseAgent:
                 json=self._complete_body(messages, False),
             )
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]
+            body = resp.json()
+            self._last_complete_usage = _parse_usage(body.get("usage") if isinstance(body, dict) else None)
+            return body["choices"][0]["message"]
 
     def _complete(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         return call_with_transient_retry(
@@ -2259,6 +2340,7 @@ class PulseAgent:
         try:
             yield from self._iter_stream(messages)
         except Exception as stream_exc:
+            self._last_complete_usage = None
             try:
                 message = self._complete(messages)
             except Exception as fallback_exc:
@@ -2266,10 +2348,15 @@ class PulseAgent:
                 if fallback_exc is not stream_exc:
                     raise fallback_exc from stream_exc
                 raise
+            fallback_usage = self._last_complete_usage
+            self._last_complete_usage = None
             thought = _thought(message)
             if thought:
                 yield {"type": "thought", "text": thought}
-            yield {"type": "message", "message": message}
+            ev: dict[str, Any] = {"type": "message", "message": message}
+            if fallback_usage and fallback_usage.get("total_tokens", 0) > 0:
+                ev["usage"] = fallback_usage
+            yield ev
 
     def _iter_stream(self, messages: list[dict[str, Any]]):
         url = chat_completions_url(self.endpoint.base_url)
@@ -2280,6 +2367,11 @@ class PulseAgent:
             tool_calls: dict[int, dict[str, Any]] = {}
             content: list[str] = []
             reasoning: list[str] = []
+            stream_usage: dict[str, int] = {
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "total_tokens": 0,
+            }
             emitted_model_output = False
             try:
                 with httpx.Client(timeout=timeout) as client:
@@ -2305,6 +2397,9 @@ class PulseAgent:
                                 chunk = json.loads(data)
                             except json.JSONDecodeError:
                                 continue
+                            parsed_usage = _parse_usage(chunk.get("usage") if isinstance(chunk, dict) else None)
+                            if parsed_usage["total_tokens"] > 0:
+                                stream_usage = parsed_usage
                             choice = (chunk.get("choices") or [{}])[0]
                             delta = choice.get("delta") or choice.get("message") or {}
                             thought = _delta_thought(delta)
@@ -2348,7 +2443,10 @@ class PulseAgent:
         }
         if tool_calls:
             message["tool_calls"] = [tool_calls[idx] for idx in sorted(tool_calls)]
-        yield {"type": "message", "message": message}
+        ev: dict[str, Any] = {"type": "message", "message": message}
+        if stream_usage["total_tokens"] > 0:
+            ev["usage"] = stream_usage
+        yield ev
 
 
 def _goal_prompt(goal: dict[str, Any] | None) -> str:
@@ -2493,8 +2591,44 @@ def _public_args(args: dict[str, Any]) -> dict[str, Any]:
         "window_fills",
         "canary_alloc_pct",
         "use_user_preferences",
+        "proposal_id",
     )
     return {key: args[key] for key in keep if key in args}
+
+
+def _parse_usage(raw: Any) -> dict[str, int]:
+    out = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    if not isinstance(raw, dict):
+        return out
+    prompt_raw = raw.get("prompt_tokens") if raw.get("prompt_tokens") is not None else raw.get("input_tokens")
+    comp_raw = (
+        raw.get("completion_tokens") if raw.get("completion_tokens") is not None else raw.get("output_tokens")
+    )
+    total_raw = raw.get("total_tokens")
+    for key, val in (
+        ("prompt_tokens", prompt_raw),
+        ("completion_tokens", comp_raw),
+        ("total_tokens", total_raw),
+    ):
+        if val is None or isinstance(val, bool):
+            continue
+        try:
+            num = int(val)
+        except (TypeError, ValueError):
+            continue
+        if num > 0:
+            out[key] = num
+    if out["total_tokens"] == 0 and (out["prompt_tokens"] + out["completion_tokens"]) > 0:
+        out["total_tokens"] = out["prompt_tokens"] + out["completion_tokens"]
+    return out
+
+
+def _merge_usage(acc: dict[str, int], delta: dict[str, int]) -> None:
+    if not delta:
+        return
+    acc["prompt_tokens"] += max(0, int(delta.get("prompt_tokens") or 0))
+    acc["completion_tokens"] += max(0, int(delta.get("completion_tokens") or 0))
+    acc["total_tokens"] += max(0, int(delta.get("total_tokens") or 0))
 
 
 def _take_agenda(

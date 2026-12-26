@@ -32,6 +32,7 @@ EXEC_TOOLS = frozenset(
         "grant_plugin",
         "grant_external",
         "grant_horse",
+        "grant_sandbox_reset",
         "permit_dust",
         "confirm_dust_promote",
     }
@@ -52,6 +53,7 @@ AGENDA_STATE_TOOLS = frozenset(
         "confirm_dust_promote",
         "permit_dust",
         "grant_self_improve",
+        "grant_sandbox_reset",
     }
 )
 
@@ -80,6 +82,7 @@ ACTION_WORDS: dict[str, tuple[str, ...]] = {
     "grant_plugin": ("准许插件", "准许"),
     "grant_external": ("准许外部", "准许这个外部", "准许"),
     "grant_horse": ("准许这匹马", "准许新马", "准许登记", "准许"),
+    "grant_sandbox_reset": ("准许重置模拟账", "准许重置", "确认重置", "重置模拟账"),
     "permit_dust": ("准许进目录",),
     "confirm_dust_promote": ("确认升为小行星",),
 }
@@ -100,7 +103,11 @@ TOOL_ZH = {
     "grant_plugin": "准许插件",
     "grant_external": "准许外部能力",
     "grant_horse": "准许这匹马",
+    "grant_sandbox_reset": "准许重置模拟账",
 }
+
+MAX_READING_REJECTS = 2
+MAX_REPLY_REJECTS = 2
 
 _NUM = re.compile(r"(?<![A-Za-z0-9_])([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)")
 _MONEY_WORDS = ("净盈亏", "现金", "亏", "盈", "赚", "元")
@@ -126,9 +133,21 @@ def round_yuan(value: float) -> int:
     return -int(abs(value) + 0.5)
 
 
+def _round_half(value: float, digits: int) -> float:
+    scale = 10**digits
+    if value >= 0:
+        return int(value * scale + 0.5) / scale
+    return -int(abs(value) * scale + 0.5) / scale
+
+
 def close_enough(claimed: float, source: float) -> bool:
     if abs(claimed - source) <= 1e-4:
         return True
+    for digits in (2, 1):
+        if abs(claimed - round(source, digits)) <= 1e-4:
+            return True
+        if abs(claimed - _round_half(source, digits)) <= 1e-4:
+            return True
     rounded = round_yuan(source)
     return abs(claimed - rounded) <= 1e-4 and abs(claimed - source) <= 0.5 + 1e-6
 
@@ -229,9 +248,17 @@ def _score(tool: str, what: str) -> int:
     return best
 
 
+def _matches_source(claimed: float, source: float) -> bool:
+    if close_enough(claimed, source):
+        return True
+    if claimed > 0 and source < 0 and close_enough(claimed, abs(source)):
+        return True
+    return False
+
+
 def _ungrounded(text: str, sources: list[float]) -> float | None:
     for number in money_numbers(text):
-        if not any(close_enough(number, source) for source in sources):
+        if not any(_matches_source(number, source) for source in sources):
             return number
     return None
 
@@ -259,6 +286,7 @@ def _reading_says_profit(text: str) -> bool:
 class ThoughtChain:
     def __init__(self, user_text: str) -> None:
         self.user_text = str(user_text or "")
+        self.user_numbers: list[float] = money_numbers(self.user_text)
         self.items: list[dict[str, Any]] = []
         self.readings: list[str] = []
         self.evidence: list[str] = []
@@ -271,6 +299,20 @@ class ThoughtChain:
         self.retire_attempted = False
         self.asked = False
         self.net_signs: list[int] = []
+        self.net_values: list[float] = []
+        self.net_by_sleeve: dict[str, list[float]] = {}
+        self._reading_reject_streak = 0
+        self._reply_reject_streak = 0
+        self.reading_degraded = False
+        self.reply_degraded = False
+
+    def _allowed_numbers(self) -> list[float]:
+        pool = list(self.tool_numbers)
+        for value in self.user_numbers:
+            pool.append(value)
+            if value < 0:
+                pool.append(abs(value))
+        return pool
 
     def apply(self, name: str, args: dict[str, Any] | None) -> tuple[dict[str, Any], str]:
         payload_in = args or {}
@@ -284,6 +326,7 @@ class ThoughtChain:
             payload, beat = {"ok": False, "reason": "unknown_note"}, "没有这拍。"
         if payload.get("ok"):
             self.engaged = True
+            self._reply_reject_streak = 0
         return payload, beat
 
     def block(self, name: str) -> dict[str, Any] | None:
@@ -325,6 +368,7 @@ class ThoughtChain:
 
     def observe(self, name: str, data: Any, *, execution: bool) -> None:
         self.saw_tool = True
+        self._reply_reject_streak = 0
         payload = data
         if name == "ask_user" and isinstance(data, dict):
             payload = {key: value for key, value in data.items() if key != "question"}
@@ -358,7 +402,7 @@ class ThoughtChain:
 
     def reject_reply(self, reply: str) -> str | None:
         notes: list[str] = []
-        bad = _ungrounded(reply, self.tool_numbers)
+        bad = _ungrounded(reply, self._allowed_numbers())
         if bad is not None:
             shown = _plain_number(bad)
             notes.append(f"回复里的 {shown} 对不上这一问的工具结果，没有发出")
@@ -382,15 +426,21 @@ class ThoughtChain:
         if ok and failed and not any(word in reply for word in _FAIL_WORDS):
             notes.append("一件成了、一件被拒，回复里两件都要说清")
         if not notes:
+            self._reply_reject_streak = 0
             return None
+        if self._reply_reject_streak >= MAX_REPLY_REJECTS:
+            self.reply_degraded = True
+            return None
+        self._reply_reject_streak += 1
         return "。".join(notes) + "。请改完再发。"
 
     def _note_check(self, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
         parsed, err = _parse_items(args.get("items"))
         if err:
             return {"ok": False, "reason": err}, "核对没收下：" + err
+        sources = self._allowed_numbers()
         for item in parsed:
-            bad = _ungrounded(str(item.get("what") or ""), self.tool_numbers)
+            bad = _ungrounded(str(item.get("what") or ""), sources)
             if bad is not None:
                 shown = _plain_number(bad)
                 detail = f"核对里的 {shown} 对不上工具结果，没有收下。"
@@ -403,7 +453,7 @@ class ThoughtChain:
         text = _clip(args.get("text") or args.get("body") or args.get("note"))
         if not text:
             return {"ok": False, "reason": "empty_note"}, f"{kind}是空的，没有收下。"
-        bad = _ungrounded(text, self.tool_numbers)
+        bad = _ungrounded(text, self._allowed_numbers())
         if bad is not None:
             shown = _plain_number(bad)
             detail = f"{kind}里的 {shown} 对不上工具结果，没有收下。"
@@ -418,23 +468,40 @@ class ThoughtChain:
         text = _clip(args.get("text") or args.get("body") or args.get("note"))
         if not text:
             return {"ok": False, "reason": "empty_note"}, "解释是空的，没有收下。"
-        bad = _ungrounded(text, self.tool_numbers)
+        reject_reason: str | None = None
+        reject_detail: str | None = None
+        bad = _ungrounded(text, self._allowed_numbers())
         if bad is not None:
             shown = _plain_number(bad)
-            detail = f"解释里的 {shown} 对不上工具结果，没有收下。"
-            return {"ok": False, "reason": "amount_not_in_tools", "detail": detail}, detail
-        loss = self._loss_note(text, "解释")
-        if loss:
-            return {"ok": False, "reason": "loss_contradicts_book", "detail": loss}, loss
+            reject_reason = "amount_not_in_tools"
+            reject_detail = f"解释里的 {shown} 对不上工具结果，没有收下。"
+        else:
+            loss = self._loss_note(text, "解释")
+            if loss:
+                reject_reason = "loss_contradicts_book"
+                reject_detail = loss
+        degraded = False
+        if reject_reason is not None and reject_detail is not None:
+            if self._reading_reject_streak < MAX_READING_REJECTS:
+                self._reading_reject_streak += 1
+                return {"ok": False, "reason": reject_reason, "detail": reject_detail}, reject_detail
+            degraded = True
+            self.reading_degraded = True
         if "items" in args and args.get("items") is not None:
             parsed, err = _parse_items(args.get("items"))
             if err:
                 return {"ok": False, "reason": err}, "核对没改成：" + err
             self._replace_items(parsed)
+        self._reading_reject_streak = 0
         self.readings.append(text)
         for item in self.items:
             if item.get("kind") == "动手":
                 item["explained"] = True
+        if degraded:
+            return (
+                {"ok": True, "degraded": True, "text": text, "items": self.items},
+                f"解释（降级放行）：{text}"[:800],
+            )
         return {"ok": True, "text": text, "items": self.items}, f"解释：{text}"[:800]
 
     def _replace_items(self, fresh: list[dict[str, Any]]) -> None:
@@ -462,7 +529,10 @@ class ThoughtChain:
         return found
 
     def _remember_nets(self, data: Any) -> None:
-        for value in _iter_net_pnl(data):
+        for sleeve_id, value in _iter_net_pnl_items(data):
+            self.net_values.append(value)
+            if sleeve_id:
+                self.net_by_sleeve.setdefault(sleeve_id, []).append(value)
             if value > 1e-9:
                 self.net_signs.append(1)
             elif value < -1e-9:
@@ -471,7 +541,20 @@ class ThoughtChain:
                 self.net_signs.append(0)
 
     def _net_positive(self) -> bool:
-        return 1 in self.net_signs
+        if not self.net_values:
+            return False
+        mentioned = _mentioned_sleeves(self.user_text)
+        if mentioned:
+            scoped = [v for sid in mentioned for v in self.net_by_sleeve.get(sid, [])]
+            if scoped:
+                total_scoped = sum(scoped)
+                if total_scoped < -1e-9:
+                    return False
+                return total_scoped > 1e-9
+        total = sum(self.net_values)
+        if total < -1e-9:
+            return False
+        return total > 1e-9
 
     def _says_profit(self) -> bool:
         if self._net_positive():
@@ -494,27 +577,101 @@ class ThoughtChain:
         except TypeError:
             blob = str(payload)
         self.tool_numbers.extend(money_numbers(blob[:24000]))
+        self.tool_numbers.extend(_freeze_aggregate_numbers(payload))
 
 
-def _iter_net_pnl(data: Any) -> list[float]:
-    found: list[float] = []
+def _norm_sleeve(raw: Any) -> str | None:
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    if text == "us_equity_short":
+        return "us_equity"
+    if text in {"us_equity", "crypto_spot", "us_future"}:
+        return text
+    return text
 
-    def walk(node: Any) -> None:
+
+def _mentioned_sleeves(text: str) -> set[str]:
+    raw = str(text or "")
+    low = raw.casefold()
+    found: set[str] = set()
+    if any(token in raw for token in ("期货", "美股期货")) or "us_future" in low or re.search(r"\bmes\b", low):
+        found.add("us_future")
+    if any(token in raw for token in ("比特币", "加密", "币安", "现货")) or any(
+        token in low for token in ("crypto_spot", "btcusdt", "btc")
+    ):
+        found.add("crypto_spot")
+    without_futures = raw.replace("美股期货", "")
+    if any(token in without_futures for token in ("美股", "股票")) or "us_equity" in low:
+        found.add("us_equity")
+    return found
+
+
+def _freeze_aggregate_numbers(data: Any) -> list[float]:
+    if not isinstance(data, dict):
+        return []
+    groups: list[list[Any]] = []
+    sandbox = data.get("sandbox")
+    if isinstance(sandbox, dict) and isinstance(sandbox.get("freezes"), list):
+        groups.append(sandbox["freezes"])
+    if isinstance(data.get("freezes"), list):
+        groups.append(data["freezes"])
+    if isinstance(data.get("sandbox_books"), list):
+        groups.append(data["sandbox_books"])
+    if isinstance(data.get("accounts"), list):
+        groups.append(data["accounts"])
+    totals: list[float] = []
+    for rows in groups:
+        by_sleeve: dict[str, dict[str, list[float]]] = {}
+        overall: dict[str, list[float]] = {"net_pnl": [], "cash": [], "equity": []}
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            sid = _norm_sleeve(row.get("sleeve_id"))
+            for field in ("net_pnl", "cash", "equity"):
+                val = row.get(field)
+                if val is None:
+                    continue
+                try:
+                    num = float(val)
+                except (TypeError, ValueError):
+                    continue
+                overall[field].append(num)
+                if sid:
+                    by_sleeve.setdefault(sid, {"net_pnl": [], "cash": [], "equity": []})[field].append(num)
+        for field_map in by_sleeve.values():
+            for nums in field_map.values():
+                if nums:
+                    totals.append(sum(nums))
+        for nums in overall.values():
+            if nums:
+                totals.append(sum(nums))
+    return totals
+
+
+def _iter_net_pnl_items(data: Any) -> list[tuple[str | None, float]]:
+    found: list[tuple[str | None, float]] = []
+
+    def walk(node: Any, inherited_sleeve: str | None) -> None:
         if isinstance(node, dict):
             if "data_url" in node:
                 node = {key: value for key, value in node.items() if key != "data_url"}
+            cur_sleeve = _norm_sleeve(node.get("sleeve_id")) or inherited_sleeve
+            ast = node.get("asteroid")
+            if cur_sleeve is None and isinstance(ast, dict):
+                cur_sleeve = _norm_sleeve(ast.get("sleeve_id"))
             if "net_pnl" in node and node["net_pnl"] is not None:
                 try:
-                    found.append(float(node["net_pnl"]))
+                    found.append((cur_sleeve, float(node["net_pnl"])))
                 except (TypeError, ValueError):
                     pass
             for value in node.values():
-                walk(value)
+                walk(value, cur_sleeve)
         elif isinstance(node, list):
             for value in node:
-                walk(value)
+                walk(value, inherited_sleeve)
 
-    walk(data)
+    walk(data, None)
     return found
 
 

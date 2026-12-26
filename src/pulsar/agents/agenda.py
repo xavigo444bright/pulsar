@@ -75,6 +75,7 @@ AGENDA_TOOLS = (
     "audit_honesty",
     "propose_capabilities",
     "grant_self_improve",
+    "propose_sandbox_reset",
     "spawn_worker",
     "verify_page",
     "read_image",
@@ -101,6 +102,7 @@ FORBIDDEN_PLAN_TOOLS = (
     "grant_capabilities",
     "grant_plugin",
     "grant_external",
+    "grant_sandbox_reset",
 )
 
 

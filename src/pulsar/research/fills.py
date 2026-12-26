@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from pulsar.markets.synthetic import bars_to_arrays
 from pulsar.ports.market import Bar
 from pulsar.research.rsi.family import FactorSpec, signal_from_spec
@@ -18,6 +20,44 @@ def lot_qty(sleeve_id: str, qty: float) -> float:
     if sleeve_id == "us_equity":
         return float(max(1, int(raw + 0.5)))
     return raw
+
+
+def affordable_lot_qty(
+    sleeve_id: str,
+    notional: float,
+    price: float,
+    *,
+    available_cash: float | None = None,
+    min_qty: float = 0.0,
+    max_order_notional: float | None = None,
+) -> float:
+    """按有效预算与单价计算可买数量；美股向下取整股，限额与现金外绝不强凑。"""
+
+    px = float(price or 0.0)
+    budget = float(notional or 0.0)
+    if px <= 0.0 or budget <= 0.0:
+        return 0.0
+    effective = budget
+    if available_cash is not None:
+        effective = min(effective, max(0.0, float(available_cash)))
+    if effective <= 0.0:
+        return 0.0
+    if sleeve_id in {"us_equity", "us_equity_short"}:
+        whole = math.floor(effective / px + 1e-12)
+        if whole >= 1:
+            return float(whole)
+        if (
+            max_order_notional is not None
+            and px <= float(max_order_notional) + 1e-9
+            and (available_cash is None or px <= max(0.0, float(available_cash)) + 1e-9)
+        ):
+            return 1.0
+        return 0.0
+    qty = effective / px
+    floor_min = max(0.0, float(min_qty or 0.0))
+    if floor_min > 0.0 and qty + 1e-12 < floor_min:
+        return 0.0
+    return float(qty) if qty > 0.0 else 0.0
 
 
 def flatten_us_equity_odd_lot(current_qty: float) -> tuple[str, float] | None:

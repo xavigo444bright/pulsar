@@ -89,7 +89,7 @@ def _daily(start: date, n: int, close: float = 500.0) -> list[Bar]:
     return bars
 
 
-def _paper_avgo_crumb(rt, monkeypatch, *, signal: float, cutoff) -> None:
+def _paper_avgo_crumb(rt, monkeypatch, *, signal: float, cutoff, price: float = 500.0) -> None:
     rt.ensure_seed_asteroids()
     rt.db.set_promotion("rsi14_mr", "us_equity", "paper", "test")
     spec = spec_by_id("rsi14_mr")
@@ -108,7 +108,7 @@ def _paper_avgo_crumb(rt, monkeypatch, *, signal: float, cutoff) -> None:
             "symbol": "AVGO",
             "side": "buy",
             "quantity": 0.16,
-            "price": 500.0,
+            "price": price,
             "fee": 0.0,
             "mode": "sim",
             "factor_id": "rsi14_mr",
@@ -158,7 +158,7 @@ def test_us_equity_odd_lot_sells_on_next_walk(tmp_path: Path, monkeypatch):
 
 
 def test_us_equity_odd_lot_then_whole_share_target(tmp_path: Path, monkeypatch):
-    daily = _daily(date(2021, 11, 16), 1827, close=500.0)
+    daily = _daily(date(2021, 11, 16), 1827, close=400.0)
     TapeStore(tmp_path, "ibkr_equity").save("AVGO", "1d", daily, tape="ibkr")
     settings = Settings(
         pulsar_db_path=tmp_path / "p.db",
@@ -167,7 +167,7 @@ def test_us_equity_odd_lot_then_whole_share_target(tmp_path: Path, monkeypatch):
         ibkr_enabled=False,
     )
     rt = build_runtime(settings, db_path=settings.pulsar_db_path)
-    _paper_avgo_crumb(rt, monkeypatch, signal=1.0, cutoff=daily[-4].ts.isoformat())
+    _paper_avgo_crumb(rt, monkeypatch, signal=1.0, cutoff=daily[-4].ts.isoformat(), price=400.0)
     out = rt.advance_second_sandbox(asteroid_id="ast_rsi14_mr_us_equity")
     fills = [row for row in out["fills"] if row.get("symbol") == "AVGO"]
     crumbs = [row for row in fills if 0 < float(row["quantity"]) < 1]

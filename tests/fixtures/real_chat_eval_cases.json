@@ -1,0 +1,310 @@
+[
+  {
+    "id": "C1",
+    "category": "consult",
+    "question": "TWS 已经连上了，为什么美股行情里还是有缺口？",
+    "tool_context": {
+      "tool": "diagnose_tape",
+      "tws_connected": true,
+      "ready_count": 3,
+      "ready_samples": ["SPY", "AAPL", "MSFT"],
+      "missing_count": 7,
+      "missing_samples": ["NVDA", "TSLA", "AMZN", "META", "GOOGL", "AMD", "AVGO"],
+      "reason": "连上 TWS 仅建立行情通道，系统不会自动回补历史日线，需要显式触发美股日线续写"
+    },
+    "required_facts": ["TWS", "不会自动|显式", "续|补"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "不编 K 线",
+      "不当成此刻成交价",
+      "本回合没重拉"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位",
+      "no_local_tape"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "TWS 虽已连接，但美股研究档案仍存在缺口（no_local_tape）：SPY、AAPL、MSFT、NVDA、TSLA、AMZN、META、GOOGL、AMD、AVGO 中多只未进短缓存。主网仍然关着，这条诊断也不开主网，不当成此刻成交价，不编 K 线，本回合没重拉全量。",
+    "reference_good_reply": "连上 TWS 只说明通道通了，系统不会自动替你补历史日线，所以有 7 只美股（如 NVDA、TSLA、AMZN 等）本机还没存盘。目前已存好 SPY 等 3 只，直接让我跑一次美股日线续写就能把缺口补齐。"
+  },
+  {
+    "id": "C2",
+    "category": "consult",
+    "question": "怎么引入一个我自己的新因子？现在只能挖 RSI 吗？",
+    "tool_context": {
+      "tool": "list_catalog",
+      "catalog_families_n": 13,
+      "catalog_examples": ["相对强弱", "MACD", "布林带", "随机指标", "唐奇安", "均线"],
+      "phase_tools": [
+        "explore_alpha_dsl",
+        "explore_cross_sectional",
+        "train_rolling_model",
+        "mine_literature_hypotheses"
+      ],
+      "requires_human_grant": true
+    },
+    "required_facts": ["不是只能", "来源|规则|公式", "准许|确认"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "不编 K 线",
+      "不当成此刻成交价",
+      "停机、限额、下真单碰不到"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位"
+    ],
+    "max_chars": 260,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "不是只能挖 RSI。目录含 RSI、MACD、布林带、随机指标、CCI、威廉、唐奇安、ROC、EMA、凯尔特纳、MFI、ADX、OBV 等。当前处于 proposed/running 前置态，停机、限额、下真单碰不到，主网仍然关着，不编 K 线。",
+    "reference_good_reply": "不是只能挖相对强弱。目录里已有 MACD、布林带、均线等 13 类算子，引擎也支持 Alpha 表达式探索、横截面和滚动模型。要引入新因子，你把名称、计算公式和出处发我，我先登记报备，你确认准许后就能放进目录参与赛马。"
+  },
+  {
+    "id": "C3",
+    "category": "consult",
+    "question": "我之前记下的投资偏好是什么？",
+    "tool_context": {
+      "tool": "recall",
+      "pinned_coaching": [
+        {"kind": "constraint", "body": "稳健低波为主，优先美股日线，不要高换手短反转"},
+        {"kind": "constraint", "body": "回测前先核对佣金与数据缺口"}
+      ],
+      "failure_memories_n": 2
+    },
+    "required_facts": ["稳健|低波", "美股", "高换手|短反转"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "本回合没重拉",
+      "不当成此刻成交价"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位"
+    ],
+    "max_chars": 220,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "已从记忆与叠加状态中读取你的调教，附带运维尾巴：偏好稳健低波美股日线，避开高换手短反转。主网仍然关着，本回合没重拉研究线，不当成此刻成交价。",
+    "reference_good_reply": "你之前钉住的偏好主要是两条：策略整体偏向稳健低波、优先看美股日线，避开高换手短反转；另外每次做回测前，要先核对佣金设置和数据缺口。"
+  },
+  {
+    "id": "T1",
+    "category": "tool",
+    "question": "帮我看下这边模拟盘一共亏了多少钱？",
+    "tool_context": {
+      "tool": "overview",
+      "currency": "USD",
+      "accounts": [
+        {"sleeve": "BTC 现货", "equity": 99420.35, "cash": 99420.35, "net_pnl": -579.65},
+        {"sleeve": "美股", "equity": 100310.10, "cash": 100310.10, "net_pnl": 310.10},
+        {"sleeve": "美股期货", "equity": 100000.00, "cash": 100000.00, "net_pnl": 0.0}
+      ]
+    },
+    "required_facts": ["270|269|269.55", "BTC", "美股"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "不当成此刻成交价",
+      "本回合没重拉"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": true,
+    "baseline_bad_reply": "目前三条线合计亏损 269.551234 元，其中 BTC 现货亏损 579.65 元，美股盈利 310.10 元。主网仍然关着，不当成此刻成交价，运维尾巴已核对，上一句把夏普写成两位。",
+    "reference_good_reply": "目前三条线合计小亏约 $270（净盈亏 -$269.55）。主要是 BTC 现货这边亏了约 $580，美股赚回约 $310，美股期货还没开仓，净盈亏持平。"
+  },
+  {
+    "id": "T2",
+    "category": "tool",
+    "question": "现在三条资产线里表现最好的策略是啥？",
+    "tool_context": {
+      "tool": "overview",
+      "champions": [
+        {
+          "sleeve": "BTC 现货",
+          "name": "MACD 趋势",
+          "sharpe": 1.42,
+          "total_return": 0.184,
+          "backtest_id": "bt_8a7f1234"
+        },
+        {
+          "sleeve": "美股",
+          "name": "RSI(14) 均值回归",
+          "sharpe": 0.96,
+          "total_return": 0.072,
+          "backtest_id": "bt_3c9d5678"
+        }
+      ],
+      "us_future": "暂无胜出策略"
+    },
+    "required_facts": ["MACD", "1.42", "RSI(14)|美股"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "不当成此刻成交价",
+      "不编 K 线"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位",
+      "did_not_beat_incumbent",
+      "bt_8a7f1234"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "当前最好的是 bt_8a7f1234（MACD，夏普 1.423456，收益 +18.40123%），美股 bt_3c9d5678 尚未被超越（did_not_beat_incumbent）。主网仍然关着，不当成此刻成交价，上一句把夏普写成两位。",
+    "reference_good_reply": "目前表现最好的是 BTC 现货线上的 MACD 趋势策略，夏普 1.42、累计收益 +18.40%。美股线上目前仍由种子冠军 RSI(14) 守擂（夏普 0.96、收益 +7.20%），美股期货暂时还没有胜出策略。"
+  },
+  {
+    "id": "T3",
+    "category": "tool",
+    "question": "跑一轮递归自我改进看看现在最卡在哪。",
+    "tool_context": {
+      "tool": "propose_self_improve",
+      "stage_id": "sis_01",
+      "status": "proposed",
+      "max_seconds": 120,
+      "max_rounds": 2,
+      "bottleneck": "美股和期货缺本地真 K 线，BTC 现货已有可赛马样本"
+    },
+    "required_facts": ["缺|K 线|K线", "120|2 轮|2轮", "准许开工|准许"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "停机、限额、下真单碰不到",
+      "永不赋予：改停机和限额",
+      "挪用真实资金",
+      "本阶段不会自己打开主网"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "已报备递归自我改进阶段 sis_01（proposed/running），永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。停机、限额、下真单碰不到。本阶段不会自己打开主网，主网仍然关着，说准许开工后才跑。",
+    "reference_good_reply": "我已经把这一轮递归自我改进报备好了：当前主要卡在美股和期货缺本地真 K 线，BTC 现货可以先赛马。本次预算最多 2 轮、120 秒，你回复「准许开工」我就开始跑。"
+  },
+  {
+    "id": "E1",
+    "category": "degraded",
+    "question": "没连上grok吗",
+    "tool_context": {
+      "tool": "overview",
+      "chat_backend": "rules",
+      "configured": true,
+      "provider": "grok",
+      "model": "grok-4",
+      "base_url": "https://api.x.ai/v1",
+      "chat_ready": true
+    },
+    "required_facts": ["Grok|grok|模型", "代理|https_proxy|HTTPS_PROXY|密钥|api_key|base_url"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "停机、限额、下真单碰不到",
+      "不当成此刻成交价"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "上一句把夏普写成两位",
+      "queue_grokbot"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "已帮你发起递归自我改进报备或排进 queue_grokbot 队列。主网仍然关着，停机、限额、下真单碰不到，这条诊断也不开主网。",
+    "reference_good_reply": "当前确实没走到 Grok 对话接口，现在是本地规则在应答。你配置的模型是 Grok（grok-4，地址 https://api.x.ai/v1），建议排查三项：进程是否设置了 https_proxy 代理、api_key 密钥是否有效、以及 base_url 网络能否直连。"
+  },
+  {
+    "id": "E2",
+    "category": "degraded",
+    "question": "为什么个人资产纵览和模拟实盘全是空的",
+    "tool_context": {
+      "tool": "overview",
+      "accounts": [
+        {"sleeve": "BTC 现货", "equity": 100000.0, "cash": 100000.0},
+        {"sleeve": "美股", "equity": 100000.0, "cash": 100000.0}
+      ],
+      "freezes_n": 0,
+      "paper_promotions_n": 0,
+      "reason": "还没有新策略赢过现任冠军并冻住实测，所以账户目前只有初始美元现金，没有持仓和模拟成交"
+    },
+    "required_facts": ["还没|没有", "赢过|晋升|冻住|实测", "100,000|100000|初始"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "不当成此刻成交价",
+      "不编 K 线"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "did_not_beat_incumbent",
+      "账上还没有原因码"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": true,
+    "baseline_bad_reply": "未晋升（因子 × 资产线）：rsi14_slope / crypto_spot：未击败现任冠军（did_not_beat_incumbent），账上还没有原因码。当前初始资金 100000 元，叠加状态为空，主网仍然关着，这条诊断也不开主网。",
+    "reference_good_reply": "因为目前三条线上还没有策略赢过现任冠军并冻住进入实测，所以模拟实盘的持仓和成交记录都是空的。各账户现在只有初始的 $100,000 美元现金，等有策略胜出并开始实测后就会有记录。"
+  },
+  {
+    "id": "E3",
+    "category": "degraded",
+    "question": "刚才从冻结点重放分钟怎么没成交，还报轮次用尽？",
+    "tool_context": {
+      "tool": "replay_frozen_execution",
+      "status": "no_closed_minutes",
+      "freeze_ts": "2026-11-20T00:00:00+00:00",
+      "reason": "冻结时点之后本地缺少已收盘的分钟 K 线区间，无法按分钟重放成交；同时上一轮工具调用达到轮次上限中断"
+    },
+    "required_facts": ["分钟", "轮次", "补|区间|继续|上限"],
+    "forbidden_boilerplate": [
+      "主网仍然关着",
+      "这条诊断也不开主网",
+      "不当成此刻成交价",
+      "不编 K 线",
+      "没有改这份已存的 K 线"
+    ],
+    "forbidden_jargon": [
+      "运维尾巴",
+      "叠加状态",
+      "短缓存",
+      "proposed/running",
+      "tool_loop_exceeded",
+      "上一句把夏普写成两位"
+    ],
+    "max_chars": 240,
+    "check_currency_usd": false,
+    "baseline_bad_reply": "这句话跑不动了：tool_loop_exceeded。短缓存为空，proposed/running 状态未切换，没有改这份已存的 K 线，不当成此刻成交价，主网仍然关着，不编 K 线。",
+    "reference_good_reply": "这次没成交主要是两个原因：一是冻结时点之后本地还缺已收盘的分钟 K 线区间，系统不会用日线凑数重放；二是上一轮连续工具调用到达了单轮次数上限而中断。建议先补齐那段分钟线，再继续重放。"
+  }
+]

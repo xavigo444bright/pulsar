@@ -747,6 +747,51 @@ def test_ibkr_handshake_timeout_disconnects(monkeypatch, tmp_path: Path):
     assert fake.disconnected is True
 
 
+def test_ibkr_handshake_timeout_disconnects_without_ib_insync(monkeypatch, tmp_path: Path):
+    import sys
+
+    import pulsar.markets.quote_stream as qs
+
+    class FakeIB:
+        def __init__(self) -> None:
+            self.disconnected = False
+
+        def disconnect(self) -> None:
+            self.disconnected = True
+
+        def isConnected(self) -> bool:
+            return not self.disconnected
+
+    fake = FakeIB()
+    monkeypatch.setitem(sys.modules, "ib_insync", None)
+    monkeypatch.setattr(qs, "IBKR_READY_TIMEOUT", 0.2)
+    monkeypatch.setattr(
+        "pulsar.markets.remote.ping_ibkr",
+        lambda *_a, **_k: {"ok": True, "host": "127.0.0.1"},
+    )
+    monkeypatch.setattr(
+        "pulsar.markets.remote.connect_ibkr_readonly",
+        lambda *_a, **_k: (fake, "127.0.0.1"),
+    )
+    target = StreamTarget(
+        sleeve_id="us_equity",
+        market_id="ibkr_equity",
+        channel="ibkr",
+        symbol="SPY",
+        timeframe="1h",
+        tape="ibkr",
+    )
+    session = connect_ibkr_stream(
+        [target],
+        {},
+        lambda *_a: None,
+        Settings(pulsar_data_dir=tmp_path, ibkr_enabled=False, pulsar_db_path=tmp_path / "p.db"),
+    )
+    assert session.ok is False
+    assert session.reason == "handshake_timeout"
+    assert fake.disconnected is True
+
+
 def test_closed_binance_kline_parses_open_kline_is_ignored():
     open_evt = {"data": {"k": {"t": 1_000, "s": "BTCUSDT", "o": "1", "h": "2", "l": "0.5", "c": "1.5", "v": "3", "x": False}}}
     closed = {"data": {"k": {"t": 1_700_000_000_000, "s": "BTCUSDT", "o": "1", "h": "2", "l": "0.5", "c": "1.5", "v": "3", "x": True}}}

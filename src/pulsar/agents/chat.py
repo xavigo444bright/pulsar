@@ -534,7 +534,7 @@ def format_asteroid_brief(
     if state == "paper":
         status = f"状态：已经在模拟盘，{label}。{reason}".strip()
     elif state == "rejected":
-        status = f"状态：拒绝，没赢过现在最好的。{reason or '账上还没有原因码'}".strip()
+        status = f"状态：拒绝，没赢过现在最好的。{reason or '暂未记录具体原因'}".strip()
     elif state == "candidate":
         status = f"状态：{label}。这是 RSI(14) 标尺，不当发现。{reason}".strip()
     else:
@@ -557,14 +557,35 @@ def format_asteroid_brief(
     return "\n".join(lines)
 
 
+_EXTRA_REASON_ZH = {
+    "overfit_dsr": "过拟合风险偏高",
+    "cost_killed": "扣费后收益转负",
+    "no_ic": "预测力不足",
+    "holdout_failed": "留出段未通过",
+    "regime_narrow": "仅单一市场环境有效",
+    "data_gap": "数据缺口",
+}
+
+
 def _shown_reason(reason: str | None) -> str:
     raw = str(reason or "").strip()
     if not raw:
         return ""
-    label = reason_label(raw)
-    if label and label != raw:
-        return f"{label}（{raw}）"
-    return label or raw
+    parts = [part.strip() for part in raw.split(",") if part.strip()]
+    if not parts:
+        return ""
+    labels: list[str] = []
+    for part in parts:
+        mapped = reason_label(part)
+        if mapped and mapped != part:
+            labels.append(mapped)
+        elif part in _EXTRA_REASON_ZH:
+            labels.append(_EXTRA_REASON_ZH[part])
+        elif all(ch.isascii() and (ch.isalnum() or ch in "_-") for ch in part):
+            labels.append("未达晋升标准")
+        else:
+            labels.append(part)
+    return "；".join(dict.fromkeys(labels))
 
 
 def format_asteroid_why(ast: dict[str, Any], promo: dict[str, Any] | None) -> str:
@@ -579,18 +600,21 @@ def format_asteroid_why(ast: dict[str, Any], promo: dict[str, Any] | None) -> st
     if state == "candidate":
         return f"小行星「{name}」是 RSI(14) 基线对照，标成候选，不当发现。{reason}".strip()
     if state == "rejected":
-        return f"小行星「{name}」未晋升（{factor} × {sleeve}）：{reason or '账上还没有原因码'}"
+        return f"小行星「{name}」未晋升（{factor} × {sleeve}）：{reason or '暂未记录具体原因'}"
     return f"小行星「{name}」还在假设，尚未挖掘。"
 
 
 def format_rejections(rows: list[dict[str, Any]]) -> str:
     if not rows:
-        return "还没有被拒绝的因子 × 资产线。先开始研究。"
-    lines = ["未晋升（因子 × 资产线）："]
-    lines.extend(
-        f"- {row.get('factor_id')} / {row.get('sleeve_id')}：{_shown_reason(row.get('reason')) or '账上还没有原因码'}"
-        for row in rows[:12]
-    )
+        return "目前还没有未晋升的因子记录，可以先跑一轮研究。"
+    lines = [f"目前共有 {len(rows)} 条未晋升记录："]
+    for row in rows[:8]:
+        factor = row.get("factor_id") or "策略"
+        sleeve = _sleeve_zh(str(row.get("sleeve_id") or ""))
+        why = _shown_reason(row.get("reason")) or "暂未记录具体原因"
+        lines.append(f"- {factor}（{sleeve}）：{why}")
+    if len(rows) > 8:
+        lines.append(f"其余 {len(rows) - 8} 条可按具体小行星单独追问。")
     return "\n".join(lines)
 
 
@@ -704,7 +728,7 @@ def format_improve(payload: dict[str, Any]) -> str:
 
 def format_self_improve_propose(payload: dict[str, Any]) -> str:
     if payload.get("ok") is False:
-        return f"还不能唤醒递归自我改进：{payload.get('reason') or 'unknown'}。"
+        return f"当前还不能发起递归自我改进：{payload.get('reason') or '条件未就绪'}。"
     stage = payload.get("stage") or {}
     resources = stage.get("resources") or {}
     requested = payload.get("requested") or []
@@ -713,32 +737,29 @@ def format_self_improve_propose(payload: dict[str, Any]) -> str:
     diagnosis = (stage.get("inventory") or {}).get("diagnosis") or {}
     bottleneck = diagnosis.get("bottleneck") or (stage.get("inventory") or {}).get("bottleneck") or {}
     lines = [
-        f"已报备递归自我改进阶段 {stage.get('id')}（{stage.get('mode')}）。目标：{stage.get('goal')}",
+        f"已备好递归自我改进方案（{stage.get('id')}），目标：{stage.get('goal')}",
         (
-            f"资源：最多 {resources.get('max_seconds')} 秒、{resources.get('max_rounds')} 轮、"
-            f"{resources.get('max_tokens')} token。"
-            f"赛马约 {resources.get('est_matches') or resources.get('est_research_cycles') or 0} 场"
+            f"预估资源：最多 {resources.get('max_seconds')} 秒、{resources.get('max_rounds')} 轮、"
+            f"约 {resources.get('est_matches') or resources.get('est_research_cycles') or 0} 场赛马"
             f"（目录 {resources.get('est_horses') or 0} 匹）。"
             f"{resources.get('quote_note') or ''}"
         ),
-        f"请求权限：{labels or '无'}。",
-        "永不赋予：改停机和限额、挪用真实资金、外环私自打开主网。",
+        f"申请权限：{labels or '只读盘点'}。",
     ]
     if bottleneck:
         lines.append(
-            f"本阶段瓶颈：{bottleneck.get('label') or bottleneck.get('id') or ''}。"
+            f"当前主要瓶颈：{bottleneck.get('label') or bottleneck.get('id') or ''}。"
             f"{bottleneck.get('why') or ''}"
         )
     next_agent = diagnosis.get("next_agent") or (stage.get("inventory") or {}).get("next_agent") or []
     next_human = diagnosis.get("next_human") or (stage.get("inventory") or {}).get("next_human") or []
     if next_agent:
-        lines.append("Agent 下一步：" + "；".join(str(item) for item in next_agent[:3]))
+        lines.append("可执行动作：" + "；".join(str(item) for item in next_agent[:3]))
     if next_human:
-        lines.append("需要你补的：" + "；".join(str(item) for item in next_human[:3]))
+        lines.append("需要你补充：" + "；".join(str(item) for item in next_human[:3]))
     if gaps:
-        lines.append("缺口：" + "；".join(str(item) for item in gaps))
-    lines.append("若准许了研究，并且轮次预算至少 2，这一次准许会在第一轮之后读教训再跑一轮，然后停。")
-    lines.append("定时须人打开。没有常驻权限时到点只报备。说「准许开工」后才会动手。本阶段不会自己打开主网。")
+        lines.append("当前缺口：" + "；".join(str(item) for item in gaps[:3]))
+    lines.append("确认范围后说「准许开工」才会开始执行。")
     return "\n".join(lines)
 
 
@@ -983,29 +1004,26 @@ def format_research_tape(payload: dict[str, Any]) -> str:
     """§12b/c research-archive diagnosis. Protocol keys stay internal."""
 
     if payload.get("reason") == "empty_query":
-        return "要看档案，先说标的或资产线。例如「SPY 档案合格吗」或「美股盘口怎么了」。"
+        return "要查研究档案，请先说出标的代码或资产线，比如「SPY 档案合格吗」。"
     symbol = str(payload.get("symbol") or "").strip() or "—"
     sleeve = _sleeve_zh(str(payload.get("sleeve_id") or ""))
     state = str(payload.get("state") or payload.get("reason") or "")
     if state in {"missing", "no_local_tape"}:
-        return f"「{symbol}」{sleeve}：本机没有研究档案（缺盘）。没有编 K 线，这条线先不跑。"
+        return f"「{symbol}」{sleeve}：本机没有研究档案（缺盘），这条线先不跑。"
     if state == "unqualified":
         why = reason_notes(payload.get("reasons")) or "研究档案不合格"
-        return (
-            f"「{symbol}」{sleeve}：研究档案不合格，不上送对照。"
-            f"原因：{why}。没有改这份已存的 K 线，也没有补造。"
-        )
+        return f"「{symbol}」{sleeve}：研究档案不合格，不上送对照。原因：{why}。"
     if state == "ok":
         n = int(payload.get("n") or len(payload.get("bars") or []) or 0)
         as_of = str(payload.get("as_of") or "")[:19] or "—"
         source = _tape_source_zh(str(payload.get("tape") or ""))
-        line = f"「{symbol}」{sleeve}：研究档案合格。共 {n} 根，最后一根到 {as_of}。盘源 {source}。"
+        line = f"「{symbol}」{sleeve}：研究档案合格，共 {n} 根，截至 {as_of}（{source}）。"
         if source == "已存真K线" or str(payload.get("tape") or "").endswith("_stored"):
-            line += "通道断了才用已存，并写明过时。不当成此刻成交价。"
+            line += "当前用的是本机已存历史数据，已过时。"
         return line
     if state == "fetch_error":
-        return f"「{symbol}」{sleeve}：行情通道这次没拉到。没有编 K 线，没有假装已经取到。"
-    return f"「{symbol}」{sleeve}：研究档案状态未明。"
+        return f"「{symbol}」{sleeve}：行情通道这次没拉到。"
+    return f"「{symbol}」{sleeve}：研究档案状态暂未明。"
 
 
 def format_tape_extend(payload: dict[str, Any]) -> str:
@@ -1033,18 +1051,16 @@ def format_tape_extend(payload: dict[str, Any]) -> str:
         symbol = str(payload.get("symbol") or "—")
         why = reason_notes(payload.get("reasons")) or "研究档案不合格"
         line_sleeve = sleeve or "资产线"
-        return (
-            f"「{symbol}」{line_sleeve}：研究档案不合格，不上送对照。"
-            f"原因：{why}。没有改这份已存的 K 线，也没有补造。"
-        )
+        return f"「{symbol}」{line_sleeve}：研究档案不合格，不上送对照。原因：{why}。"
     if looks_batch:
-        failed = [str(row.get("symbol") or "") for row in (payload.get("failed") or []) if isinstance(row, dict)]
-        named = "、".join(item for item in failed[:6] if item)
-        fail_bit = f"失败点名 {named}。" if named else ""
+        failed = [str(row.get("symbol") or "") for row in (payload.get("failed") or []) if isinstance(row, dict) and row.get("symbol")]
+        named = "、".join(failed[:3])
+        extra_fail = f" 等 {len(failed)} 只" if len(failed) > 3 else ""
+        fail_bit = f"失败标的包括 {named}{extra_fail}。" if named else ""
         if reason == "tws_unavailable":
-            return "美股 / 美股期货续线要人开 TWS。现在通道不可用，没有假装续上。"
+            return "美股 / 美股期货续线需要打开 TWS，当前通道未通。"
         if reason == "missing_data_dir":
-            return "本机数据目录还没接上，没法续写。"
+            return "本机数据目录还没接上，暂时无法续写。"
         if reason in {"tws_interrupted", "extend_failed", "extend_incomplete"} and extended_n == 0 and failed_n:
             err = ""
             first = next((row for row in (payload.get("failed") or []) if isinstance(row, dict)), None)
@@ -1052,12 +1068,9 @@ def format_tape_extend(payload: dict[str, Any]) -> str:
                 err = f"：{str(first.get('error'))[:80]}"
             if reason == "extend_incomplete":
                 needed = str(payload.get("needed_through") or "")
-                return f"美股 续写没续全：目标到 {needed}，这次没有追加到目标。缺口已记下。"
-            return f"美股 续写失败{err}。缺口已记下，没有编价格，没有假装续上。"
-        return (
-            f"美股日线：续上 {extended_n} 只，失败 {failed_n} 只，跳过 {skipped_n} 只。"
-            f"{fail_bit}没有开纸面，没有晋级。"
-        )
+                return f"美股续写未达目标日期 {needed}，缺口已记下。"
+            return f"美股续写失败{err}，缺口已记下。"
+        return f"美股日线：续上 {extended_n} 只，失败 {failed_n} 只，跳过 {skipped_n} 只。{fail_bit}"
     label = sleeve or "资产线"
     if extended_n > 0 and reason in {"ok", ""}:
         appended = 0
@@ -1069,18 +1082,15 @@ def format_tape_extend(payload: dict[str, Any]) -> str:
                 elif not sleeve_id and "BTC" in str(row.get("symbol") or "").upper():
                     label = _sleeve_zh("crypto_spot")
         n = appended or extended_n
-        return f"{label} 续上了：追加 {n} 根，续到 {as_of or '—'}。没有开主网，没有晋级。"
+        return f"{label} 续上了：追加 {n} 根，续到 {as_of or '—'}（仅补充历史行情，没有开主网）。"
     if reason == "up_to_date" or (reason in {"ok", ""} and extended_n == 0 and int(skipped.get("up_to_date") or 0) > 0):
-        return f"{label} 已经续到最新已完成交易日（或小时），不用再拉。"
+        return f"{label} 已经续到最新已完成周期，不用再拉。"
     if reason == "no_local_tape":
-        return f"{label} 本机没有可续的研究档案（缺盘）。先要有一段已存真 K 线，才能往后追加。没有编。"
+        return f"{label} 本机没有可续的研究档案（缺盘），须先有一段已存真 K 线才能往后追加。"
     if reason == "tws_unavailable":
-        return "美股 / 美股期货续线要人开 TWS。现在通道不可用，没有假装续上。"
+        return "美股 / 美股期货续线需要打开 TWS，当前通道未通。"
     if reason == "binance_unavailable":
-        return (
-            "币安小时线通道不可用，没有假装续上。"
-            "本机有已存就仍用已存并写明过时；没有已存这条线先不跑。"
-        )
+        return "币安小时线通道未通；本机若有已存历史数据仍可参考（已过时），没有存盘则暂不运行。"
     if reason == "extend_failed":
         err = ""
         first = next((row for row in (payload.get("failed") or []) if isinstance(row, dict)), None)
@@ -1088,17 +1098,17 @@ def format_tape_extend(payload: dict[str, Any]) -> str:
             err = f"：{str(first.get('error'))[:80]}"
         elif payload.get("error"):
             err = f"：{str(payload.get('error'))[:80]}"
-        return f"{label} 续写失败{err}。缺口已记下，没有编价格，没有假装续上。"
+        return f"{label} 续写失败{err}，缺口已记下。"
     if reason == "extend_incomplete":
         needed = str(payload.get("needed_through") or "")
-        return f"{label} 续写没续全：目标到 {needed}，这次没有追加到目标。缺口已记下。"
+        return f"{label} 续写未达目标日期 {needed}，缺口已记下。"
     if reason == "research_archive_protected":
-        return "研究档案受保护，这次追加没有写进去。没有覆盖已有棒。"
+        return "研究档案受保护，这次追加未写入。"
     if reason == "mes_must_not_splice":
-        return "MES 必须纯 MES，不能和 ES 拼。这次没有续。"
+        return "MES 必须保持纯 MES 序列，不能和 ES 拼接，本次未续。"
     if reason == "missing_data_dir":
-        return "本机数据目录还没接上，没法续写。"
-    return f"{label} 续写没有跑成。缺口已记下，没有编价格，没有假装续上。"
+        return "本机数据目录还没接上，暂时无法续写。"
+    return f"{label} 续写未完成，缺口已记下。"
 
 
 def format_archive(payload: dict[str, Any]) -> str:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 from pulsar.ports.decision import (
@@ -173,11 +174,18 @@ class RuleDecisionPort:
                 picked = _prefer(keys, ("risk_status",))
             elif any(w in intent for w in ("kill", "停机", "halt")):
                 picked = _prefer(keys, ("kill", "risk_status"))
+            elif any(w in intent for w in ("个人资产", "资产纵览", "纵览", "模拟实盘是空", "模拟实盘全", "亏了多少钱", "赚了多少钱")):
+                picked = _prefer(keys, ("overview", "list_factors"))
+            elif is_model_connection_query(intent):
+                picked = _prefer(keys, ("overview", "list_factors"))
             elif any(w in intent for w in ("假设", "成立", "下一步", "改不改", "退役", "笔记")):
                 picked = _prefer(keys, ("read_asteroid", "why_not_promoted", "list_asteroids"))
             elif any(w in intent for w in ("解释拒绝", "没过门", "未过门", "为什么被拒", "为什么没过")):
                 picked = _prefer(keys, ("why_not_promoted", "read_asteroid"))
-            elif any(w in intent for w in ("why", "为什么", "没晋升", "promote")):
+            elif any(w in intent for w in ("没晋升", "未晋升")) or (
+                any(w in intent for w in ("why", "为什么"))
+                and any(w in intent for w in ("因子", "策略", "晋升", "淘汰", "小行星", "被拒", "promote"))
+            ):
                 picked = _prefer(keys, ("why_not_promoted", "list_factors"))
             elif any(w in intent for w in ("准许开工", "准许进化", "准了")):
                 picked = _prefer(keys, ("grant_self_improve", "propose_self_improve"))
@@ -269,6 +277,21 @@ class RuleDecisionPort:
             probabilities=weights,
             confidence=weights[picked],
         )
+
+
+_MODEL_CONN_RE = re.compile(
+    r"(?:"
+    r"(?:grok(?!bot)|deepseek|gemini|openrouter|大模型|模型|对话接口|接口).{0,6}(?:没连上|连不上|连上了吗|通了吗|没通|不通)"
+    r"|"
+    r"(?:没连上|连不上).{0,4}(?:grok(?!bot)|deepseek|gemini|openrouter|大模型|模型|对话接口|接口)"
+    r")"
+)
+
+
+def is_model_connection_query(text: str) -> bool:
+    """判断用户是否在询问模型接口连通状态，避免误路由到自我改进或拒绝解释。"""
+    compact = "".join(str(text or "").lower().split())
+    return bool(_MODEL_CONN_RE.search(compact))
 
 
 def _blob(state: dict[str, Any]) -> str:

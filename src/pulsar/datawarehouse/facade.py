@@ -241,6 +241,62 @@ def _research_header(header: dict[str, Any]) -> bool:
     return tape in RESEARCH_TAPES or stored in STORED_TAPES
 
 
+def _is_iso_day(value: str) -> bool:
+    if len(value) != 10 or value[4] != "-" or value[7] != "-":
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _scan_primary_tapes(
+    sleeve_id: str,
+    data_dir: Path | None = None,
+) -> tuple[list[str], dict[str, str], str | None]:
+    sleeve = _sleeve(sleeve_id)
+    if sleeve is None:
+        return [], {}, None
+    timeframe = quote_timeframe(sleeve.id)
+    root = _data_root(data_dir)
+    folder = (root / "tapes" / sleeve.market_id) if root is not None else None
+    names: list[str] = []
+    sym_days: dict[str, str] = {}
+    sleeve_latest: str | None = None
+    if folder is not None and folder.is_dir() and not is_deprecated_archive(folder):
+        suffix = f"_{timeframe}.json"
+        for path in sorted(folder.glob(f"*{suffix}")):
+            if is_deprecated_archive(path) or not path.name.endswith(suffix):
+                continue
+            header = _peek_header(path)
+            if not _research_header(header):
+                continue
+            symbol = str(header.get("symbol") or path.name[: -len(suffix)]).strip().upper()
+            if not symbol or not is_research_primary(sleeve.id, symbol, timeframe):
+                continue
+            if symbol not in names:
+                names.append(symbol)
+            stamp = str(header.get("as_of") or "")[:10]
+            if _is_iso_day(stamp):
+                prev = sym_days.get(symbol)
+                if prev is None or stamp > prev:
+                    sym_days[symbol] = stamp
+                if sleeve_latest is None or stamp > sleeve_latest:
+                    sleeve_latest = stamp
+    return names, sym_days, sleeve_latest
+
+
+def _symbol_latest_days(
+    sleeve_id: str,
+    data_dir: Path | None = None,
+) -> tuple[dict[str, str], str | None]:
+    """读取本机研究档里每个标的最新的 YYYY-MM-DD 日期，以及整条资产线最新日期。"""
+
+    _, sym_days, sleeve_latest = _scan_primary_tapes(sleeve_id, data_dir)
+    return sym_days, sleeve_latest
+
+
 def tape_coverage(
     sleeve_id: str,
     *,
@@ -257,32 +313,10 @@ def tape_coverage(
         refused["reason"] = "unknown_sleeve"
         return refused
     timeframe = quote_timeframe(sleeve.id)
-    root = _data_root(data_dir)
-    folder = (root / "tapes" / sleeve.market_id) if root is not None else None
-    names: list[str] = []
-    last: str | None = None
-    if folder is not None and folder.is_dir() and not is_deprecated_archive(folder):
-        suffix = f"_{timeframe}.json"
-        for path in sorted(folder.glob(f"*{suffix}")):
-            if is_deprecated_archive(path) or not path.name.endswith(suffix):
-                continue
-            header = _peek_header(path)
-            if not _research_header(header):
-                continue
-            symbol = str(header.get("symbol") or path.name[: -len(suffix)]).strip().upper()
-            if not symbol or not is_research_primary(sleeve.id, symbol, timeframe):
-                continue
-            if symbol not in names:
-                names.append(symbol)
-            stamp = str(header.get("as_of") or "")[:10]
-            if len(stamp) == 10 and (last is None or stamp > last):
-                last = stamp
+    names, _, last = _scan_primary_tapes(sleeve.id, data_dir)
     covered = len(names)
     last_txt = last or "—"
-    reply = (
-        f"{sleeve.label_zh} 本机研究档已有 {covered} 只有真 K 线，覆盖到 {last_txt}。"
-        "没有日线的名字不能挑来买卖。"
-    )
+    reply = f"{sleeve.label_zh} 本机研究档已有 {covered} 只有真 K 线，覆盖到 {last_txt}。"
     return _card(
         ok=True,
         sleeve_id=sleeve.id,
@@ -412,6 +446,7 @@ def gaps_tail(
         cap = max(1, min(20, int(limit)))
     except (TypeError, ValueError):
         cap = 6
+    sym_days, sleeve_latest = _symbol_latest_days(sleeve.id, data_dir)
     rows = _gap_log(sleeve.id, data_dir)
     tail = rows[-cap:]
     named: list[str] = []
@@ -422,16 +457,15 @@ def gaps_tail(
         if len(named) >= 6:
             break
     summary = "、".join(named) if named else "没有记下的缺口"
-    reply = (
-        f"{sleeve.label_zh} 缺口尾巴（最近 {cap} 条）：{summary}。"
-        "缺价写缺口，不编 K 线。"
-    )
+    latest_note = f"；数据最新到 {sleeve_latest}" if sleeve_latest else ""
+    reply = f"{sleeve.label_zh} 缺口尾巴（最近 {cap} 条）：{summary}{latest_note}。"
     public = [
         {
             "symbol": row.get("symbol"),
             "reason": row.get("reason"),
             "why": _why(row),
             "as_of": row.get("as_of"),
+            "data_latest_as_of": sym_days.get(str(row.get("symbol") or "").strip().upper()),
         }
         for row in tail
     ]
@@ -446,6 +480,7 @@ def gaps_tail(
         reply=reply,
         limit=cap,
         tail_n=len(tail),
+        data_latest_as_of=sleeve_latest,
         rows=public,
         overlay=_overlay_states(sleeve.id, data_dir),
     )
@@ -546,6 +581,7 @@ def warehouse_page(
                     "rows": gaps.get("rows") or [],
                     "overlay": gaps.get("overlay") or [],
                     "tail_n": gaps.get("tail_n"),
+                    "data_latest_as_of": gaps.get("data_latest_as_of") or coverage.get("last_as_of") or "—",
                 },
             }
         )

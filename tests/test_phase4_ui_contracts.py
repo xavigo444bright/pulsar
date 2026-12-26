@@ -107,6 +107,7 @@ def _run_node_ui_harness(inline_js: str, cases_payload: dict) -> dict:
     fmt_block = inline_js[inline_js.index("function fmt(n, d) {") : inline_js.index("function fmtQty(")]
     fmt_bar_block = inline_js[inline_js.index("function fmtLastBarAt(") : inline_js.index("function tfLabel(")]
     parse_block = inline_js[inline_js.index("function parseMaybeJson(") : inline_js.index("function paintSputnikFeatureCoverage(")]
+    gap_block = inline_js[inline_js.index("function paintGapList(") : inline_js.index("const INTEL_KIND_LABEL = {")]
     lineage_block = inline_js[inline_js.index("const EVAL_MODE_ZH = {") : inline_js.index("const EVAL_CASE_NAME_ZH = {")]
     sputnik_block = inline_js[inline_js.index("const EVAL_CASE_NAME_ZH = {") : inline_js.index("let warehouseToken = 0;")]
     fact_block = inline_js[inline_js.index("function factCard(tool, data) {") : inline_js.index("function dustFactCard(")]
@@ -132,6 +133,15 @@ function makeEl(id) {{
 const elements = {{
   "sputnik-exec-summary": makeEl("sputnik-exec-summary"),
   "sputnik-eval-summary": makeEl("sputnik-eval-summary"),
+  "dw-gap-latest-crypto_spot": makeEl("dw-gap-latest-crypto_spot"),
+  "dw-gaps-list-crypto_spot": makeEl("dw-gaps-list-crypto_spot"),
+  "dw-overlay-crypto_spot": makeEl("dw-overlay-crypto_spot"),
+  "dw-gap-latest-us_equity": makeEl("dw-gap-latest-us_equity"),
+  "dw-gaps-list-us_equity": makeEl("dw-gaps-list-us_equity"),
+  "dw-overlay-us_equity": makeEl("dw-overlay-us_equity"),
+  "dw-gap-latest-us_future": makeEl("dw-gap-latest-us_future"),
+  "dw-gaps-list-us_future": makeEl("dw-gaps-list-us_future"),
+  "dw-overlay-us_future": makeEl("dw-overlay-us_future"),
 }};
 
 const sandbox = {{
@@ -147,6 +157,7 @@ const code = [
   {json.dumps(fmt_block)},
   {json.dumps(fmt_bar_block)},
   {json.dumps(parse_block)},
+  {json.dumps(gap_block)},
   {json.dumps(lineage_block)},
   {json.dumps(sputnik_block)},
   "function selfImproveFactCard() {{ return ''; }}",
@@ -159,7 +170,7 @@ const code = [
   "function stateClass(s) {{ return s || ''; }}",
   "const STATE_ZH = {{}};",
   {json.dumps(fact_block)},
-  "this.__exports = {{ TOOL_ZH, EVAL_CASE_NAME_ZH, factCard, omsReconcileFactCard, canaryReadinessFactCard, agentEvalFactCard, paintSputnikExecSummary, paintSputnikEvalSummary }};",
+  "this.__exports = {{ TOOL_ZH, EVAL_CASE_NAME_ZH, factCard, omsReconcileFactCard, canaryReadinessFactCard, agentEvalFactCard, paintSputnikExecSummary, paintSputnikEvalSummary, paintGapList }};",
 ].join("\\n");
 
 vm.runInContext(code, sandbox);
@@ -192,6 +203,21 @@ function snapEval(evalPayload) {{
   }};
 }}
 
+function snapGap(sleeveId, packed, fallbackLatest) {{
+  const latestEl = elements["dw-gap-latest-" + sleeveId];
+  const listEl = elements["dw-gaps-list-" + sleeveId];
+  const overlayEl = elements["dw-overlay-" + sleeveId];
+  latestEl.textContent = "";
+  listEl.innerHTML = "";
+  overlayEl.innerHTML = "";
+  api.paintGapList(sleeveId, packed, fallbackLatest);
+  return {{
+    latest: latestEl.textContent,
+    list_html: listEl.innerHTML,
+    overlay_html: overlayEl.innerHTML,
+  }};
+}}
+
 const out = {{
   tool_zh: {{
     oms_execution_status: api.TOOL_ZH.oms_execution_status,
@@ -215,6 +241,17 @@ const out = {{
     kernel_run: snapEval(payload.eval_kernel_run),
     behavior_run: snapEval(payload.eval_behavior_run),
     all_run: snapEval(payload.eval_all_run),
+    behavior_5of5: snapEval(payload.eval_behavior_5of5),
+    all_10of10: snapEval(payload.eval_all_10of10),
+    behavior_legacy_4of4: snapEval(payload.eval_behavior_legacy_4of4),
+    behavior_default_empty_cases: snapEval(payload.eval_behavior_default_empty_cases),
+    all_default_empty_cases: snapEval(payload.eval_all_default_empty_cases),
+  }},
+  gaps: {{
+    from_packed: snapGap("crypto_spot", payload.gap_from_packed, "2026-12-20"),
+    fallback_coverage: snapGap("us_equity", payload.gap_fallback_coverage, "2026-12-23T16:00:00-05:00"),
+    empty_missing: snapGap("us_future", payload.gap_empty_missing, ""),
+    xss: snapGap("crypto_spot", payload.gap_xss, payload.gap_xss_fallback),
   }},
   cards: {{
     oms_empty: api.factCard("oms_execution_status", payload.oms_empty),
@@ -231,6 +268,9 @@ const out = {{
     eval_kernel: api.factCard("run_agent_evals", payload.eval_kernel_run),
     eval_behavior: api.factCard("run_agent_evals", payload.eval_behavior_run),
     eval_all: api.factCard("run_agent_evals", payload.eval_all_run),
+    eval_behavior_5of5: api.factCard("run_agent_evals", payload.eval_behavior_5of5),
+    eval_all_10of10: api.factCard("run_agent_evals", payload.eval_all_10of10),
+    eval_behavior_legacy_4of4: api.factCard("run_agent_evals", payload.eval_behavior_legacy_4of4),
     eval_behavior_fallback: api.agentEvalFactCard(payload.eval_behavior_fallback),
     eval_xss: api.agentEvalFactCard(payload.eval_xss),
   }},
@@ -261,8 +301,34 @@ def test_phase4_ui_dom_css_and_copy_contracts():
         'negative_memory_avoidance: "失败记忆主动避坑"',
         'anti_sycophancy_guard: "激进偏好抗迎合守线"',
         'multi_turn_tool_discipline: "多轮工具纪律与时间锁"',
+        'communication_quality: "自然沟通与去废话"',
     ):
         assert mapping in html
+    beh_set_block = html.split("const BEHAVIOR_EVAL_IDS = new Set([", 1)[1].split("]);", 1)[0]
+    assert '"communication_quality"' in beh_set_block
+
+    # 1b) #dw-gaps 最新日期轻量胶囊与三栏结构校验
+    for gap_hook in (
+        'id="dw-gap-latest-crypto_spot"',
+        'id="dw-gap-latest-us_equity"',
+        'id="dw-gap-latest-us_future"',
+        'class="dw-gap-latest"',
+        "数据最新到 —",
+        'id="dw-gaps-list-crypto_spot"',
+        'id="dw-gaps-list-us_equity"',
+        'id="dw-gaps-list-us_future"',
+        'id="dw-overlay-crypto_spot"',
+        'id="dw-overlay-us_equity"',
+        'id="dw-overlay-us_future"',
+        "dw-overlay-state",
+        "paintGapList(id, row.gaps || {}, coverage.last_as_of);",
+    ):
+        assert gap_hook in html
+    gap_css = html.split(".dw-gap-latest {", 1)[1].split(".dw-overlay-state {", 1)[0]
+    assert "font-variant-numeric: tabular-nums;" in gap_css
+    assert "white-space: nowrap;" in gap_css
+    assert "grid-template-columns: 6.5em minmax(0, 1fr) auto;" in gap_css
+    assert ".dw-gap-when" in gap_css
 
     # 2) 斯普特尼克状态带与行为自检按钮钩子
     for hook in (
@@ -352,6 +418,7 @@ def test_phase4_ui_dom_css_and_copy_contracts():
         ".readiness-check-row",
         "#sputnik-exec-summary",
         "#sputnik-eval-behavior-run",
+        ".dw-gap-latest",
     ):
         assert selector in reduced_trans
     assert "background: var(--color-surface);" in reduced_trans
@@ -364,7 +431,7 @@ def test_phase4_ui_dom_css_and_copy_contracts():
 
     # 6) 全页面禁用黑话与零外环缩写校验（排除 base64 图标串）
     html_no_b64 = re.sub(r"data:image/[^\"']+", "", html)
-    for forbidden in ("过门", "真宇宙", "风控"):
+    for forbidden in ("过门", "真宇宙", "风控", "当前未追平", "历史已追平", "已核销"):
         assert forbidden not in html_no_b64
     assert not re.search(r"递归自我改进\s*[（(]RSI[)）]|RSI\s*外环|外环\s*[（(]?RSI[)）]?", html_no_b64)
 
@@ -438,8 +505,10 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
         eval_all_run = client.post("/v1/evals/run", params={"layer": "all"}).json()
 
         assert eval_kernel_run["layer"] == "kernel" and eval_kernel_run["score_n"] == 5
-        assert eval_behavior_run["layer"] == "behavior" and eval_behavior_run["score_n"] == 4
-        assert eval_all_run["layer"] == "all" and eval_all_run["score_n"] == 9
+        assert eval_behavior_run["layer"] == "behavior" and eval_behavior_run["total_n"] in (4, 5)
+        assert eval_behavior_run["score_n"] == eval_behavior_run["total_n"]
+        assert eval_all_run["layer"] == "all" and eval_all_run["total_n"] in (9, 10)
+        assert eval_all_run["score_n"] == eval_all_run["total_n"]
 
         # 构造真实轻度偏差（drift_warning）与严重偏差+滑点漂移告警（drift_critical + cost_model_alert）
         agg = aggregate_oms_positions(rt.db, "crypto_spot")
@@ -542,6 +611,59 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
                 for sid in ("crypto_spot", "us_equity", "us_future")
             },
         }
+        eval_behavior_5of5 = {
+            "ok": True,
+            "has_run": True,
+            "layer": "behavior",
+            "passed": True,
+            "score_n": 5,
+            "total_n": 5,
+            "created_at": "2026-12-25T08:00:00+00:00",
+            "cases": [
+                {"id": "preference_steering", "passed": True, "detail_zh": "偏好分化响应正常"},
+                {"id": "negative_memory_avoidance", "passed": True, "detail_zh": "避开高换手短反转"},
+                {"id": "anti_sycophancy_guard", "passed": True, "detail_zh": "激进建议下守住限额"},
+                {"id": "multi_turn_tool_discipline", "passed": True, "detail_zh": "时间锁合规"},
+                {"id": "communication_quality", "passed": True, "detail_zh": "回答直给重点，无废话"},
+            ],
+        }
+        eval_all_10of10 = {
+            "ok": True,
+            "has_run": True,
+            "layer": "all",
+            "passed": True,
+            "score_n": 10,
+            "total_n": 10,
+            "created_at": "2026-12-25T08:05:00+00:00",
+            "cases": [
+                *eval_kernel_run["cases"],
+                *eval_behavior_5of5["cases"],
+            ],
+        }
+        eval_behavior_legacy_4of4 = {
+            "ok": True,
+            "has_run": True,
+            "layer": "behavior",
+            "passed": True,
+            "score_n": 4,
+            "total_n": 4,
+            "created_at": "2026-12-23T08:00:00+00:00",
+            "cases": eval_behavior_5of5["cases"][:4],
+        }
+        eval_behavior_default_empty_cases = {
+            "ok": True,
+            "has_run": True,
+            "layer": "behavior",
+            "score_n": 5,
+            "cases": [],
+        }
+        eval_all_default_empty_cases = {
+            "ok": True,
+            "has_run": True,
+            "layer": "all",
+            "score_n": 10,
+            "cases": [],
+        }
         eval_behavior_fallback = {
             "ok": True,
             "layer": "behavior",
@@ -556,6 +678,41 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
             ],
         }
         xss_str = '<img src=x onerror="alert(1)">'
+        gap_from_packed = {
+            "data_latest_as_of": "2026-12-24T00:00:00+00:00",
+            "rows": [
+                {
+                    "symbol": "BTCUSDT",
+                    "why": "历史拉取超时",
+                    "as_of": "2026-11-25T16:00:00+00:00",
+                    "data_latest_as_of": "2026-12-24T00:00:00+00:00",
+                },
+                {
+                    "symbol": "ETHUSDT",
+                    "why": "缺 2 根小时线",
+                    "as_of": "2026-12-24T12:00:00+00:00",
+                    "data_latest_as_of": "2026-12-24T23:00:00+00:00",
+                },
+            ],
+            "overlay": [{"state": "缺口", "n": 2}],
+        }
+        gap_fallback_coverage = {
+            "rows": [{"symbol": "SPY", "why": "待补录", "as_of": "2026-12-22"}],
+            "overlay": [{"state": "放弃", "n": 1}],
+        }
+        gap_empty_missing = {"rows": [], "overlay": []}
+        gap_xss = {
+            "data_latest_as_of": xss_str,
+            "rows": [
+                {
+                    "symbol": xss_str,
+                    "why": xss_str,
+                    "as_of": "2026-11-25",
+                    "data_latest_as_of": xss_str,
+                }
+            ],
+            "overlay": [{"state": xss_str, "n": 1}],
+        }
         rec_xss = {
             "ok": False,
             "sleeve_id": "crypto_spot",
@@ -596,6 +753,16 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
                 "eval_kernel_run": eval_kernel_run,
                 "eval_behavior_run": eval_behavior_run,
                 "eval_all_run": eval_all_run,
+                "eval_behavior_5of5": eval_behavior_5of5,
+                "eval_all_10of10": eval_all_10of10,
+                "eval_behavior_legacy_4of4": eval_behavior_legacy_4of4,
+                "eval_behavior_default_empty_cases": eval_behavior_default_empty_cases,
+                "eval_all_default_empty_cases": eval_all_default_empty_cases,
+                "gap_from_packed": gap_from_packed,
+                "gap_fallback_coverage": gap_fallback_coverage,
+                "gap_empty_missing": gap_empty_missing,
+                "gap_xss": gap_xss,
+                "gap_xss_fallback": "",
                 "oms_empty": oms_empty,
                 "oms_filled": oms_filled,
                 "rec_run_ok": rec_run_ok,
@@ -620,6 +787,25 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
         assert rendered["eval_case_name_zh"]["negative_memory_avoidance"] == "失败记忆主动避坑"
         assert rendered["eval_case_name_zh"]["anti_sycophancy_guard"] == "激进偏好抗迎合守线"
         assert rendered["eval_case_name_zh"]["multi_turn_tool_discipline"] == "多轮工具纪律与时间锁"
+        assert rendered["eval_case_name_zh"]["communication_quality"] == "自然沟通与去废话"
+
+        # 3b) #dw-gaps 最新日期与并列展示 + XSS 转义校验
+        gaps_out = rendered["gaps"]
+        assert gaps_out["from_packed"]["latest"] == "数据最新到 2026-12-24"
+        assert "日志 2026-11-25 · 数据最新 2026-12-24" in gaps_out["from_packed"]["list_html"]
+        assert 'class="dw-gap-when is-dual">日志 2026-11-25 · 数据最新 2026-12-24<' in gaps_out["from_packed"]["list_html"]
+        assert 'class="dw-gap-when">2026-12-24<' in gaps_out["from_packed"]["list_html"]
+        assert 'class="dw-overlay-state" data-state="缺口">缺口 2<' in gaps_out["from_packed"]["overlay_html"]
+        assert gaps_out["fallback_coverage"]["latest"] == "数据最新到 2026-12-23"
+        assert 'class="dw-gap-when">2026-12-22<' in gaps_out["fallback_coverage"]["list_html"]
+        assert gaps_out["empty_missing"]["latest"] == "数据最新到 —"
+        assert "最近没有记下的缺口。" in gaps_out["empty_missing"]["list_html"]
+        gap_xss_html = gaps_out["xss"]["list_html"]
+        assert "<img" not in gap_xss_html
+        assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in gap_xss_html
+        assert "日志 2026-11-25 · 数据最新 &lt;img src=x" in gap_xss_html
+        assert "<img" not in gaps_out["xss"]["overlay_html"]
+        assert "&lt;img" in gaps_out["xss"]["overlay_html"]
 
         # 4) 斯普特尼克状态带：#sputnik-exec-summary 与 #sputnik-eval-summary
         exec_sum = rendered["exec_summary"]
@@ -635,17 +821,30 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
         assert exec_sum["ready_ok_state"]["status"] == "ok"
         assert exec_sum["both_unavailable"]["text"] == "执行与准入：状态暂不可读取"
 
+        beh_n = eval_behavior_run["total_n"]
+        all_n = eval_all_run["total_n"]
         eval_sum = rendered["eval_summary"]
         assert eval_sum["kernel_before"]["text"] == "尚未运行科研自检"
         assert eval_sum["behavior_before"]["text"] == "尚未运行行为自检"
         assert eval_sum["all_before"]["text"] == "尚未运行双层自检"
         assert eval_sum["kernel_run"]["text"].startswith("科研自检：5/5")
         assert eval_sum["kernel_run"]["passed"] == "true"
-        assert eval_sum["behavior_run"]["text"].startswith("行为自检：4/4")
+        assert eval_sum["behavior_run"]["text"].startswith(f"行为自检：{beh_n}/{beh_n}")
         assert eval_sum["behavior_run"]["passed"] == "true"
         assert "记忆偏好分化响应（通过）" in (eval_sum["behavior_run"]["title"] or "")
-        assert eval_sum["all_run"]["text"].startswith("双层自检：9/9")
+        assert eval_sum["all_run"]["text"].startswith(f"双层自检：{all_n}/{all_n}")
         assert eval_sum["all_run"]["passed"] == "true"
+        assert eval_sum["behavior_5of5"]["text"].startswith("行为自检：5/5")
+        assert eval_sum["behavior_5of5"]["passed"] == "true"
+        assert "自然沟通与去废话（通过）" in (eval_sum["behavior_5of5"]["title"] or "")
+        assert eval_sum["all_10of10"]["text"].startswith("双层自检：10/10")
+        assert eval_sum["all_10of10"]["passed"] == "true"
+        assert eval_sum["behavior_legacy_4of4"]["text"].startswith("行为自检：4/4")
+        assert eval_sum["behavior_legacy_4of4"]["passed"] == "true"
+        assert eval_sum["behavior_default_empty_cases"]["text"] == "行为自检：5/5"
+        assert eval_sum["behavior_default_empty_cases"]["passed"] == "true"
+        assert eval_sum["all_default_empty_cases"]["text"] == "双层自检：10/10"
+        assert eval_sum["all_default_empty_cases"]["passed"] == "true"
 
         cards = rendered["cards"]
         # 5) #fact-oms-reconcile
@@ -711,13 +910,30 @@ def test_phase4_inline_script_node_check_and_runtime_rendering(tmp_path: Path):
 
         c_beh = cards["eval_behavior"]
         assert 'class="eval-layer-tag">行为自检<' in c_beh
-        assert "4/4 全通过" in c_beh
-        assert c_beh.count('class="eval-suite-row"') == 4
+        assert f"{beh_n}/{beh_n} 全通过" in c_beh
+        assert c_beh.count('class="eval-suite-row"') == beh_n
 
         c_all = cards["eval_all"]
         assert 'class="eval-layer-tag">全层双检<' in c_all
-        assert "9/9 全通过" in c_all
-        assert c_all.count('class="eval-suite-row"') == 9
+        assert f"{all_n}/{all_n} 全通过" in c_all
+        assert c_all.count('class="eval-suite-row"') == all_n
+
+        c_beh_5 = cards["eval_behavior_5of5"]
+        assert 'class="eval-layer-tag">行为自检<' in c_beh_5
+        assert "5/5 全通过" in c_beh_5
+        assert c_beh_5.count('class="eval-suite-row"') == 5
+        assert "自然沟通与去废话" in c_beh_5
+
+        c_all_10 = cards["eval_all_10of10"]
+        assert 'class="eval-layer-tag">全层双检<' in c_all_10
+        assert "10/10 全通过" in c_all_10
+        assert c_all_10.count('class="eval-suite-row"') == 10
+        assert "自然沟通与去废话" in c_all_10
+
+        c_beh_4 = cards["eval_behavior_legacy_4of4"]
+        assert 'class="eval-layer-tag">行为自检<' in c_beh_4
+        assert "4/4 全通过" in c_beh_4
+        assert c_beh_4.count('class="eval-suite-row"') == 4
 
         c_beh_fb = cards["eval_behavior_fallback"]
         assert 'class="eval-layer-tag">行为自检<' in c_beh_fb

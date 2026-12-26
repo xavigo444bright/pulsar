@@ -94,6 +94,13 @@ class SandboxIn(BaseModel):
     sleeve_id: str | None = None
 
 
+class SandboxResetIn(BaseModel):
+    confirmed: bool = False
+    reason: str = ""
+    sleeve_id: str | None = None
+    asteroid_id: str | None = None
+
+
 class McpIn(BaseModel):
     tool: str
     arguments: dict[str, Any] = {}
@@ -576,6 +583,20 @@ def create_app(runtime: Runtime | None = None) -> FastAPI:
         )
         if not result.get("ok"):
             raise HTTPException(status_code=404, detail=result.get("reason") or "unknown_sleeve")
+        return result
+
+    @app.post("/v1/sandbox/reset")
+    def sandbox_reset(payload: Annotated[SandboxResetIn | None, Body()] = None) -> dict[str, Any]:
+        body = payload or SandboxResetIn()
+        result = get_runtime().reset_second_sandbox_manual(
+            sleeve_id=body.sleeve_id,
+            asteroid_id=body.asteroid_id,
+            reason=body.reason,
+            confirmed=body.confirmed,
+            origin="manual_api",
+        )
+        if result.get("reason") == "unknown_sleeve":
+            raise HTTPException(status_code=404, detail="unknown_sleeve")
         return result
 
     @app.post("/v1/dust/compose")

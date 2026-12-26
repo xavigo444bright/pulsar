@@ -12,6 +12,10 @@ from pulsar.datawarehouse.facade import (
     tape_coverage,
     warehouse_page,
 )
+from pulsar.datawarehouse.maintenance import (
+    audit_warehouse,
+    sync_warehouse,
+)
 from pulsar.datawarehouse.side import (
     claim_side,
     is_deprecated_archive,
@@ -30,6 +34,7 @@ from pulsar.datawarehouse.sputnik import (
 )
 
 __all__ = [
+    "audit_warehouse",
     "claim_side",
     "fundamentals_notice",
     "gaps_tail",
@@ -46,6 +51,7 @@ __all__ = [
     "sputnik_context",
     "sputnik_intel_list",
     "sputnik_regimes",
+    "sync_warehouse",
     "tape_coverage",
     "warehouse_page",
 ]

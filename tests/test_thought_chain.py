@@ -5,6 +5,10 @@ import httpx
 
 from pulsar.agents.pulse import PulseAgent
 from pulsar.agents.thought_chain import (
+    ACTION_WORDS,
+    AGENDA_STATE_TOOLS,
+    EXEC_TOOLS,
+    TOOL_ZH,
     ThoughtChain,
     close_enough,
     money_numbers,
@@ -465,6 +469,144 @@ def test_prompt_states_the_chain_without_a_canned_answer(tmp_path: Path):
     assert "263078" not in prompt
     assert "2181" not in prompt
     assert "简单问答不要强制先交计划" in prompt
+
+
+def test_close_enough_two_and_one_decimal_and_integer_guard():
+    assert close_enough(-27517.15, -27517.148617040497) is True
+    assert close_enough(-27517.1, -27517.148617040497) is True
+    assert close_enough(-27517, -27517.148617040497) is True
+    assert close_enough(2180.95, 2180.95) is True
+    assert close_enough(2181, 2180.95) is True
+    assert close_enough(2180, 2180.95) is False
+
+
+def test_freeze_aggregates_user_numbers_and_multi_strategy_net_loss():
+    chain = ThoughtChain("为什么模拟盘美股页面显示 -154435.84 亏了这么多？")
+    assert -154435.84 in chain.user_numbers
+    payload = {
+        "sandbox": {
+            "freezes": [
+                {
+                    "asteroid_id": "ast_a",
+                    "sleeve_id": "us_equity",
+                    "net_pnl": 120.50,
+                    "cash": 95000.0,
+                    "equity": 100120.50,
+                },
+                {
+                    "asteroid_id": "ast_b",
+                    "sleeve_id": "us_equity",
+                    "net_pnl": -27517.148617040497,
+                    "cash": 50000.0,
+                    "equity": 72482.8513829595,
+                },
+                {
+                    "asteroid_id": "ast_c",
+                    "sleeve_id": "us_equity",
+                    "net_pnl": -127039.1913829595,
+                    "cash": -20000.0,
+                    "equity": -27039.1913829595,
+                },
+                {
+                    "asteroid_id": "ast_btc",
+                    "sleeve_id": "crypto_spot",
+                    "net_pnl": 300000.0,
+                    "cash": 400000.0,
+                    "equity": 400000.0,
+                },
+            ]
+        }
+    }
+    chain.observe("overview", payload, execution=False)
+    # 美股合计亏 154435.84（尽管美股内有 1 颗小盈利且 BTC 大赚），不误拦截亏损解释
+    assert chain._net_positive() is False
+    # 同资产线汇总 + 绝对值匹配 + 2 位小数匹配全部放行
+    reading_res, _beat = chain.apply(
+        "note_reading",
+        {
+            "text": (
+                "美股模拟盘合计亏了 154435.84，其中一颗净盈亏 -27517.15，所以美股亏了这么多。"
+            )
+        },
+    )
+    assert reading_res["ok"] is True
+    assert (
+        chain.reject_reply(
+            "你界面看到的 -154435.84 对得上：美股合计亏了 154435.84，总现金 125000，跨线总现金 525000。"
+        )
+        is None
+    )
+    # 顶层 freezes 列表也同样自动汇总
+    top_chain = ThoughtChain("总模拟盘亏了多少")
+    top_chain.observe(
+        "overview",
+        {
+            "freezes": [
+                {"sleeve_id": "us_equity", "net_pnl": 50.0, "cash": 1000.0, "equity": 1050.0},
+                {"sleeve_id": "us_equity", "net_pnl": -2050.0, "cash": 2000.0, "equity": 1950.0},
+            ]
+        },
+        execution=False,
+    )
+    assert top_chain._net_positive() is False
+    assert top_chain.reject_reply("整体大亏，合计亏了 2000，总权益 3000。") is None
+
+
+def test_thought_chain_retry_caps_stop_infinite_loops(monkeypatch, tmp_path: Path):
+    chain = ThoughtChain("查一下模拟账")
+    chain.observe("get_asteroid", {"ledger": {"net_pnl": 100.0}}, execution=False)
+    r1, _ = chain.apply("note_reading", {"text": "亏了 99999"})
+    r2, _ = chain.apply("note_reading", {"text": "亏了 88888"})
+    r3, beat3 = chain.apply("note_reading", {"text": "亏了 77777"})
+    assert r1["ok"] is False
+    assert r2["ok"] is False
+    assert r3["ok"] is True
+    assert r3.get("degraded") is True
+    assert chain.reading_degraded is True
+    assert "降级" in beat3
+
+    assert chain.reject_reply("编造 66666") is not None
+    assert chain.reject_reply("再编 55555") is not None
+    assert chain.reject_reply("第三次 44444") is None
+    assert chain.reply_degraded is True
+
+    # 端到端 PulseAgent 对话不会因反复拒绝陷入无限循环
+    rt = _runtime(tmp_path)
+    _seed_closed_book(rt)
+    script = [
+        _tool("get_asteroid", {"asteroid_id": AID}),
+        _text("胡报 999999"),
+        _text("再胡报 888888"),
+        _text("第三次降级放行 777777"),
+    ]
+    _install(monkeypatch, script)
+    events = list(PulseAgent(rt, _endpoint()).converse_events("看一下模拟盘"))
+    assert events[-1]["type"] == "done"
+    assert "777777" in events[-1]["result"]["reply"]
+
+
+def test_grant_sandbox_reset_constants_and_thought_chain_gate():
+    assert "grant_sandbox_reset" in EXEC_TOOLS
+    assert "grant_sandbox_reset" in AGENDA_STATE_TOOLS
+    assert TOOL_ZH["grant_sandbox_reset"] == "准许重置模拟账"
+    assert set(ACTION_WORDS["grant_sandbox_reset"]) >= {
+        "准许重置模拟账",
+        "准许重置",
+        "确认重置",
+        "重置模拟账",
+    }
+    chain = ThoughtChain("准许重置模拟账")
+    assert chain.block("grant_sandbox_reset")["reason"] == "check_missing"
+    # 裸「准许」不点名 grant_sandbox_reset
+    chain.apply("note_check", {"items": [{"kind": "动手", "what": "准许"}]})
+    chain.apply("note_reading", {"text": "先核对。"})
+    assert chain.block("grant_sandbox_reset")["reason"] == "check_missing"
+    # 显式点名但未解释 -> explain_first
+    chain2 = ThoughtChain("确认重置")
+    chain2.apply("note_check", {"items": [{"kind": "动手", "what": "准许重置模拟账"}]})
+    assert chain2.block("grant_sandbox_reset")["reason"] == "explain_first"
+    chain2.apply("note_reading", {"text": "先归档留证再重置模拟账。"})
+    assert chain2.block("grant_sandbox_reset") is None
 
 
 def _seed_closed_book(rt) -> None:

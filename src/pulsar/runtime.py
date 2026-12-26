@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -142,8 +143,9 @@ from pulsar.research.planet import (
     size_mult,
 )
 from pulsar.config import Settings, get_settings
-from pulsar.db import Database
+from pulsar.db import Database, utcnow
 from pulsar.decision.factory import get_decision_port
+from pulsar.decision.rules import is_model_connection_query
 from pulsar.backtest.engine import downsample_equity
 from pulsar.backtest.planet import attach_packet, evaluate_planet, universe_row
 from pulsar.backtest.window import public_window, resolve_window, window_choices
@@ -196,6 +198,7 @@ from pulsar.research.universe.store import (
 from pulsar.research.failures import kin_of_failures
 from pulsar.research.fills import (
     SLICE_PCT,
+    affordable_lot_qty,
     flatten_us_equity_odd_lot,
     latest_raw_signal,
     lot_qty,
@@ -2645,8 +2648,20 @@ class Runtime:
         }
 
     def restore_paper_books(self) -> None:
-        """Rebuild in-memory cash and holdings from saved fills after a process restart."""
+        """Rebuild in-memory cash and holdings from saved fills after a process restart or sandbox reset."""
 
+        for book in (
+            self.markets.spot_book,
+            self.markets.equity_book,
+            self.markets.equity_short_book,
+            self.markets.futures_book,
+        ):
+            book.cash = float(book.starting_cash)
+            book._positions.clear()
+            book._last.clear()
+            book.fills.clear()
+            book.day_realized = 0.0
+            book.peak_equity = float(book.starting_cash)
         rows = self.db.fetchall(
             """SELECT id, market_id, sleeve_id, symbol, side, quantity, price, fee, ts
                FROM orders ORDER BY ts ASC, id ASC"""
@@ -2938,6 +2953,306 @@ class Runtime:
             if day is not None:
                 days.append(day)
         return mark_day_label(days)
+
+    def _select_reset_freezes(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        asteroid_id: str | None = None,
+    ) -> tuple[list[dict[str, Any]] | None, str | None]:
+        sid = str(sleeve_id or "").strip() or None
+        aid = str(asteroid_id or "").strip() or None
+        known = set(SLEEVE_BY_ID) | {SHORT_EQUITY_SLEEVE_ID}
+        if sid and sid not in known:
+            return None, "unknown_sleeve"
+        wanted_sleeves: set[str] | None = None
+        if sid:
+            wanted_sleeves = {sid}
+            if sid == "us_equity":
+                wanted_sleeves.add(SHORT_EQUITY_SLEEVE_ID)
+        selected: list[dict[str, Any]] = []
+        for freeze in self.db.list_sandbox_freezes():
+            if aid and str(freeze.get("asteroid_id") or "") != aid:
+                continue
+            if wanted_sleeves is not None and str(freeze.get("sleeve_id") or "") not in wanted_sleeves:
+                continue
+            selected.append(freeze)
+        return selected, None
+
+    def _sandbox_reset_snapshot(
+        self,
+        target_freezes: list[dict[str, Any]],
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        target_ids = [
+            str(item.get("asteroid_id") or "")
+            for item in target_freezes
+            if str(item.get("asteroid_id") or "").strip()
+        ]
+        order_rows: list[dict[str, Any]] = []
+        if target_ids:
+            placeholders = ", ".join("?" for _ in target_ids)
+            order_rows = self.db.fetchall(
+                f"SELECT * FROM orders WHERE sandbox = 'second' AND asteroid_id IN ({placeholders}) ORDER BY ts ASC, id ASC",
+                tuple(target_ids),
+            )
+        count_by_aid: dict[str, int] = {}
+        for row in order_rows:
+            row_aid = str(row.get("asteroid_id") or "")
+            if row_aid:
+                count_by_aid[row_aid] = count_by_aid.get(row_aid, 0) + 1
+        pub_by_aid = {
+            str(item.get("asteroid_id") or ""): item
+            for item in (self.sandbox_public().get("freezes") or [])
+            if isinstance(item, dict) and item.get("asteroid_id")
+        }
+        freeze_summaries: list[dict[str, Any]] = []
+        total_net = 0.0
+        total_cash = 0.0
+        total_equity = 0.0
+        for item in target_freezes:
+            aid = str(item.get("asteroid_id") or "")
+            pub = pub_by_aid.get(aid) or {}
+            net_pnl = float(pub.get("net_pnl") or 0.0)
+            cash = float(pub.get("cash") if pub.get("cash") is not None else self.settings.starting_cash)
+            equity = float(pub.get("equity") if pub.get("equity") is not None else cash)
+            total_net += net_pnl
+            total_cash += cash
+            total_equity += equity
+            freeze_summaries.append(
+                {
+                    "asteroid_id": aid,
+                    "factor_id": item.get("factor_id"),
+                    "sleeve_id": item.get("sleeve_id"),
+                    "name": pub.get("name") or item.get("factor_id"),
+                    "cutoff_ts": item.get("cutoff_ts"),
+                    "last_replay_ts": item.get("last_replay_ts"),
+                    "second_order_count": count_by_aid.get(aid, 0),
+                    "net_pnl": net_pnl,
+                    "cash": cash,
+                    "equity": equity,
+                }
+            )
+        preview = {
+            "target_asteroids": target_ids,
+            "freeze_count": len(freeze_summaries),
+            "order_count": len(order_rows),
+            "total_net_pnl": total_net,
+            "total_cash": total_cash,
+            "total_equity": total_equity,
+            "freezes": freeze_summaries,
+        }
+        return preview, order_rows
+
+    def _execute_sandbox_reset(
+        self,
+        *,
+        target_freezes: list[dict[str, Any]],
+        reason: str,
+        origin: str,
+        proposal_id: str | None = None,
+    ) -> dict[str, Any]:
+        clean_reason = " ".join(str(reason or "").split())
+        preview, order_rows = self._sandbox_reset_snapshot(target_freezes)
+        target_ids = list(preview["target_asteroids"])
+        reset_id = "rst_" + uuid.uuid4().hex[:12]
+        created_at = utcnow()
+        archive_core = {
+            "reset_id": reset_id,
+            "proposal_id": proposal_id,
+            "created_at": created_at,
+            "origin": origin,
+            "reason": clean_reason,
+            "target_asteroids": target_ids,
+            "order_count": len(order_rows),
+            "summary": preview,
+            "orders": order_rows,
+        }
+        canonical = json.dumps(archive_core, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+        digest = hashlib.sha256(canonical).hexdigest()
+        archive_doc = {**archive_core, "sha256": digest}
+        archive_dir = Path(self.settings.pulsar_data_dir) / "sandbox_resets"
+        archive_dir.mkdir(parents=True, exist_ok=True)
+        archive_path = archive_dir / f"{reset_id}.json"
+        archive_path.write_text(
+            json.dumps(archive_doc, ensure_ascii=False, indent=2, default=str),
+            encoding="utf-8",
+        )
+        self.db.audit(
+            "sandbox",
+            "sandbox_reset",
+            {
+                "category": "sandbox",
+                "reset_id": reset_id,
+                "proposal_id": proposal_id,
+                "origin": origin,
+                "reason": clean_reason,
+                "target_asteroids": target_ids,
+                "order_count": len(order_rows),
+                "archive_path": str(archive_path),
+                "sha256": digest,
+            },
+        )
+        deleted = self.db.clear_second_sandbox_orders(target_ids)
+        self.restore_paper_books()
+        return {
+            "ok": True,
+            "reset_id": reset_id,
+            "proposal_id": proposal_id,
+            "origin": origin,
+            "reason": clean_reason,
+            "target_asteroids": target_ids,
+            "archived_orders": len(order_rows),
+            "deleted_orders": deleted,
+            "archive_path": str(archive_path),
+            "sha256": digest,
+            "preview": preview,
+            "venue_touched": False,
+            "live_enabled": bool(self.settings.live_enabled()),
+        }
+
+    def propose_sandbox_reset(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        asteroid_id: str | None = None,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        """只读预览将归档并清空的第二沙箱模拟成交并落库提案，绝不删数据。"""
+
+        selected, err = self._select_reset_freezes(sleeve_id=sleeve_id, asteroid_id=asteroid_id)
+        if err or selected is None:
+            return {"ok": False, "reason": err or "invalid_target", "deleted_orders": 0}
+        preview, _order_rows = self._sandbox_reset_snapshot(selected)
+        proposal_id = "srp_" + uuid.uuid4().hex[:12]
+        clean_reason = " ".join(str(reason or "").split())
+        proposal = self.db.add_sandbox_reset_proposal(
+            proposal_id,
+            sleeve_id=str(sleeve_id or "").strip() or None,
+            asteroid_id=str(asteroid_id or "").strip() or None,
+            reason=clean_reason,
+            preview=preview,
+            status="proposed",
+        )
+        return {
+            "ok": True,
+            "proposal": proposal,
+            "preview": preview,
+            "deleted_orders": 0,
+            "requires_human": True,
+            "venue_touched": False,
+            "live_enabled": bool(self.settings.live_enabled()),
+        }
+
+    def grant_sandbox_reset(
+        self,
+        *,
+        proposal_id: str | None = None,
+        user_text: str = "",
+        confirmed: bool = False,
+        origin: str = "pulse",
+    ) -> dict[str, Any]:
+        """人明确准许后归档留证并清空对应第二沙箱模拟单，外环/子代理/定时无权调用。"""
+
+        clean_origin = str(origin or "pulse").strip()
+        if clean_origin in {"self_improve", "worker", "schedule"} or getattr(self, "_in_worker", False):
+            return {
+                "ok": False,
+                "reason": "forbidden_origin",
+                "origin": clean_origin,
+                "deleted_orders": 0,
+            }
+        explicit_text = user_said_grant(user_text) or ("确认重置" in str(user_text or ""))
+        if not confirmed and not explicit_text:
+            return {
+                "ok": False,
+                "reason": "grant_requires_explicit_user_request",
+                "deleted_orders": 0,
+            }
+        pid = str(proposal_id or "").strip() or None
+        if pid:
+            proposal = self.db.get_sandbox_reset_proposal(pid)
+        else:
+            pending = self.db.list_sandbox_reset_proposals(status="proposed", limit=1)
+            proposal = pending[0] if pending else None
+        if proposal is None:
+            return {"ok": False, "reason": "no_proposal", "deleted_orders": 0}
+        if str(proposal.get("status") or "") != "proposed":
+            return {
+                "ok": False,
+                "reason": "proposal_not_pending",
+                "proposal_id": proposal["id"],
+                "status": proposal.get("status"),
+                "deleted_orders": 0,
+            }
+        selected, err = self._select_reset_freezes(
+            sleeve_id=proposal.get("sleeve_id"),
+            asteroid_id=proposal.get("asteroid_id"),
+        )
+        if err or selected is None:
+            return {"ok": False, "reason": err or "invalid_target", "deleted_orders": 0}
+        result = self._execute_sandbox_reset(
+            target_freezes=selected,
+            reason=str(proposal.get("reason") or user_text or "user_granted_reset"),
+            origin=clean_origin,
+            proposal_id=str(proposal["id"]),
+        )
+        updated = self.db.set_sandbox_reset_proposal_status(
+            str(proposal["id"]),
+            "granted",
+            archive_path=result["archive_path"],
+            archive_sha256=result["sha256"],
+        )
+        result["proposal"] = updated
+        return result
+
+    def reset_second_sandbox_manual(
+        self,
+        *,
+        sleeve_id: str | None = None,
+        asteroid_id: str | None = None,
+        reason: str = "",
+        confirmed: bool = False,
+        origin: str = "manual_cli",
+    ) -> dict[str, Any]:
+        """CLI/API 人工重置入口：未确认只返回预览，确认且写明理由后走归档+审计+清理流水线。"""
+
+        clean_origin = str(origin or "manual_cli").strip()
+        if clean_origin in {"self_improve", "worker", "schedule"} or getattr(self, "_in_worker", False):
+            return {
+                "ok": False,
+                "reason": "forbidden_origin",
+                "origin": clean_origin,
+                "deleted_orders": 0,
+            }
+        selected, err = self._select_reset_freezes(sleeve_id=sleeve_id, asteroid_id=asteroid_id)
+        if err or selected is None:
+            return {"ok": False, "reason": err or "invalid_target", "deleted_orders": 0}
+        preview, _order_rows = self._sandbox_reset_snapshot(selected)
+        if not confirmed:
+            return {
+                "ok": False,
+                "reason": "confirmation_required",
+                "preview": preview,
+                "deleted_orders": 0,
+                "venue_touched": False,
+                "live_enabled": bool(self.settings.live_enabled()),
+            }
+        clean_reason = " ".join(str(reason or "").split())
+        if not clean_reason:
+            return {
+                "ok": False,
+                "reason": "reason_required",
+                "preview": preview,
+                "deleted_orders": 0,
+                "venue_touched": False,
+                "live_enabled": bool(self.settings.live_enabled()),
+            }
+        return self._execute_sandbox_reset(
+            target_freezes=selected,
+            reason=clean_reason,
+            origin=clean_origin,
+            proposal_id=None,
+        )
 
     def follow_second_sandbox(self, *, extend: bool = False) -> dict[str, Any]:
         """Walk frozen horses. A saved screening list uses its closed 1-minute bars."""
@@ -3290,6 +3605,7 @@ class Runtime:
             for row in orders
         }
         notional = self._equity_for_orders(counted, sleeve.id, cutoff) * SLICE_PCT * size_mult(style)
+        replay_cash = max(0.0, cash_from_orders(counted, float(self.settings.starting_cash)))
         screen = {"symbols": ready, "factor_id": factor_id, "sleeve_id": sleeve.id}
         pending_all = dict(freeze.get("pending") or {}) if isinstance(freeze.get("pending"), dict) else {}
         result = self._fill_screen_minutes(
@@ -3310,6 +3626,7 @@ class Runtime:
             require_clock_minute=False,
             known_fills=known,
             replay_notional=notional,
+            available_cash=replay_cash,
         )
         if result.get("place_blocked"):
             # 名单里已有可走分钟时不算「全灭」；个别缺分钟或平仓卡住另说。
@@ -3555,6 +3872,9 @@ class Runtime:
                     pick_set.add(str(symbol))
             loaded = [item for item in loaded if item[0] in pick_set]
         name_n = max(1, len(loaded))
+        strategy_cash = cash_from_orders(_without_dropped(orders, freeze), float(self.settings.starting_cash))
+        avail_cash = max(0.0, min(float(book.cash), float(strategy_cash)))
+        cash_cap = sleeve.id in {"us_equity", "us_equity_short", "crypto_spot"}
         for symbol, packed, bars in loaded:
             sample_n += len(second_sample(bars, freeze.get("cutoff_ts")))
             snapshot_id = packed.get("snapshot_id") or snapshot_id
@@ -3577,6 +3897,7 @@ class Runtime:
                 odd = flatten_us_equity_odd_lot(current)
                 if odd is not None:
                     odd_side, odd_qty = odd
+                    before_out = len(out)
                     if self._place_urgent_fill(
                         ast=ast,
                         sleeve=sleeve,
@@ -3593,11 +3914,28 @@ class Runtime:
                     ):
                         held[symbol] = 0.0
                         current = 0.0
+                        for rec in out[before_out:]:
+                            rec_px = float(rec.get("price") or px)
+                            rec_qty = float(rec.get("quantity") or 0.0)
+                            if rec.get("side") == "buy":
+                                avail_cash = max(0.0, avail_cash - rec_px * rec_qty)
+                            else:
+                                avail_cash += rec_px * rec_qty
+                        avail_cash = max(0.0, min(float(book.cash), avail_cash))
             if not allows_paper_fill(ast["sleeve_id"], fill_verdict):
                 continue
             notional = book.equity() * SLICE_PCT * size_mult(style)
-            if sleeve.id == "us_equity":
-                unit = lot_qty(sleeve.id, notional / px)
+            equity_max_notional = max(0.0, float(book.equity())) * float(
+                limits_from_settings(self.settings)["equity"].max_notional_pct
+            )
+            if sleeve.id in {"us_equity", "us_equity_short"}:
+                unit = affordable_lot_qty(
+                    sleeve.id,
+                    notional,
+                    px,
+                    available_cash=avail_cash,
+                    max_order_notional=equity_max_notional,
+                )
             else:
                 unit = lot_qty(
                     sleeve.id,
@@ -3623,11 +3961,14 @@ class Runtime:
                 current_qty=current,
                 unit=unit,
                 tape=str(packed.get("tape") or ""),
+                available_cash=avail_cash,
+                cash_cap=cash_cap,
             )
             last_replay = replay_ts or last_replay
             next_pending[symbol] = waiting
             for intent in intents:
-                for step in order_slices(intent.quantity, unit):
+                slice_unit = min(unit, intent.quantity) if unit > 0 else intent.quantity
+                for step in order_slices(intent.quantity, slice_unit):
                     placed = self.operator.place(
                         sleeve.market_id,
                         Order(
@@ -3645,6 +3986,12 @@ class Runtime:
                     if not placed.get("ok"):
                         break
                     fill = placed.get("fill") or {}
+                    fill_px = float(fill.get("price") or intent.quote.price or 0.0)
+                    fill_fee = float(fill.get("fee") or 0.0)
+                    if intent.side == "buy":
+                        avail_cash = max(0.0, avail_cash - (step * fill_px + fill_fee))
+                    else:
+                        avail_cash += max(0.0, step * fill_px - fill_fee)
                     out.append(
                         {
                             "factor_id": factor_id,
@@ -3740,6 +4087,7 @@ class Runtime:
         require_clock_minute: bool = True,
         known_fills: set[tuple[str, str, str, str]] | None = None,
         replay_notional: float | None = None,
+        available_cash: float | None = None,
     ) -> dict[str, Any]:
         """对照这份初筛名单上已收完的 1 分钟。缺了就不退回日线开新仓。
 
@@ -3778,15 +4126,25 @@ class Runtime:
         walked_symbols: list[str] = []
         place_blocked = False
         held_by_name = _held_by_screen_name(held)
+        counted = _without_dropped(self._asteroid_orders(ast), freeze)
         if replay_notional is not None:
             notional = replay_notional
         else:
-            counted = _without_dropped(self._asteroid_orders(ast), freeze)
             notional = (
                 self._equity_for_orders(counted, sleeve.id, freeze.get("cutoff_ts"))
                 * SLICE_PCT
                 * size_mult(style)
             )
+        book = self.markets.book_for(sleeve.market_id, history_channel=history_channel)
+        if available_cash is not None:
+            avail_cash = max(0.0, float(available_cash))
+        else:
+            strategy_cash = cash_from_orders(counted, float(self.settings.starting_cash))
+            avail_cash = max(0.0, min(float(book.cash), float(strategy_cash)))
+        equity_max_notional = max(0.0, float(book.equity())) * float(
+            limits_from_settings(self.settings)["equity"].max_notional_pct
+        )
+        cash_cap = sleeve.id in {"us_equity", "us_equity_short", "crypto_spot"}
         for symbol in names:
             if sleeve.id != "crypto_spot":
                 research = self._load_local_tape(sleeve.id, symbol)
@@ -3822,13 +4180,26 @@ class Runtime:
             if px <= 0:
                 continue
             current = float(held_by_name.get(symbol) or 0.0)
-            if sleeve.id == "us_equity":
-                unit = lot_qty(sleeve.id, notional / px)
+            if sleeve.id in {"us_equity", "us_equity_short"}:
+                unit = affordable_lot_qty(
+                    sleeve.id,
+                    notional,
+                    px,
+                    available_cash=avail_cash,
+                    max_order_notional=equity_max_notional,
+                )
             else:
                 unit = lot_qty(sleeve.id, max(sleeve.min_qty, notional / max(1, len(names)) / px))
             unit_fn = None
             if from_cutoff:
-                unit_fn = partial(_minute_unit, sleeve=sleeve, notional=notional, names=max(1, len(names)))
+                unit_fn = partial(
+                    _minute_unit,
+                    sleeve=sleeve,
+                    notional=notional,
+                    names=max(1, len(names)),
+                    available_cash=avail_cash,
+                    max_order_notional=equity_max_notional,
+                )
 
             def _signal(prefix: list[Any], _specs=frozen_specs, _style=style) -> float:
                 signs = [
@@ -3861,6 +4232,8 @@ class Runtime:
                     bar,
                     costs,
                 ),
+                available_cash=avail_cash,
+                cash_cap=cash_cap,
             )
             next_pending[symbol] = waiting
             last_replay = replay_ts or last_replay
@@ -3873,7 +4246,7 @@ class Runtime:
                 )
                 if fill_key in seen_fills:
                     continue
-                slice_unit = intent.quantity if from_cutoff else unit
+                slice_unit = intent.quantity if (from_cutoff or unit <= 0) else min(unit, intent.quantity)
                 for step in order_slices(intent.quantity, slice_unit):
                     placed = self.operator.place(
                         sleeve.market_id,
@@ -3893,6 +4266,12 @@ class Runtime:
                         place_blocked = True
                         break
                     fill = placed.get("fill") or {}
+                    fill_px = float(fill.get("price") or intent.quote.price or 0.0)
+                    fill_fee = float(fill.get("fee") or 0.0)
+                    if intent.side == "buy":
+                        avail_cash = max(0.0, avail_cash - (step * fill_px + fill_fee))
+                    else:
+                        avail_cash += max(0.0, step * fill_px - fill_fee)
                     out.append(
                         {
                             "factor_id": factor_id,
@@ -5292,6 +5671,21 @@ class Runtime:
             return self.grant_and_run_self_improve(sid, scopes, on_progress=on_progress)
         if name == "self_improve_briefing":
             return self.self_improve_public(args.get("stage_id"))
+        if name == "propose_sandbox_reset":
+            return self.propose_sandbox_reset(
+                sleeve_id=str(args.get("sleeve_id") or "") or None,
+                asteroid_id=str(args.get("asteroid_id") or "") or None,
+                reason=str(args.get("reason") or ""),
+            )
+        if name == "grant_sandbox_reset":
+            if getattr(self, "_in_worker", False):
+                return {"ok": False, "reason": "worker_forbidden", "tool": name}
+            return self.grant_sandbox_reset(
+                proposal_id=str(args.get("proposal_id") or args.get("id") or "") or None,
+                user_text=user_text,
+                confirmed=False,
+                origin="pulse",
+            )
         if name == "spawn_worker":
             return run_worker(
                 self,
@@ -9028,6 +9422,39 @@ class Runtime:
                 result = event.get("result")
         return result or {"tool": "overview", "reply": "没有回复。", "data": None, "model": "rules", "trace": []}
 
+    def _model_connection_status_reply(self) -> tuple[dict[str, Any], str]:
+        llm_info = self._llm_public()
+        ep = resolve_llm(self.settings)
+        backend = str(self.settings.pulsar_chat_backend or "auto").strip() or "auto"
+        base_url = ep.base_url if ep is not None else str(self.settings.pulsar_llm_base_url or "")
+        ready = chat_ready(base_url) if ep is not None else False
+        payload = {
+            "llm": llm_info,
+            "chat_backend": backend,
+            "chat_ready": ready,
+            "base_url": base_url,
+        }
+        if ep is None:
+            reply = (
+                f"当前没有连上大模型，对话运行在本地规则模式（模式：{backend}）。"
+                "未检测到有效的 api_key 密钥或模型名；请在配置中填写密钥并核对 base_url，"
+                "若需要代理请设置 https_proxy / HTTPS_PROXY。"
+            )
+        elif not ready:
+            reply = (
+                f"当前配置的接口 {ep.label}（base_url：{base_url}）不可用于脉冲对话，目前由本地规则应答。"
+                "请更换可用的 OpenAI 兼容 base_url 与有效 api_key（如 DeepSeek、xAI、Gemini 或 OpenRouter），"
+                "若使用代理请检查 https_proxy / HTTPS_PROXY。"
+            )
+        else:
+            mode_note = "当前会话设置为本地规则（backend=rules）" if backend == "rules" else "若对话超时或回退到规则"
+            reply = (
+                f"当前已配置接口 {ep.label}（base_url：{base_url}，模式：{backend}）。"
+                f"{mode_note}，建议按三项排查：1）进程环境是否设置了 https_proxy / HTTPS_PROXY 代理；"
+                "2）api_key 密钥是否有效且未过期；3）base_url 地址与模型名是否匹配且网络可达。"
+            )
+        return payload, reply
+
     def _rule_chat_events(self, text: str, asteroid_id: str | None = None):
         teaching = bool(extract_lessons(text))
         if not self._chat_sid():
@@ -9036,7 +9463,10 @@ class Runtime:
         chat_sid = self._chat_sid()
         session_goal = self.db.get_chat_goal(chat_sid) if chat_sid else None
         goal_status = str((session_goal or {}).get("status") or "")
-        if any(word in text for word in ("准许开工", "准许进化", "准了")):
+        model_query = is_model_connection_query(text)
+        if model_query:
+            tool = "overview"
+        elif any(word in text for word in ("准许开工", "准许进化", "准了")):
             tool = "grant_self_improve"
         elif "升为小行星" in text and any(word in text for word in ("取消", "先不升", "不要升")):
             tool = "cancel_dust_promote"
@@ -9203,7 +9633,11 @@ class Runtime:
             tool = "paper_trade"
         else:
             tool = self.chat.route(text)
-        thought = ROUTE_THOUGHT_ZH.get(tool) or f"按本地规则走 {tool}。"
+        thought = (
+            "这句话在确认大模型接口连通状态，直接查看当前接口配置并给出排查建议。"
+            if model_query
+            else (ROUTE_THOUGHT_ZH.get(tool) or f"按本地规则走 {tool}。")
+        )
         yield {"type": "thought", "text": thought + "\n"}
         yield {"type": "tool", "name": tool}
         if tool == "start_quote_stream":
@@ -9485,8 +9919,11 @@ class Runtime:
             payload = {"ok": False, "reason": "need_memory_id"}
             reply = "忘掉哪一条？先看记忆列表，再指定编号。"
         else:
-            payload = self.overview()
-            reply = format_overview(payload)
+            if model_query:
+                payload, reply = self._model_connection_status_reply()
+            else:
+                payload = self.overview()
+                reply = format_overview(payload)
         # 准许 / 继续成功后：用 kickoff 再走本函数已有选路与执行，不抄第二份重工具分支
         if tool in {"grant_goal", "resume_goal"} and isinstance(payload, dict) and payload.get("ok"):
             goal_row = (
@@ -12079,7 +12516,15 @@ def _held_by_screen_name(held: dict[str, float]) -> dict[str, float]:
     return merged
 
 
-def _minute_unit(prefix: list, *, sleeve: Any, notional: float, names: int) -> float:
+def _minute_unit(
+    prefix: list,
+    *,
+    sleeve: Any,
+    notional: float,
+    names: int,
+    available_cash: float | None = None,
+    max_order_notional: float | None = None,
+) -> float:
     """数量只看信号这根已经收完的收盘。后面那根的收盘不参加。"""
 
     if not prefix:
@@ -12088,9 +12533,16 @@ def _minute_unit(prefix: list, *, sleeve: Any, notional: float, names: int) -> f
     if mark <= 0:
         return 0.0
     width = max(1, int(names))
-    if getattr(sleeve, "id", "") == "us_equity":
-        return lot_qty(sleeve.id, notional / mark)
-    return lot_qty(sleeve.id, max(float(getattr(sleeve, "min_qty", 0) or 0), notional / width / mark))
+    sid = str(getattr(sleeve, "id", "") or "")
+    if sid in {"us_equity", "us_equity_short"}:
+        return affordable_lot_qty(
+            sid,
+            notional,
+            mark,
+            available_cash=available_cash,
+            max_order_notional=max_order_notional,
+        )
+    return lot_qty(sid, max(float(getattr(sleeve, "min_qty", 0) or 0), notional / width / mark))
 
 
 def _minute_fill_key(symbol: object, side: object, signal_ts: object, fill_ts: object) -> tuple[str, str, str, str]:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+import math
 from typing import Any, Callable
 
 from pulsar.markets.sandbox import SandboxCosts, SandboxQuote, quote_fill
@@ -241,6 +242,14 @@ def metrics_from_orders(
     }
 
 
+def _quote_fee(quote: SandboxQuote, size: float, costs: SandboxCosts) -> float:
+    raw_fee = getattr(quote, "fee", None)
+    if raw_fee is not None:
+        return max(0.0, float(raw_fee))
+    bps = float(getattr(quote, "commission_bps", costs.commission_bps) or 0.0)
+    return max(0.0, float(size)) * float(quote.price) * bps / 10_000.0
+
+
 def walk_intents(
     bars: list[Bar],
     *,
@@ -257,12 +266,15 @@ def walk_intents(
     tape: str | None = None,
     accept_fill: Callable[[str, datetime], bool] | None = None,
     accept_book: Callable[[str, float, SandboxQuote, Bar], bool] | None = None,
+    available_cash: float | None = None,
+    cash_cap: bool = False,
 ) -> tuple[list[SandboxIntent], dict[str, Any] | None, str | None]:
     """    信号看完这根，成交在后面那根的开盘。
 
     accept_fill 和 accept_book 只给分钟对照用。没通过就不追加意图，也不改数量。
     unit_fn 按信号这根已经收完的收盘定数量。后面那根的收盘不参加这一笔。
     研究日线那条不传，行为不变。
+    cash_cap=True 且传入 available_cash 时，买单按实时现金校验与缩量，绝不透支。
     """
     delay = max(1, int(costs.delay_bars))
     edge = parse_ts(cutoff)
@@ -271,6 +283,7 @@ def walk_intents(
     if replayed is not None:
         start = next((i for i, bar in enumerate(bars) if bar_ts(bar) > replayed), len(bars))
     qty = float(current_qty)
+    cash: float | None = float(available_cash) if (cash_cap and available_cash is not None) else None
     waiting = dict(pending) if pending else None
     intents: list[SandboxIntent] = []
     for i in range(start, len(bars)):
@@ -286,6 +299,8 @@ def walk_intents(
                     take = bool(side and size > 0)
                     if take and accept_fill is not None and not accept_fill(signal_ts, bar_ts(bar)):
                         take = False
+                    quote: SandboxQuote | None = None
+                    fee = 0.0
                     if take:
                         quote = quote_fill(
                             side,
@@ -295,9 +310,48 @@ def walk_intents(
                             signal_ts=signal_ts,
                             tape=tape,
                         )
-                        if accept_book is not None and not accept_book(side, size, quote, bar):
+                        fee = _quote_fee(quote, size, costs)
+                        if side == "buy" and cash is not None:
+                            total_cost = size * quote.price + fee
+                            if total_cost > cash + 1e-9:
+                                fee_rate = fee / max(size * quote.price, 1e-9)
+                                denom = quote.price * (1.0 + max(0.0, fee_rate))
+                                if cash <= 0.0 or denom <= 0.0:
+                                    size = 0.0
+                                elif asset_class == "us_equity":
+                                    size = float(math.floor(cash / denom + 1e-12))
+                                else:
+                                    size = max(0.0, (cash / denom) * (1.0 - 1e-9))
+                                if size <= 0.0:
+                                    take = False
+                                else:
+                                    quote = quote_fill(
+                                        side,
+                                        bar,
+                                        size,
+                                        costs,
+                                        signal_ts=signal_ts,
+                                        tape=tape,
+                                    )
+                                    fee = _quote_fee(quote, size, costs)
+                                    if size * quote.price + fee > cash + 1e-9:
+                                        if asset_class == "us_equity" and size >= 1.0:
+                                            size = float(int(size) - 1)
+                                            if size > 0.0:
+                                                quote = quote_fill(
+                                                    side,
+                                                    bar,
+                                                    size,
+                                                    costs,
+                                                    signal_ts=signal_ts,
+                                                    tape=tape,
+                                                )
+                                                fee = _quote_fee(quote, size, costs)
+                                        if size <= 0.0 or size * quote.price + fee > cash + 1e-9:
+                                            take = False
+                        if take and accept_book is not None and not accept_book(side, size, quote, bar):
                             take = False
-                    if take:
+                    if take and quote is not None:
                         intents.append(
                             SandboxIntent(
                                 symbol=symbol,
@@ -308,6 +362,11 @@ def walk_intents(
                             )
                         )
                         qty = qty + size if side == "buy" else qty - size
+                        if cash is not None:
+                            if side == "buy":
+                                cash = max(0.0, cash - (size * quote.price + fee))
+                            else:
+                                cash += size * quote.price - fee
                 waiting = None
         if edge is not None and bar_ts(bar) <= edge:
             continue
@@ -318,6 +377,8 @@ def walk_intents(
         sign = tradable_sign(raw, asset_class)
         size_unit = float(unit_fn(prefix)) if unit_fn is not None else unit
         planned = plan_fill(sign, qty, size_unit)
+        if planned is None and size_unit <= 0.0 and sign == 0 and abs(qty) > 1e-12:
+            planned = ("sell" if qty > 0 else "buy", abs(qty))
         if planned is None:
             continue
         side, size = planned

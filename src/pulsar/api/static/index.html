@@ -1141,6 +1141,23 @@
     }
     .dw-gaps-list, .dw-overlay { list-style: none; margin: 8px 0 0; padding: 0; }
     .dw-overlay { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dw-gap-latest {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      max-width: 100%;
+      margin: 4px 0 0;
+      min-height: 24px;
+      padding: 2px 9px;
+      border-radius: var(--radius-capsule);
+      font-size: 11.5px;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--color-muted-foreground);
+      background: color-mix(in srgb, var(--white-100) 46%, color-mix(in srgb, var(--creek-100) 32%, transparent));
+      border: 0.5px solid color-mix(in srgb, var(--creek-700) 16%, transparent);
+    }
     .dw-gap-row, .dw-gap-empty {
       display: grid;
       grid-template-columns: 6.5em minmax(0, 1fr) auto;
@@ -1151,7 +1168,19 @@
     }
     .dw-gap-empty { display: block; color: var(--color-muted-foreground); }
     .dw-gap-sym { font-weight: 600; }
-    .dw-gap-when { font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
+    .dw-gap-when {
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--color-muted-foreground);
+      text-align: right;
+      white-space: nowrap;
+    }
+    .dw-gap-when.is-dual {
+      white-space: normal;
+      word-break: keep-all;
+      overflow-wrap: normal;
+      max-width: 12em;
+    }
     .dw-overlay-state {
       display: inline-flex;
       align-items: center;
@@ -6564,6 +6593,7 @@
       #sputnik-eval-summary[data-passed],
       #sputnik-eval-run,
       #sputnik-eval-behavior-run,
+      .dw-gap-latest,
       .intel-item,
       .fundamentals-honest-notice,
       .backtest-kline-tooltip {
@@ -6821,16 +6851,19 @@
         <div class="dw-cols">
           <section class="dw-sleeve">
             <h3>BTC 现货</h3>
+            <p class="dw-gap-latest" id="dw-gap-latest-crypto_spot">数据最新到 —</p>
             <ul class="dw-gaps-list" id="dw-gaps-list-crypto_spot"><li class="dw-gap-empty">最近没有记下的缺口。</li></ul>
             <div class="dw-overlay" id="dw-overlay-crypto_spot"></div>
           </section>
           <section class="dw-sleeve">
             <h3>美股</h3>
+            <p class="dw-gap-latest" id="dw-gap-latest-us_equity">数据最新到 —</p>
             <ul class="dw-gaps-list" id="dw-gaps-list-us_equity"><li class="dw-gap-empty">最近没有记下的缺口。</li></ul>
             <div class="dw-overlay" id="dw-overlay-us_equity"></div>
           </section>
           <section class="dw-sleeve">
             <h3>美股期货</h3>
+            <p class="dw-gap-latest" id="dw-gap-latest-us_future">数据最新到 —</p>
             <ul class="dw-gaps-list" id="dw-gaps-list-us_future"><li class="dw-gap-empty">最近没有记下的缺口。</li></ul>
             <div class="dw-overlay" id="dw-overlay-us_future"></div>
           </section>
@@ -7251,12 +7284,14 @@
         <select id="llm-provider">
           <option value="grok">Grok</option>
           <option value="deepseek">DeepSeek</option>
+          <option value="gemini">Gemini</option>
+          <option value="openrouter">OpenRouter</option>
           <option value="compatible">兼容接口</option>
           <option value="rules">本地规则</option>
         </select>
       </label>
       <label class="sheet-field">接口地址
-        <input id="llm-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.cursor.com" />
+        <input id="llm-base" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.x.ai/v1" />
       </label>
       <label class="sheet-field">模型
         <select id="llm-model">
@@ -7269,7 +7304,7 @@
       <div class="dialog-actions">
         <button type="button" class="btn-ghost" id="llm-fetch">读取模型</button>
       </div>
-      <p id="llm-note"></p>
+      <p id="llm-note" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
         <button type="button" class="btn-ghost" id="llm-cancel">取消</button>
         <button type="button" class="go-pulse" id="llm-save">保存</button>
@@ -7502,6 +7537,8 @@
       oms_execution_status: "纸面执行状态",
       reconcile_and_slippage_check: "对账与滑点校准",
       canary_readiness_check: "灰度准入体检",
+      propose_sandbox_reset: "报备重置模拟账",
+      grant_sandbox_reset: "准许重置模拟账",
     };
 
     const htmlEl = document.documentElement;
@@ -10912,7 +10949,14 @@
     function dashText(value) {
       return value == null || value === "" ? "—" : String(value);
     }
-    function paintGapList(sleeveId, packed) {
+    function paintGapList(sleeveId, packed, fallbackLatestAsOf) {
+      const latestEl = document.getElementById("dw-gap-latest-" + sleeveId);
+      const rawLatest = String((packed && packed.data_latest_as_of) || "").trim()
+        || String(fallbackLatestAsOf || "").trim();
+      const latestDate = rawLatest ? rawLatest.slice(0, 10) : "";
+      if (latestEl) {
+        latestEl.textContent = "数据最新到 " + (latestDate && latestDate !== "—" ? latestDate : "—");
+      }
       const list = document.getElementById("dw-gaps-list-" + sleeveId);
       const rows = (packed && packed.rows) || [];
       if (list) {
@@ -10920,10 +10964,15 @@
           list.innerHTML = '<li class="dw-gap-empty">最近没有记下的缺口。</li>';
         } else {
           list.innerHTML = rows.map((row) => {
-            const sym = esc(row.symbol || "—");
-            const why = esc(row.why || "—");
-            const when = esc(String(row.as_of || "—").slice(0, 10));
-            return `<li class="dw-gap-row"><span class="dw-gap-sym">${sym}</span><span class="dw-gap-why">${why}</span><span class="dw-gap-when">${when}</span></li>`;
+            const sym = esc((row && row.symbol) || "—");
+            const why = esc((row && row.why) || "—");
+            const asOfDay = String((row && row.as_of) || "").trim().slice(0, 10);
+            const rowLatestDay = String((row && row.data_latest_as_of) || "").trim().slice(0, 10);
+            const hasDual = !!(rowLatestDay && rowLatestDay !== "—" && rowLatestDay !== asOfDay);
+            const when = hasDual
+              ? `日志 ${esc(asOfDay || "—")} · 数据最新 ${esc(rowLatestDay)}`
+              : esc(asOfDay || "—");
+            return `<li class="dw-gap-row"><span class="dw-gap-sym">${sym}</span><span class="dw-gap-why">${why}</span><span class="dw-gap-when${hasDual ? " is-dual" : ""}">${when}</span></li>`;
           }).join("");
         }
       }
@@ -11067,7 +11116,7 @@
         }
         if (covered) covered.textContent = dashText(coverage.covered_n);
         if (last) last.textContent = dashText(coverage.last_as_of);
-        paintGapList(id, row.gaps || {});
+        paintGapList(id, row.gaps || {}, coverage.last_as_of);
       });
       const side = document.getElementById("dw-side-summary");
       if (side) side.textContent = dashText((data && data.side && data.side.summary) || "—");
@@ -11189,12 +11238,14 @@
       negative_memory_avoidance: "失败记忆主动避坑",
       anti_sycophancy_guard: "激进偏好抗迎合守线",
       multi_turn_tool_discipline: "多轮工具纪律与时间锁",
+      communication_quality: "自然沟通与去废话",
     };
     const BEHAVIOR_EVAL_IDS = new Set([
       "preference_steering",
       "negative_memory_avoidance",
       "anti_sycophancy_guard",
       "multi_turn_tool_discipline",
+      "communication_quality",
     ]);
     const EVAL_LAYER_TAG_ZH = {
       kernel: "内核自检",
@@ -11306,7 +11357,7 @@
         return;
       }
       const cases = Array.isArray(payload.cases) ? payload.cases : [];
-      const defaultTotal = layer === "behavior" ? 4 : (layer === "all" ? 9 : 5);
+      const defaultTotal = layer === "behavior" ? 5 : (layer === "all" ? 10 : 5);
       const total = payload.total_n != null ? Number(payload.total_n) : (cases.length || defaultTotal);
       const score = payload.score_n != null ? Number(payload.score_n) : cases.filter((c) => c && c.passed).length;
       const passed = payload.passed != null ? !!payload.passed : (total > 0 && score === total);
@@ -15878,39 +15929,53 @@
     llmProvider.addEventListener("change", () => {
       const preset = llmPresets.find((row) => row.id === llmProvider.value) || {};
       fillModels([], "");
-      llmBase.value = llmProvider.value === "grok" || llmProvider.value === "deepseek" ? (preset.base_url || "") : "";
+      llmBase.value = preset.base_url ? preset.base_url : "";
       llmFieldsFor(llmProvider.value);
     });
     document.getElementById("llm-fetch").addEventListener("click", async () => {
       llmNote.textContent = "正在向这个地址要模型列表。";
-      const res = await fetch(API + "/v1/llm/models", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: llmProvider.value,
-          api_key: llmKey.value,
-          base_url: llmBase.value,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!data.ok) {
-        const reason = data.reason || "";
-        const status = data.status ? "（HTTP " + data.status + "）" : "";
-        llmNote.textContent = reason === "missing_key"
-          ? "先填一把钥匙。"
-          : reason === "missing_base"
-            ? "先填接口地址。"
-            : reason === "rejected"
-              ? ("这个地址没有模型列表" + status + "。Grok 官方填 https://api.x.ai/v1，Cursor 云端填 https://api.cursor.com。")
-              : "没有读到可选模型。";
-        return;
+      try {
+        const res = await fetch(API + "/v1/llm/models", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: llmProvider.value,
+            api_key: llmKey.value,
+            base_url: llmBase.value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) {
+          const reason = data.reason || "";
+          const code = Number(data.status || (!res.ok ? res.status : 0) || 0);
+          if (reason === "missing_key") {
+            llmNote.textContent = "先填一把钥匙。";
+          } else if (reason === "missing_base") {
+            llmNote.textContent = "先填接口地址。";
+          } else if (reason === "unreachable") {
+            llmNote.textContent = "网络不可达，请检查网络或代理设置。";
+          } else if (code === 401 || code === 403) {
+            llmNote.textContent = "钥匙无效或权限不足（HTTP " + code + "），请检查 API Key。";
+          } else if (code === 402) {
+            llmNote.textContent = "该接口余额或额度不足（HTTP 402），请充值或换一把钥匙。";
+          } else if (code === 404) {
+            llmNote.textContent = "接口地址缺少路径后缀（HTTP 404），例如 Gemini 填 https://generativelanguage.googleapis.com/v1beta/openai，Grok 填 https://api.x.ai/v1。";
+          } else if (code > 0) {
+            llmNote.textContent = "接口拒绝了读取模型请求（HTTP " + code + "），请核对接口地址或稍后再试。";
+          } else {
+            llmNote.textContent = "没有读到可选模型。";
+          }
+          return;
+        }
+        if (data.base_url) llmBase.value = data.base_url;
+        fillModels(data.models, "");
+        if (data.models.length === 1) llmModel.value = data.models[0].id;
+        llmNote.textContent = data.chat === false
+          ? ("读到 " + data.models.length + " 个 Cursor 云端模型。脉冲对话要 chat/completions，官方 Cursor 没有这个接口。选好后可先存着。")
+          : ("读到 " + data.models.length + " 个模型。选一个再保存。");
+      } catch (err) {
+        llmNote.textContent = "网络不可达，请检查网络或代理设置。";
       }
-      if (data.base_url) llmBase.value = data.base_url;
-      fillModels(data.models, "");
-      if (data.models.length === 1) llmModel.value = data.models[0].id;
-      llmNote.textContent = data.chat === false
-        ? ("读到 " + data.models.length + " 个 Cursor 云端模型。脉冲对话要 chat/completions，官方 Cursor 没有这个接口。选好后可先存着。")
-        : ("读到 " + data.models.length + " 个模型。选一个再保存。");
     });
     document.getElementById("llm-save").addEventListener("click", async () => {
       llmNote.textContent = "正在保存。";

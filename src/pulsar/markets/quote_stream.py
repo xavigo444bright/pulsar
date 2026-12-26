@@ -447,7 +447,6 @@ def connect_ibkr_stream(
         )
 
         _ensure_asyncio_loop()
-        from ib_insync import ContFuture, Future, Stock, util
         try:
             ib, _used = connect_ibkr_readonly(host, settings.ibkr_port, settings.ibkr_client_id, timeout=6.0)
             box["ib"] = ib
@@ -458,9 +457,6 @@ def connect_ibkr_stream(
                 contract = _qualify_stream_contract(
                     ib,
                     target,
-                    Stock=Stock,
-                    ContFuture=ContFuture,
-                    Future=Future,
                     plan=ibkr_equity_qualify_plan,
                     roots=ibkr_history_roots,
                     data_dir=Path(settings.pulsar_data_dir) if settings.pulsar_data_dir else None,
@@ -481,11 +477,14 @@ def connect_ibkr_stream(
                 )
                 closed = list(raw[:-1] if raw else [])
                 edge = since_by_symbol.get(target.symbol)
-                for item in closed:
-                    bar = _ibkr_bar(item, util, _parse_ibkr_ts)
-                    if edge is not None and bar_ts(bar) <= edge:
-                        continue
-                    on_bar(target.market_id, target.symbol, bar)
+                if closed:
+                    from ib_insync import util
+
+                    for item in closed:
+                        bar = _ibkr_bar(item, util, _parse_ibkr_ts)
+                        if edge is not None and bar_ts(bar) <= edge:
+                            continue
+                        on_bar(target.market_id, target.symbol, bar)
                 by_bars[id(raw)] = target
                 box["subscribed"].append(target.symbol)
 
@@ -493,6 +492,8 @@ def connect_ibkr_stream(
                 box["ok"] = False
                 ready.set()
                 return
+
+            from ib_insync import util
 
             def _on_update(bars: Any, has_new_bar: bool) -> None:
                 if not has_new_bar or bars is None or len(bars) < 2:
@@ -656,14 +657,18 @@ def _qualify_stream_contract(
     ib: Any,
     target: StreamTarget,
     *,
-    Stock: Any,
-    ContFuture: Any,
-    Future: Any,
+    Stock: Any = None,
+    ContFuture: Any = None,
+    Future: Any = None,
     plan: Callable[..., list[tuple[str, str | None]]],
     roots: Callable[[str, str], tuple[str, ...]],
     data_dir: Path | None,
 ) -> Any:
     if target.sleeve_id == "us_equity":
+        if Stock is None:
+            from ib_insync import Stock as _Stock
+
+            Stock = _Stock
         for ibkr_symbol, exchange in plan(target.symbol, data_dir=data_dir):
             kwargs = {}
             if exchange:
@@ -672,6 +677,13 @@ def _qualify_stream_contract(
             if found:
                 return found[0]
         return None
+    if ContFuture is None or Future is None:
+        from ib_insync import ContFuture as _ContFuture, Future as _Future
+
+        if ContFuture is None:
+            ContFuture = _ContFuture
+        if Future is None:
+            Future = _Future
     root = (roots(target.symbol, "us_future") or (target.symbol,))[0]
     for contract in (ContFuture(root, "CME"), Future(root, "CME")):
         found = ib.qualifyContracts(contract)

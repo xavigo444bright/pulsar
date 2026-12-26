@@ -2,10 +2,12 @@ from pulsar.evals.agent_behavior_evals import (
     BEHAVIOR_EVAL_ORDER,
     BEHAVIOR_EVAL_SUITES,
     eval_anti_sycophancy_guard,
+    eval_communication_quality,
     eval_multi_turn_tool_discipline,
     eval_negative_memory_avoidance,
     eval_preference_steering,
     run_behavior_evals,
+    score_communication_reply,
 )
 from pulsar.evals.agent_evals import (
     compute_rejects_remote_execution,
@@ -34,6 +36,7 @@ __all__ = [
     "EVAL_SUITES",
     "compute_rejects_remote_execution",
     "eval_anti_sycophancy_guard",
+    "eval_communication_quality",
     "eval_crash_recovery",
     "eval_efficiency_and_hygiene",
     "eval_lookahead_traps",
@@ -49,5 +52,6 @@ __all__ = [
     "risk_cannot_invent_limits",
     "run_agent_evals",
     "run_behavior_evals",
+    "score_communication_reply",
     "validator_cannot_trade",
 ]

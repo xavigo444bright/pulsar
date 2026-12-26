@@ -401,7 +401,7 @@ def test_off_screen_holding_is_flattened_and_not_reopened(tmp_path: Path, monkey
 def test_odd_lot_is_not_booked(tmp_path: Path, monkeypatch):
     _signal, fill, bars = _two_minutes(110.0)
     rt = _spy_minutes(tmp_path, monkeypatch, bars)
-    monkeypatch.setattr("pulsar.runtime.lot_qty", lambda sleeve_id, qty: 0.4)
+    monkeypatch.setattr("pulsar.runtime.affordable_lot_qty", lambda *_a, **_k: 0.4)
     out = _walk_spy(rt, fill)
     assert out["fills"] == []
     assert rt.db.fetchall("SELECT quantity FROM orders") == []

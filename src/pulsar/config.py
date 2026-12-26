@@ -75,6 +75,7 @@ class Settings(BaseSettings):
     pulsar_improve_schedule_min_seconds: float = 3600.0
     pulsar_pulse_max_rounds: int = 24
     pulsar_pulse_max_seconds: float = 600.0
+    pulsar_chat_temperature: float = 0.3
     pulsar_context_chars: int = 320_000
 
     def live_enabled(self) -> bool:

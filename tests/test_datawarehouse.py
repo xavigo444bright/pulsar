@@ -114,6 +114,7 @@ def test_tape_coverage_counts_research_primary_only(tmp_path: Path):
     assert equity_cov["last_as_of"] == "2024-06-03"
     assert "bars" not in equity_cov
     assert "真 K 线" in equity_cov["reply"]
+    assert "没有日线的名字不能挑来买卖" not in equity_cov["reply"]
 
     future_cov = tape_coverage("us_future", data_dir=tmp_path)
     assert future_cov["names"] == ["MES"]
@@ -132,12 +133,57 @@ def test_gaps_tail_is_the_newest_rows_only(tmp_path: Path):
     (folder / "gaps.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
     packed = gaps_tail("us_equity", 2, data_dir=tmp_path)
     assert [row["symbol"] for row in packed["rows"]] == ["BBB", "CCC"]
+    assert packed["data_latest_as_of"] is None
+    assert all(row["data_latest_as_of"] is None for row in packed["rows"])
     assert "BBB" in packed["reply"] and "CCC" in packed["reply"]
     assert "AAA" not in packed["reply"]
+    assert "缺价写缺口，不编 K 线" not in packed["reply"]
     assert packed["n"] is None
     crypto = gaps_tail("crypto_spot", 6, data_dir=tmp_path)
     assert crypto["rows"] == []
+    assert crypto["data_latest_as_of"] is None
     assert "没有记下的缺口" in crypto["reply"]
+
+
+def test_gaps_tail_and_warehouse_page_expose_data_latest_as_of(tmp_path: Path):
+    equity = tmp_path / "tapes" / "ibkr_equity"
+    _header(equity / "BBB_1d.json", symbol="BBB", timeframe="1d", as_of="2026-12-04T00:00:00-05:00")
+    _header(equity / "SPY_1d.json", symbol="SPY", timeframe="1d", as_of="2026-12-24T00:00:00-05:00")
+    spot = tmp_path / "tapes" / "binance_spot"
+    _header(
+        spot / "BTCUSDT_1h.json",
+        symbol="BTCUSDT",
+        timeframe="1h",
+        as_of="2026-12-25T10:00:00+00:00",
+        tape="binance_public",
+    )
+
+    folder = tmp_path / "universe" / "us_equity"
+    folder.mkdir(parents=True)
+    lines = [
+        '{"symbol":"BBB","reason":"extend_failed","as_of":"2026-12-04"}',
+        '{"symbol":"MISSING","reason":"extend_failed","as_of":"2026-12-24"}',
+    ]
+    (folder / "gaps.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    packed = gaps_tail("us_equity", 6, data_dir=tmp_path)
+    assert packed["data_latest_as_of"] == "2026-12-24"
+    by_sym = {row["symbol"]: row for row in packed["rows"]}
+    assert by_sym["BBB"]["data_latest_as_of"] == "2026-12-04"
+    assert by_sym["MISSING"]["data_latest_as_of"] is None
+    assert "数据最新到 2026-12-24" in packed["reply"]
+    assert "缺价写缺口" not in packed["reply"]
+    for forbidden in ("未追平", "已追平", "已核销", "过门", "真宇宙", "风控"):
+        assert forbidden not in packed["reply"]
+
+    page = warehouse_page(data_dir=tmp_path, limit=6)
+    by_sleeve = {row["sleeve_id"]: row for row in page["sleeves"]}
+    assert by_sleeve["us_equity"]["gaps"]["data_latest_as_of"] == "2026-12-24"
+    assert by_sleeve["crypto_spot"]["gaps"]["data_latest_as_of"] == "2026-12-25"
+    assert by_sleeve["us_future"]["gaps"]["data_latest_as_of"] == "—"
+    page_rows = {row["symbol"]: row for row in by_sleeve["us_equity"]["gaps"]["rows"]}
+    assert page_rows["BBB"]["data_latest_as_of"] == "2026-12-04"
+    assert page_rows["MISSING"]["data_latest_as_of"] is None
 
 
 def test_snapshot_get_has_no_bars(tmp_path: Path):

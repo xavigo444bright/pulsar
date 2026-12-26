@@ -155,6 +155,18 @@ CREATE TABLE IF NOT EXISTS assembly_limit_proposals (
   created TEXT NOT NULL,
   updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sandbox_reset_proposals (
+  id TEXT PRIMARY KEY,
+  sleeve_id TEXT,
+  asteroid_id TEXT,
+  reason TEXT,
+  status TEXT NOT NULL,
+  preview TEXT NOT NULL,
+  archive_path TEXT,
+  archive_sha256 TEXT,
+  created TEXT NOT NULL,
+  updated TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chat_sessions (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -1233,6 +1245,21 @@ class Database:
                   updated TEXT NOT NULL
                 )"""
             )
+        if "sandbox_reset_proposals" not in tables:
+            self._conn.execute(
+                """CREATE TABLE sandbox_reset_proposals (
+                  id TEXT PRIMARY KEY,
+                  sleeve_id TEXT,
+                  asteroid_id TEXT,
+                  reason TEXT,
+                  status TEXT NOT NULL,
+                  preview TEXT NOT NULL,
+                  archive_path TEXT,
+                  archive_sha256 TEXT,
+                  created TEXT NOT NULL,
+                  updated TEXT NOT NULL
+                )"""
+            )
         self._conn.executescript(MEMORY_INDEX_SCHEMA)
         self._conn.executescript(PHASE1_EXECUTION_SCHEMA)
         self._conn.executescript(PHASE2_SCHEMA)
@@ -1544,6 +1571,150 @@ class Database:
             (json.dumps(spec, default=str), asteroid_id),
         )
         self._conn.commit()
+
+    @staticmethod
+    def _parse_sandbox_reset_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        out = dict(row)
+        raw = out.get("preview")
+        if isinstance(raw, str) and raw:
+            try:
+                out["preview"] = json.loads(raw)
+            except json.JSONDecodeError:
+                out["preview"] = {}
+        elif not isinstance(raw, dict):
+            out["preview"] = {}
+        return out
+
+    def add_sandbox_reset_proposal(
+        self,
+        proposal_id: str,
+        *,
+        sleeve_id: str | None = None,
+        asteroid_id: str | None = None,
+        reason: str = "",
+        preview: dict[str, Any] | None = None,
+        status: str = "proposed",
+    ) -> dict[str, Any]:
+        now = utcnow()
+        with self._lock:
+            self._conn.execute(
+                """INSERT INTO sandbox_reset_proposals
+                   (id, sleeve_id, asteroid_id, reason, status, preview, archive_path, archive_sha256, created, updated)
+                   VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)""",
+                (
+                    str(proposal_id),
+                    sleeve_id or None,
+                    asteroid_id or None,
+                    str(reason or ""),
+                    str(status or "proposed"),
+                    json.dumps(preview or {}, ensure_ascii=False, default=str),
+                    now,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            row = self.get_sandbox_reset_proposal(proposal_id)
+            assert row is not None
+            return row
+
+    def get_sandbox_reset_proposal(self, proposal_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.fetchone(
+                "SELECT * FROM sandbox_reset_proposals WHERE id = ?",
+                (str(proposal_id),),
+            )
+            return self._parse_sandbox_reset_row(row)
+
+    def list_sandbox_reset_proposals(
+        self,
+        status: str | None = None,
+        limit: int = 40,
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            if status:
+                rows = self.fetchall(
+                    "SELECT * FROM sandbox_reset_proposals WHERE status = ? ORDER BY created DESC, id DESC LIMIT ?",
+                    (str(status), max(1, int(limit))),
+                )
+            else:
+                rows = self.fetchall(
+                    "SELECT * FROM sandbox_reset_proposals ORDER BY created DESC, id DESC LIMIT ?",
+                    (max(1, int(limit)),),
+                )
+            parsed: list[dict[str, Any]] = []
+            for row in rows:
+                item = self._parse_sandbox_reset_row(row)
+                if item is not None:
+                    parsed.append(item)
+            return parsed
+
+    def set_sandbox_reset_proposal_status(
+        self,
+        proposal_id: str,
+        status: str,
+        *,
+        archive_path: str | None = None,
+        archive_sha256: str | None = None,
+    ) -> dict[str, Any] | None:
+        now = utcnow()
+        with self._lock:
+            sets = ["status = ?", "updated = ?"]
+            vals: list[Any] = [str(status), now]
+            if archive_path is not None:
+                sets.append("archive_path = ?")
+                vals.append(str(archive_path))
+            if archive_sha256 is not None:
+                sets.append("archive_sha256 = ?")
+                vals.append(str(archive_sha256))
+            vals.append(str(proposal_id))
+            self._conn.execute(
+                f"UPDATE sandbox_reset_proposals SET {', '.join(sets)} WHERE id = ?",
+                tuple(vals),
+            )
+            self._conn.commit()
+            return self.get_sandbox_reset_proposal(proposal_id)
+
+    def clear_second_sandbox_orders(self, asteroid_ids: list[str] | tuple[str, ...]) -> int:
+        """仅清除指定冻结策略的第二沙箱模拟成交，并复原回放游标与待撮合状态。"""
+
+        ids = list(dict.fromkeys(str(aid).strip() for aid in (asteroid_ids or []) if str(aid).strip()))
+        if not ids:
+            return 0
+        placeholders = ", ".join("?" for _ in ids)
+        with self._lock:
+            cur = self._conn.execute(
+                f"DELETE FROM orders WHERE sandbox = 'second' AND asteroid_id IN ({placeholders})",
+                tuple(ids),
+            )
+            deleted = max(0, int(cur.rowcount or 0))
+            self._conn.execute(
+                f"UPDATE sandbox_freezes SET last_replay_ts = NULL, pending = NULL WHERE asteroid_id IN ({placeholders})",
+                tuple(ids),
+            )
+            freeze_rows = self.fetchall(
+                f"SELECT asteroid_id, spec FROM sandbox_freezes WHERE asteroid_id IN ({placeholders})",
+                tuple(ids),
+            )
+            for row in freeze_rows:
+                raw_spec = row.get("spec")
+                try:
+                    spec_obj = json.loads(raw_spec) if isinstance(raw_spec, str) else raw_spec
+                except json.JSONDecodeError:
+                    spec_obj = None
+                if isinstance(spec_obj, dict) and isinstance(spec_obj.get("minute_replay"), dict):
+                    mr = {k: v for k, v in spec_obj["minute_replay"].items() if k not in {"started", "done", "dropped_ids"}}
+                    if mr:
+                        spec_obj["minute_replay"] = mr
+                    else:
+                        spec_obj.pop("minute_replay", None)
+                    self._conn.execute(
+                        "UPDATE sandbox_freezes SET spec = ? WHERE asteroid_id = ?",
+                        (json.dumps(spec_obj, default=str), row["asteroid_id"]),
+                    )
+            self._conn.commit()
+            return deleted
 
     def add_risk_event(self, book: str, kind: str, detail: dict[str, Any]) -> None:
         self._conn.execute(

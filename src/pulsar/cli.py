@@ -7,6 +7,7 @@ import typer
 import uvicorn
 
 from pulsar.config import get_settings
+from pulsar.datawarehouse.maintenance import audit_warehouse, sync_warehouse
 from pulsar.dev.reflux import (
     assert_reviewed_for_commit,
     high_weight_failures,
@@ -234,6 +235,97 @@ def reflux(
             default=str,
         )
     )
+
+
+warehouse_app = typer.Typer(help="Read-only warehouse audit and offline tape extend (never opens live or orders)")
+app.add_typer(warehouse_app, name="warehouse")
+
+
+@warehouse_app.command("audit")
+def warehouse_audit(
+    reconcile_overlay: bool = typer.Option(
+        False,
+        "--reconcile-overlay",
+        help="将 overlay.json 中已补齐最新日线的 gap 成员更新为 ok（不改 gaps.jsonl）。",
+    ),
+) -> None:
+    """扫描三条资产线本地研究档最新日期、缺口与 overlay 状态。"""
+    settings = get_settings()
+    res = audit_warehouse(settings.pulsar_data_dir, reconcile_overlay=reconcile_overlay)
+    typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
+
+
+@warehouse_app.command("sync")
+def warehouse_sync(
+    sleeve: str = typer.Option(
+        "all",
+        "--sleeve",
+        help="指定资产线：all | crypto_spot | us_equity | us_future",
+    ),
+    limit: int = typer.Option(
+        0,
+        "--limit",
+        help="美股单次最多续写标的数；0 表示不限。",
+    ),
+    reconcile_overlay: bool = typer.Option(
+        True,
+        "--reconcile-overlay/--no-reconcile-overlay",
+        help="续写完成后更新 overlay.json 状态（不改 gaps.jsonl）。",
+    ),
+) -> None:
+    """离线续写研究档并巡检数仓。不开主网、不下单、不触发晋升。"""
+    settings = get_settings()
+    res = sync_warehouse(
+        settings,
+        sleeve=sleeve,
+        limit=None if limit <= 0 else limit,
+        reconcile_overlay=reconcile_overlay,
+    )
+    typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
+    if res.get("reason") == "unknown_sleeve":
+        raise typer.Exit(code=1)
+
+
+sandbox_app = typer.Typer(help="第二沙箱模拟账维护（须先归档留证并显式确认）")
+app.add_typer(sandbox_app, name="sandbox")
+
+
+@sandbox_app.command("reset")
+def sandbox_reset(
+    sleeve: str | None = typer.Option(
+        None,
+        "--sleeve",
+        help="指定资产线：crypto_spot | us_equity | us_future",
+    ),
+    asteroid: str | None = typer.Option(
+        None,
+        "--asteroid",
+        help="指定小行星 ID",
+    ),
+    reason: str = typer.Option(
+        "",
+        "--reason",
+        help="重置理由（确认执行时必填，写入归档与审计日志）",
+    ),
+    confirm: bool = typer.Option(
+        False,
+        "--confirm",
+        help="显式确认归档并清空对应第二沙箱模拟成交；不传仅预览",
+    ),
+) -> None:
+    """归档留证并清空指定第二沙箱模拟成交，绝不碰研究回测或主网。"""
+    settings = get_settings()
+    rt = build_runtime(settings, db_path=settings.pulsar_db_path)
+    res = rt.reset_second_sandbox_manual(
+        sleeve_id=sleeve,
+        asteroid_id=asteroid,
+        reason=reason,
+        confirmed=confirm,
+        origin="manual_cli",
+    )
+    typer.echo(json.dumps(res, indent=2, ensure_ascii=False, default=str))
+    if res.get("reason") == "unknown_sleeve":
+        raise typer.Exit(code=1)
 
 
 def main() -> None:

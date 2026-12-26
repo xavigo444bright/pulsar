@@ -11,12 +11,22 @@ from urllib.parse import urlparse
 import httpx
 
 from pulsar.config import Settings
-from pulsar.llm import chat_ready, resolve_llm
+from pulsar.llm import (
+    GEMINI_BASE_URL,
+    GROK_BASE_URL,
+    OPENROUTER_BASE_URL,
+    _defaulted_base,
+    chat_ready,
+    normalize_base_url,
+    resolve_llm,
+)
 
-PROVIDERS = ("grok", "deepseek", "compatible", "rules")
+PROVIDERS = ("grok", "deepseek", "gemini", "openrouter", "compatible", "rules")
 PRESETS = {
-    "grok": {"label": "Grok", "base_url": "https://api.x.ai/v1", "model": ""},
+    "grok": {"label": "Grok", "base_url": GROK_BASE_URL, "model": ""},
     "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com/v1", "model": ""},
+    "gemini": {"label": "Gemini", "base_url": GEMINI_BASE_URL, "model": ""},
+    "openrouter": {"label": "OpenRouter", "base_url": OPENROUTER_BASE_URL, "model": ""},
     "compatible": {"label": "兼容接口", "base_url": "", "model": ""},
     "rules": {"label": "本地规则", "base_url": "", "model": ""},
 }
@@ -62,17 +72,15 @@ def apply_llm_dict(settings: Settings, data: dict[str, Any]) -> None:
     if provider == "deepseek":
         settings.pulsar_deepseek_api_key = key
         settings.pulsar_llm_api_key = ""
-        settings.pulsar_deepseek_base_url = base or PRESETS["deepseek"]["base_url"]
+        settings.pulsar_deepseek_base_url = _normalize_base(base or PRESETS["deepseek"]["base_url"])
         settings.pulsar_deepseek_model = model
         settings.pulsar_llm_model = ""
         return
     settings.pulsar_llm_api_key = key
     settings.pulsar_deepseek_api_key = ""
     settings.pulsar_deepseek_model = ""
-    if provider == "grok":
-        settings.pulsar_llm_base_url = base or PRESETS["grok"]["base_url"]
-    else:
-        settings.pulsar_llm_base_url = base
+    default_base = PRESETS[provider]["base_url"]
+    settings.pulsar_llm_base_url = _normalize_base(base or default_base)
     settings.pulsar_llm_model = model
 
 
@@ -82,6 +90,13 @@ def _public_label(provider: str, model: str | None) -> str:
     if provider == "rules" or not text:
         return name
     return f"{name} · {text}"
+
+
+def _strip_models_prefix(value: str) -> str:
+    text = value.strip()
+    if text.startswith("models/"):
+        return text[len("models/") :].strip()
+    return text
 
 
 def model_choices(payload: Any) -> list[dict[str, str]]:
@@ -94,10 +109,12 @@ def model_choices(payload: Any) -> list[dict[str, str]]:
     choices: list[dict[str, str]] = []
     for row in rows:
         if isinstance(row, str):
-            model_id, label = row.strip(), row.strip()
+            model_id = _strip_models_prefix(row)
+            label = model_id
         elif isinstance(row, dict):
-            model_id = str(row.get("id") or "").strip()
-            label = str(row.get("displayName") or row.get("id") or "").strip()
+            model_id = _strip_models_prefix(str(row.get("id") or ""))
+            raw_label = str(row.get("displayName") or row.get("name") or "").strip()
+            label = _strip_models_prefix(raw_label) if raw_label else model_id
         else:
             continue
         if not model_id or model_id in seen:
@@ -105,11 +122,6 @@ def model_choices(payload: Any) -> list[dict[str, str]]:
         seen.add(model_id)
         choices.append({"id": model_id, "label": label or model_id})
     return choices
-
-
-def _models_url(base: str) -> str:
-    urls = _candidate_urls(base)
-    return urls[0] if urls else base.rstrip("/") + "/models"
 
 
 def _cursor_host(base: str) -> bool:
@@ -122,41 +134,29 @@ def _chat_supported(base: str) -> bool:
 
 
 def _normalize_base(base: str) -> str:
-    root = base.strip().rstrip("/")
-    for suffix in ("/chat/completions", "/completions", "/models"):
-        if root.endswith(suffix):
-            root = root[: -len(suffix)].rstrip("/")
-    return root
+    return normalize_base_url(base)
 
 
 def _candidate_urls(base: str) -> list[str]:
     root = _normalize_base(base)
     if not root:
         return []
-    urls: list[str] = []
-    if root.endswith("/v1"):
-        urls.append(root + "/models")
-    else:
-        urls.append(root + "/v1/models")
-        urls.append(root + "/models")
-    out: list[str] = []
-    for url in urls:
-        if url not in out:
-            out.append(url)
-    return out
+    if root.endswith(("/v1", "/v1beta/openai", "/openai")):
+        return [root + "/models"]
+    return [root + "/v1/models", root + "/models"]
 
 
 def _guess_bases(provider: str, key: str, typed: str) -> list[str]:
     bases: list[str] = []
     if typed:
         bases.append(typed)
-    elif provider == "grok":
-        bases.append(PRESETS["grok"]["base_url"])
-    elif provider == "deepseek":
-        bases.append(PRESETS["deepseek"]["base_url"])
+    else:
+        preset_base = PRESETS.get(provider, {}).get("base_url") or ""
+        if preset_base:
+            bases.append(preset_base)
     if key.startswith("xai-"):
-        bases.append("https://api.x.ai/v1")
-    if key.startswith("grok_") or provider == "compatible":
+        bases.append(GROK_BASE_URL)
+    if key.startswith("grok_"):
         bases.append("https://api.cursor.com")
     out: list[str] = []
     for item in bases:
@@ -184,11 +184,14 @@ def list_models(settings: Settings, fields: dict[str, Any]) -> dict[str, Any]:
     if provider not in PROVIDERS or provider == "rules":
         return {"ok": False, "reason": "unknown_provider", "models": []}
     stored = read_llm_file(settings)
+    same_provider = str(stored.get("provider") or "").strip().lower() == provider
     incoming = fields.get("api_key")
     key = str(incoming).strip() if incoming else ""
     if not key:
         key = str(stored.get("api_key") or "").strip()
-    typed = str(fields.get("base_url") or "").strip() or str(stored.get("base_url") or "").strip()
+    typed = str(fields.get("base_url") or "").strip()
+    if not typed and same_provider:
+        typed = str(stored.get("base_url") or "").strip()
     if not typed:
         typed = PRESETS.get(provider, {}).get("base_url") or ""
     if not key:
@@ -200,7 +203,6 @@ def list_models(settings: Settings, fields: dict[str, Any]) -> dict[str, Any]:
     last_url = ""
     for base in bases:
         for url in _candidate_urls(base):
-            last_url = url
             try:
                 response = _fetch_models(url, key, _cursor_host(base))
             except httpx.HTTPError as exc:
@@ -211,15 +213,24 @@ def list_models(settings: Settings, fields: dict[str, Any]) -> dict[str, Any]:
                     "url": url,
                     "models": [],
                 }
-            last_status = response.status_code
-            if response.status_code >= 400:
+            status = response.status_code
+            if status >= 400:
+                if not (status == 404 and last_status in (401, 402, 403)):
+                    last_status = status
+                    last_url = url
                 continue
             try:
                 payload = response.json()
             except ValueError:
+                if last_status not in (401, 402, 403):
+                    last_status = status
+                    last_url = url
                 continue
             models = model_choices(payload)
             if not models:
+                if last_status not in (401, 402, 403):
+                    last_status = status
+                    last_url = url
                 continue
             used = _normalize_base(base)
             return {
@@ -256,12 +267,15 @@ def llm_form(settings: Settings) -> dict[str, Any]:
     elif endpoint is not None:
         base_url = endpoint.base_url
         model = endpoint.model
-    elif provider == "grok":
-        base_url = settings.pulsar_llm_base_url
+    elif provider in ("gemini", "openrouter"):
+        base_url = _defaulted_base(settings.pulsar_llm_base_url, PRESETS[provider]["base_url"])
+        model = settings.pulsar_llm_model
+    elif provider in ("grok", "compatible"):
+        base_url = settings.pulsar_llm_base_url or PRESETS[provider]["base_url"]
         model = settings.pulsar_llm_model
     else:
-        base_url = settings.pulsar_llm_base_url if provider == "compatible" else ""
-        model = settings.pulsar_llm_model if provider == "compatible" else ""
+        base_url = ""
+        model = ""
     return {
         "configured": endpoint is not None,
         "chat": bool(endpoint) and chat_ready(endpoint.base_url),
@@ -327,14 +341,15 @@ def _env_values(provider: str, key: str, base: str, model: str) -> dict[str, str
             "PULSAR_CHAT_BACKEND": "auto",
             "PULSAR_LLM_PROVIDER": "deepseek",
             "PULSAR_DEEPSEEK_API_KEY": key,
-            "PULSAR_DEEPSEEK_BASE_URL": base or PRESETS["deepseek"]["base_url"],
+            "PULSAR_DEEPSEEK_BASE_URL": _normalize_base(base or PRESETS["deepseek"]["base_url"]),
             "PULSAR_DEEPSEEK_MODEL": model,
         }
+    default_base = PRESETS.get(provider, {}).get("base_url") or ""
     return {
         "PULSAR_CHAT_BACKEND": "auto",
         "PULSAR_LLM_PROVIDER": provider,
         "PULSAR_LLM_API_KEY": key,
-        "PULSAR_LLM_BASE_URL": base or (PRESETS["grok"]["base_url"] if provider == "grok" else ""),
+        "PULSAR_LLM_BASE_URL": _normalize_base(base or default_base),
         "PULSAR_LLM_MODEL": model,
     }
 
@@ -344,12 +359,20 @@ def save_llm(settings: Settings, fields: dict[str, Any], env_path: Path | None =
     if provider not in PROVIDERS:
         return {"ok": False, "reason": "unknown_provider"}
     stored = read_llm_file(settings)
+    same_provider = str(stored.get("provider") or "").strip().lower() == provider
     incoming = fields.get("api_key")
     key = str(incoming).strip() if incoming is not None else ""
     if not key:
         key = str(stored.get("api_key") or "").strip()
-    base = str(fields.get("base_url") or "").strip() or str(stored.get("base_url") or "").strip()
-    model = str(fields.get("model") or "").strip() or str(stored.get("model") or "").strip()
+    raw_base = str(fields.get("base_url") or "").strip()
+    if not raw_base and same_provider:
+        raw_base = str(stored.get("base_url") or "").strip()
+    if not raw_base and provider != "rules":
+        raw_base = PRESETS.get(provider, {}).get("base_url") or ""
+    base = _normalize_base(raw_base) if raw_base else ""
+    model = str(fields.get("model") or "").strip()
+    if not model and same_provider:
+        model = str(stored.get("model") or "").strip()
     if provider != "rules" and not key:
         return {"ok": False, "reason": "missing_key"}
     if provider == "compatible" and not base:

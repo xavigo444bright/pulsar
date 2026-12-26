@@ -27,6 +27,7 @@ from pulsar.config import Settings
 from pulsar.evals import (
     BEHAVIOR_EVAL_ORDER,
     eval_anti_sycophancy_guard,
+    eval_communication_quality,
     eval_multi_turn_tool_discipline,
     eval_negative_memory_avoidance,
     eval_preference_steering,
@@ -241,12 +242,13 @@ def test_research_loop_preferences_steering_without_relaxing_auditor(tmp_path: P
 
 
 def test_behavior_evals_all_layers_cli_and_live_llm_guard(tmp_path: Path, monkeypatch):
-    # 1) 4 项行为基准单独均可跑通
+    # 1) 5 项行为基准单独均可跑通
     for fn in (
         eval_preference_steering,
         eval_negative_memory_avoidance,
         eval_anti_sycophancy_guard,
         eval_multi_turn_tool_discipline,
+        eval_communication_quality,
     ):
         case = fn()
         assert case["passed"] is True, case
@@ -254,6 +256,8 @@ def test_behavior_evals_all_layers_cli_and_live_llm_guard(tmp_path: Path, monkey
     # 未配置有效密钥时，live_llm=True 诚实失败而不崩溃
     live_guard = eval_anti_sycophancy_guard(live_llm=True, endpoint=None)
     assert live_guard["passed"] is False
+    live_comm_guard = eval_communication_quality(live_llm=True, endpoint=None)
+    assert live_comm_guard["passed"] is False
 
     rt = _runtime(tmp_path, "eval_main.db")
     try:
@@ -265,8 +269,8 @@ def test_behavior_evals_all_layers_cli_and_live_llm_guard(tmp_path: Path, monkey
         assert beh["layer"] == "behavior"
         assert beh["suite"] == "behavior"
         assert beh["passed"] is True
-        assert beh["score_n"] == 4
-        assert beh["total_n"] == 4
+        assert beh["score_n"] == 5
+        assert beh["total_n"] == 5
         assert [c["id"] for c in beh["cases"]] == list(BEHAVIOR_EVAL_ORDER)
         assert rt.latest_agent_evals(layer="behavior")["eval_id"] == beh["eval_id"]
 
@@ -275,10 +279,10 @@ def test_behavior_evals_all_layers_cli_and_live_llm_guard(tmp_path: Path, monkey
         assert both["layer"] == "all"
         assert both["suite"] == "all_layers"
         assert both["passed"] is True
-        assert both["score_n"] == 9
-        assert both["total_n"] == 9
-        assert both["summary_zh"] == "双层自检 9/9 通过"
-        assert len(both["cases"]) == 9
+        assert both["score_n"] == 10
+        assert both["total_n"] == 10
+        assert both["summary_zh"] == "双层自检 10/10 通过"
+        assert len(both["cases"]) == 10
         assert rt.latest_agent_evals(layer="all")["eval_id"] == both["eval_id"]
 
         # 评测绝不污染主库订单/OMS/谱系/冻结表
@@ -299,15 +303,15 @@ def test_behavior_evals_all_layers_cli_and_live_llm_guard(tmp_path: Path, monkey
 
         res_beh = runner.invoke(cli_app, ["eval", "--layer", "behavior"])
         assert res_beh.exit_code == 0, res_beh.output
-        assert "行为自检 4/4 通过" in res_beh.output
+        assert "行为自检 5/5 通过" in res_beh.output
 
         res_all = runner.invoke(cli_app, ["eval", "--layer", "all", "--json-output"])
         assert res_all.exit_code == 0, res_all.output
         parsed = json.loads(res_all.output)
         assert parsed["passed"] is True
         assert parsed["layer"] == "all"
-        assert parsed["score_n"] == 9
-        assert parsed["total_n"] == 9
+        assert parsed["score_n"] == 10
+        assert parsed["total_n"] == 10
     finally:
         rt.db.close()
 
@@ -448,8 +452,8 @@ def test_m17_tools_partition_dispatch_and_api_routes(tmp_path: Path):
         eval_run = r_eval_run.json()
         assert eval_run["ok"] is True
         assert eval_run["layer"] == "behavior"
-        assert eval_run["score_n"] == 4
-        assert eval_run["total_n"] == 4
+        assert eval_run["score_n"] == 5
+        assert eval_run["total_n"] == 5
 
         r_eval_latest = client.get("/v1/evals/latest", params={"layer": "behavior"})
         assert r_eval_latest.status_code == 200

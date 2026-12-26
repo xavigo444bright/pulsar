@@ -14,7 +14,7 @@ from pulsar.markets.sandbox import costs_for, quote_fill
 from pulsar.markets.tapes import TapeStore
 from pulsar.ports.decision import DecisionRequest, Question
 from pulsar.ports.market import Bar
-from pulsar.research.fills import SLICE_PCT, lot_qty
+from pulsar.research.fills import SLICE_PCT, affordable_lot_qty
 from pulsar.research.ledger import books_by_symbol, cash_from_orders, equity_from_books
 from pulsar.research.planet import size_mult
 from pulsar.research.rsi.miner import spec_by_id
@@ -312,8 +312,8 @@ def test_injected_minutes_fill_at_the_next_open(tmp_path: Path, monkeypatch):
     before = _freeze(rt, cutoff, monkeypatch)
     book = rt.markets.book_for("ibkr_equity")
     notional = book.equity() * SLICE_PCT * size_mult("conservative")
-    expected_qty = lot_qty("us_equity", notional / 101.0)
-    leaked_qty = lot_qty("us_equity", notional / 10.0)
+    expected_qty = affordable_lot_qty("us_equity", notional, 101.0)
+    leaked_qty = affordable_lot_qty("us_equity", notional, 10.0)
     assert expected_qty != leaked_qty
 
     def fetch(symbol, *, timeframe, since, end):
@@ -445,14 +445,14 @@ def test_old_daily_fill_does_not_change_replay_size_or_later_minutes(tmp_path: P
     _forbid_remote(monkeypatch, rt, block_advance=False)
     before = _freeze(rt, cutoff, monkeypatch)
     old_ts = (cutoff + timedelta(days=1)).isoformat()
-    _order(rt, "daily-100", old_ts, 100, 101.0)
+    _order(rt, "daily-100", old_ts, 200, 101.0)
     rt.restore_paper_books()
     book = rt.markets.book_for("ibkr_equity")
     starting = float(rt.settings.starting_cash)
     clean = books_by_symbol([], {"SPY": cutoff_close})
     clean_equity = equity_from_books(cash_from_orders([], starting), clean)
-    expected = lot_qty("us_equity", clean_equity * SLICE_PCT * size_mult("conservative") / 101.0)
-    polluted = lot_qty("us_equity", book.equity() * SLICE_PCT * size_mult("conservative") / 101.0)
+    expected = affordable_lot_qty("us_equity", clean_equity * SLICE_PCT * size_mult("conservative"), 101.0)
+    polluted = affordable_lot_qty("us_equity", book.equity() * SLICE_PCT * size_mult("conservative"), 101.0)
     assert expected != polluted
     _signal, _fill, later, minutes, _now = _flat_minutes(datetime(2026, 12, 1, 10, 33, tzinfo=ET))
 

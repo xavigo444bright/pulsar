@@ -309,7 +309,7 @@ def test_fill_groups_click_only_no_hover_collapse_hooks():
     assert "expandedFillGroups.add" in page or "expandedFillGroups.has" in page
     assert "expandedFillGroups.clear()" in page
     assert "clearExpandedFillGroupsForFreeze" in page
-    # 关掉审视层 / 换行星 / 关沙箱面板时清记忆
+    # 关掉审视层 / 换行星 / 收起冻结面板时清记忆
     close_fn = re.search(
         r"function\s+closeAsteroidSheet\s*\([^)]*\)\s*\{([\s\S]*?)\n    \}",
         page,
@@ -322,9 +322,9 @@ def test_fill_groups_click_only_no_hover_collapse_hooks():
         page,
     ), "换行星时应清空成交组展开记忆"
     assert re.search(
-        r"!paperExpanded[\s\S]{0,160}expandedFillGroups\.clear\(\)[\s\S]{0,80}collapseFillGroupsIn\(detail\)",
+        r"expandedFreezes\.has\(key\)[\s\S]{0,120}expandedFreezes\.delete\(key\)[\s\S]{0,120}clearExpandedFillGroupsForFreeze\(key\)",
         page,
-    ), "收起沙箱面板时应清记忆并收起明细里的组头"
+    ), "收起冻结面板时应清掉该冻住下的展开记忆"
     assert "clearExpandedFillGroupsForFreeze(key)" in page, (
         "收起冻住小面板时应清掉该冻住下的成交组展开记忆"
     )
@@ -332,9 +332,11 @@ def test_fill_groups_click_only_no_hover_collapse_hooks():
         r"function\s+clearExpandedFillGroupsForFreeze\s*\([^)]*\)\s*\{([\s\S]*?)\n    \}",
         page,
     )
-    assert clear_fn and "collapseFillGroupsIn" in clear_fn.group(1), (
-        "清冻住展开记忆时应同步收起对应明细里的组头"
-    )
+    assert (
+        clear_fn
+        and "expandedFillGroups.delete" in clear_fn.group(1)
+        and "collapseFillGroupsIn" in clear_fn.group(1)
+    ), "清冻住展开记忆时应清除 expandedFillGroups 并同步收起对应明细里的组头"
     assert re.search(
         r"book-group-body-\"\s*\+\s*safeFreeze\s*\+\s*\"-\"\s*\+\s*safeSym",
         page,

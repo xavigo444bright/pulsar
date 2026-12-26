@@ -186,6 +186,11 @@ def test_backtest_uses_channels(tmp_path: Path, monkeypatch):
     assert mes_out["history"]["mes_three_year"] is True
     assert mes_out["history"]["five_year_backtest"] is False
 
+    rt.begin_assembly_round()
+    binance = rt.markets.get("binance_spot")
+    btc = generate_bars("BTCUSDT", n=80, timeframe="1h")
+    binance.candles = lambda symbol, timeframe="1h", limit=500, _bars=btc: list(_bars)[:limit]
+    binance.tape_source = "binance_public"
     crypto = rt.backtest_asteroid("ast_rsi14_mr_crypto_spot")
     assert crypto["ok"] is True
     assert crypto["history"]["history_channel"] == CHANNEL_CRYPTO
