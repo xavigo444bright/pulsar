@@ -1481,6 +1481,10 @@ TOOLS: list[dict[str, Any]] = [
                     "top_q": {"type": "number"},
                     "hold_q": {"type": "number"},
                     "weight_mode": {"type": "string", "enum": ["equal", "inv_vol"]},
+                    "max_symbols": {
+                        "type": "integer",
+                        "description": "Optional max liquid symbols cap for cross-sectional panel (default full pool).",
+                    },
                     "dsr_min": {"type": "number"},
                 },
                 "required": ["sleeve_id", "expr"],
@@ -1547,6 +1551,10 @@ TOOLS: list[dict[str, Any]] = [
                         "type": "array",
                         "items": {"type": "string"},
                         "description": "Optional explicit symbol list for multi-symbol single-batch (up to 12) or cross-sectional training.",
+                    },
+                    "max_symbols": {
+                        "type": "integer",
+                        "description": "Optional max liquid symbols cap for cross-sectional panel (default full pool).",
                     },
                     "sample_size": {
                         "type": "integer",

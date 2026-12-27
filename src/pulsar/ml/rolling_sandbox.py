@@ -44,6 +44,7 @@ from pulsar.services.dsl_explore import (
     COST_MODEL_VERSION,
     _incumbent_for_sleeve,
     _load_bars_for_explore,
+    _panel_fingerprint,
     _slice_panel_as_of,
     load_sleeve_panel,
 )
@@ -255,6 +256,7 @@ def _resolve_data_context(
     bars: list[Bar] | None,
     bars_by_symbol: dict[str, list[Bar]] | None,
     symbols: Sequence[str] | None,
+    max_symbols: int | None,
     tape: str | None,
     rebalance_every: int | None,
     label_horizon: int | None,
@@ -272,7 +274,11 @@ def _resolve_data_context(
             resolved_mode = "single"
         else:
             loaded_panel, loaded_tape = load_sleeve_panel(
-                runtime, sid, as_of=eff_as_of, symbols=list(symbols) if symbols else None
+                runtime,
+                sid,
+                as_of=eff_as_of,
+                symbols=list(symbols) if symbols else None,
+                max_symbols=max_symbols,
             )
             if loaded_panel is not None and len(loaded_panel.timestamps) >= 60 and len(loaded_panel.symbols) >= 2:
                 active_panel, tape_name, resolved_mode = loaded_panel, str(tape or loaded_tape), "cross_sectional"
@@ -336,6 +342,7 @@ def _resolve_data_context(
                 as_of=eff_as_of,
                 symbols=list(symbols) if symbols else None,
                 bars_by_symbol=bars_by_symbol,
+                max_symbols=max_symbols,
             )
             tape_name = str(tape or loaded_tape)
             if active_panel is None:
@@ -364,11 +371,7 @@ def _resolve_data_context(
     )
     h = rebal if label_horizon is None else int(label_horizon)
     close_tail_sum = float(np.nansum(active_panel.arrays["close"][-1]))
-    target_fp = (
-        f"cs:{len(active_panel.timestamps)}:{len(active_panel.symbols)}:"
-        f"{active_panel.timestamps[0].isoformat()}:{active_panel.timestamps[-1].isoformat()}:"
-        f"{','.join(active_panel.symbols[:8])}:{close_tail_sum:.6f}"
-    )
+    target_fp = f"cs:{_panel_fingerprint(active_panel)}:{close_tail_sum:.6f}"
     return {
         "ok": True,
         "resolved_mode": "cross_sectional",
@@ -961,6 +964,7 @@ def run_rolling_ml_sandbox(
     bars: list[Bar] | None = None,
     bars_by_symbol: dict[str, list[Bar]] | None = None,
     symbols: Sequence[str] | None = None,
+    max_symbols: int | None = None,
     tape: str | None = None,
     sample_size: int | None = None,
     sample_mode: str = "stratified",
@@ -1023,6 +1027,7 @@ def run_rolling_ml_sandbox(
         bars=bars,
         bars_by_symbol=bars_by_symbol,
         symbols=symbols,
+        max_symbols=max_symbols,
         tape=tape,
         rebalance_every=rebalance_every,
         label_horizon=label_horizon,

@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 import hashlib
+import math
+import statistics
 import uuid
 from typing import Any
 
@@ -17,15 +19,15 @@ from pulsar.backtest.cross_sectional import MarketPanel, build_panel, run_cross_
 from pulsar.backtest.engine import periods_for_sleeve
 from pulsar.backtest.gates import evaluate_factor
 from pulsar.datawarehouse.features import align_features_to_panel
+from pulsar.markets.qualify import qualify_research_bars
 from pulsar.markets.research_snapshot import load_research_bars
 from pulsar.markets.synthetic import bars_to_arrays
-from pulsar.markets.tapes import TapeStore
+from pulsar.markets.tapes import TapeStore, is_research_tape
 from pulsar.ports.market import Bar
 from pulsar.research.alpha_dsl import AlphaDslError, compile_alpha_dsl
 from pulsar.research.failures import record_failure
 from pulsar.research.honesty import audit_metrics
 from pulsar.research.hybrid_memory import clamp_as_of
-from pulsar.research.picking import list_local_research_symbols
 from pulsar.research.rsi.family import BASELINE_ID, FactorSpec
 from pulsar.research.rsi.miner import spec_by_id
 from pulsar.research.second_sandbox import as_of_upper_bound, bar_ts
@@ -495,6 +497,182 @@ def _slice_panel_as_of(panel: MarketPanel, as_of: str | None) -> MarketPanel:
     )
 
 
+def normalize_max_symbols(raw: Any) -> int | None:
+    """规整可选标的上限：非法值、布尔值或非正整数回退 None（全池），正整数下限为 2。"""
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if val <= 0:
+        return None
+    return max(2, val)
+
+
+def _bar_dollar_volume(bar: Bar) -> float:
+    close = float(bar.close) if bar.close is not None else math.nan
+    vol = float(bar.volume) if bar.volume is not None else math.nan
+    if not (math.isfinite(close) and close > 0.0 and math.isfinite(vol) and vol > 0.0):
+        return 0.0
+    return close * vol
+
+
+def _select_top_liquid_symbols(
+    loaded_map: dict[str, list[Bar]],
+    *,
+    max_symbols: Any,
+    as_of: str | None = None,
+    lookback: int = 60,
+) -> dict[str, list[Bar]]:
+    """按截至 as_of 的近 60 根 K 线中位成交额降序选取流动性最强的标的（同值按代码升序）。"""
+    cap = normalize_max_symbols(max_symbols)
+    if cap is None or len(loaded_map) <= cap:
+        return loaded_map
+
+    edge = as_of_upper_bound(as_of)
+    window = max(1, int(lookback))
+    scored: list[tuple[int, float, str]] = []
+    for sym, bars in loaded_map.items():
+        if edge is not None:
+            eligible = [b for b in bars if bar_ts(b) <= edge]
+        else:
+            eligible = list(bars)
+        if not eligible:
+            scored.append((1, 0.0, sym))
+            continue
+        eligible.sort(key=bar_ts)
+        tail = eligible[-window:]
+        median_dv = float(statistics.median(_bar_dollar_volume(b) for b in tail))
+        scored.append((0, -median_dv, sym))
+
+    scored.sort()
+    chosen = [sym for _, _, sym in scored[:cap]]
+    return {sym: loaded_map[sym] for sym in chosen}
+
+
+def _panel_fingerprint(panel: MarketPanel) -> str:
+    """生成含标的规模与完整标的清单哈希的面板指纹，防止不同标的池缓存误命中。"""
+    symbols_hash = hashlib.sha256(",".join(panel.symbols).encode("utf-8")).hexdigest()[:16]
+    return (
+        f"{len(panel.timestamps)}:{len(panel.symbols)}:{symbols_hash}:"
+        f"{panel.timestamps[0].isoformat()}:{panel.timestamps[-1].isoformat()}"
+    )
+
+
+def _make_cs_cache_key(
+    *,
+    ast_hash: str,
+    sleeve_id: str,
+    as_of: str | None,
+    panel: MarketPanel,
+    rebalance_every: int,
+    top_q: float,
+    hold_q: float,
+    weight_mode: str,
+    dsr_min: float,
+) -> str:
+    panel_fp = _panel_fingerprint(panel)
+    raw_key = "|".join(
+        [
+            "cross_sectional",
+            ast_hash,
+            sleeve_id,
+            str(as_of or ""),
+            panel_fp,
+            str(rebalance_every),
+            f"{float(top_q):.4f}",
+            f"{float(hold_q):.4f}",
+            str(weight_mode),
+            f"{float(dsr_min):.4f}",
+            COST_MODEL_VERSION,
+        ]
+    )
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def _load_local_tape_map(
+    store: TapeStore,
+    sleeve_id: str,
+    timeframe: str,
+    symbols: list[str] | tuple[str, ...] | None,
+) -> tuple[dict[str, list[Bar]], str]:
+    """单次读盘加载本地研究标的 K 线，避免扫描目录与回测重复读 JSON 两次。"""
+    loaded_map: dict[str, list[Bar]] = {}
+    tape_label = ""
+
+    if symbols:
+        seen: set[str] = set()
+        for raw_sym in symbols:
+            sym = str(raw_sym).strip().upper()
+            if not sym or sym in seen:
+                continue
+            seen.add(sym)
+            packed = store.load(sym, timeframe)
+            if packed and packed.get("bars"):
+                loaded_map[sym] = list(packed["bars"])
+                if not tape_label:
+                    tape_label = str(packed.get("tape") or "")
+        if not tape_label:
+            tape_label = "stored_tape" if loaded_map else "synthetic"
+        return loaded_map, tape_label
+
+    qualified_map: dict[str, list[Bar]] = {}
+    qualified_tape = ""
+    fallback_map: dict[str, list[Bar]] = {}
+    fallback_tape = ""
+    token = f"_{timeframe}"
+    suffix = f"{token}.json"
+
+    if store.root is not None and store.root.is_dir():
+        seen_files: set[str] = set()
+        for path in sorted(store.root.glob(f"*{suffix}")):
+            stem = path.stem
+            if not stem.endswith(token):
+                continue
+            sym = stem[: -len(token)].strip().upper()
+            if not sym or sym in seen_files:
+                continue
+            seen_files.add(sym)
+            packed = store.load(sym, timeframe)
+            if not packed or not packed.get("bars"):
+                continue
+            bars = list(packed["bars"])
+            cur_tape = str(packed.get("tape") or "")
+            if is_research_tape(cur_tape) and qualify_research_bars(bars, timeframe=timeframe)["ok"]:
+                qualified_map[sym] = bars
+                if not qualified_tape:
+                    qualified_tape = cur_tape
+            else:
+                fallback_map[sym] = bars
+                if not fallback_tape:
+                    fallback_tape = cur_tape
+
+    if qualified_map:
+        loaded_map = qualified_map
+        tape_label = qualified_tape
+    elif sleeve_id == "crypto_spot":
+        for raw_sym in SCREEN.get("crypto_spot") or ("BTCUSDT",):
+            sym = str(raw_sym).strip().upper()
+            if not sym or sym in loaded_map:
+                continue
+            packed = store.load(sym, timeframe)
+            if packed and packed.get("bars"):
+                loaded_map[sym] = list(packed["bars"])
+                if not tape_label:
+                    tape_label = str(packed.get("tape") or "")
+        if not loaded_map and fallback_map:
+            loaded_map = fallback_map
+            tape_label = fallback_tape
+    elif fallback_map:
+        loaded_map = fallback_map
+        tape_label = fallback_tape
+
+    if not tape_label:
+        tape_label = "stored_tape" if loaded_map else "synthetic"
+    return loaded_map, tape_label
+
+
 def load_sleeve_panel(
     runtime: Any,
     sleeve_id: str,
@@ -502,9 +680,13 @@ def load_sleeve_panel(
     as_of: str | None = None,
     symbols: list[str] | tuple[str, ...] | None = None,
     bars_by_symbol: dict[str, list[Bar]] | None = None,
-    max_symbols: int = 80,
+    max_symbols: int | None = None,
 ) -> tuple[MarketPanel | None, str]:
-    """从本地 TapeStore 或给定 K 线字典加载 (T, N) 面板并按 PIT 对齐特征表。"""
+    """从本地 TapeStore 或给定 K 线字典加载 (T, N) 面板并按 PIT 对齐特征表。
+
+    默认 max_symbols=None 加载本地全部可用研究标的；
+    显式传入正整数 max_symbols 且标的数超出时，按截至 as_of 的近 60 根 K 线中位成交额降序截取。
+    """
     sid = str(sleeve_id or "").strip()
     sleeve = SLEEVE_BY_ID.get(sid)
     if sleeve is None:
@@ -521,30 +703,15 @@ def load_sleeve_panel(
         tape_label = "binance_public" if sid == "crypto_spot" else "ibkr"
     else:
         store = TapeStore(data_dir, sleeve.market_id)
-        target_syms = (
-            [str(s).strip().upper() for s in symbols if str(s).strip()]
-            if symbols
-            else list_local_research_symbols(data_dir, sleeve.market_id, tf)
+        loaded_map, tape_label = _load_local_tape_map(store, sid, tf, symbols)
+
+    cap = normalize_max_symbols(max_symbols)
+    if cap is not None:
+        loaded_map = _select_top_liquid_symbols(
+            loaded_map,
+            max_symbols=cap,
+            as_of=as_of,
         )
-        if not target_syms and sid == "crypto_spot":
-            target_syms = list(SCREEN.get("crypto_spot") or ("BTCUSDT",))
-        if not target_syms and store.root is not None and store.root.is_dir():
-            suffix = f"_{tf}.json"
-            for p in sorted(store.root.glob(f"*{suffix}")):
-                stem = p.stem[: -len(f"_{tf}")].strip().upper()
-                if stem:
-                    target_syms.append(stem)
-        target_syms = target_syms[: max(2, int(max_symbols))]
-        loaded_map = {}
-        tape_label = ""
-        for sym in target_syms:
-            packed = store.load(sym, tf)
-            if packed and packed.get("bars"):
-                loaded_map[sym] = list(packed["bars"])
-                if not tape_label:
-                    tape_label = str(packed.get("tape") or "")
-        if not tape_label:
-            tape_label = "stored_tape" if loaded_map else "synthetic"
 
     if len(loaded_map) < 2:
         return None, tape_label or "missing"
@@ -600,6 +767,7 @@ def explore_cross_sectional_dsl(
     panel: MarketPanel | None = None,
     bars_by_symbol: dict[str, list[Bar]] | None = None,
     symbols: list[str] | tuple[str, ...] | None = None,
+    max_symbols: int | None = None,
     tape: str | None = None,
 ) -> dict[str, Any]:
     """在 2D 横截面面板上沙箱试算一条 Alpha DSL 表达式（幂等缓存 + 严苛审计，绝不下单）。"""
@@ -624,6 +792,7 @@ def explore_cross_sectional_dsl(
             as_of=eff_as_of,
             symbols=symbols,
             bars_by_symbol=bars_by_symbol,
+            max_symbols=max_symbols,
         )
         tape_name = str(tape or loaded_tape)
         if active_panel is None:
@@ -658,27 +827,17 @@ def explore_cross_sectional_dsl(
         if rebalance_every is not None
         else (24 if active_panel.timeframe.startswith("1h") else 5)
     )
-    panel_fp = (
-        f"{len(active_panel.timestamps)}:{len(active_panel.symbols)}:"
-        f"{active_panel.timestamps[0].isoformat()}:{active_panel.timestamps[-1].isoformat()}:"
-        f"{','.join(active_panel.symbols[:8])}"
+    cache_key = _make_cs_cache_key(
+        ast_hash=compiled.ast_hash,
+        sleeve_id=sid,
+        as_of=eff_as_of,
+        panel=active_panel,
+        rebalance_every=rebal,
+        top_q=float(top_q),
+        hold_q=float(hold_q),
+        weight_mode=str(weight_mode),
+        dsr_min=float(dsr_min),
     )
-    raw_key = "|".join(
-        [
-            "cross_sectional",
-            compiled.ast_hash,
-            sid,
-            str(eff_as_of or ""),
-            panel_fp,
-            str(rebal),
-            f"{float(top_q):.4f}",
-            f"{float(hold_q):.4f}",
-            str(weight_mode),
-            f"{float(dsr_min):.4f}",
-            COST_MODEL_VERSION,
-        ]
-    )
-    cache_key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
     cached = runtime.db.get_experiment_cache(cache_key)
     if cached is not None:
         metrics = dict(cached.get("metrics") or {})

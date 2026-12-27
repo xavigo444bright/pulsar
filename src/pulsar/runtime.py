@@ -5677,6 +5677,8 @@ class Runtime:
                 hypothesis=str(args.get("hypothesis") or ""),
             )
         if name == "explore_cross_sectional":
+            from pulsar.services.dsl_explore import normalize_max_symbols
+
             eff_as_of = clamp_as_of(
                 str(args.get("as_of") or "") or None,
                 locked_cutoff=self.locked_as_of(),
@@ -5690,6 +5692,7 @@ class Runtime:
                 top_q=float(args["top_q"]) if args.get("top_q") is not None else 0.20,
                 hold_q=float(args["hold_q"]) if args.get("hold_q") is not None else 0.35,
                 weight_mode=str(args.get("weight_mode") or "equal"),
+                max_symbols=normalize_max_symbols(args.get("max_symbols")),
                 dsr_min=float(args["dsr_min"]) if args.get("dsr_min") is not None else 0.95,
             )
         if name == "portfolio_risk_summary":
@@ -5754,6 +5757,11 @@ class Runtime:
             ):
                 if args.get(key) is not None:
                     ml_kwargs[key] = caster(args[key])
+            from pulsar.services.dsl_explore import normalize_max_symbols
+
+            norm_max_syms = normalize_max_symbols(args.get("max_symbols"))
+            if norm_max_syms is not None:
+                ml_kwargs["max_symbols"] = norm_max_syms
             raw_ml_syms = args.get("symbols")
             if isinstance(raw_ml_syms, (list, tuple)):
                 cleaned_ml_syms = [str(s).strip().upper() for s in raw_ml_syms if str(s).strip()]

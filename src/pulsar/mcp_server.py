@@ -194,6 +194,7 @@ TOOLS = [
             "top_q": "optional entry top quantile",
             "hold_q": "optional hold quantile",
             "weight_mode": "optional weighting mode",
+            "max_symbols": "optional max liquid symbols cap (default full pool)",
             "as_of": "optional YYYY-MM-DD cutoff",
             "dsr_min": "optional minimum DSR",
         },
@@ -209,6 +210,7 @@ TOOLS = [
             "hypothesis": "optional research hypothesis",
             "symbol": "optional single symbol",
             "symbols": "optional list of symbols",
+            "max_symbols": "optional max liquid symbols cap for cross-sectional panel (default full pool)",
             "sample_size": "optional batch single-symbol sample size",
             "sample_mode": "stratified|full",
             "exclude_watchlist": "optional boolean",
@@ -416,6 +418,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
             "top_q": {"type": "number", "description": "可选，入选头部比例（默认 0.20）"},
             "hold_q": {"type": "number", "description": "可选，保留持仓比例（默认 0.35）"},
             "weight_mode": {"type": "string", "description": "可选，权重模式（默认 equal）"},
+            "max_symbols": {"type": "integer", "description": "可选，横截面按流动性截取的标的数上限（默认全池）"},
             "as_of": {"type": "string", "description": "可选，截止日期 YYYY-MM-DD"},
             "dsr_min": {"type": "number", "description": "可选，最小 DSR 门槛（默认 0.95）"},
         },
@@ -446,6 +449,7 @@ TOOL_SCHEMAS: dict[str, dict[str, Any]] = {
                 "items": {"type": "string"},
                 "description": "可选，显式标的列表（支持批量单标的训练）",
             },
+            "max_symbols": {"type": "integer", "description": "可选，横截面按流动性截取的标的数上限（默认全池）"},
             "sample_size": {"type": "integer", "description": "可选，批量单标的抽样数量"},
             "sample_mode": {"type": "string", "enum": ["stratified", "full"], "description": "可选，抽样模式"},
             "exclude_watchlist": {"type": "boolean", "description": "可选，是否排除关注名单标的"},
@@ -572,6 +576,42 @@ def _parse_feature_exprs(raw: Any) -> list[str]:
     if isinstance(raw, (list, tuple)):
         return [str(item).strip() for item in raw if str(item).strip()]
     raise ValueError("feature_exprs must be a non-empty list of Alpha DSL expressions")
+
+
+def _matrix_shape(raw: Any) -> list[int] | None:
+    if isinstance(raw, (list, tuple)):
+        if not raw:
+            return [0]
+        first = raw[0]
+        if isinstance(first, (list, tuple)):
+            return [len(raw), len(first)]
+        return [len(raw)]
+    shape = getattr(raw, "shape", None)
+    if isinstance(shape, (list, tuple)) and shape:
+        return [int(x) for x in shape]
+    return None
+
+
+def _trim_mcp_research_result(payload: dict[str, Any]) -> dict[str, Any]:
+    """精简 MCP 研究载荷：剔除巨型原始打分矩阵 oos_score，仅保留维度摘要与全部核心指标。"""
+    if not isinstance(payload, dict):
+        return payload
+    trimmed = dict(payload)
+    if "oos_score" in trimmed:
+        raw_oos = trimmed.pop("oos_score", None)
+        shape = _matrix_shape(raw_oos)
+        if shape is not None and "oos_score_shape" not in trimmed:
+            trimmed["oos_score_shape"] = shape
+    raw_metrics = trimmed.get("metrics")
+    if isinstance(raw_metrics, dict) and "oos_score" in raw_metrics:
+        metrics_copy = dict(raw_metrics)
+        raw_m_oos = metrics_copy.pop("oos_score", None)
+        m_shape = _matrix_shape(raw_m_oos)
+        if m_shape is not None:
+            metrics_copy.setdefault("oos_score_shape", m_shape)
+            trimmed.setdefault("oos_score_shape", m_shape)
+        trimmed["metrics"] = metrics_copy
+    return trimmed
 
 
 def mcp_json_tools() -> list[dict[str, Any]]:
@@ -763,7 +803,7 @@ def mcp_call(runtime: Runtime, tool: str, arguments: dict[str, Any], token_scope
             kwargs["as_of"] = str(arguments["as_of"]).strip() or None
         if arguments.get("dsr_min") is not None:
             kwargs["dsr_min"] = float(arguments["dsr_min"])
-        return runtime.explore_alpha_dsl(**kwargs)
+        return _trim_mcp_research_result(runtime.explore_alpha_dsl(**kwargs))
 
     if tool == "explore_cross_sectional":
         sleeve_id = str(arguments.get("sleeve_id") or "").strip()
@@ -783,11 +823,16 @@ def mcp_call(runtime: Runtime, tool: str, arguments: dict[str, Any], token_scope
             kwargs["hold_q"] = float(arguments["hold_q"])
         if arguments.get("weight_mode") is not None:
             kwargs["weight_mode"] = str(arguments["weight_mode"])
+        from pulsar.services.dsl_explore import normalize_max_symbols
+
+        norm_max_syms = normalize_max_symbols(arguments.get("max_symbols"))
+        if norm_max_syms is not None:
+            kwargs["max_symbols"] = norm_max_syms
         if arguments.get("as_of") is not None:
             kwargs["as_of"] = str(arguments["as_of"]).strip() or None
         if arguments.get("dsr_min") is not None:
             kwargs["dsr_min"] = float(arguments["dsr_min"])
-        return runtime.explore_cross_sectional(**kwargs)
+        return _trim_mcp_research_result(runtime.explore_cross_sectional(**kwargs))
 
     if tool == "train_rolling_model":
         sleeve_id = str(arguments.get("sleeve_id") or "").strip()
@@ -826,11 +871,16 @@ def mcp_call(runtime: Runtime, tool: str, arguments: dict[str, Any], token_scope
         for key in int_fields:
             if arguments.get(key) is not None:
                 kwargs[key] = int(arguments[key])
+        from pulsar.services.dsl_explore import normalize_max_symbols
+
+        norm_max_syms = normalize_max_symbols(arguments.get("max_symbols"))
+        if norm_max_syms is not None:
+            kwargs["max_symbols"] = norm_max_syms
         float_fields = ("top_q", "hold_q", "entry", "exit_thr", "dsr_min", "max_train_seconds")
         for key in float_fields:
             if arguments.get(key) is not None:
                 kwargs[key] = float(arguments[key])
-        return runtime.train_rolling_model(**kwargs)
+        return _trim_mcp_research_result(runtime.train_rolling_model(**kwargs))
 
     if tool == "warehouse_audit":
         return runtime.warehouse_audit(sleeve_id=arguments.get("sleeve_id"))
